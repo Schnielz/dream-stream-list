@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.angular/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+*.log
+__pycache__/
+.venv/
+.scratch/
+# Lokale Publikations-/Read-back-Protokolle bleiben außerhalb der Quellbaseline.
+docs/planning/github-*.json
+docs/planning/notion-*.json
+docs/planning/*-readback.json
+docs/planning/notion-plan.md
+docs/planning/DSL-*.md
+docs/planning/build_plan.py
+docs/planning/publish_*.py
+# Historische Mockiterationen und Renderings sind keine Buildinputs.
+mockups/stream-screen-v*.html
+mockups/*.png
+docs/*.png
+docs/research/source-*.txt

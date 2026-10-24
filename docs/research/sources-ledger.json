@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": 1,
+      "url": "https://angular.dev/reference/versions",
+      "title": "Angular compatibility",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 2,
+      "url": "https://angular.dev/reference/releases",
+      "title": "Angular support",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 3,
+      "url": "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json",
+      "title": "Node release schedule",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 4,
+      "url": "https://fastify.dev/docs/latest/Reference/LTS",
+      "title": "Fastify LTS",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 5,
+      "url": "https://www.sqlite.org/whentouse.html",
+      "title": "SQLite suitable uses",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 6,
+      "url": "https://www.sqlite.org/wal.html",
+      "title": "SQLite WAL",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 7,
+      "url": "https://www.sqlite.org/backup.html",
+      "title": "SQLite backup API",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 8,
+      "url": "https://github.com/WiseLibs/better-sqlite3/releases",
+      "title": "better-sqlite3 releases",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 9,
+      "url": "https://dexie.org/docs/Dexie.js",
+      "title": "Dexie IndexedDB",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 10,
+      "url": "https://angular.dev/ecosystem/service-workers",
+      "title": "Angular service worker",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 11,
+      "url": "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable",
+      "title": "PWA installability",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 12,
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria",
+      "title": "Storage quotas and eviction",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 13,
+      "url": "https://developer.chrome.com/docs/web-platform/page-lifecycle-api",
+      "title": "Page lifecycle",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 14,
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html",
+      "title": "OWASP password storage",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 15,
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+      "title": "OWASP CSRF",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 16,
+      "url": "https://raw.githubusercontent.com/angular/components/main/src/cdk/scrolling/scrolling.md",
+      "title": "Angular CDK scrolling upstream",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 17,
+      "url": "https://letsencrypt.org/docs/challenge-types",
+      "title": "Let’s Encrypt DNS-01 challenge",
+      "accessed": "2026-10-23"
+    },
+    {
+      "id": 18,
+      "url": "https://caddyserver.com/docs/automatic-https",
+      "title": "Caddy automatic HTTPS and DNS challenge",
+      "accessed": "2026-10-23"
+    }
+  ]
+}

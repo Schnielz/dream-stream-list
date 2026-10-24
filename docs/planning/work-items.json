@@ -1,0 +1,1770 @@
+{
+  "version": "1.0",
+  "date_utc": "2026-10-23",
+  "repository": "Schnielz/dream-stream-list",
+  "baseline": {
+    "SPECIFICATION.md": {
+      "sha256": "2c4857105bd20e63c138d208d75d0a037586b93a3553c9d50e66a1d5f33284a5",
+      "version": "1.3"
+    },
+    "ARCHITECTURE.md": {
+      "sha256": "0922eb8a2fa422d054e44637c1a077a15b21684279582e53cfd3a2a5bc011668",
+      "version": "0.2"
+    },
+    "SYNC-PROTOCOL.md": {
+      "sha256": "e333d427f74e00241b5753de3d94429206d3f65382f33301a2d008d4ae5e337d",
+      "version": "0.2"
+    },
+    "AGENT-WORKFLOW.md": {
+      "sha256": "225d91e17fe49b034002bf8212583ba7913d77686199c1ebdca36486d9484615",
+      "version": "1.0"
+    }
+  },
+  "phases": {
+    "M0": {
+      "title": "M0 – Projektgrundlage, Agenten und Risikonachweise",
+      "description": "Versionierte Baseline, reproduzierbarer Einstieg, API-first und geprüfter agentischer Workflow. Geräte-/Infrastrukturrisiken früh sichtbar machen."
+    },
+    "M1": {
+      "title": "M1 – Datenmodell und autoritative API",
+      "description": "Kontentrennung, sichere Sitzungen und transaktionales, wiederholungssicheres Sync-Backend."
+    },
+    "M2": {
+      "title": "M2 – Lokaler Stream und Offline-Interaktion",
+      "description": "Dauerhafte lokale Absichten, Angular-Bedienung und Abgleich ohne Datenverlust."
+    },
+    "M3": {
+      "title": "M3 – PWA, Integration und Qualitätsnachweise",
+      "description": "Versionswechsel, Fehlertraces, reale Geräte und Leistungs-/Sicherheitsziele."
+    },
+    "M4": {
+      "title": "M4 – Private Auslieferung und Betriebsabnahme",
+      "description": "ARM64, privates HTTPS, konsistente Sicherung/Wiederherstellung und freigegebene Bereitstellung."
+    }
+  },
+  "topological_order": [
+    "DSL-001",
+    "DSL-003",
+    "DSL-002",
+    "DSL-004",
+    "DSL-005",
+    "DSL-006",
+    "DSL-007",
+    "DSL-008",
+    "DSL-009",
+    "DSL-010",
+    "DSL-011",
+    "DSL-012",
+    "DSL-013",
+    "DSL-014",
+    "DSL-015",
+    "DSL-016",
+    "DSL-017",
+    "DSL-018",
+    "DSL-019",
+    "DSL-020",
+    "DSL-021",
+    "DSL-022",
+    "DSL-023",
+    "DSL-024",
+    "DSL-025",
+    "DSL-026",
+    "DSL-027",
+    "DSL-028",
+    "DSL-029",
+    "DSL-030",
+    "DSL-031",
+    "DSL-032",
+    "DSL-033",
+    "DSL-034",
+    "DSL-035",
+    "DSL-036",
+    "DSL-044",
+    "DSL-037",
+    "DSL-038",
+    "DSL-039",
+    "DSL-043",
+    "DSL-041",
+    "DSL-042",
+    "DSL-045",
+    "DSL-046",
+    "DSL-047",
+    "DSL-040",
+    "DSL-048"
+  ],
+  "tasks": [
+    {
+      "id": "DSL-001",
+      "title": "Versionierte Projektbaseline und Einstieg dokumentieren",
+      "phase": "M0",
+      "role": "Integration",
+      "area": "documentation",
+      "size": "S",
+      "dependencies": [],
+      "acceptance": [],
+      "scope": [
+        "Spezifikation 1.3, Architektur 0.2, Sync-Protokoll 0.2, Workflowentwurf und Mock V3 selektiv ins bislang leere Repository übernehmen.",
+        "README mit Scope, Dokumentpriorität, Notion-Ablage und lokalem Einstieg vorbereiten; sensible oder nur temporäre Rechercheartefakte ausschließen."
+      ],
+      "done": [
+        "Baseline-Dateien und Versionen stimmen mit dem Planmanifest überein; Ausgangscommit wird dokumentiert.",
+        "Keine Secrets, Roh-Notion-Exporte, node_modules, Screenshots als unnötige Buildinputs oder fremden Projektdateien importiert."
+      ],
+      "tests": [
+        "Dokument-/Link-/Versionencheck und Secret-Scan des genau vorgesehenen Imports; frischen Checkout prüfen."
+      ],
+      "out_of_scope": [
+        "Keine Produktfunktion, Workflow-Ausführung, Hoständerung oder automatische Veröffentlichung."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-002",
+      "title": "TypeScript-Workspace und reproduzierbare Testwerkzeuge aufsetzen",
+      "phase": "M0",
+      "role": "Integration",
+      "area": "workflow",
+      "size": "M",
+      "dependencies": [
+        "DSL-001",
+        "DSL-003"
+      ],
+      "acceptance": [],
+      "scope": [
+        "npm-Workspaces für apps/api, apps/web und packages/contracts mit kompatiblen, gepinnten Toolchains vorbereiten.",
+        "Strict TypeScript, Format/Lint, Vitest bzw. offiziell unterstützten Angular-Testadapter und Playwright-Grundkonfiguration einrichten."
+      ],
+      "done": [
+        "Ein frischer Checkout lässt sich mit Lockfile reproduzierbar installieren und bauen; tatsächlich vorhandene Skripte sind in AGENTS.md dokumentiert.",
+        "Kleine reale Toolchain-Smokes bestehen; leere Testläufe werden nicht als Featurebeweis ausgegeben."
+      ],
+      "tests": [
+        "Saubere Installation, Typecheck, Format/Lint und vorhandene Smokeprüfungen ausführen; Testausfall muss den Lauf fehlschlagen lassen."
+      ],
+      "out_of_scope": [
+        "Keine Auth-/Sync-/UI-Fachlogik, kein CI-Publish oder Host-Docker-Zugriff."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-003",
+      "title": "Root-AGENTS.md mit Coding-, Review- und Eskalationsregeln anlegen",
+      "phase": "M0",
+      "role": "Workflow",
+      "area": "workflow",
+      "size": "S",
+      "dependencies": [
+        "DSL-001"
+      ],
+      "acceptance": [],
+      "scope": [
+        "AGENTS.md nach docs/AGENT-WORKFLOW.md erstellen: Kontextpriorität, API-first, TDD, kleine Diffs, Rollen, reale Nachweise und Schutz bestehender Systeme.",
+        "Geplante und ausführbare Kommandos klar unterscheiden; nach Workspace-Bootstrap tatsächliche Kommandos ergänzen."
+      ],
+      "done": [
+        "Root-Regeln sind vollständig lesbar, höchstens 8.000 Zeichen und enthalten die drei Eskalationsfälle sowie keine Deployment-/Rechtefreigabe.",
+        "Mindestens ein normaler Backend- und Frontend-Arbeitsfall und ein verbotener Infrastrukturfall lassen sich eindeutig daraus entscheiden."
+      ],
+      "tests": [
+        "Struktur-/Linkprüfung, Review der Regeln gegen aktuelle Baseline; keine eigenen Beispiele als angeblich ausgeführte Runner-Tests verkaufen."
+      ],
+      "out_of_scope": [
+        "Keine globale Hermes-/Modell-/Profilkonfiguration, kein SOUL.md oder persönliche Zugangsdaten."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-004",
+      "title": "API-first-, Backend- und Sync-Fehlertest-Skills erstellen",
+      "phase": "M0",
+      "role": "Workflow/Backend",
+      "area": "workflow",
+      "size": "M",
+      "dependencies": [
+        "DSL-002",
+        "DSL-003"
+      ],
+      "acceptance": [],
+      "scope": [
+        ".agents/skills/dsl-api-first, dsl-backend-dev und dsl-sync-failure-tests mit SKILL.md anlegen.",
+        "Konkrete Vertrags-, SQLite-/Transaktions- und Retry/Undo-Checklisten sowie passende Fixtures/relative Referenzen definieren."
+      ],
+      "done": [
+        "Drei valide, projektspezifische Skills mit Triggern, Ablauf, Pitfalls und Nachweisen; keine bloßen Best-Practice-Sammlungen.",
+        "Skills verhindern Feld-Merge, TTL-Dedup und pauschales Stream-Upsert; Verweise und tatsächlich verwendete Testkommandos stimmen."
+      ],
+      "tests": [
+        "Frontmatter/Referenzen prüfen; positive und negative Auswahlbeispiele sowie einen Backend-/ACK-Verlust-Arbeitsfall trocken durchspielen."
+      ],
+      "out_of_scope": [
+        "Keine produktive Backendimplementierung oder globale Skillinstallation."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-005",
+      "title": "Frontend-, TDD-, Review- und Release-Skills erstellen",
+      "phase": "M0",
+      "role": "Workflow/Frontend",
+      "area": "workflow",
+      "size": "M",
+      "dependencies": [
+        "DSL-002",
+        "DSL-003"
+      ],
+      "acceptance": [],
+      "scope": [
+        ".agents/skills/dsl-frontend-dev, dsl-tdd-tests, dsl-independent-review und dsl-release-safety anlegen.",
+        "Angular/IndexedDB, RED-GREEN, unabhängige Prüfung und private ARM64-/Backup-/Freigabegates konkret beschreiben."
+      ],
+      "done": [
+        "Vier valide Skills mit relativen Referenzen und ehrlicher Unterscheidung von Mock, CI, Emulation und echtem Telefon.",
+        "Keine erfundenen Testbefehle, blinden Auto-Merges, globale Profiländerungen oder unabhängigen Reviewclaims des Autors."
+      ],
+      "tests": [
+        "Schema-/Referenzprüfung; Auswahlbeispiele für UI-Edit, kaputte Queue, Review und verbotenen DNS-Umbau."
+      ],
+      "out_of_scope": [
+        "Keine neue CI-/DNS-/Portainerberechtigung oder globale Skillinstallation."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-006",
+      "title": "Backend-, Frontend- und unabhängigen Review-Custom-Agent definieren",
+      "phase": "M0",
+      "role": "Workflow",
+      "area": "workflow",
+      "size": "M",
+      "dependencies": [
+        "DSL-004",
+        "DSL-005"
+      ],
+      "acceptance": [],
+      "scope": [
+        ".github/agents/backend-developer.agent.md, frontend-developer.agent.md und independent-reviewer.agent.md mit Persona, Scope, Tools, Skill-Auswahl und Handoff anlegen.",
+        "GitHub-Format plus explizite Hermes-Übergabe dokumentieren; keine automatische Hermes-Discovery oder Copilot-Lizenz voraussetzen."
+      ],
+      "done": [
+        "Backend und Frontend besitzen ausführbare Rollenbeschreibungen; Reviewer ist unabhängiger Kontext ohne Source-Edit-Auftrag.",
+        "Kein festes Modell, neue MCP-Verbindung oder Secret; Tool-/Pfadregeln werden nicht fälschlich als harte Sandbox beworben.",
+        "Mindestens ein verfügbarer Runner lädt die richtige Rolle/Skills nachweislich; andere Oberflächen sind ehrlich als nur syntaktisch geprüft markiert."
+      ],
+      "tests": [
+        "Frontmatter gegen offizielles Format prüfen; Backend-/Frontend-Aufgabe und Scope-Verletzung als Runner-Smoke mit Ergebnisprotokoll."
+      ],
+      "out_of_scope": [
+        "Keine Aktivierung kostenpflichtiger Dienste, keine globalen Hermes-Profile und kein Agentenlauf auf Produktissues."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-007",
+      "title": "Agent-Assets prüfen und Issue-zu-PR-Handoff standardisieren",
+      "phase": "M0",
+      "role": "Workflow/QA",
+      "area": "workflow",
+      "size": "M",
+      "dependencies": [
+        "DSL-006"
+      ],
+      "acceptance": [],
+      "scope": [
+        "Validator für Profile/Skill-Frontmatter, Namen, Referenzen und Pflichtabschnitte ergänzen.",
+        "Issue-/PR-Templates, Definition of Ready/Done, Worktree-Konvention und zweistufiges unabhängiges Review abbilden."
+      ],
+      "done": [
+        "Fehlendes AGENTS.md, kaputte Skillpfade und ungültige Rollen schlagen reproduzierbar fehl; kein globales Runtime-Setup wird verändert.",
+        "Handoff enthält ACs, echte RED/GREEN-/CI-Ergebnisse, Diffscope, Grenzen und Freigaben; Leaf-Agenten dürfen nicht selbst schließen/mergen/deployen."
+      ],
+      "tests": [
+        "Validator mit gültigen und absichtlich ungültigen Fixtures; vollständigen beispielhaften Handoff inklusive request_changes prüfen."
+      ],
+      "out_of_scope": [
+        "Keine Änderung von Branchschutz, automatischer Rechtevergabe oder realem Deployment."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-008",
+      "title": "Gemeinsamen API-Vertrag und versionierte Sync-Schemata festlegen",
+      "phase": "M0",
+      "role": "Backend/Frontend koordiniert",
+      "area": "contracts",
+      "size": "M",
+      "dependencies": [
+        "DSL-002",
+        "DSL-007"
+      ],
+      "acceptance": [
+        "AC-22",
+        "AC-33",
+        "AC-34"
+      ],
+      "scope": [
+        "packages/contracts als Quelle für Endpunkte, Request-/Response-Schemata, Envelope/Befehle, Fehler, Cursor/Epoche und Validierung implementieren.",
+        "Kompatiblen JSON-Schema-/OpenAPI-Dialekt bewusst wählen und mit Fastify-Validierung abgleichen; keine parallel gepflegten DTOs."
+      ],
+      "done": [
+        "Create/Put/Delete/Restore/ManualOrder und Auth-/Pull-Verträge haben positive/negative Beispiele und unveränderliche Feldregeln.",
+        "Grenzen Benutzername 3–32 ASCII, Passwort 1–128 inkl. Leerzeichen, Item 2.000 und Headline 200 Zeichen sind konsistent.",
+        "Versionierungs-/Migrationspfad ist festgelegt; clientseitige Typen importieren keine DB-/Serverabhängigkeiten."
+      ],
+      "tests": [
+        "Schema-/Beispieltests, Invalid-/Grenzwertfälle und reproduzierbare Vertrags-/Dokumentgenerierung mit Driftcheck."
+      ],
+      "out_of_scope": [
+        "Kein erfundenes produktives API-Ergebnis und keine Featureimplementierung vor Vertrag."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-009",
+      "title": "Variable Zeilenhöhe und Scroll-Anker als frühe vertikale Risikoscheibe prüfen",
+      "phase": "M0",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-008"
+      ],
+      "acceptance": [
+        "AC-03",
+        "AC-25",
+        "AC-30"
+      ],
+      "scope": [
+        "Kleine testgetriebene CDK-basierte variable VirtualScrollStrategy mit gemessenen Höhen und stabilen IDs gegen repräsentative Fixtures erproben.",
+        "10.000 Einträge, Mehrzeiler bis 2.000 Zeichen, unteres Streamende, Leseposition und Sprung zu einem Ziel nachweisen."
+      ],
+      "done": [
+        "Mess-/Geometrieprotokoll und wiederverwendbare getestete Strategie oder konkretes No-go mit Folgepaketen liegen vor.",
+        "Kein experimentelles Autosize als ungeprüfte Produktionsbasis, kein heimliches Kürzen langer Inhalte.",
+        "Bei Nichterfüllung bleiben abhängige Integrationspakete gesperrt, auch wenn der Erkenntnisbericht abgeschlossen ist."
+      ],
+      "tests": [
+        "Reale Chromium-Messungen und Resize-/Anchor-/Zielindex-Tests; Desktopwerte ausdrücklich nicht als Galaxy-S25-Abnahme ausgeben."
+      ],
+      "out_of_scope": [
+        "Noch keine komplette Streamoberfläche, Mehrfach-Drag-Integration oder Erfüllungsbehauptung des 100-ms-Telefonziels."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-010",
+      "title": "Gboard-Eingabeverhalten auf dem echten Zieltelefon früh nachweisen",
+      "phase": "M0",
+      "role": "QA mit Gerätezugang",
+      "area": "quality",
+      "size": "S",
+      "dependencies": [
+        "DSL-001"
+      ],
+      "acceptance": [
+        "AC-05"
+      ],
+      "scope": [
+        "Enter/Shift+Enter, Zeilenumbrüche, Fokuswechsel und Hinzufügen-Schaltfläche auf Galaxy S25/Android 16/Vivaldi/Gboard am Mock oder minimalen lokalen Prüfbildschirm testen.",
+        "Umgebung und beobachtete Bildschirmtastaturereignisse dokumentieren."
+      ],
+      "done": [
+        "Tatsächlicher Gerätenachweis oder reproduzierbare Einschränkung liegt vor.",
+        "Falls Variante A nicht brauchbar ist, Nils um Bedienkompromiss bitten; keine eigenmächtige Änderung und kein Emulations-Pass."
+      ],
+      "tests": [
+        "Manuelles Geräteprotokoll mit Eingaben/Ergebnissen; keine öffentlichen Tunnel oder Nutzdaten erforderlich."
+      ],
+      "out_of_scope": [
+        "Keine Appinstallation/PWA-Endabnahme oder neue ADB-/Geräteberechtigung ohne Freigabe."
+      ],
+      "gate": "device",
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-011",
+      "title": "Host-, Private-HTTPS- und Bootstrap-Voraussetzungen lesend klären",
+      "phase": "M0",
+      "role": "Betrieb/Integration",
+      "area": "operations",
+      "size": "S",
+      "dependencies": [
+        "DSL-001"
+      ],
+      "acceptance": [],
+      "scope": [
+        "Aktuellen Pi-/SSD-/Mount-/Ressourcenstand und vorhandenen lokalen Proxy/DNS-Weg mit autorisiertem Betreiber prüfen; historische Notiondaten nicht als Livezustand ausgeben.",
+        "Konkrete private Origin, Zertifikats-/DNS-01-Möglichkeit, Volume/Backupziel sowie minimale GitHub/GHCR/Portainerrechte festhalten."
+      ],
+      "done": [
+        "Reproduzierbare Inventur und Freigabematrix vorhanden; keine Wiederverwendung fremder Daten, Ports oder pauschaler Tokens.",
+        "Öffentlicher Cloudflare-Tunnel bleibt für Dream Stream ausgeschlossen, VPN wird nicht als MVP-Aufgabe eingerichtet.",
+        "Fehlende Kapazität oder Rechte werden als konkrete Eskalation gemeldet, nicht durch stillen Zugriff gelöst."
+      ],
+      "tests": [
+        "Lesende Faktenchecks mit Herkunft/Datum; Grenzen des Workers gegenüber dem echten Host dokumentieren."
+      ],
+      "out_of_scope": [
+        "Keine DNS-/Router-/VPN-/CA-/Hoständerung und kein neuer Credentialzugriff."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-012",
+      "title": "SQLite-Schema, Migrationen und Stream-Mitgliedschaften anlegen",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "backend",
+      "size": "M",
+      "dependencies": [
+        "DSL-008"
+      ],
+      "acceptance": [
+        "AC-24",
+        "AC-31"
+      ],
+      "scope": [
+        "Users, Sessions, Streams, Memberships, Entries/Tombstones, Writer-Watermarks und Schema/Epoche mit Schlüsseln/Indizes implementieren.",
+        "WAL/Foreign Keys/Transaktionen, Versionsmigrationen und Readiness bei inkompatiblem Schema vorbereiten."
+      ],
+      "done": [
+        "Registrierung kann vollständige Zuordnung atomar anlegen; eine 1:1-Users/Streams-Sackgasse ist ausgeschlossen.",
+        "Type/stream/createdAt bleiben unveränderlich; Tombstones/Writers werden nicht altersbedingt gelöscht.",
+        "Migration bei Fehler atomar zurückgerollt; fremde Service-/DB-Dateien bleiben unberührt."
+      ],
+      "tests": [
+        "Echte temporäre SQLite-Dateien: Migration, Wiederöffnen, Constraints, Rollback und Indizes prüfen."
+      ],
+      "out_of_scope": [
+        "Keine Sharing-/Bild-/Mehrstream-UI, kein PostgreSQL und keine Hostvolume-Einrichtung."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-013",
+      "title": "Registrierung und private Standardstream-Anlage implementieren",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "backend",
+      "size": "S",
+      "dependencies": [
+        "DSL-012"
+      ],
+      "acceptance": [
+        "AC-22",
+        "AC-24",
+        "AC-33"
+      ],
+      "scope": [
+        "Username-/Passwortvalidierung aus Contracts und Argon2id-Speicherung mit begrenzter Hashparallelität umsetzen.",
+        "Konto, Standardstream und Eigentümermitgliedschaft in einem Commit anlegen."
+      ],
+      "done": [
+        "Case-insensitive Eindeutigkeit und alle erlaubten Grenzen gelten ohne Komplexitätsregeln oder Passwort-Trimmen.",
+        "Parallele Namenskollision erzeugt kein zweites Konto oder verwaiste Streams.",
+        "Keine Klartextpasswörter/-Hashes in Responses/Logs."
+      ],
+      "tests": [
+        "Fastify-/SQLite-Integration für gültige/ungültige Werte, Rennen und Transaktionsfehler."
+      ],
+      "out_of_scope": [
+        "Kein E-Mail-/Invite-/Sharing-System."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-014",
+      "title": "Login und widerrufbare gleitende Cookie-Sitzungen implementieren",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "backend",
+      "size": "M",
+      "dependencies": [
+        "DSL-013"
+      ],
+      "acceptance": [
+        "AC-22",
+        "AC-38"
+      ],
+      "scope": [
+        "Opaque Cookie-Sitzungen, Tokenhash und gültige Kontogeneration implementieren; SameSite/Secure/HttpOnly berücksichtigen.",
+        "90 Tage seit letztem erfolgreichem Kontakt und geordneten Logout der aktuellen Sitzung umsetzen."
+      ],
+      "done": [
+        "Zeitgrenzen/Verlängerung sind getestet; abgelaufene/revokte Tokens erlauben keine geschützte Mutation.",
+        "Kein Token in JSON oder Browser-Webstorage vorgesehen; Offline-Caches werden durch 401 nicht serverseitig als Löschauftrag behandelt."
+      ],
+      "tests": [
+        "API-/DB-Tests mit kontrollierter Uhr, Reauth, Sessionrevokation und Cookieattributen."
+      ],
+      "out_of_scope": [
+        "Kein Passwortreset und keine frontendseitige Löschung lokaler Daten."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-015",
+      "title": "Autorisierung, CSRF, Originprüfung und Login-Begrenzung absichern",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "backend",
+      "size": "M",
+      "dependencies": [
+        "DSL-014"
+      ],
+      "acceptance": [
+        "AC-24",
+        "AC-41"
+      ],
+      "scope": [
+        "Berechtigungsgrenze je Stream/Eintrag, CSRF-/Origin-Schutz, begrenzte Loginversuche und vertrauenswürdige Proxy-Hops umsetzen.",
+        "Fehler-/Logredaktion und Requestgrenzen berücksichtigen."
+      ],
+      "done": [
+        "Fremde IDs oder manipulierte Origin/CSRF-Werte lesen/schreiben keine fremden Daten.",
+        "Rate Limits sind getestet und erzeugen keine dauerhafte ungewollte Kontosperre; keine wildcard-CORS-Lösung."
+      ],
+      "tests": [
+        "Negative API-/Cookie-/Fremdkonto-Tests mit echter App/DB; Header-/Proxy-Spoofing und Logredaktion prüfen."
+      ],
+      "out_of_scope": [
+        "Keine neuen Netzwerk-/DNS-/WAF-Dienste oder Rechte."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-016",
+      "title": "Administrativen Passwortreset mit Sitzungsgeneration implementieren",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "backend",
+      "size": "S",
+      "dependencies": [
+        "DSL-014",
+        "DSL-015"
+      ],
+      "acceptance": [
+        "AC-22",
+        "AC-39"
+      ],
+      "scope": [
+        "Lokalen serverseitigen Wartungsbefehl für Passwortreset mit sicherer Passworteingabe bereitstellen.",
+        "Alle bestehenden Sitzungen per Kontogeneration entwerten; Schreiberhistorie bleibt erhalten."
+      ],
+      "done": [
+        "Vor dem nächsten Serverzugriff ist neue Anmeldung nötig; keine Offenlegung in CLI-Argumenten/Logs.",
+        "Reset löscht weder Daten noch Wiederholungsschutz; vorbereitete Mutationen werden bei ungültiger Generation abgewiesen."
+      ],
+      "tests": [
+        "CLI-/DB-/API-Integration, zwei Sitzungen und Reset-/Mutationsrennen prüfen."
+      ],
+      "out_of_scope": [
+        "Kein Admin-Webinterface, E-Mail-Reset oder tatsächlicher Reset eines vorhandenen Benutzers."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-017",
+      "title": "Create- und vollständige Text/Status-Domainbefehle implementieren",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "backend",
+      "size": "M",
+      "dependencies": [
+        "DSL-012"
+      ],
+      "acceptance": [
+        "AC-01",
+        "AC-04",
+        "AC-06",
+        "AC-19",
+        "AC-23",
+        "AC-33",
+        "AC-34"
+      ],
+      "scope": [
+        "CREATE und PUT_CONTENT als transportunabhängige Domainbefehle implementieren.",
+        "Vollständigen Text-/Checkboxstand übernehmen; Identität/Typ/Stream/createdAt unverändert halten und neue IDs unten anfügen."
+      ],
+      "done": [
+        "Doppelte Texte sind erlaubt; bekannte IDs werden nicht überschrieben oder per Create wiederbelebt.",
+        "Letzter angenommener Text/Statusstand gewinnt gemeinsam; kein Feld-Merge, Toggle oder impliziter Reorder."
+      ],
+      "tests": [
+        "RED/GREEN mit echten SQL-Transaktionen, Dubletten, Metadatenkollision, Leerwerten und beiden Konfliktrichtungen."
+      ],
+      "out_of_scope": [
+        "Keine eigenen HTTP-Mutationsrouten außerhalb des gemeinsamen Syncvertrags."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-018",
+      "title": "Delete und ausdrückliches Undo-Restore mit Tombstones implementieren",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-017"
+      ],
+      "acceptance": [
+        "AC-13",
+        "AC-14",
+        "AC-16",
+        "AC-26",
+        "AC-36",
+        "AC-37"
+      ],
+      "scope": [
+        "DELETE_BATCH und RESTORE_BATCH mit minimalen Tombstones und vollständiger gespeicherter Restore-Payload implementieren.",
+        "Bedingte ursprüngliche Platzierung bzw. einfacher Block-Append bei veränderter Überlebendenfolge umsetzen."
+      ],
+      "done": [
+        "Gewöhnliche Edits und Order-IDs beleben nicht wieder; ausdrückliches Restore darf fremdes Delete nach Servereingang aufheben.",
+        "Sparsame und gemischte Batches behalten Identitäten, Zeiten und relative Reihenfolge; fremde Reihenfolge/Ergänzungen werden nicht zurückgesetzt."
+      ],
+      "tests": [
+        "SQL-Domainfälle für Delete/Edit, Delete/Restore beider Richtungen, partielle Fremdlöschung und konkurrierende Umordnung."
+      ],
+      "out_of_scope": [
+        "Kein Papierkorb, historische Nachbarlogik oder serverseitiger vertrauenswürdiger Client-Uhr-Beweis für Undo."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-019",
+      "title": "Manuelle Reihenfolgesnapshots und unbekannte Neuzugänge normalisieren",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-017",
+        "DSL-018"
+      ],
+      "acceptance": [
+        "AC-02",
+        "AC-04",
+        "AC-11",
+        "AC-27",
+        "AC-28"
+      ],
+      "scope": [
+        "SET_MANUAL_ORDER getrennt von Inhalt/Existenz implementieren; bekannte lebende IDs plus fremde unbekannte IDs hinten behandeln.",
+        "Create-vor-manual-Order und vollständigen 10.000-ID-Snapshot berücksichtigen."
+      ],
+      "done": [
+        "Keine Duplikate/Tombstones in aktiver Folge; keine Löschung aus Abwesenheit oder Wiederbelebung aus ID.",
+        "Offline neu angelegter und danach verschobener Eintrag bleibt manuell platziert; Headlines sind keine Container."
+      ],
+      "tests": [
+        "Deterministische und generative Permutations-/Invariantenfälle, fremde Stream-IDs und maximale Zielsnapshotgröße prüfen."
+      ],
+      "out_of_scope": [
+        "Keine CRDT-/Fractional-Indexing-Abweichung von der gewählten Last-arrival-Regel."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-020",
+      "title": "FIFO-Annahme, atomare Umschläge und dauerhaften Retryschutz implementieren",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-015",
+        "DSL-016",
+        "DSL-017",
+        "DSL-018",
+        "DSL-019"
+      ],
+      "acceptance": [
+        "AC-23",
+        "AC-26",
+        "AC-27",
+        "AC-34",
+        "AC-36",
+        "AC-41"
+      ],
+      "scope": [
+        "Authentifizierte Envelope-Route mit FIFO-Annahme und gemeinsamen Commit für Befehle, Revision, Digest, Quittung und Writer-Watermark implementieren.",
+        "Session-/Berechtigungs- und Umschlagepochenprüfung innerhalb derselben Schreibtransaktion; Nummernlücken und verlustfreie Zähler abbilden."
+      ],
+      "done": [
+        "Retry desselben committed Umschlags hat nach einer intervenierenden Fremdänderung keinen neuen Effekt.",
+        "Falscher Digest/Lücke/fehlerhafter Umschlag rollt sauber zurück; erwartete Tombstone-No-ops quittieren regulär.",
+        "Falsche Umschlagepoche wird atomar ohne Domain-, Revisions- oder Watermarkänderung abgelehnt; keine TTL-Quittungen oder zweite Writerinstanz."
+      ],
+      "tests": [
+        "ACK-Verlust für Edit/Delete/Restore, gleichzeitige Requests, Commitfehler und Resetrennen mit echter App/SQLite."
+      ],
+      "out_of_scope": [
+        "Kein Broker, verteilter Lockdienst oder Behauptung paketgenauer Netzwerkankunft."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-021",
+      "title": "Konsistente Current-State-Deltas und Vollsnapshots bereitstellen",
+      "phase": "M1",
+      "role": "Backend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-020"
+      ],
+      "acceptance": [
+        "AC-20",
+        "AC-24",
+        "AC-40"
+      ],
+      "scope": [
+        "Autorisierte Pull-/Snapshot-Endpunkte mit Revision, geänderten Live-/Tombstonezeilen und Ordnungsrevision aus einem SQL-Snapshot implementieren.",
+        "Erstladen, unbrauchbaren Cursor, neue Epoche und zu große alte Deltas explizit behandeln."
+      ],
+      "done": [
+        "Cursor, Zeilen und Ordnung sind konsistent; Zwischenereignisse müssen nicht historisiert werden.",
+        "Neue Clients müssen nicht alle alten Tombstone-Nutzlasten laden; alte Clients erkennen gelöschte Identitäten.",
+        "Gültige Payloadgrenzen umfassen den vereinbarten Datensatz statt heimlicher kleiner Produktlimits."
+      ],
+      "tests": [
+        "Parallel schreibende Integration, alte/höhere Cursor, Delete-Restore-Verdichtung und Snapshotfälle."
+      ],
+      "out_of_scope": [
+        "Keine inkonsistente mutable Pagination oder Pflicht zu permanenter Ereignishistorie."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-022",
+      "title": "Kontenpartitionierten IndexedDB-Speicher und lokale Migrationen bauen",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-008"
+      ],
+      "acceptance": [
+        "AC-20",
+        "AC-21",
+        "AC-40"
+      ],
+      "scope": [
+        "Dexie-Tabellen für Serverbasis, Absichten, ausstehenden Umschlag, Undo-Batches, Cursor/Epoche und Kontogeneration anlegen.",
+        "Atomaren lokalen Commit, Versionsmigration und sichtbare Quoten-/Schreibfehler unterstützen."
+      ],
+      "done": [
+        "Normales Schließen/Öffnen verliert keine lokale Arbeit; nichts wird allein wegen Alter gelöscht.",
+        "Konto-IDs trennen Daten; keine Passwörter/Sessiontokens im Webstorage."
+      ],
+      "tests": [
+        "Echte Chromium-IndexedDB-Transaktionen, Neustart/Wiederöffnen, Migration und injizierte Speicherfehler prüfen."
+      ],
+      "out_of_scope": [
+        "Kein alleiniger In-Memory-/localStorage-Fake und keine globale Browserkonfiguration."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-023",
+      "title": "Lokale Absichten, Projektion und immutable Versandumschläge implementieren",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-022",
+        "DSL-017",
+        "DSL-019"
+      ],
+      "acceptance": [
+        "AC-04",
+        "AC-20",
+        "AC-28",
+        "AC-34",
+        "AC-40"
+      ],
+      "scope": [
+        "Serverbasis getrennt von dauerhaft erfassten Absichten projizieren; Create/Content/Order/Restore semantisch abbilden.",
+        "Abhängigkeitsgetreuen Batchdispatcher und exakt gespeicherten unveränderlichen Umschlag bereitstellen; gehaltene Deletes noch nicht nummerieren."
+      ],
+      "done": [
+        "Pull ersetzt nur Basis, nicht Queue oder eingefrorene Payloads; reine Edits laden keine alte Vollordnung hoch.",
+        "Create-vor-Order bleibt erhalten und gleiche Envelope-Nummer erhält nie neue Nutzlast.",
+        "Unabhängige Änderungen warten nicht hinter einem Undo-Fenster."
+      ],
+      "tests": [
+        "Projection-/IDB-Tests mit Snapshot während ausstehendem Edit/Drag, neuer Fremdcheckbox und unklarem ACK."
+      ],
+      "out_of_scope": [
+        "Noch kein Netzwerkkoordinator, keine UI-Undo-Uhr oder stilles Queue-Coalescing über Befehlsbarrieren."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-024",
+      "title": "Multitab-Koordination und veraltete Antworten sicher eingrenzen",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-023"
+      ],
+      "acceptance": [
+        "AC-20",
+        "AC-21",
+        "AC-35",
+        "AC-41"
+      ],
+      "scope": [
+        "Transaktionale Vergabe/Bestätigung des einen gemeinsamen Umschlags, Kontogeneration und Cursor-/Epochenfencing implementieren.",
+        "Broadcast-Wakeup und Undo-Eigentümerkoordination mit geeigneten Browserprimitiven ohne lang gehaltenen Netzwerk-Lock umsetzen."
+      ],
+      "done": [
+        "Zwei Tabs dürfen denselben immutable Umschlag senden, erzeugen aber keine verschiedenen Payloads oder Cursorregression.",
+        "Neuer Tab beendet kein aktives Undo des anderen sichtbaren Tabs; eingefrorener Tab blockiert den aktiven nicht dauerhaft."
+      ],
+      "tests": [
+        "Echte Mehrtab-Playwright-Tests mit verzögerten/vertauschten Antworten, Fokuswechsel und verwaistem Besitzer."
+      ],
+      "out_of_scope": [
+        "Keine harte Sicherheitsisolationsbehauptung durch Rollenprompts oder BroadcastChannel allein."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-025",
+      "title": "Registrierungs-, Login- und Reauth-Oberflächen integrieren",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-014",
+        "DSL-015",
+        "DSL-022"
+      ],
+      "acceptance": [
+        "AC-22",
+        "AC-33",
+        "AC-38",
+        "AC-39"
+      ],
+      "scope": [
+        "Deutsche Formular-/Fehlerzustände, gleiche Kontoidentität bei Reauth und gültige Cookieanmeldung umsetzen.",
+        "Abgelaufene bzw. resetbedingte Sitzung stoppt Serverzugriff, nicht lokale Offlinearbeit."
+      ],
+      "done": [
+        "Validierung entspricht Contracts; Passwort wird nicht getrimmt oder lokal persistiert.",
+        "Anmeldung eines anderen Kontos hängt nicht die alte Queue an dieses Konto; wartende Arbeit bleibt bis bewusstem Logout erhalten."
+      ],
+      "tests": [
+        "Komponenten-/Browserfälle für Registrierung, Fehler, Ablauf/Reset, Offline-Wiederöffnen und Kontowechsel."
+      ],
+      "out_of_scope": [
+        "Kein E-Mail-/Invite-/Recovery-Webinterface."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-026",
+      "title": "Streamzeilen, Composer, Bearbeiten und Details nach Mock V3 umsetzen",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-010",
+        "DSL-023",
+        "DSL-025"
+      ],
+      "acceptance": [
+        "AC-01",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-09",
+        "AC-19",
+        "AC-30",
+        "AC-33"
+      ],
+      "scope": [
+        "Kompakte deutsche helle Zeilen/Headlines, untere Eingabe, Enter/Shift+Enter, Menü-Edit, Blur/Escape und Date/Details umsetzen.",
+        "Tap/Checkbox genau einmal umschalten; abgehakt durchgestrichen, Auswahl getrennt und kein eigener Stiftbutton."
+      ],
+      "done": [
+        "Verhalten erfüllt Mock V3 und Eingabegrenzen; Headlines bleiben visuell/einzeilig und ohne Checkbox.",
+        "Gboard-Gerätegate ist bestanden oder ein Bedienkompromiss ausdrücklich entschieden, bevor der Eingabepfad umgesetzt wird.",
+        "Itemzeitpunkt nur im Detaildialog, Headlinedatum neben Titel; keine IDs/Zeiten durch lokale Bearbeitung verändert.",
+        "Neuer eigener Eintrag folgt unten mit rücksichtsvoller Animation."
+      ],
+      "tests": [
+        "Verhaltens-/Tastatur-/Fokus-/Mehrzeiler-/Grenzwerttests, XSS-Text und responsive Screenshots; echte Gboard-Abweichung nur nach Entscheidung."
+      ],
+      "out_of_scope": [
+        "Noch keine virtuelle Listenintegration, Suche oder Drag-and-drop."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-027",
+      "title": "Dauerhaften Delete/Undo-Batch samt Lifecycle-UI umsetzen",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-018",
+        "DSL-023",
+        "DSL-024",
+        "DSL-026"
+      ],
+      "acceptance": [
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-35",
+        "AC-36",
+        "AC-37"
+      ],
+      "scope": [
+        "HELD/UNDONE/RELEASED mit Payload/Ghost-Slots, fünf Sekunden Neustart pro weiterem Delete und gemeinsamer Rücknahme implementieren.",
+        "Menülöschen sofort lokal; Undo immer als ausdrückliches Restore vormerken; Hintergrundwechsel beendet Fenster und versucht Versand."
+      ],
+      "done": [
+        "Keine Löschübertragung während aktivem Fenster; gesamter Batch und relative Reihenfolge werden wiederhergestellt.",
+        "Harter Abbruch verliert keine bereits gespeicherte Absicht; verwaistes Undo öffnet beim Neustart nicht erneut.",
+        "Unabhängige Arbeit wird nicht blockiert und fremdes Delete darf durch Undo wiederhergestellt werden."
+      ],
+      "tests": [
+        "Kontrollierte Zeit plus echte IDB-/Multitab-/Netzwerkbeobachtung; fünfsekündiger Merge, Kill/Recovery und konkurrierendes Delete."
+      ],
+      "out_of_scope": [
+        "Kein Papierkorb, fortlaufender Hintergrundsync oder garantiertes letztes Paket vor Prozessende."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-028",
+      "title": "Client-Sync, Settlement und sichtbare Speicherzustände integrieren",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-021",
+        "DSL-024",
+        "DSL-025",
+        "DSL-027"
+      ],
+      "acceptance": [
+        "AC-03",
+        "AC-20",
+        "AC-23",
+        "AC-28",
+        "AC-39",
+        "AC-41"
+      ],
+      "scope": [
+        "Sofortigen eligible Upload, einsekündiges aktives Polling und Reconnect/Reaktivierung mit API verbinden.",
+        "Quittung plus hinreichend aktuelle Basis/Cursor atomar übernehmen; Offline/Auth-required/Waiting/Error/Confirmed sichtbar unterscheiden."
+      ],
+      "done": [
+        "Kein Payloadverlust bei Snapshot, 401 oder ACK-Verlust; neue Absichten bleiben nach Settlement bestehen.",
+        "Inaktiver/geschlossener Client benötigt keine Fristgarantie; aktive private Clients werden gegen fünf Sekunden geprüft.",
+        "Lokale Speicherung wird nie als Serverbestätigung ausgegeben."
+      ],
+      "tests": [
+        "API-/Browserintegration mit realem Server, Transportunterbrechungen, Replay, Pause/Resume und Authablauf."
+      ],
+      "out_of_scope": [
+        "Keine öffentlichen Fallback-Endpunkte oder Queue-Bereinigung nach Alter."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-029",
+      "title": "Bestätigtes Logout und kontenübergreifende Callback-Fences umsetzen",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-024",
+        "DSL-025",
+        "DSL-028"
+      ],
+      "acceptance": [
+        "AC-21",
+        "AC-24",
+        "AC-41"
+      ],
+      "scope": [
+        "Bei ausstehenden Änderungen warnen; Abbruch erhält alles, Bestätigung sperrt Generation und entfernt private Konto-/Such-/Queue-/Undo-Daten.",
+        "Verspätete Requests/Callbacks und eingefrorene andere Tabs berücksichtigen; Online-Sitzungswiderruf geordnet ausführen."
+      ],
+      "done": [
+        "Noch nicht versandte verworfene Absichten werden nie später synchronisiert; kein Callback befüllt abgemeldete Daten erneut.",
+        "Echte Grenze bereits versandter unsicherer Requests wird ehrlich dargestellt, nicht rückwirkend garantiert."
+      ],
+      "tests": [
+        "Offline-Logout, Abbruch, Late-ACK, Fokus im zweiten Tab und Anmeldung eines anderen Kontos in echten Browsern."
+      ],
+      "out_of_scope": [
+        "Keine Fernlöschung anderer Geräte oder rückwirkliche Rücknahme bereits erfolgter Servercommits."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-030",
+      "title": "Variable Streamfensterung, Scroll-Anker und Follow-Modus integrieren",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-009",
+        "DSL-026",
+        "DSL-028"
+      ],
+      "acceptance": [
+        "AC-01",
+        "AC-03",
+        "AC-30"
+      ],
+      "scope": [
+        "Geprüfte variable Viewportstrategie in echte Streamprojektion integrieren; lange Texte und Layoutänderungen nachmessen.",
+        "Öffnen unten, Follow unten, Leseposition oben und Neue-Einträge-Sprung implementieren."
+      ],
+      "done": [
+        "Virtualisierung ändert weder sichtbare Sortierung noch Inhalte; kein automatisches Alter-/Erledigt-Umsortieren.",
+        "Remote-Ergänzung springt beim Lesen nicht weg; eigene Ergänzung führt nach unten."
+      ],
+      "tests": [
+        "Browserprüfungen mit 10.000 Zeilen, Resize/Mehrzeilern, Remote-Insert, Focus und Zielscroll."
+      ],
+      "out_of_scope": [
+        "Keine ungeprüfte experimentelle Autosize-Abhängigkeit oder Suchfilteransicht."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-031",
+      "title": "Long-press-Auswahl, Touch-Abgrenzung und Zustandsanzeige implementieren",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-026",
+        "DSL-030"
+      ],
+      "acceptance": [
+        "AC-09",
+        "AC-10",
+        "AC-12"
+      ],
+      "scope": [
+        "Long-press aktiviert Auswahl, weitere Taps ändern Auswahl statt Checkbox; gemischte nicht benachbarte Auswahl unterstützen.",
+        "Auswahlrahmen/-hintergrund von Erledigt-Durchstreichen trennen; nur Move/Delete als Bulkaktionen anbieten."
+      ],
+      "done": [
+        "Tap, Checkbox, Long-press und normales Scrollen werden nicht versehentlich gegenseitig ausgelöst.",
+        "Auswahl funktioniert auf Modell-IDs außerhalb des sichtbaren Fensters und bleibt von Erledigung unabhängig."
+      ],
+      "tests": [
+        "Touch-/Pointer-/Tastatur-/Cancel-Tests und sichtbare Zustandsvergleiche im echten Browser."
+      ],
+      "out_of_scope": [
+        "Kein Bulk-Abhaken, Duplizieren oder Headline-Containerverhalten."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-032",
+      "title": "Einzel-/Mehrfach-Drag, Papierkorb und virtuelle Dropziele integrieren",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-019",
+        "DSL-027",
+        "DSL-030",
+        "DSL-031"
+      ],
+      "acceptance": [
+        "AC-02",
+        "AC-11",
+        "AC-12",
+        "AC-13"
+      ],
+      "scope": [
+        "Drag-Handles, Autoscroll und stabile Modell-Zielindizes über virtuelle Zeilen hinweg implementieren.",
+        "Nicht benachbarte Auswahl als stabilen Block bewegen; Trash-Drop nutzt denselben Undo-Pfad wie Menülöschen."
+      ],
+      "done": [
+        "Unselektiertes Handle bei bestehender Auswahl bewirkt nichts und erhält Auswahl/Ordnung.",
+        "Nur gewählte Headlines bewegen sich, keine Nachbarn automatisch; Contents/createdAt/checked bleiben unverändert.",
+        "Abbruch/Pointerverlust erzeugt keinen Teilreorder und eine abgeschlossene Umordnung genau einen fachlichen Orderbefehl."
+      ],
+      "tests": [
+        "Browser-/Modellfälle inklusive B,D hinter E, außerhalb des Renderfensters, Touchcancel, Papierkorb und Ghost-Slots."
+      ],
+      "out_of_scope": [
+        "Kein Reorder durch Abhaken/Sync und kein alleiniger DOM-Index als vollständige Liste."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-033",
+      "title": "Lokalen Suchworker und query-versionierte Treffer berechnen",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-008",
+        "DSL-022",
+        "DSL-023"
+      ],
+      "acceptance": [
+        "AC-18",
+        "AC-25"
+      ],
+      "scope": [
+        "Vorbereitete case-insensitive Suchtexte und zusammenhängende Teiltextsuche für alle geladenen Item-/Headline-Texte bauen.",
+        "Asynchrone Anfragegeneration, Änderungen und Löschungen im Index sowie kompakte Treffer-IDs unterstützen."
+      ],
+      "done": [
+        "Abgehakte Einträge werden mitgefunden; Phrase wird nicht in beliebige Einzelwörter zerlegt.",
+        "Alte Workerantwort überschreibt keine neuere Query oder abgemeldete Kontopartition.",
+        "Keine Serverrunde, kein fuzzy/filter und keine unnötige Volltextkopie pro Tastendruck."
+      ],
+      "tests": [
+        "Deterministische Text-/Mehrwort-/Unicode-/Index-Updatefälle, keine/wenige/viele Treffer und Worker-Antwort-Rennen."
+      ],
+      "out_of_scope": [
+        "Keine Behauptung des Telefon-100-ms-Nachweises allein aus Microbenchmarks."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-034",
+      "title": "Suchleiste, sichere Hervorhebung und Treffernavigation integrieren",
+      "phase": "M2",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-030",
+        "DSL-033"
+      ],
+      "acceptance": [
+        "AC-17",
+        "AC-18",
+        "AC-25"
+      ],
+      "scope": [
+        "Verborgene Suche neben Profil, Fokus, Toggle, Ctrl/Cmd+K, priorisiertes Escape und Leeren implementieren.",
+        "Trefferanzeige und Vor/Zurück über den unverändert vollständigen Stream integrieren; nur sichtbare Highlights rendern."
+      ],
+      "done": [
+        "Keine Filterung/Sortierung, sichere Markierung von Nutzereingaben und korrekte Navigation auch außerhalb des Viewports.",
+        "Schließen entfernt Query/Highlights; kein langes Debounce versteckt End-to-End-Latenz."
+      ],
+      "tests": [
+        "Browserfälle für Fokus, Escape mit Editor/Dialog, HTML-Zeichen, viele Treffer und virtuelle Zielsprünge."
+      ],
+      "out_of_scope": [
+        "Kein Suchserver, keine neuen Filter-/Fuzzy-Funktionen."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-035",
+      "title": "Installierbare PWA-Shell und explizites Offline-Startverhalten bauen",
+      "phase": "M3",
+      "role": "Frontend",
+      "area": "frontend",
+      "size": "M",
+      "dependencies": [
+        "DSL-026",
+        "DSL-028",
+        "DSL-029"
+      ],
+      "acceptance": [
+        "AC-20",
+        "AC-29",
+        "AC-35"
+      ],
+      "scope": [
+        "Manifest, Icons, Angular-Service-Worker und Offline-Cold-Start aus zuvor geladenen Daten implementieren.",
+        "Nur öffentliche Assets cachen; private API-Antworten bleiben außerhalb geteilter HTTP-Caches."
+      ],
+      "done": [
+        "Bereits installierter Client öffnet offline mit vorhandenen Daten und Queue; Erstlogin/nie geladene Daten brauchen weiterhin Verbindung.",
+        "Kein Background-Sync, Push oder öffentlicher Cloudflare-Fallback.",
+        "Installations-Smoke in CI ist ausdrücklich nicht der echte Vivaldi-Telefonnachweis."
+      ],
+      "tests": [
+        "Produktionsbuild unter lokaler Test-HTTPS-Origin, Service-Worker-/Cache-/Offline-Reopen- und Kontotrennungstests."
+      ],
+      "out_of_scope": [
+        "Keine APK-/Play-Store-Veröffentlichung und keine Änderungen am privaten Heimnetz."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-036",
+      "title": "App-/Protokoll- und IndexedDB-Upgrades ohne Queueverlust absichern",
+      "phase": "M3",
+      "role": "Frontend/Backend koordiniert",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-028",
+        "DSL-035"
+      ],
+      "acceptance": [
+        "AC-20",
+        "AC-40",
+        "AC-41"
+      ],
+      "scope": [
+        "Kontrollierten Shellwechsel und versionierte migrationsfähige Absichten/Umschläge integrieren.",
+        "Kein neuer Runtimecode in altem laufendem Bundlezustand; unterbrochene Migration/Updatefehler wiederaufnehmbar behandeln."
+      ],
+      "done": [
+        "Noch ausstehende alte Inhalte bleiben erhalten, lesbar und geordnet übertragbar oder sichtbar blockiert statt gelöscht.",
+        "Keine Pflicht zur unbegrenzten Bedienung jedes alten API-Binarys, aber kein Verwerfen unbestätigter Nutzerdaten."
+      ],
+      "tests": [
+        "Zwei aufeinanderfolgende Builds/Schemastände, Update bei Offline-Queue, Prozessabbruch und Wiederaufnahme in echten Browsern."
+      ],
+      "out_of_scope": [
+        "Keine stillen Protokolländerungen oder pauschaler Clear-Site-Data-Reset."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-037",
+      "title": "Client-Recovery bei wiederhergestellter Serverepoche implementieren",
+      "phase": "M3",
+      "role": "Frontend/Backend koordiniert",
+      "area": "sync",
+      "size": "M",
+      "dependencies": [
+        "DSL-028",
+        "DSL-036",
+        "DSL-044"
+      ],
+      "acceptance": [
+        "AC-20",
+        "AC-40",
+        "AC-41"
+      ],
+      "scope": [
+        "Epochwechsel mit Fencing alter Antworten, Vollbasis und kontrollierter Neuzuordnung unbestätigter Absichten unter frischem Writer abbilden.",
+        "Identitäten/Abhängigkeiten erhalten und alte größere Watermarks nicht blind fortsetzen."
+      ],
+      "done": [
+        "Keine falsche Up-to-date-Anzeige oder Queueverlust nach altem Backup.",
+        "Kein automatisches Rekonstruieren bereits bestätigter, nicht gesicherter Daten versprechen."
+      ],
+      "tests": [
+        "Realem Serverstand nach Restore plus größerem Clientcursor/ACK-Verlust und retained outbox; neue/alte Antworten vertauschen."
+      ],
+      "out_of_scope": [
+        "Keine Zero-RPO-/automatische Backup- oder verteilte Historienlösung."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-038",
+      "title": "Mehrclient-Fehlertraces und aktive Sync-Latenz automatisiert abnehmen",
+      "phase": "M3",
+      "role": "QA/Integration",
+      "area": "quality",
+      "size": "M",
+      "dependencies": [
+        "DSL-028",
+        "DSL-029",
+        "DSL-032",
+        "DSL-036"
+      ],
+      "acceptance": [
+        "AC-20",
+        "AC-21",
+        "AC-23",
+        "AC-24",
+        "AC-26",
+        "AC-27",
+        "AC-28",
+        "AC-34",
+        "AC-35",
+        "AC-36",
+        "AC-37",
+        "AC-40",
+        "AC-41",
+        "AC-42"
+      ],
+      "scope": [
+        "Zwei Konten, mehrere Browserkontexte und 10 Konten/5 aktive Clients mit realem Server und realer SQLite/IndexedDB prüfen.",
+        "ACK-Verlust plus intervenierendes Edit/Delete/Undo, Snapshot, Umordnung, Multitab und Reset/Logout als reproduzierbare Traces ausführen."
+      ],
+      "done": [
+        "Aktive lokale Änderung bis sichtbarem Zweitclient höchstens fünf Sekunden unter definierten Bedingungen; kein Perzentil statt Maximum einschmuggeln.",
+        "CI-Clientkontexte bleiben als synthetische Last gekennzeichnet; echte Geräteabnahme separat.",
+        "Fehlertrace belegt sowohl Serverzustand als auch erhaltene/abgebaute Queue und keine doppelten Effekte."
+      ],
+      "tests": [
+        "End-to-End-Netzwerksteuerung, echte Speicherung und Messprotokolle; keine komplett gemockte Happy-Path-Suite."
+      ],
+      "out_of_scope": [
+        "Keine Hintergrund-/VPN-Abnahme oder Ausweitung auf öffentliche Erreichbarkeit."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-039",
+      "title": "Sicherheit, Isolation und grundlegende Zugänglichkeit systematisch prüfen",
+      "phase": "M3",
+      "role": "QA/Review",
+      "area": "quality",
+      "size": "M",
+      "dependencies": [
+        "DSL-015",
+        "DSL-016",
+        "DSL-029",
+        "DSL-031",
+        "DSL-034",
+        "DSL-035"
+      ],
+      "acceptance": [
+        "AC-24",
+        "AC-30",
+        "AC-33",
+        "AC-39",
+        "AC-41"
+      ],
+      "scope": [
+        "Gezielte Fremdkonto-/ID-/CSRF-/Cookie-/Rate-Limit-/XSS-/Logprüfungen plus Fokus/Kontrast/nicht nur Farbe/reduzierte Bewegung ausführen.",
+        "Tatsächliche Befunde minimal beheben und Regressionstests ergänzen."
+      ],
+      "done": [
+        "Keine Secrets/privaten API-Caches oder Kontenleckage; Reauth löscht keine lokale Arbeit.",
+        "Zustände und Bedienelemente sind verständlich und fokussierbar; keine Zertifizierungsbehauptung."
+      ],
+      "tests": [
+        "Reale App-/Browser-Negativfälle, Quell-/Logscan und manuelle Fokusprüfung mit dokumentierten Grenzen."
+      ],
+      "out_of_scope": [
+        "Kein generischer Sicherheitsaudit anderer Dienste oder neue Auth-Features."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-040",
+      "title": "Galaxy-S25-PWA, Offline-Bedienung und Suchleistung nachweisen",
+      "phase": "M3",
+      "role": "QA mit Gerätezugang",
+      "area": "quality",
+      "size": "M",
+      "dependencies": [
+        "DSL-010",
+        "DSL-032",
+        "DSL-034",
+        "DSL-035",
+        "DSL-036",
+        "DSL-047"
+      ],
+      "acceptance": [
+        "AC-05",
+        "AC-20",
+        "AC-25",
+        "AC-29",
+        "AC-30"
+      ],
+      "scope": [
+        "Echte Vivaldi-Installation statt bloßem Homescreenlink, Standalone/Cold-Start, Offlinearbeit, Hard-Kill und Reconnect im Heimnetz prüfen.",
+        "10.000 lokal geladene Items/Headlines mit gemischten Längen bis 2.000 Zeichen und keine/wenige/viele Treffer messen."
+      ],
+      "done": [
+        "Mindestens 95 Prozent der Such-/Navigationsmessungen höchstens 100 ms; Ausreißer und Durchführung dokumentiert.",
+        "Echter Samsung Galaxy S25/Android 16/Vivaldi/Gboard wird benannt; kein Desktopwert als Ersatz.",
+        "Fehlschlag erzeugt konkrete Korrektur/Entscheidung, keine stille Bedien-/Leistungsabschwächung."
+      ],
+      "tests": [
+        "Geräteprotokoll und reproduzierbarer Messdatensatz, Eingabe bis sichtbarer Aktualisierung ohne versteckten Debounce."
+      ],
+      "out_of_scope": [
+        "Kein VPN-, Hintergrund-, iOS-/Safari- oder Store-Abnahmescope."
+      ],
+      "gate": "device",
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-041",
+      "title": "Gehärtete ARM64-App- und gegebenenfalls Proxyimages bauen und starten",
+      "phase": "M4",
+      "role": "Betrieb/CI",
+      "area": "operations",
+      "size": "M",
+      "dependencies": [
+        "DSL-021",
+        "DSL-035",
+        "DSL-043"
+      ],
+      "acceptance": [
+        "AC-31",
+        "AC-41"
+      ],
+      "scope": [
+        "Mehrstufigen reproduzierbaren Appbuild und bei Bedarf Caddy-DNS-Modulimage mit exakten Digests vorbereiten.",
+        "Nicht-root/read-only/cap_drop/No-new-privileges, eigene Schreibpfade, Log-/PID-/RAM-Budgets und Readiness testen."
+      ],
+      "done": [
+        "Exakter linux/arm64-Container läuft mit nativen SQLite-/Argon-Abhängigkeiten und persistiert nach Ersatz des Appcontainers.",
+        "Statische Assets/API korrekt ausgeliefert; unbekannte JS-/CSS-Pfade liefern nicht blind SPA-HTML.",
+        "Kein Host-Docker-Socket; falls lokal kein isolierter Builder verfügbar ist, reale CI-Nachweise statt umetikettierter Teiltests."
+      ],
+      "tests": [
+        "CI-Build und echter ARM64-Hardened-Run, Health, negative Assets, Migration/DB- und Restart-/Replace-Smoke."
+      ],
+      "out_of_scope": [
+        "Noch kein Push in Produktionsumgebung, neuer Hostdienst oder öffentliches Portbinding."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-042",
+      "title": "Validierungs-/Publish-CI und digestgepinnten deploy-Branch vorbereiten",
+      "phase": "M4",
+      "role": "Betrieb/CI",
+      "area": "operations",
+      "size": "M",
+      "dependencies": [
+        "DSL-007",
+        "DSL-038",
+        "DSL-039",
+        "DSL-041"
+      ],
+      "acceptance": [
+        "AC-31",
+        "AC-41"
+      ],
+      "scope": [
+        "PR-Validierung von geschütztem Main-Publish trennen; Actions/Lockfiles pinnen und nur nötige Jobrechte vergeben.",
+        "GHCR-Digests mittels getesteter Manifestlogik atomar für App/optional Proxy auf deploy übernehmen."
+      ],
+      "done": [
+        "Unvalidierte/unprotected-Main-Änderung publiziert nicht; Deploymanifest enthält echte geprüfte Digests statt Runtime-Placeholder.",
+        "Abhängige Runtime im Publishjob selbst eingerichtet, unerwartete Registryfehler führen fail-closed zum Abbruch.",
+        "Verfügbarkeit nötiger Repository-/Package-/Branchrechte geprüft; keine Schutzregeln automatisch abschwächen."
+      ],
+      "tests": [
+        "Manifesthelper mit gültigen/ungültigen/lookalike Digests, Workflow-Gates und echter autorisierter CI-Ausführung prüfen."
+      ],
+      "out_of_scope": [
+        "Keine Host-SSH-/Webhook-Deploymentautomation oder Privilegienausweitung ohne Freigabe."
+      ],
+      "gate": "approval",
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-043",
+      "title": "Private HTTPS-/DNS-01-Proxykonfiguration und Freigabepunkte vorbereiten",
+      "phase": "M4",
+      "role": "Betrieb",
+      "area": "operations",
+      "size": "M",
+      "dependencies": [
+        "DSL-007",
+        "DSL-011"
+      ],
+      "acceptance": [
+        "AC-29",
+        "AC-41"
+      ],
+      "scope": [
+        "Lokalen TLS-Proxy mit einer stabilen privaten Origin, geeignetem Zertifikat/Erneuerung und internem API-Upstream konfigurativ vorbereiten.",
+        "Bestehenden geeigneten Proxy bevorzugen, andernfalls Caddy samt passendem DNS-Modul; DNS-Anbieter, konkrete Origin und minimale Rechte explizit klären."
+      ],
+      "done": [
+        "Konfiguration ist validiert, private Netzgrenze ist nicht nur ein Frontend-WLAN-Schalter.",
+        "Keine Dream-Stream-Tunnelroute oder öffentliche Portfreigabe; kein globaler DNS-Key in Compose/Repo.",
+        "Hostname, lokales DNS, Portkonflikte, Zertifikatsdatenvolume und nötige Freigaben sind dokumentiert; reale Einrichtung folgt erst nach Genehmigung."
+      ],
+      "tests": [
+        "Statische Proxy-/Composeprüfung und isolierter TLS-/Upstream-Smoke; Produktions-DNS-/Zertifikatsänderungen nicht als getan behaupten."
+      ],
+      "out_of_scope": [
+        "Keine eigenmächtige Domain-/DNS-/VPN-/Router-/CA-/Portaineränderung und keine VPN-Einrichtung."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-044",
+      "title": "Nicht überschreibende SQLite-Sicherung und Restore-Wartung implementieren",
+      "phase": "M4",
+      "role": "Backend/Betrieb",
+      "area": "operations",
+      "size": "M",
+      "dependencies": [
+        "DSL-012",
+        "DSL-020",
+        "DSL-021"
+      ],
+      "acceptance": [
+        "AC-32",
+        "AC-40"
+      ],
+      "scope": [
+        "Konsistente Backup-API, temporäre Ausgabe/Integritätscheck und kollisionssichere Veröffentlichung implementieren.",
+        "Isolierte Wiederherstellung mit neuer Sync-Epoche und vollständigem Zustand einschließlich Tombstones/Writer-Daten bereitstellen."
+      ],
+      "done": [
+        "Backup überschreibt kein vorhandenes Backup unbeabsichtigt; kein Kopieren nur der laufenden DB ohne WAL-Konsistenz.",
+        "Manuelle Aufbewahrung ohne automatische Bereinigung; Restore aktiviert neue Historie erst konsistent und alter Umschlageingang darf sie wegen transaktionalem Epochenfencing nicht verändern.",
+        "Keine alte Imageversion als Rückwärtsmigration versprechen."
+      ],
+      "tests": [
+        "Echte SQLite-Dateien unter Writes, Kollisions-/Abbruch-/Integritätsfälle und Wiederherstellung in getrenntem Testverzeichnis."
+      ],
+      "out_of_scope": [
+        "Keine NAS-Freigabe, Produktionsdatenlöschung, automatische Zeitpläne oder realer Produktionsrestore."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-045",
+      "title": "Backup-/Restore-/Epochwechsel als integrierten Fehlerpfad testen",
+      "phase": "M4",
+      "role": "QA/Integration",
+      "area": "quality",
+      "size": "M",
+      "dependencies": [
+        "DSL-037",
+        "DSL-041",
+        "DSL-044"
+      ],
+      "acceptance": [
+        "AC-20",
+        "AC-31",
+        "AC-32",
+        "AC-40",
+        "AC-41"
+      ],
+      "scope": [
+        "Datenbank in separatem Stack sichern, nach weiteren Änderungen auf älteren Stand restaurieren und Clients mit größeren Cursorn/Watermarks anbinden.",
+        "Retained unbestätigte Arbeit, atomare Basisübernahme und Fencing alter Antworten nachweisen."
+      ],
+      "done": [
+        "Benutzer/Streams/Ordnung/Zeiten und minimale Replaymetadaten sind wieder nutzbar; kein falsches aktuell oder Queueverlust.",
+        "Verlust bereits bestätigter Post-Backup-Daten wird als Recovery-Point-Grenze sichtbar, nicht erfunden rekonstruiert."
+      ],
+      "tests": [
+        "Tatsächlicher Container-/Dateirestore und Browser-/API-Integration mit ACK-Verlust vor/nach Backup.",
+        "Alten Request zurückhalten, Backup restaurieren/Epoche wechseln, alten Request zustellen: keine Domain-, Revisions- oder Watermarkänderung."
+      ],
+      "out_of_scope": [
+        "Keine Ausführung gegen laufende echte Produktivdaten oder Zero-RPO-Zusage."
+      ],
+      "gate": null,
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-046",
+      "title": "Geprüfte Betriebs-, Backup- und Rollbackanleitungen in Notion ablegen",
+      "phase": "M4",
+      "role": "Dokumentation/Betrieb",
+      "area": "documentation",
+      "size": "S",
+      "dependencies": [
+        "DSL-043",
+        "DSL-044",
+        "DSL-045"
+      ],
+      "acceptance": [
+        "AC-32"
+      ],
+      "scope": [
+        "Aus tatsächlich geprüften Abläufen Runbooks für Start/Health, Backup/Restore, Passwortreset, Schema-/Digestrollback und Datenpfade erstellen.",
+        "Konsolidierten Stand im eigenen Notion-Projektabschnitt veröffentlichen und exakt zurücklesen."
+      ],
+      "done": [
+        "Befehle/Versionen/Pfade existieren und stimmen mit Prüfungen; private Daten und Secrets nicht enthalten.",
+        "Rollbackgrenzen, Zuständigkeiten und fehlende Freigaben klar; keine theoretische Anleitung als bestandener Restoretest.",
+        "Notion-Updates nur signifikant, mit Ziel-IDs und Verifikationsnachweis."
+      ],
+      "tests": [
+        "Anleitung in isolierter Umgebung nachvollziehen, Links/Referenzen und Notion-Read-back vollständig prüfen."
+      ],
+      "out_of_scope": [
+        "Keine ungeprüfte Kopie der Certificate-Platform-/Immich-Befehle oder automatische Backupbereinigung."
+      ],
+      "gate": null,
+      "priority": "P1"
+    },
+    {
+      "id": "DSL-047",
+      "title": "Privates Staging nach ausdrücklicher Infrastrukturfreigabe bereitstellen",
+      "phase": "M4",
+      "role": "Autorisierter Betrieb",
+      "area": "operations",
+      "size": "M",
+      "dependencies": [
+        "DSL-011",
+        "DSL-042",
+        "DSL-043",
+        "DSL-046"
+      ],
+      "acceptance": [
+        "AC-29",
+        "AC-31",
+        "AC-41"
+      ],
+      "scope": [
+        "Freigegebenen eigenen Stack, SSD-Volume, private Origin und Registry-/Portainerzugriffe auf bestehendem Host einrichten.",
+        "Vorherigen Zustand festhalten, bestehende Dienste erhalten und Reversibilität/Health/Datenerhalt prüfen."
+      ],
+      "done": [
+        "Host-/DNS-/Zertifikats-/Packagefreigaben liegen vor; eng begrenzte Secrets nur im vorgesehenen Secretmechanismus.",
+        "Echte private HTTPS-Origin ist auf dem Telefon vertrauenswürdig und außerhalb des erlaubten Netzes kein öffentlicher Appzugriff.",
+        "Neustart/Containerersatz erhält Daten; keine Produktionsreife oder automatische Freigabe aus gesundem Healthcheck ableiten."
+      ],
+      "tests": [
+        "Read-back von Stack/Digests/Health/Origin/Volume und externe Nichterreichbarkeit; echte Hostressourcen dokumentieren."
+      ],
+      "out_of_scope": [
+        "Kein ungefragtes öffentliches Deployment, fremder Volumenzugriff oder neuer VPN-Scope."
+      ],
+      "gate": "approval",
+      "priority": "P0"
+    },
+    {
+      "id": "DSL-048",
+      "title": "MVP-Abnahme mit vollständiger AC-Matrix und Freigabebericht abschließen",
+      "phase": "M4",
+      "role": "QA/Integration",
+      "area": "quality",
+      "size": "M",
+      "dependencies": [
+        "DSL-038",
+        "DSL-039",
+        "DSL-040",
+        "DSL-045",
+        "DSL-046",
+        "DSL-047"
+      ],
+      "acceptance": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19",
+        "AC-20",
+        "AC-21",
+        "AC-22",
+        "AC-23",
+        "AC-24",
+        "AC-25",
+        "AC-26",
+        "AC-27",
+        "AC-28",
+        "AC-29",
+        "AC-30",
+        "AC-31",
+        "AC-32",
+        "AC-33",
+        "AC-34",
+        "AC-35",
+        "AC-36",
+        "AC-37",
+        "AC-38",
+        "AC-39",
+        "AC-40",
+        "AC-41",
+        "AC-42"
+      ],
+      "scope": [
+        "Alle 42 ACs mit konkretem Test-/Geräte-/Betriebsnachweis oder offenem Befund zusammenführen.",
+        "10 Konten/5 aktive Geräte, aktive Fünf-Sekunden-Synchronisierung und private Nutzung im vereinbarten Rahmen abnehmen."
+      ],
+      "done": [
+        "Kein Akzeptanzfall stillschweigend übersprungen oder durch Mock/Emulation ersetzt; verbleibende Blocker verhindern Freigabe.",
+        "Unabhängiges Review, versionierter Stand, Rückfallplan und aktualisierte Notion-Dokumente vorhanden.",
+        "Produktions-/Umsetzungsfreigabe erfolgt nur durch die zuständige autorisierte Instanz, nicht durch einen Leaf-Agenten."
+      ],
+      "tests": [
+        "Komplette AC-01 bis AC-42, echte Geräte-/Last-/Restoreberichte und überprüfter GitHub-/Notion-Zustand."
+      ],
+      "out_of_scope": [
+        "Keine Bilder, Sharing, Mehrstream-UI, KI, Erinnerungen, Dark Mode, Hintergrund- oder VPN-Abnahme."
+      ],
+      "gate": "device",
+      "priority": "P0"
+    }
+  ]
+}
