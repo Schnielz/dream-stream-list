@@ -133,10 +133,11 @@
       "acceptance": [],
       "scope": [
         "npm-Workspaces für apps/api, apps/web und packages/contracts mit kompatiblen, gepinnten Toolchains vorbereiten.",
-        "Strict TypeScript, Format/Lint, Vitest bzw. offiziell unterstützten Angular-Testadapter und Playwright-Grundkonfiguration einrichten."
+        "Strict TypeScript, Format/Lint, Vitest bzw. offiziell unterstützten Angular-Testadapter und Playwright-Grundkonfiguration einrichten.",
+        "Vor Angular-Scaffolding offizielle angular-new-app/angular-developer Skills aus angular/skills projektlokal mit exaktem Upstream-Commit, vollständigen Referenzen und Lizenz einbinden; keine globale Installation."
       ],
       "done": [
-        "Ein frischer Checkout lässt sich mit Lockfile reproduzierbar installieren und bauen; tatsächlich vorhandene Skripte sind in AGENTS.md dokumentiert.",
+        "Ein frischer Checkout lässt sich mit Lockfile reproduzierbar installieren und bauen; ausführbare Skripte stehen in README/package.json, AGENTS.md verweist ohne Statusliste darauf.",
         "Kleine reale Toolchain-Smokes bestehen; leere Testläufe werden nicht als Featurebeweis ausgegeben."
       ],
       "tests": [
@@ -161,7 +162,8 @@
       "acceptance": [],
       "scope": [
         "AGENTS.md nach docs/AGENT-WORKFLOW.md erstellen: Kontextpriorität, API-first, TDD, kleine Diffs, Rollen, reale Nachweise und Schutz bestehender Systeme.",
-        "Geplante und ausführbare Kommandos klar unterscheiden; nach Workspace-Bootstrap tatsächliche Kommandos ergänzen."
+        "Keine Statusdetails, Fortschrittslisten oder aktuellen Taskfreigaben in AGENTS.md; Status liegt im GitHub-Tracker, Befehle in README/package.json.",
+        "DoD um bedingte Pflege erwähnenswerter Learnings in Skills/AGENTS.md erweitern; Architekturentscheidungen als einzelne Markdown-ADRs mit explizit referenzierten Instructions erfassen."
       ],
       "done": [
         "Root-Regeln sind vollständig lesbar, höchstens 8.000 Zeichen und enthalten die drei Eskalationsfälle sowie keine Deployment-/Rechtefreigabe.",
@@ -223,6 +225,8 @@
       ],
       "done": [
         "Vier valide Skills mit relativen Referenzen und ehrlicher Unterscheidung von Mock, CI, Emulation und echtem Telefon.",
+        "Frontend-Skill verweist auf offizielle angular-developer/angular-new-app Skills, statt Angular-Grundwissen zu duplizieren; Versionsbindung und Upstream-Provenienz bleiben erhalten.",
+        "Skills beschreiben die bedingte Learnings-/AGENTS.md-Pflege als DoD, ohne Statuslogs oder erzwungene bedeutungslose Änderungen.",
         "Keine erfundenen Testbefehle, blinden Auto-Merges, globale Profiländerungen oder unabhängigen Reviewclaims des Autors."
       ],
       "tests": [
@@ -248,7 +252,8 @@
       "acceptance": [],
       "scope": [
         ".github/agents/backend-developer.agent.md, frontend-developer.agent.md und independent-reviewer.agent.md mit Persona, Scope, Tools, Skill-Auswahl und Handoff anlegen.",
-        "GitHub-Format plus explizite Hermes-Übergabe dokumentieren; keine automatische Hermes-Discovery oder Copilot-Lizenz voraussetzen."
+        "GitHub-Format plus explizite Hermes-Übergabe dokumentieren; keine automatische Hermes-Discovery oder Copilot-Lizenz voraussetzen.",
+        "Frontend-Rolle lädt offizielle Angular-Skills und Projektregeln; Architektur-Instructions und relevante ADRs werden bei Delegation ausdrücklich übergeben."
       ],
       "done": [
         "Backend und Frontend besitzen ausführbare Rollenbeschreibungen; Reviewer ist unabhängiger Kontext ohne Source-Edit-Auftrag.",
@@ -277,6 +282,7 @@
       "acceptance": [],
       "scope": [
         "Validator für Profile/Skill-Frontmatter, Namen, Referenzen und Pflichtabschnitte ergänzen.",
+        "Offizielle Angular-Upstream-Metadaten zulassen; fehlende ADR-/Instruction-Verweise, Statusdetails in Root-AGENTS.md und fehlende Learnings-Prüfung im Handoff erkennen.",
         "Issue-/PR-Templates, Definition of Ready/Done, Worktree-Konvention und zweistufiges unabhängiges Review abbilden."
       ],
       "done": [
@@ -310,7 +316,8 @@
       ],
       "scope": [
         "packages/contracts als Quelle für Endpunkte, Request-/Response-Schemata, Envelope/Befehle, Fehler, Cursor/Epoche und Validierung implementieren.",
-        "Kompatiblen JSON-Schema-/OpenAPI-Dialekt bewusst wählen und mit Fastify-Validierung abgleichen; keine parallel gepflegten DTOs."
+        "Kompatiblen JSON-Schema-/OpenAPI-Dialekt bewusst wählen und mit Fastify-Validierung abgleichen; keine parallel gepflegten DTOs.",
+        "Dialekt-, Versionierungs- und Kompatibilitätsentscheidung als eigene ADR in docs/adr dokumentieren und Vertrag/Tests/Issue verknüpfen."
       ],
       "done": [
         "Create/Put/Delete/Restore/ManualOrder und Auth-/Pull-Verträge haben positive/negative Beispiele und unveränderliche Feldregeln.",
