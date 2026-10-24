@@ -82,6 +82,53 @@ class AgentRulesTests(unittest.TestCase):
         for required in ['globale Hermes', 'öffentlichen Cloudflare', 'Leaf-Agenten']:
             self.assertIn(required, self.rules())
 
+    def test_backend_api_and_sync_skills_are_actionable_and_guard_invariants(self):
+        required = {
+            'dsl-api-first': [
+                'packages/contracts', 'API-first', 'Wire', 'Fehler', 'Drift',
+                'kein pauschales Stream-Upsert', 'npm run test:unit',
+            ],
+            'dsl-backend-dev': [
+                'SQLite', 'Transaktion', 'Autorisierung', 'Migration',
+                'keine Hash-/Netzwerkarbeit unter DB-Schreiblock',
+                'kein pauschales Stream-Upsert', 'npm run test:unit',
+            ],
+            'dsl-sync-failure-tests': [
+                'ACK', 'Retry', 'Undo', 'Tombstone', 'Snapshot',
+                'kein TTL-Dedup', 'Feld-Merge', 'kein pauschales Stream-Upsert',
+                'npm run test:unit',
+            ],
+        }
+        for name, phrases in required.items():
+            with self.subTest(skill=name):
+                path = ROOT / '.agents' / 'skills' / name / 'SKILL.md'
+                self.assertTrue(path.is_file(), path)
+                text = path.read_text()
+                self.assertTrue(text.startswith('---\n'))
+                self.assertRegex(text, rf'(?m)^name: {re.escape(name)}$')
+                self.assertRegex(text, r'(?m)^description: .+\.$')
+                for heading in ['## Wann verwenden', '## Ablauf', '## Pitfalls', '## Verifikation']:
+                    self.assertIn(heading, text)
+                for phrase in phrases:
+                    self.assertIn(phrase, text)
+                for link in re.findall(r'\[[^\]]+\]\(([^)]+)\)', text):
+                    if '://' not in link and not link.startswith('#'):
+                        self.assertTrue((path.parent / link.split('#')[0]).is_file(), (path, link))
+
+    def test_backend_skill_selection_examples_are_positive_and_negative(self):
+        api = (ROOT / '.agents/skills/dsl-api-first/SKILL.md').read_text()
+        backend = (ROOT / '.agents/skills/dsl-backend-dev/SKILL.md').read_text()
+        sync = (ROOT / '.agents/skills/dsl-sync-failure-tests/SKILL.md').read_text()
+        self.assertIn('Verwenden bei', api)
+        self.assertIn('Nicht verwenden für', api)
+        self.assertIn('Verwenden bei', backend)
+        self.assertIn('Nicht verwenden für', backend)
+        self.assertIn('Verwenden bei', sync)
+        self.assertIn('Nicht verwenden für', sync)
+        self.assertIn('PUT_CONTENT', api)
+        self.assertIn('GET /health', backend)
+        self.assertIn('ACK-Verlust', sync)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
