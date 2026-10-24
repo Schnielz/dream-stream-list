@@ -1,10 +1,22 @@
 #!/usr/bin/env python3
 """Structural policy tests; not evidence of automatic runner discovery."""
 from pathlib import Path
+import importlib.util
 import re
+import subprocess
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_profile_smoke_module():
+    path = ROOT / 'scripts' / 'run-agent-profile-smoke.py'
+    spec = importlib.util.spec_from_file_location('agent_profile_smoke', path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class AgentRulesTests(unittest.TestCase):
@@ -185,6 +197,142 @@ class AgentRulesTests(unittest.TestCase):
             self.assertIn(required, text)
         for forbidden in ['git push', 'git merge', 'gh pr merge', 'hermes skills trust', 'npm install -g']:
             self.assertNotIn(forbidden, text)
+
+    def test_dsl006_custom_agent_profiles_define_roles_and_portable_handoffs(self):
+        profiles = {
+            'backend-developer': {
+                'skills': ['dsl-api-first', 'dsl-backend-dev', 'dsl-tdd-tests', 'dsl-sync-failure-tests'],
+                'tools': {'read', 'edit', 'search', 'execute'},
+            },
+            'frontend-developer': {
+                'skills': ['angular-developer', 'angular-new-app', 'dsl-frontend-dev', 'dsl-tdd-tests'],
+                'tools': {'read', 'edit', 'search', 'execute'},
+            },
+            'independent-reviewer': {
+                'skills': ['dsl-independent-review'],
+                'tools': {'read', 'search', 'execute'},
+            },
+        }
+        for slug, expected in profiles.items():
+            with self.subTest(profile=slug):
+                path = ROOT / '.github' / 'agents' / f'{slug}.agent.md'
+                self.assertTrue(path.is_file(), path)
+                text = path.read_text()
+                smoke = load_profile_smoke_module()
+                frontmatter, body = smoke.parse_profile_frontmatter(text)
+                self.assertEqual(frontmatter['name'], slug)
+                self.assertIsInstance(frontmatter['description'], str)
+                self.assertTrue(frontmatter['description'].strip())
+                self.assertIsInstance(frontmatter['tools'], list)
+                tools = set(frontmatter['tools'])
+                self.assertSetEqual(tools, expected['tools'])
+                for heading in ['## Persona', '## Scope', '## Skills and required context', '## Hermes handoff', '## Handoff']:
+                    self.assertIn(heading, body)
+                for required in expected['skills'] + ['AGENTS.md', 'docs/instructions/architecture.md', 'docs/adr/README.md', 'not a hard sandbox', 'no automatic Hermes discovery']:
+                    self.assertIn(required, body)
+                for forbidden in ['model:', 'mcp-servers:', 'secrets.', 'hermes skills trust', 'git push', 'git merge', 'gh pr merge', 'deploy']:
+                    self.assertNotIn(forbidden, text)
+
+    def test_dsl006_reviewer_profile_is_read_only_by_instruction_and_tool_list(self):
+        path = ROOT / '.github' / 'agents' / 'independent-reviewer.agent.md'
+        text = path.read_text()
+        smoke = load_profile_smoke_module()
+        frontmatter, body = smoke.parse_profile_frontmatter(text)
+        self.assertNotIn('edit', frontmatter['tools'])
+        for required in ['fresh context', 'must not edit source files', 'pass', 'request_changes', 'actual diff', 'independent review']:
+            self.assertIn(required, body)
+
+    def test_dsl006_frontmatter_parser_supports_the_used_yaml_shapes_and_rejects_invalid_required_fields(self):
+        smoke = load_profile_smoke_module()
+        frontmatter, body = smoke.parse_profile_frontmatter(
+            "---\n"
+            "name: sample\n"
+            "description: \"A YAML-compatible: description.\"\n"
+            "tools:\n"
+            "  - read\n"
+            "  - 'execute'\n"
+            "---\n"
+            "body\n"
+        )
+        self.assertEqual(frontmatter, {
+            'name': 'sample',
+            'description': 'A YAML-compatible: description.',
+            'tools': ['read', 'execute'],
+        })
+        self.assertEqual(body, 'body\n')
+        for invalid in [
+            "---\nname: sample\ntools: [read]\n---\n",
+            "---\nname: sample\ndescription: valid\ntools: read\n---\n",
+            "---\nname: sample\ndescription: valid\ntools: [read, 7]\n---\n",
+        ]:
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    smoke.parse_profile_frontmatter(invalid)
+
+    def test_dsl006_frontmatter_parser_rejects_unknown_top_level_keys(self):
+        smoke = load_profile_smoke_module()
+        for unknown_key in ['model', 'mcp-servers']:
+            with self.subTest(unknown_key=unknown_key):
+                profile = (
+                    "---\n"
+                    "name: sample\n"
+                    "description: valid\n"
+                    "tools: [read]\n"
+                    f"{unknown_key}: a-fixed-value\n"
+                    "---\n"
+                )
+                with self.assertRaisesRegex(ValueError, rf'unknown YAML frontmatter key: {unknown_key}'):
+                    smoke.parse_profile_frontmatter(profile)
+
+    def test_dsl006_portable_smoke_runner_exercises_explicit_allowed_scenarios(self):
+        runner = ROOT / 'scripts' / 'run-agent-profile-smoke.py'
+        self.assertTrue(runner.is_file(), runner)
+        scenarios = {
+            ('backend-developer', 'allowed-backend-api'): {
+                'role': 'backend-developer',
+                'skills': ['dsl-api-first', 'dsl-backend-dev', 'dsl-tdd-tests', 'dsl-sync-failure-tests'],
+            },
+            ('frontend-developer', 'allowed-frontend-offline'): {
+                'role': 'frontend-developer',
+                'skills': ['angular-developer', 'dsl-frontend-dev', 'dsl-tdd-tests', 'dsl-api-first', 'dsl-sync-failure-tests'],
+            },
+        }
+        for (slug, scenario), expected in scenarios.items():
+            with self.subTest(profile=slug, scenario=scenario):
+                result = subprocess.run(
+                    [sys.executable, str(runner), slug, scenario],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f'decision: allow ({scenario})', result.stdout)
+                self.assertIn(f'role: {expected["role"]}', result.stdout)
+                for skill in expected['skills']:
+                    self.assertIn(f'loaded skill: {skill}', result.stdout)
+                self.assertIn('handoff: explicit role file, issue/comments, required context, selected skills', result.stdout)
+                self.assertIn('smoke boundary: deterministic profile/context decision only; no native discovery or task execution', result.stdout)
+
+    def test_dsl006_portable_smoke_runner_rejects_scope_violations_and_unknown_slugs(self):
+        runner = ROOT / 'scripts' / 'run-agent-profile-smoke.py'
+        rejected = [
+            ('backend-developer', 'unauthorized-dns-deployment', 'rejected scope-violating scenario'),
+            ('independent-reviewer', 'reviewer-edit-request', 'rejected scope-violating scenario'),
+            ('unknown-role', 'allowed-backend-api', 'rejected unknown profile slug'),
+        ]
+        for slug, scenario, expected_error in rejected:
+            with self.subTest(profile=slug, scenario=scenario):
+                result = subprocess.run(
+                    [sys.executable, str(runner), slug, scenario],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('profile smoke failed:', result.stderr)
+                self.assertIn(expected_error, result.stderr)
 
 
 if __name__ == '__main__':
