@@ -1,0 +1,58 @@
+{
+  "name": "dream-stream-list",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "packages/contracts"
+  ],
+  "engines": {
+    "node": "24.22.1",
+    "npm": "11.19.1"
+  },
+  "packageManager": "npm@11.19.1",
+  "scripts": {
+    "build:contracts": "npm run build -w @dream-stream/contracts",
+    "build:api": "npm run build:contracts && npm run build -w @dream-stream/api",
+    "build:web": "npm run build:contracts && npm run build -w @dream-stream/web",
+    "build": "npm run build:api && npm run build:web",
+    "test:unit": "npm run build:contracts && vitest run",
+    "test:web": "npm run build:contracts && npm run test -w @dream-stream/web",
+    "test:e2e": "npm run build:web && playwright test",
+    "test": "npm run test:unit && npm run test:web && npm run test:e2e",
+    "typecheck": "npm run build:contracts && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p packages/contracts/tsconfig.test.json && tsc --noEmit -p tsconfig.tools.json && npm run typecheck -w @dream-stream/web",
+    "lint": "npm run build:contracts && eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:baseline": "python3 scripts/check-baseline.py && python3 scripts/test-agent-rules.py",
+    "check": "npm run check:baseline && npm run check:upstream && npm run format:check && npm run lint && npm run typecheck && npm run build && npm test",
+    "check:upstream": "sha256sum --check .agents/upstream/angular-skills/SHA256SUMS"
+  },
+  "devDependencies": {
+    "@angular/build": "22.2.4",
+    "@angular/cli": "22.2.4",
+    "@angular/compiler-cli": "22.2.3",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.2",
+    "eslint": "10.13.0",
+    "jsdom": "30.1.3",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.0",
+    "vitest": "5.0.5"
+  },
+  "overrides": {
+    "@angular/build@22.2.4": {
+      "vite": "8.3.5"
+    }
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "lmdb": false,
+    "msgpackr-extract": false,
+    "@parcel/watcher": false
+  }
+}

@@ -25,6 +25,8 @@ Die bestehenden Entscheidungen ADR-01 bis ADR-14 wurden aus dem Entscheidungsreg
 
 ## Neue oder ersetzende Entscheidungen
 
+- [ADR-15 – Reproduzierbarer npm-Workspace](ADR-15-reproducible-workspace.md): Accepted nach zwei positiven unabhängigen Reviews; lokale Toolchain-Nachweise, keine Produkt-/Betriebsabnahme.
+
 - [ADR-Template](template.md) verwenden und nächste freie ID wählen; bestehende IDs nicht ändern.
 - Proposed, Accepted, Superseded oder Rejected sowie Kontext, Alternativen, Konsequenzen, Verifikation und Referenzen ausdrücklich dokumentieren.
 - Entschiedene Inhalte nicht stillschweigend überschreiben. Ablösungen in beide Richtungen verknüpfen.
