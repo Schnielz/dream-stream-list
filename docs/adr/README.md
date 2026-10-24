@@ -1,0 +1,32 @@
+# Architekturentscheidungen (ADRs)
+
+Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickler und Agenten. Vor architekturrelevanten Änderungen die [Architektur-Instructions](../instructions/architecture.md) und die betroffenen ADRs lesen.
+
+## Baseline
+
+Die bestehenden Entscheidungen ADR-01 bis ADR-14 wurden aus dem Entscheidungsregister des unveränderten Architekturentwurfs 0.2 übernommen. Ihre ID und Bedeutung bleiben erhalten. Entwurfsentscheidung ist nicht gleich implementierte oder abgenommene Funktion; technische Gates bleiben in den jeweiligen Nachweisen/Issues sichtbar.
+
+| ADR | Entscheidung |
+|---|---|
+| [ADR-01](ADR-01-modular-monolith.md) | Ein modularer Node-/Fastify-Prozess mit statischem Angular-Build |
+| [ADR-02](ADR-02-sqlite-wal.md) | SQLite/WAL auf lokalem SSD-Speicher |
+| [ADR-03](ADR-03-streams-memberships.md) | Stream und Mitgliedschaft als eigene Entitäten |
+| [ADR-04](ADR-04-separate-sync-commands.md) | Getrennte Inhalts-, Existenz- und Ordnungsbefehle |
+| [ADR-05](ADR-05-current-state-deltas.md) | Current-State-Deltas mit Revisionen |
+| [ADR-06](ADR-06-permanent-replay-metadata.md) | Permanente minimale Tombstones und Schreiber-Watermarks |
+| [ADR-07](ADR-07-durable-local-intents.md) | Durable lokale Absichten und immutable Versandumschläge |
+| [ADR-08](ADR-08-held-delete-explicit-undo.md) | Gehaltene Löschung getrennt von versandfertiger Queue, Undo als ausdrückliches Restore |
+| [ADR-09](ADR-09-active-polling.md) | Einsekündiges aktives Polling und sofortiger Upload |
+| [ADR-10](ADR-10-private-https-origin.md) | Eine stabile private HTTPS-Origin für PWA und API |
+| [ADR-11](ADR-11-worker-search-variable-viewport.md) | Lokale Worker-Suche und variable Listenfensterung |
+| [ADR-12](ADR-12-cookie-auth-security.md) | Cookie-Sessions, Argon2id, CSRF-/Origin-Schutz und serverseitige Autorisierung |
+| [ADR-13](ADR-13-arm64-digest-gitops.md) | Ein digestgepinntes ARM64-Appimage per bestehendem GitOps-Muster |
+| [ADR-14](ADR-14-manual-backup-restore-epoch.md) | Manuelle konsistente Backups, getesteter Restore mit neuer Sync-Epoche |
+
+## Neue oder ersetzende Entscheidungen
+
+- [ADR-Template](template.md) verwenden und nächste freie ID wählen; bestehende IDs nicht ändern.
+- Proposed, Accepted, Superseded oder Rejected sowie Kontext, Alternativen, Konsequenzen, Verifikation und Referenzen ausdrücklich dokumentieren.
+- Entschiedene Inhalte nicht stillschweigend überschreiben. Ablösungen in beide Richtungen verknüpfen.
+- Spezifikationsänderungen und nötige Rechte separat klären; ein ADR schafft keine zusätzliche Befugnis.
+- Kein Fortschrittslog in AGENTS.md; Projektstatus und Umsetzung bleiben im GitHub-Tracker.
