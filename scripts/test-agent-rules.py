@@ -129,6 +129,63 @@ class AgentRulesTests(unittest.TestCase):
         self.assertIn('GET /health', backend)
         self.assertIn('ACK-Verlust', sync)
 
+    def skill(self, name):
+        path = ROOT / '.agents' / 'skills' / name / 'SKILL.md'
+        self.assertTrue(path.is_file(), path)
+        return path, path.read_text()
+
+    def test_dsl005_skills_have_valid_frontmatter_sections_and_local_links(self):
+        names = ('dsl-frontend-dev', 'dsl-tdd-tests', 'dsl-independent-review', 'dsl-release-safety')
+        for name in names:
+            with self.subTest(skill=name):
+                path, text = self.skill(name)
+                self.assertTrue(text.startswith('---\n'))
+                frontmatter, separator, body = text[4:].partition('\n---\n')
+                self.assertTrue(separator, 'frontmatter must close before the body')
+                self.assertIsNotNone(re.search(rf'^name: {re.escape(name)}$', frontmatter, re.M))
+                description = re.search(r'^description: (.+)$', frontmatter, re.M)
+                self.assertIsNotNone(description)
+                self.assertLessEqual(len(description.group(1).strip('"')), 60)
+                self.assertTrue(description.group(1).rstrip().endswith('.'))
+                for heading in ['## When to Use', '## Procedure', '## Pitfalls', '## Verification']:
+                    self.assertIn(heading, body)
+                for link in re.findall(r'\[[^\]]+\]\(([^)]+)\)', text):
+                    if '://' not in link and not link.startswith('#'):
+                        self.assertTrue((path.parent / link.split('#')[0]).is_file(), (name, link))
+
+    def test_dsl005_frontend_skill_keeps_angular_provenance_and_evidence_limits(self):
+        _, text = self.skill('dsl-frontend-dev')
+        for required in [
+            '../angular-developer/SKILL.md',
+            '../angular-new-app/SKILL.md',
+            '../../upstream/angular-skills/PROVENANCE.md',
+            '../../../docs/adr/ADR-07-durable-local-intents.md',
+            '../../../docs/adr/ADR-11-worker-search-variable-viewport.md',
+            'IndexedDB', 'Dexie', 'Mock', 'Emulation', 'Galaxy S25',
+            'npm run test:web', 'npm run test:e2e', 'npm run build:web',
+        ]:
+            self.assertIn(required, text)
+        self.assertIn('not a real-phone proof', text)
+
+    def test_dsl005_tdd_skill_requires_observed_red_green_and_real_scripts(self):
+        _, text = self.skill('dsl-tdd-tests')
+        for required in ['RED', 'GREEN', 'REFACTOR', 'observed', 'npm run test:unit', 'npm run test:web', 'npm run test:e2e', 'npm run typecheck', 'npm run lint']:
+            self.assertIn(required, text)
+        self.assertIn('Do not invent', text)
+
+    def test_dsl005_reviewer_skill_requires_independent_evidence(self):
+        _, text = self.skill('dsl-independent-review')
+        for required in ['fresh context', 'actual diff', 'pass', 'request_changes', 'author', 'same diff', 'npm run check:baseline']:
+            self.assertIn(required, text)
+        self.assertIn('must not claim an independent review', text)
+
+    def test_dsl005_release_skill_has_private_arm64_backup_and_authorization_gates(self):
+        _, text = self.skill('dsl-release-safety')
+        for required in ['ARM64', 'digest', 'private HTTPS', 'Backup', 'Restore', 'DNS', 'Nils', 'read-back', 'not a deployment proof']:
+            self.assertIn(required, text)
+        for forbidden in ['git push', 'git merge', 'gh pr merge', 'hermes skills trust', 'npm install -g']:
+            self.assertNotIn(forbidden, text)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
