@@ -1,6 +1,6 @@
 # ADR-16 – JSON-Schema-draft-07-Verträge mit Fastify-Ajv
 
-**Status:** Proposed  
+**Status:** Accepted  
 **Datum:** 2026-10-25  
 **Entscheidungsgrundlage:** DSL-008 / GitHub #9, Spezifikation 1.3 (AC-22, AC-33, AC-34), Sync-Protokoll 0.2, Fastify 5.12.7 im Workspace  
 **Supersedes / Superseded by:** keine; ergänzt ADR-01 sowie ADR-04 bis ADR-08
@@ -38,7 +38,7 @@ Schema-Validierung kann Regeln über gespeicherten Zustand nicht alleine beweise
 
 Tatsächlich ausgeführt werden in DSL-008 Unit-Tests, die jede Route mit Ajv-kompatiblen draft-07-Schemas kompilieren und deren positive/negative Beispiele prüfen. Sie prüfen Passwortgrenzen einschließlich eines Leerzeichens, Schema-Ausschluss zusätzlicher Felder, vollständigen Item-Inhalt, getrennte Befehlsvarianten und Stringserialisierung einer Zahl oberhalb der sicheren JavaScript-Integergrenze.
 
-Noch erforderlich sind unabhängiges Architekturreview für diesen Proposed-Status sowie spätere serverseitige Route-/Autorisierungs-/Persistenz- und echte Sync-Fehlerketten. Diese ADR ist weder ein Endpointnachweis noch eine Migration bestehender gespeicherter Clientdaten.
+Die Umsetzung und ADR wurden in zwei unabhängigen Reviewrunden geprüft; nach der Korrekturrunde bestanden beide der endgültige vollständige Projektcheck und das zweite unabhängige Review. Nils hat diese Entscheidung am 25. Oktober 2026 akzeptiert. Weiterhin erforderlich sind spätere serverseitige Route-/Autorisierungs-/Persistenz- und echte Sync-Fehlerketten. Diese ADR ist weder ein Endpointnachweis noch eine Migration bestehender gespeicherter Clientdaten.
 
 ## Referenzen
 
