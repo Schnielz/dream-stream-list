@@ -1,0 +1,819 @@
+import Database from 'better-sqlite3';
+
+export type DatabaseConnection = Database.Database;
+
+export interface Migration {
+  readonly version: number;
+  readonly name: string;
+  apply(database: DatabaseConnection): void;
+}
+
+export interface OpenStorageOptions {
+  readonly databasePath: string;
+  readonly migrations?: readonly Migration[];
+}
+
+export interface CreateUserWithStandardStreamInput {
+  readonly userId: string;
+  readonly username: string;
+  readonly usernameNormalized: string;
+  readonly passwordHash: string;
+  readonly streamId: string;
+  readonly createdAt: string;
+}
+
+export interface CreateOwnedStreamInput {
+  readonly streamId: string;
+  readonly ownerUserId: string;
+  readonly createdAt: string;
+}
+
+export interface CreatedUserWithStandardStream {
+  readonly userId: string;
+  readonly streamId: string;
+}
+
+export type StorageTable =
+  'entries' | 'stream_members' | 'streams' | 'sync_writers' | 'users';
+
+export class StorageSchemaError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StorageSchemaError';
+  }
+}
+
+const migrationOne: Migration = {
+  version: 1,
+  name: 'initial-storage-schema',
+  apply(database) {
+    database.exec(`
+      CREATE TABLE schema_meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        schema_version INTEGER NOT NULL CHECK (schema_version >= 0),
+        protocol_version TEXT NOT NULL,
+        sync_epoch TEXT NOT NULL
+      );
+
+      INSERT INTO schema_meta (id, schema_version, protocol_version, sync_epoch)
+      VALUES (1, 0, '0.2', 'initial-epoch');
+
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL CHECK (length(username) > 0),
+        username_normalized TEXT NOT NULL UNIQUE CHECK (length(username_normalized) > 0),
+        password_hash TEXT NOT NULL CHECK (length(password_hash) > 0),
+        auth_generation INTEGER NOT NULL DEFAULT 1 CHECK (auth_generation >= 1),
+        standard_stream_id TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (standard_stream_id) REFERENCES streams(id)
+          DEFERRABLE INITIALLY DEFERRED
+      );
+
+      CREATE TABLE streams (
+        id TEXT PRIMARY KEY,
+        creator_user_id TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
+        order_revision INTEGER NOT NULL DEFAULT 0 CHECK (order_revision >= 0),
+        active_order_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (creator_user_id) REFERENCES users(id)
+          DEFERRABLE INITIALLY DEFERRED
+      );
+
+      CREATE TABLE stream_members (
+        stream_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (stream_id, user_id),
+        FOREIGN KEY (stream_id) REFERENCES streams(id) ON DELETE RESTRICT,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+      );
+
+      CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        session_token_hash TEXT NOT NULL UNIQUE CHECK (length(session_token_hash) > 0),
+        auth_generation INTEGER NOT NULL CHECK (auth_generation >= 1),
+        expires_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        revoked_at TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+      );
+
+      CREATE TABLE entries (
+        id TEXT PRIMARY KEY,
+        stream_id TEXT NOT NULL,
+        entry_type TEXT NOT NULL CHECK (entry_type IN ('item', 'heading')),
+        created_at TEXT NOT NULL,
+        creator_user_id TEXT NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
+        text_content TEXT,
+        is_completed INTEGER CHECK (is_completed IN (0, 1)),
+        changed_revision INTEGER NOT NULL DEFAULT 0 CHECK (changed_revision >= 0),
+        deleted_at TEXT,
+        CHECK (is_deleted = 1 OR text_content IS NOT NULL),
+        CHECK (
+          (entry_type = 'item' AND is_completed IN (0, 1))
+          OR (entry_type = 'heading' AND is_completed IS NULL)
+        ),
+        CHECK (
+          (is_deleted = 0 AND deleted_at IS NULL)
+          OR (is_deleted = 1 AND deleted_at IS NOT NULL)
+        ),
+        FOREIGN KEY (stream_id) REFERENCES streams(id) ON DELETE RESTRICT,
+        FOREIGN KEY (creator_user_id) REFERENCES users(id) ON DELETE RESTRICT
+      );
+
+      CREATE TABLE sync_writers (
+        user_id TEXT NOT NULL,
+        stream_id TEXT NOT NULL,
+        writer_origin TEXT NOT NULL,
+        last_envelope_number TEXT NOT NULL,
+        last_payload_digest TEXT NOT NULL,
+        last_receipt_json TEXT NOT NULL,
+        last_revision INTEGER NOT NULL CHECK (last_revision >= 0),
+        PRIMARY KEY (user_id, stream_id, writer_origin),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+        FOREIGN KEY (stream_id) REFERENCES streams(id) ON DELETE RESTRICT
+      );
+
+      CREATE INDEX entries_by_stream_changed_revision
+        ON entries (stream_id, changed_revision);
+      CREATE INDEX sessions_by_user_expiry
+        ON sessions (user_id, expires_at);
+      CREATE INDEX stream_members_by_user_stream
+        ON stream_members (user_id, stream_id);
+      CREATE INDEX sync_writers_by_stream_user
+        ON sync_writers (stream_id, user_id);
+
+      CREATE TRIGGER entries_immutable_identity
+      BEFORE UPDATE OF stream_id, entry_type, created_at ON entries
+      FOR EACH ROW
+      WHEN NEW.stream_id <> OLD.stream_id
+        OR NEW.entry_type <> OLD.entry_type
+        OR NEW.created_at <> OLD.created_at
+      BEGIN
+        SELECT RAISE(ABORT, 'entries immutable identity fields');
+      END;
+    `);
+  },
+};
+
+export const DEFAULT_MIGRATIONS: readonly Migration[] = [migrationOne];
+
+export class Storage {
+  readonly schemaVersion: number;
+  readonly journalMode: string;
+  readonly foreignKeysEnabled: boolean;
+
+  constructor(private readonly database: DatabaseConnection) {
+    this.schemaVersion = readSchemaVersion(database);
+    this.journalMode = readJournalMode(database.pragma('journal_mode'));
+    this.foreignKeysEnabled = readForeignKeysEnabled(database);
+  }
+
+  close(): void {
+    this.database.close();
+  }
+
+  countRows(table: StorageTable): number {
+    const row = this.database
+      .prepare(`SELECT COUNT(*) AS count FROM ${table}`)
+      .get() as { count: number };
+    return row.count;
+  }
+
+  createUserWithStandardStream(
+    input: CreateUserWithStandardStreamInput,
+  ): CreatedUserWithStandardStream {
+    requireNonEmptyFields({ ...input });
+
+    const create = this.database.transaction(() => {
+      this.database
+        .prepare(
+          `INSERT INTO users (
+            id,
+            username,
+            username_normalized,
+            password_hash,
+            auth_generation,
+            standard_stream_id,
+            created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          input.userId,
+          input.username,
+          input.usernameNormalized,
+          input.passwordHash,
+          1,
+          input.streamId,
+          input.createdAt,
+        );
+      this.insertOwnedStream(input.streamId, input.userId, input.createdAt);
+    });
+
+    create();
+    return { userId: input.userId, streamId: input.streamId };
+  }
+
+  createOwnedStream(input: CreateOwnedStreamInput): void {
+    requireNonEmptyFields({ ...input });
+    this.database.transaction(() => {
+      this.insertOwnedStream(
+        input.streamId,
+        input.ownerUserId,
+        input.createdAt,
+      );
+    })();
+  }
+
+  private insertOwnedStream(
+    streamId: string,
+    ownerUserId: string,
+    createdAt: string,
+  ): void {
+    this.database
+      .prepare(
+        `INSERT INTO streams (
+          id,
+          creator_user_id,
+          revision,
+          order_revision,
+          active_order_json,
+          created_at
+        ) VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(streamId, ownerUserId, 0, 0, '[]', createdAt);
+    this.database
+      .prepare(
+        `INSERT INTO stream_members (stream_id, user_id, role, created_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run(streamId, ownerUserId, 'owner', createdAt);
+  }
+}
+
+export function openStorage(options: OpenStorageOptions): Storage {
+  const database = new Database(options.databasePath);
+  const migrations = options.migrations ?? DEFAULT_MIGRATIONS;
+  try {
+    validateMigrations(migrations);
+    assertExpectedDatabaseShape(database, migrations);
+    configureConnection(database);
+    runMigrations(database, migrations);
+    return new Storage(database);
+  } catch (error: unknown) {
+    database.close();
+    throw error;
+  }
+}
+
+function assertExpectedDatabaseShape(
+  database: DatabaseConnection,
+  migrations: readonly Migration[],
+): void {
+  if (!databaseIsNotEmpty(database)) {
+    return;
+  }
+  if (!hasSchemaMeta(database)) {
+    throw new StorageSchemaError(
+      'Refusing to migrate a database without Dream Stream schema metadata',
+    );
+  }
+
+  const metadataRows = readSchemaMetadataRows(database);
+  if (!hasExpectedMetadataRowShape(metadataRows)) {
+    throwIncompatibleDatabaseShape();
+  }
+  const storedVersion = metadataRows[0].schema_version;
+  const latestVersion = migrations.at(-1)?.version ?? 0;
+  if (storedVersion > latestVersion) {
+    throw new StorageSchemaError(
+      'Stored schema version is newer than this implementation',
+    );
+  }
+
+  if (storedVersion < 1) {
+    throwIncompatibleDatabaseShape();
+  }
+
+  assertSchemaMatchesStoredVersion(database, migrations, storedVersion);
+}
+
+function throwIncompatibleDatabaseShape(): never {
+  throw new StorageSchemaError(
+    'Database has an incompatible or foreign Dream Stream schema',
+  );
+}
+
+interface SchemaMetadataRow {
+  id: unknown;
+  schema_version: unknown;
+  protocol_version: unknown;
+  sync_epoch: unknown;
+}
+
+interface SchemaObject {
+  type: string;
+  name: string;
+  tableName: string;
+  sql: string;
+}
+
+interface TableInfoColumn {
+  cid: number;
+  name: string;
+  type: string;
+  notNull: number;
+  defaultValue: string | null;
+  primaryKey: number;
+}
+
+function assertSchemaMatchesStoredVersion(
+  database: DatabaseConnection,
+  migrations: readonly Migration[],
+  storedVersion: number,
+): void {
+  const referenceDatabase = new Database(':memory:');
+  try {
+    for (const migration of migrations) {
+      if (migration.version > storedVersion) {
+        break;
+      }
+      migration.apply(referenceDatabase);
+      referenceDatabase
+        .prepare('UPDATE schema_meta SET schema_version = ? WHERE id = 1')
+        .run(migration.version);
+    }
+
+    const expectedObjects = readUserDefinedSchemaObjects(referenceDatabase);
+    const actualObjects = readUserDefinedSchemaObjects(database);
+    if (!schemaObjectsMatch(actualObjects, expectedObjects)) {
+      throwIncompatibleDatabaseShape();
+    }
+
+    for (const { name, type } of expectedObjects) {
+      if (type !== 'table') {
+        continue;
+      }
+      if (
+        !tableInfoMatches(
+          readTableInfo(database, name),
+          readTableInfo(referenceDatabase, name),
+        )
+      ) {
+        throwIncompatibleDatabaseShape();
+      }
+    }
+  } finally {
+    referenceDatabase.close();
+  }
+}
+
+function readUserDefinedSchemaObjects(
+  database: DatabaseConnection,
+): SchemaObject[] {
+  try {
+    const rows = database
+      .prepare(
+        `SELECT type, name, tbl_name AS tableName, sql
+         FROM sqlite_master
+         WHERE name NOT LIKE 'sqlite_%'
+         ORDER BY type, name`,
+      )
+      .all();
+    return rows.flatMap((row) => {
+      if (!isRecord(row)) {
+        return [];
+      }
+      const { type, name, tableName, sql } = row;
+      if (
+        typeof type !== 'string' ||
+        typeof name !== 'string' ||
+        typeof tableName !== 'string' ||
+        typeof sql !== 'string'
+      ) {
+        return [];
+      }
+      return [{ type, name, tableName, sql }];
+    });
+  } catch {
+    return throwIncompatibleDatabaseShape();
+  }
+}
+
+function schemaObjectsMatch(
+  actualObjects: readonly SchemaObject[],
+  expectedObjects: readonly SchemaObject[],
+): boolean {
+  return (
+    actualObjects.length === expectedObjects.length &&
+    actualObjects.every((actualObject, index) => {
+      const expectedObject = expectedObjects[index];
+      return (
+        expectedObject !== undefined &&
+        actualObject.type === expectedObject.type &&
+        actualObject.name === expectedObject.name &&
+        actualObject.tableName === expectedObject.tableName &&
+        normalizeSchemaSql(actualObject.sql) ===
+          normalizeSchemaSql(expectedObject.sql)
+      );
+    })
+  );
+}
+
+function normalizeSchemaSql(sql: string): string {
+  return JSON.stringify(tokenizeSchemaSql(sql));
+}
+
+const SQL_KEYWORDS = new Set([
+  'ABORT',
+  'AFTER',
+  'AND',
+  'AS',
+  'BEFORE',
+  'BEGIN',
+  'BY',
+  'CASE',
+  'CHECK',
+  'CREATE',
+  'DEFAULT',
+  'DEFERRABLE',
+  'DEFERRED',
+  'DELETE',
+  'EACH',
+  'END',
+  'FOREIGN',
+  'FROM',
+  'INDEX',
+  'INITIALLY',
+  'IN',
+  'INTEGER',
+  'KEY',
+  'NOT',
+  'NULL',
+  'ON',
+  'OR',
+  'PRIMARY',
+  'RAISE',
+  'REFERENCES',
+  'RESTRICT',
+  'ROW',
+  'SELECT',
+  'TABLE',
+  'TEXT',
+  'THEN',
+  'TRIGGER',
+  'UNIQUE',
+  'UPDATE',
+  'VALUES',
+  'WHEN',
+]);
+
+function tokenizeSchemaSql(sql: string): string[] {
+  const tokens: string[] = [];
+  let index = 0;
+  while (index < sql.length) {
+    const character = sql[index];
+    if (character === undefined) {
+      break;
+    }
+    if (/\s/u.test(character)) {
+      index += 1;
+      continue;
+    }
+    if (sql.startsWith('--', index)) {
+      index = skipLineComment(sql, index + 2);
+      continue;
+    }
+    if (sql.startsWith('/*', index)) {
+      index = skipBlockComment(sql, index + 2);
+      continue;
+    }
+    if (character === "'" || character === '"' || character === '`') {
+      const [quotedToken, nextIndex] = readQuotedToken(sql, index, character);
+      tokens.push(quotedToken);
+      index = nextIndex;
+      continue;
+    }
+    if (character === '[') {
+      const [quotedToken, nextIndex] = readBracketQuotedToken(sql, index);
+      tokens.push(quotedToken);
+      index = nextIndex;
+      continue;
+    }
+    if (/[A-Za-z_]/u.test(character)) {
+      const nextIndex = readWordEnd(sql, index);
+      const word = sql.slice(index, nextIndex);
+      tokens.push(
+        SQL_KEYWORDS.has(word.toUpperCase()) ? word.toUpperCase() : word,
+      );
+      index = nextIndex;
+      continue;
+    }
+    if (/[0-9]/u.test(character)) {
+      const nextIndex = readNumberEnd(sql, index);
+      tokens.push(sql.slice(index, nextIndex));
+      index = nextIndex;
+      continue;
+    }
+    const operator = sql.slice(index, index + 2);
+    if (['!=', '<=', '<>', '>=', '||'].includes(operator)) {
+      tokens.push(operator);
+      index += 2;
+      continue;
+    }
+    tokens.push(character);
+    index += 1;
+  }
+  return tokens;
+}
+
+function skipLineComment(sql: string, index: number): number {
+  const lineEnd = sql.indexOf('\n', index);
+  return lineEnd === -1 ? sql.length : lineEnd + 1;
+}
+
+function skipBlockComment(sql: string, index: number): number {
+  const commentEnd = sql.indexOf('*/', index);
+  return commentEnd === -1 ? sql.length : commentEnd + 2;
+}
+
+function readQuotedToken(
+  sql: string,
+  startIndex: number,
+  quoteCharacter: "'" | '"' | '`',
+): [string, number] {
+  let index = startIndex + 1;
+  while (index < sql.length) {
+    if (sql[index] === quoteCharacter) {
+      if (sql[index + 1] === quoteCharacter) {
+        index += 2;
+        continue;
+      }
+      return [sql.slice(startIndex, index + 1), index + 1];
+    }
+    index += 1;
+  }
+  return [sql.slice(startIndex), sql.length];
+}
+
+function readBracketQuotedToken(
+  sql: string,
+  startIndex: number,
+): [string, number] {
+  const quoteEnd = sql.indexOf(']', startIndex + 1);
+  const nextIndex = quoteEnd === -1 ? sql.length : quoteEnd + 1;
+  return [sql.slice(startIndex, nextIndex), nextIndex];
+}
+
+function readWordEnd(sql: string, startIndex: number): number {
+  let index = startIndex + 1;
+  while (index < sql.length && /[A-Za-z0-9_$]/u.test(sql[index] ?? '')) {
+    index += 1;
+  }
+  return index;
+}
+
+function readNumberEnd(sql: string, startIndex: number): number {
+  let index = startIndex + 1;
+  while (index < sql.length && /[0-9._]/u.test(sql[index] ?? '')) {
+    index += 1;
+  }
+  return index;
+}
+
+function readTableInfo(
+  database: DatabaseConnection,
+  tableName: string,
+): TableInfoColumn[] {
+  try {
+    const rows = database.prepare(`PRAGMA table_info(${tableName})`).all();
+    return rows.flatMap((row) => {
+      if (!isRecord(row)) {
+        return [];
+      }
+      const { cid, name, type, notnull, dflt_value, pk } = row;
+      if (
+        typeof cid !== 'number' ||
+        typeof name !== 'string' ||
+        typeof type !== 'string' ||
+        typeof notnull !== 'number' ||
+        (typeof dflt_value !== 'string' && dflt_value !== null) ||
+        typeof pk !== 'number'
+      ) {
+        return [];
+      }
+      return [
+        {
+          cid,
+          name,
+          type,
+          notNull: notnull,
+          defaultValue: dflt_value,
+          primaryKey: pk,
+        },
+      ];
+    });
+  } catch {
+    return throwIncompatibleDatabaseShape();
+  }
+}
+
+function tableInfoMatches(
+  actualColumns: readonly TableInfoColumn[],
+  expectedColumns: readonly TableInfoColumn[],
+): boolean {
+  return JSON.stringify(actualColumns) === JSON.stringify(expectedColumns);
+}
+
+function readSchemaMetadataRows(
+  database: DatabaseConnection,
+): SchemaMetadataRow[] {
+  try {
+    return database
+      .prepare(
+        'SELECT id, schema_version, protocol_version, sync_epoch FROM schema_meta',
+      )
+      .all() as SchemaMetadataRow[];
+  } catch {
+    return throwIncompatibleDatabaseShape();
+  }
+}
+
+function hasExpectedMetadataRowShape(
+  rows: readonly SchemaMetadataRow[],
+): rows is readonly [SchemaMetadataRow & { schema_version: number }] {
+  if (rows.length !== 1) {
+    return false;
+  }
+  const [row] = rows;
+  if (!isRecord(row)) {
+    return false;
+  }
+  return (
+    row['id'] === 1 &&
+    typeof row['schema_version'] === 'number' &&
+    Number.isInteger(row['schema_version']) &&
+    row['schema_version'] >= 0 &&
+    typeof row['protocol_version'] === 'string' &&
+    row['protocol_version'].length > 0 &&
+    typeof row['sync_epoch'] === 'string' &&
+    row['sync_epoch'].length > 0
+  );
+}
+
+function hasSchemaMeta(database: DatabaseConnection): boolean {
+  return (
+    database
+      .prepare(
+        "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'",
+      )
+      .get() !== undefined
+  );
+}
+
+function configureConnection(database: DatabaseConnection): void {
+  database.pragma('foreign_keys = ON');
+  const journalMode = readJournalMode(database.pragma('journal_mode = WAL'));
+  if (journalMode !== 'wal') {
+    throw new StorageSchemaError(
+      `WAL was not enabled; received ${journalMode}`,
+    );
+  }
+  if (!readForeignKeysEnabled(database)) {
+    throw new StorageSchemaError('Foreign keys were not enabled');
+  }
+}
+
+function runMigrations(
+  database: DatabaseConnection,
+  migrations: readonly Migration[],
+): void {
+  validateMigrations(migrations);
+  const schemaMetaPresent = hasSchemaMeta(database);
+
+  if (!schemaMetaPresent && databaseIsNotEmpty(database)) {
+    throw new StorageSchemaError(
+      'Refusing to migrate a database without Dream Stream schema metadata',
+    );
+  }
+
+  let currentVersion = schemaMetaPresent ? readSchemaVersion(database) : 0;
+  const latestVersion = migrations.at(-1)?.version ?? 0;
+  if (currentVersion > latestVersion) {
+    throw new StorageSchemaError(
+      'Stored schema version is newer than this implementation',
+    );
+  }
+  const pendingMigrations = migrations.filter(
+    (migration) => migration.version > currentVersion,
+  );
+  if (pendingMigrations.length === 0) {
+    return;
+  }
+
+  database.transaction(() => {
+    for (const migration of pendingMigrations) {
+      migration.apply(database);
+      currentVersion = migration.version;
+      database
+        .prepare('UPDATE schema_meta SET schema_version = ? WHERE id = 1')
+        .run(currentVersion);
+    }
+  })();
+}
+
+function validateMigrations(migrations: readonly Migration[]): void {
+  let priorVersion = 0;
+  for (const migration of migrations) {
+    if (
+      !Number.isInteger(migration.version) ||
+      migration.version !== priorVersion + 1
+    ) {
+      throw new StorageSchemaError(
+        'Migrations must be contiguous and start at version 1',
+      );
+    }
+    priorVersion = migration.version;
+  }
+}
+
+function databaseIsNotEmpty(database: DatabaseConnection): boolean {
+  return (
+    database
+      .prepare(
+        "SELECT 1 AS present FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1",
+      )
+      .get() !== undefined
+  );
+}
+
+function readSchemaVersion(database: DatabaseConnection): number {
+  const row = database
+    .prepare('SELECT schema_version FROM schema_meta WHERE id = 1')
+    .get() as { schema_version: number } | undefined;
+  if (row === undefined) {
+    throw new StorageSchemaError('Schema metadata is missing');
+  }
+  return row.schema_version;
+}
+
+function readJournalMode(pragmaResult: unknown = undefined): string {
+  if (pragmaResult !== undefined) {
+    return readPragmaString(pragmaResult, 'journal_mode');
+  }
+  throw new StorageSchemaError('Journal mode result is missing');
+}
+
+function readForeignKeysEnabled(database: DatabaseConnection): boolean {
+  return (
+    readPragmaNumber(database.pragma('foreign_keys'), 'foreign_keys') === 1
+  );
+}
+
+function readPragmaString(result: unknown, key: string): string {
+  if (!Array.isArray(result) || result.length !== 1) {
+    throw new StorageSchemaError(`Unexpected PRAGMA ${key} result`);
+  }
+  const row = (result as readonly unknown[])[0];
+  if (!isRecord(row) || !(key in row)) {
+    throw new StorageSchemaError(`Unexpected PRAGMA ${key} row`);
+  }
+  const value = row[key];
+  if (typeof value !== 'string') {
+    throw new StorageSchemaError(`Unexpected PRAGMA ${key} value`);
+  }
+  return value;
+}
+
+function readPragmaNumber(result: unknown, key: string): number {
+  if (!Array.isArray(result) || result.length !== 1) {
+    throw new StorageSchemaError(`Unexpected PRAGMA ${key} result`);
+  }
+  const row = (result as readonly unknown[])[0];
+  if (!isRecord(row) || !(key in row)) {
+    throw new StorageSchemaError(`Unexpected PRAGMA ${key} row`);
+  }
+  const value = row[key];
+  if (typeof value !== 'number') {
+    throw new StorageSchemaError(`Unexpected PRAGMA ${key} value`);
+  }
+  return value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requireNonEmptyFields(values: Record<string, string>): void {
+  for (const [field, value] of Object.entries(values)) {
+    if (value.length === 0) {
+      throw new StorageSchemaError(`${field} must not be empty`);
+    }
+  }
+}
