@@ -18,7 +18,7 @@ test('boots the production shell and the browser-safe contracts export', async (
     'ok',
   );
   await expect(page.getByRole('main')).toContainText(
-    'Entwicklungsgrundlage – keine Produktfunktionen.',
+    'Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.',
   );
   expect(await page.locator('app-root').getAttribute('ng-version')).toMatch(
     /^22\./,

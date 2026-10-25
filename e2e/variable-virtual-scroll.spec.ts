@@ -1,0 +1,152 @@
+import { expect, test } from '@playwright/test';
+
+test('measures the local Chromium CDK variable-height spike', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+
+  await page.goto('/');
+  const viewport = page.getByTestId('scroll-spike-viewport');
+  await expect(viewport).toHaveAttribute('data-record-count', '10000');
+  const initialMeasurement = await viewport.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    scrollTop: element.scrollTop,
+  }));
+  console.log(
+    `[local-chromium-initial-bottom] ${JSON.stringify(initialMeasurement)}`,
+  );
+  await expect(
+    page.locator('[data-stream-record-id="spike-record-9999"]'),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Zu Eintrag 5000 springen' }).click();
+  console.log(
+    `[local-chromium-target-jump] ${JSON.stringify(
+      await viewport.evaluate((element) => ({
+        scrollTop: element.scrollTop,
+        scrollHeight: element.scrollHeight,
+        renderedRows: element.querySelectorAll('[data-stream-record-id]')
+          .length,
+        firstRenderedId:
+          element
+            .querySelector('[data-stream-record-id]')
+            ?.getAttribute('data-stream-record-id') ?? null,
+      })),
+    )}`,
+  );
+  const target = page.locator('[data-stream-record-id="spike-record-5000"]');
+  await expect(target).toBeVisible();
+
+  const resizeBefore = await viewport.evaluate((element) => {
+    const viewportTop = element.getBoundingClientRect().top;
+    const record = element.querySelector(
+      '[data-stream-record-id="spike-record-5000"]',
+    );
+    return {
+      relativeTop:
+        record === null
+          ? null
+          : record.getBoundingClientRect().top - viewportTop,
+      scrollHeight: element.scrollHeight,
+      targetHeight: record?.getBoundingClientRect().height ?? null,
+    };
+  });
+  await page.setViewportSize({ width: 400, height: 800 });
+  await expect
+    .poll(async () => {
+      return viewport.evaluate((element) => element.scrollHeight);
+    })
+    .toBeGreaterThan(resizeBefore.scrollHeight);
+  const resizeAfter = await viewport.evaluate((element) => {
+    const viewportTop = element.getBoundingClientRect().top;
+    const record = element.querySelector(
+      '[data-stream-record-id="spike-record-5000"]',
+    );
+    return {
+      relativeTop:
+        record === null
+          ? null
+          : record.getBoundingClientRect().top - viewportTop,
+      scrollHeight: element.scrollHeight,
+      targetHeight: record?.getBoundingClientRect().height ?? null,
+    };
+  });
+  expect(resizeBefore.targetHeight).not.toBeNull();
+  expect(resizeAfter.targetHeight).not.toBeNull();
+  expect(resizeAfter.targetHeight).toBeGreaterThan(
+    resizeBefore.targetHeight ?? 0,
+  );
+  expect(resizeAfter.relativeTop).toBe(resizeBefore.relativeTop);
+
+  const anchorBeforeInsert = await viewport.evaluate((element) => {
+    const viewportTop = element.getBoundingClientRect().top;
+    const record = element.querySelector(
+      '[data-stream-record-id="spike-record-5000"]',
+    );
+    return {
+      recordTop: record?.getBoundingClientRect().top ?? null,
+      relativeTop:
+        record === null
+          ? null
+          : record.getBoundingClientRect().top - viewportTop,
+      scrollTop: element.scrollTop,
+    };
+  });
+  await page
+    .getByRole('button', { name: 'Eintrag oberhalb des Leseankers ergänzen' })
+    .click();
+  await expect(viewport).toHaveAttribute('data-record-count', '10001');
+  await expect(target).toBeVisible();
+  const anchorAfterInsert = await viewport.evaluate((element) => {
+    const viewportTop = element.getBoundingClientRect().top;
+    const record = element.querySelector(
+      '[data-stream-record-id="spike-record-5000"]',
+    );
+    return {
+      recordTop: record?.getBoundingClientRect().top ?? null,
+      relativeTop:
+        record === null
+          ? null
+          : record.getBoundingClientRect().top - viewportTop,
+      scrollTop: element.scrollTop,
+    };
+  });
+  expect(anchorBeforeInsert.recordTop).not.toBeNull();
+  expect(anchorAfterInsert.recordTop).not.toBeNull();
+  expect(anchorAfterInsert.relativeTop).toBe(anchorBeforeInsert.relativeTop);
+  expect(anchorAfterInsert.scrollTop).toBeGreaterThan(
+    anchorBeforeInsert.scrollTop,
+  );
+
+  const measurement = await viewport.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    scrollTop: element.scrollTop,
+    renderedRows: element.querySelectorAll('[data-stream-record-id]').length,
+  }));
+  const targetMeasurement = await target.evaluate((element) => ({
+    height: element.getBoundingClientRect().height,
+    textLength: element.textContent?.length ?? 0,
+    hasNewline: element.textContent?.includes('\n') ?? false,
+  }));
+
+  console.log(
+    `[local-chromium-geometry] ${JSON.stringify({
+      userAgent: await page.evaluate(() => navigator.userAgent),
+      ...measurement,
+      anchorBeforeInsert,
+      anchorAfterInsert,
+      target: targetMeasurement,
+    })}\n`,
+  );
+
+  expect(targetMeasurement.textLength).toBe(2_000);
+  expect(targetMeasurement.hasNewline).toBe(true);
+  expect(targetMeasurement.height).toBeGreaterThan(44);
+  expect(errors).toEqual([]);
+});

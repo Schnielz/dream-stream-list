@@ -1,0 +1,32 @@
+:host {
+  display: block;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  margin: 1.5rem auto;
+  max-width: 48rem;
+  padding: 0 1rem;
+}
+
+.scroll-spike-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.scroll-spike-viewport {
+  display: block;
+  height: 24rem;
+  border: 1px solid #c7c7c7;
+}
+
+.scroll-spike-row {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid #e4e4e4;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -1,4 +1,37 @@
 <main [attr.data-toolchain-health]="bootstrapStatus">
   <h1>Dream Stream</h1>
-  <p>Entwicklungsgrundlage – keine Produktfunktionen.</p>
+  <p>Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.</p>
+
+  <section aria-labelledby="scroll-spike-heading">
+    <h2 id="scroll-spike-heading">CDK-Messfenster mit 10.000 Einträgen</h2>
+    <p>
+      Lokaler Chromium-Nachweis für stabile IDs, gemessene Höhen und
+      Scroll-Anker.
+    </p>
+    <div class="scroll-spike-actions">
+      <button type="button" (click)="scrollToMeasuredBottom()">
+        Zum unteren Ende
+      </button>
+      <button type="button" (click)="jumpToMeasuredTarget()">
+        Zu Eintrag 5000 springen
+      </button>
+      <button type="button" (click)="insertMeasuredRecordAboveReadingAnchor()">
+        Eintrag oberhalb des Leseankers ergänzen
+      </button>
+    </div>
+    <cdk-virtual-scroll-viewport
+      class="scroll-spike-viewport"
+      data-testid="scroll-spike-viewport"
+      measuredVariableVirtualScroll
+      [measuredVirtualScrollRecords]="scrollSpikeRecords()"
+      [attr.data-record-count]="scrollSpikeRecords().length"
+    >
+      <article
+        *cdkVirtualFor="let record of scrollSpikeRecords(); trackBy: trackByRecordId"
+        class="scroll-spike-row"
+        [attr.data-stream-record-id]="record.id"
+        [textContent]="record.text"
+      ></article>
+    </cdk-virtual-scroll-viewport>
+  </section>
 </main>
