@@ -1,8 +1,802 @@
-/** Bootstrap-only wire response; no readiness or product-health guarantee. */
-export interface HealthResponse {
-  readonly status: 'ok';
+import { Type, type Static, type TSchema } from '@sinclair/typebox';
+
+/**
+ * Fastify 5's default AJV validator supports JSON Schema draft-07. Route
+ * consumers must compile these schemas with that dialect; see ADR-16.
+ */
+export const API_SCHEMA_DIALECT = 'http://json-schema.org/draft-07/schema#';
+export const API_VERSION = '1';
+export const SYNC_PROTOCOL_VERSION = '1';
+
+export const CONTRACT_LIMITS = {
+  username: { minLength: 3, maxLength: 32 },
+  password: { minLength: 1, maxLength: 128 },
+  itemText: { maxLength: 2_000 },
+  headingText: { maxLength: 200 },
+  identifier: { maxLength: 128 },
+  batch: { maxItems: 10_000 },
+} as const;
+
+export const IMMUTABLE_FIELD_RULES = {
+  entry: ['entryId', 'streamId', 'type', 'createdAt'] as const,
+  envelope: [
+    'protocolVersion',
+    'serverEpoch',
+    'streamId',
+    'writerOrigin',
+    'envelopeNumber',
+    'commands',
+  ] as const,
+  cursor: ['epoch', 'revision'] as const,
+} as const;
+
+function withMetadata<T extends TSchema>(_id: string, schema: T) {
+  return {
+    ...schema,
+    $schema: API_SCHEMA_DIALECT,
+  } as T & {
+    readonly $schema: typeof API_SCHEMA_DIALECT;
+  };
 }
+
+const identifierSchema = Type.String({
+  minLength: 1,
+  maxLength: CONTRACT_LIMITS.identifier.maxLength,
+  pattern: '^[A-Za-z0-9_-]+$',
+});
+
+/** Decimal strings prevent JavaScript Number precision loss in wire counters. */
+export const decimalCounterSchema = Type.String({
+  pattern: '^(0|[1-9][0-9]*)$',
+});
+
+const nonBlankText = (maxLength: number) =>
+  Type.String({ minLength: 1, maxLength, pattern: '\\S' });
+
+const usernameSchema = Type.String({
+  minLength: CONTRACT_LIMITS.username.minLength,
+  maxLength: CONTRACT_LIMITS.username.maxLength,
+  pattern: '^[A-Za-z0-9._-]+$',
+});
+
+/** No trim/transform: every supplied password character, including spaces, is preserved. */
+const passwordSchema = Type.String({
+  minLength: CONTRACT_LIMITS.password.minLength,
+  maxLength: CONTRACT_LIMITS.password.maxLength,
+});
+
+const itemContentSchema = Type.Object(
+  {
+    text: nonBlankText(CONTRACT_LIMITS.itemText.maxLength),
+    checked: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+
+const headingTextSchema = Type.String({
+  minLength: 1,
+  maxLength: CONTRACT_LIMITS.headingText.maxLength,
+  pattern: '^(?=[^\\r\\n]*\\S)[^\\r\\n]+$',
+});
+
+const headingContentSchema = Type.Object(
+  {
+    text: headingTextSchema,
+  },
+  { additionalProperties: false },
+);
+
+const itemEntrySchema = Type.Object(
+  {
+    entryId: identifierSchema,
+    streamId: identifierSchema,
+    type: Type.Literal('item'),
+    createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+    content: itemContentSchema,
+  },
+  { additionalProperties: false },
+);
+
+const headingEntrySchema = Type.Object(
+  {
+    entryId: identifierSchema,
+    streamId: identifierSchema,
+    type: Type.Literal('heading'),
+    createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+    content: headingContentSchema,
+  },
+  { additionalProperties: false },
+);
+
+/** Entry identity and original creation time are immutable after CREATE. */
+export const entrySchema = withMetadata(
+  'entry',
+  Type.Union([itemEntrySchema, headingEntrySchema]),
+);
+export type Entry = Static<typeof entrySchema>;
+
+const entryTombstoneSchema = Type.Object(
+  {
+    entryId: identifierSchema,
+    streamId: identifierSchema,
+    type: Type.Union([Type.Literal('item'), Type.Literal('heading')]),
+    createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+    deleted: Type.Literal(true),
+    changedRevision: decimalCounterSchema,
+  },
+  { additionalProperties: false },
+);
+
+export const cursorSchema = withMetadata(
+  'cursor',
+  Type.Object(
+    {
+      epoch: identifierSchema,
+      revision: decimalCounterSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type Cursor = Static<typeof cursorSchema>;
+
+const createCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('CREATE'),
+    entry: entrySchema,
+  },
+  { additionalProperties: false },
+);
+
+const putItemContentCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('PUT_CONTENT'),
+    entryId: identifierSchema,
+    entryType: Type.Literal('item'),
+    content: itemContentSchema,
+  },
+  { additionalProperties: false },
+);
+
+const putHeadingContentCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('PUT_CONTENT'),
+    entryId: identifierSchema,
+    entryType: Type.Literal('heading'),
+    content: headingContentSchema,
+  },
+  { additionalProperties: false },
+);
+
+const deleteBatchCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('DELETE_BATCH'),
+    entryIds: Type.Array(identifierSchema, {
+      minItems: 1,
+      maxItems: CONTRACT_LIMITS.batch.maxItems,
+      uniqueItems: true,
+    }),
+  },
+  { additionalProperties: false },
+);
+
+const restoreBatchCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('RESTORE_BATCH'),
+    entries: Type.Array(entrySchema, {
+      minItems: 1,
+      maxItems: CONTRACT_LIMITS.batch.maxItems,
+    }),
+    placement: Type.Object(
+      {
+        referenceOrder: Type.Array(identifierSchema, {
+          maxItems: CONTRACT_LIMITS.batch.maxItems,
+          uniqueItems: true,
+        }),
+      },
+      { additionalProperties: false },
+    ),
+  },
+  { additionalProperties: false },
+);
+
+const setManualOrderCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('SET_MANUAL_ORDER'),
+    order: Type.Array(identifierSchema, {
+      minItems: 1,
+      maxItems: CONTRACT_LIMITS.batch.maxItems,
+      uniqueItems: true,
+    }),
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * CREATE, PUT_CONTENT, DELETE_BATCH, RESTORE_BATCH and SET_MANUAL_ORDER are
+ * deliberately separate variants. PUT_CONTENT replaces the whole content
+ * snapshot; it is neither a checkbox toggle nor a field merge.
+ */
+export const syncCommandSchema = withMetadata(
+  'sync-command',
+  Type.Union([
+    createCommandSchema,
+    putItemContentCommandSchema,
+    putHeadingContentCommandSchema,
+    deleteBatchCommandSchema,
+    restoreBatchCommandSchema,
+    setManualOrderCommandSchema,
+  ]),
+);
+export type SyncCommand = Static<typeof syncCommandSchema>;
+
+/**
+ * Executable command examples cover every wire variant. They document schema
+ * boundaries only and do not make contract-only sync routes available.
+ */
+export const syncCommandExamples = {
+  create: {
+    valid: {
+      kind: 'CREATE',
+      entry: {
+        entryId: 'entry-1',
+        streamId: 'stream-1',
+        type: 'item',
+        createdAt: '2030-01-01T00:00:00Z',
+        content: { text: 'example', checked: false },
+      },
+    },
+    invalid: {
+      kind: 'CREATE',
+      entry: {
+        entryId: 'entry-1',
+        streamId: 'stream-1',
+        type: 'item',
+        createdAt: '2030-01-01T00:00:00Z',
+        content: { text: 'example' },
+      },
+    },
+  },
+  putContentItem: {
+    valid: {
+      kind: 'PUT_CONTENT',
+      entryId: 'entry-1',
+      entryType: 'item',
+      content: { text: 'replacement', checked: false },
+    },
+    invalid: {
+      kind: 'PUT_CONTENT',
+      entryId: 'entry-1',
+      entryType: 'item',
+      content: { text: 'replacement' },
+    },
+  },
+  putContentHeading: {
+    valid: {
+      kind: 'PUT_CONTENT',
+      entryId: 'heading-1',
+      entryType: 'heading',
+      content: { text: 'One line heading' },
+    },
+    invalid: {
+      kind: 'PUT_CONTENT',
+      entryId: 'heading-1',
+      entryType: 'heading',
+      content: { text: 'First line\nSecond line' },
+    },
+  },
+  deleteBatch: {
+    valid: { kind: 'DELETE_BATCH', entryIds: ['entry-1', 'entry-2'] },
+    invalid: { kind: 'DELETE_BATCH', entryIds: ['entry-1', 'entry-1'] },
+  },
+  restoreBatch: {
+    valid: {
+      kind: 'RESTORE_BATCH',
+      entries: [
+        {
+          entryId: 'entry-1',
+          streamId: 'stream-1',
+          type: 'heading',
+          createdAt: '2030-01-01T00:00:00Z',
+          content: { text: 'Restored heading' },
+        },
+      ],
+      placement: { referenceOrder: ['entry-1', 'entry-2'] },
+    },
+    invalid: {
+      kind: 'RESTORE_BATCH',
+      entries: [],
+      placement: { referenceOrder: [] },
+    },
+  },
+  setManualOrder: {
+    valid: { kind: 'SET_MANUAL_ORDER', order: ['entry-2', 'entry-1'] },
+    invalid: { kind: 'SET_MANUAL_ORDER', order: ['entry-1', 'entry-1'] },
+  },
+} as const satisfies Record<
+  string,
+  { readonly valid: SyncCommand; readonly invalid: unknown }
+>;
+
+/** A persisted envelope is retried byte-for-byte; all its fields are immutable. */
+export const syncEnvelopeSchema = withMetadata(
+  'sync-envelope',
+  Type.Object(
+    {
+      protocolVersion: Type.Literal(SYNC_PROTOCOL_VERSION),
+      serverEpoch: identifierSchema,
+      streamId: identifierSchema,
+      writerOrigin: identifierSchema,
+      envelopeNumber: decimalCounterSchema,
+      commands: Type.Array(syncCommandSchema, {
+        minItems: 1,
+        maxItems: CONTRACT_LIMITS.batch.maxItems,
+      }),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type SyncEnvelope = Static<typeof syncEnvelopeSchema>;
+
+export const apiErrorSchema = withMetadata(
+  'api-error',
+  Type.Object(
+    {
+      error: Type.Object(
+        {
+          code: Type.Union([
+            Type.Literal('INVALID_REQUEST'),
+            Type.Literal('UNAUTHENTICATED'),
+            Type.Literal('FORBIDDEN'),
+            Type.Literal('PROTOCOL_GAP'),
+            Type.Literal('DIGEST_CONFLICT'),
+            Type.Literal('EPOCH_MISMATCH'),
+            Type.Literal('CONFLICT'),
+            Type.Literal('RATE_LIMITED'),
+          ]),
+          message: Type.String({ minLength: 1, maxLength: 256 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ApiError = Static<typeof apiErrorSchema>;
+
+export const healthResponseSchema = withMetadata(
+  'health-response',
+  Type.Object({ status: Type.Literal('ok') }, { additionalProperties: false }),
+);
+export type HealthResponse = Static<typeof healthResponseSchema>;
 
 export function createHealthResponse(): HealthResponse {
   return { status: 'ok' };
 }
+
+const emptyObjectSchema = Type.Object({}, { additionalProperties: false });
+
+const registerRequestSchema = withMetadata(
+  'auth-register-request',
+  Type.Object(
+    { username: usernameSchema, password: passwordSchema },
+    { additionalProperties: false },
+  ),
+);
+const loginRequestSchema = withMetadata(
+  'auth-login-request',
+  Type.Object(
+    { username: usernameSchema, password: passwordSchema },
+    { additionalProperties: false },
+  ),
+);
+const authResponseSchema = withMetadata(
+  'auth-response',
+  Type.Object(
+    {
+      accountId: identifierSchema,
+      defaultStreamId: identifierSchema,
+      authenticationGeneration: decimalCounterSchema,
+      sessionExpiresAt: Type.String({ minLength: 1, maxLength: 64 }),
+    },
+    { additionalProperties: false },
+  ),
+);
+const passwordResetRequestSchema = withMetadata(
+  'password-reset-request',
+  Type.Object(
+    { accountId: identifierSchema, password: passwordSchema },
+    { additionalProperties: false },
+  ),
+);
+const passwordResetResponseSchema = withMetadata(
+  'password-reset-response',
+  Type.Object(
+    {
+      accountId: identifierSchema,
+      authenticationGeneration: decimalCounterSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+const streamsListResponseSchema = withMetadata(
+  'streams-list-response',
+  Type.Object(
+    {
+      streams: Type.Array(
+        Type.Object(
+          {
+            streamId: identifierSchema,
+            role: Type.Literal('owner'),
+            revision: decimalCounterSchema,
+            orderRevision: decimalCounterSchema,
+          },
+          { additionalProperties: false },
+        ),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+const syncPushResponseSchema = withMetadata(
+  'sync-push-response',
+  Type.Object(
+    {
+      receipt: Type.Object(
+        {
+          envelopeNumber: decimalCounterSchema,
+          revision: decimalCounterSchema,
+          outcome: Type.Union([
+            Type.Literal('APPLIED'),
+            Type.Literal('DUPLICATE'),
+          ]),
+        },
+        { additionalProperties: false },
+      ),
+      cursor: cursorSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+const syncPullRequestSchema = withMetadata(
+  'sync-pull-request',
+  Type.Object(
+    { streamId: identifierSchema, cursor: Type.Optional(cursorSchema) },
+    { additionalProperties: false },
+  ),
+);
+const liveItemEntryStateSchema = Type.Object(
+  {
+    entryId: identifierSchema,
+    streamId: identifierSchema,
+    type: Type.Literal('item'),
+    createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+    content: itemContentSchema,
+    changedRevision: decimalCounterSchema,
+  },
+  { additionalProperties: false },
+);
+const liveHeadingEntryStateSchema = Type.Object(
+  {
+    entryId: identifierSchema,
+    streamId: identifierSchema,
+    type: Type.Literal('heading'),
+    createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+    content: headingContentSchema,
+    changedRevision: decimalCounterSchema,
+  },
+  { additionalProperties: false },
+);
+const liveEntryStateSchema = Type.Union([
+  liveItemEntryStateSchema,
+  liveHeadingEntryStateSchema,
+]);
+const syncPullResponseSchema = withMetadata(
+  'sync-pull-response',
+  Type.Union([
+    Type.Object(
+      {
+        kind: Type.Literal('SNAPSHOT'),
+        cursor: cursorSchema,
+        entries: Type.Array(liveEntryStateSchema),
+        order: Type.Array(identifierSchema, { uniqueItems: true }),
+      },
+      { additionalProperties: false },
+    ),
+    Type.Object(
+      {
+        kind: Type.Literal('DELTA'),
+        cursor: cursorSchema,
+        changes: Type.Array(
+          Type.Union([liveEntryStateSchema, entryTombstoneSchema]),
+        ),
+        order: Type.Optional(
+          Type.Array(identifierSchema, { uniqueItems: true }),
+        ),
+      },
+      { additionalProperties: false },
+    ),
+  ]),
+);
+
+export type RouteId =
+  | 'health'
+  | 'auth.register'
+  | 'auth.login'
+  | 'auth.logout'
+  | 'auth.password-reset'
+  | 'streams.list'
+  | 'sync.push'
+  | 'sync.pull';
+
+export interface RouteContract<Id extends RouteId = RouteId> {
+  readonly id: Id;
+  readonly implementationStatus: 'implemented' | 'contract-only';
+  readonly method: 'GET' | 'POST';
+  readonly path: string;
+  readonly requestSchema: TSchema;
+  readonly responseSchema: TSchema;
+  readonly errorResponseSchema: typeof apiErrorSchema;
+}
+
+/**
+ * This registry is a schema catalogue, not route registration. Only `health`
+ * is implemented in the bootstrap API; every other entry is contract-only.
+ */
+export const routeContracts = [
+  {
+    id: 'health',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/health',
+    requestSchema: withMetadata('health-request', emptyObjectSchema),
+    responseSchema: healthResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'auth.register',
+    implementationStatus: 'contract-only',
+    method: 'POST',
+    path: '/v1/auth/register',
+    requestSchema: registerRequestSchema,
+    responseSchema: authResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'auth.login',
+    implementationStatus: 'contract-only',
+    method: 'POST',
+    path: '/v1/auth/login',
+    requestSchema: loginRequestSchema,
+    responseSchema: authResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'auth.logout',
+    implementationStatus: 'contract-only',
+    method: 'POST',
+    path: '/v1/auth/logout',
+    requestSchema: withMetadata('auth-logout-request', emptyObjectSchema),
+    responseSchema: withMetadata(
+      'auth-logout-response',
+      Type.Object(
+        { loggedOut: Type.Literal(true) },
+        { additionalProperties: false },
+      ),
+    ),
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'auth.password-reset',
+    implementationStatus: 'contract-only',
+    method: 'POST',
+    path: '/v1/operations/accounts/:accountId/password-reset',
+    requestSchema: passwordResetRequestSchema,
+    responseSchema: passwordResetResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'streams.list',
+    implementationStatus: 'contract-only',
+    method: 'GET',
+    path: '/v1/streams',
+    requestSchema: withMetadata('streams-list-request', emptyObjectSchema),
+    responseSchema: streamsListResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'sync.push',
+    implementationStatus: 'contract-only',
+    method: 'POST',
+    path: '/v1/sync/push',
+    requestSchema: syncEnvelopeSchema,
+    responseSchema: syncPushResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'sync.pull',
+    implementationStatus: 'contract-only',
+    method: 'POST',
+    path: '/v1/sync/pull',
+    requestSchema: syncPullRequestSchema,
+    responseSchema: syncPullResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+] as const satisfies readonly RouteContract[];
+
+export type ContractExample = {
+  readonly validRequest: unknown;
+  readonly invalidRequest: unknown;
+  readonly validResponse: unknown;
+};
+
+/**
+ * Executable examples are intentionally synthetic. They document validation
+ * boundaries; they do not assert that contract-only routes are available.
+ */
+export const contractExamples = {
+  health: {
+    validRequest: {},
+    invalidRequest: { unexpected: true },
+    validResponse: { status: 'ok' },
+  },
+  'auth.register': {
+    validRequest: { username: 'Name-01', password: ' ' },
+    invalidRequest: { username: 'no space', password: ' ' },
+    validResponse: {
+      accountId: 'account-1',
+      defaultStreamId: 'stream-1',
+      authenticationGeneration: '0',
+      sessionExpiresAt: '2030-01-01T00:00:00Z',
+    },
+  },
+  'auth.login': {
+    validRequest: { username: 'Name-01', password: ' ' },
+    invalidRequest: { username: 'ab', password: ' ' },
+    validResponse: {
+      accountId: 'account-1',
+      defaultStreamId: 'stream-1',
+      authenticationGeneration: '0',
+      sessionExpiresAt: '2030-01-01T00:00:00Z',
+    },
+  },
+  'auth.logout': {
+    validRequest: {},
+    invalidRequest: { token: 'not-a-contract-field' },
+    validResponse: { loggedOut: true },
+  },
+  'auth.password-reset': {
+    validRequest: { accountId: 'account-1', password: ' ' },
+    invalidRequest: { accountId: 'account-1', password: '' },
+    validResponse: { accountId: 'account-1', authenticationGeneration: '1' },
+  },
+  'streams.list': {
+    validRequest: {},
+    invalidRequest: { page: 1 },
+    validResponse: {
+      streams: [
+        {
+          streamId: 'stream-1',
+          role: 'owner',
+          revision: '0',
+          orderRevision: '0',
+        },
+      ],
+    },
+  },
+  'sync.push': {
+    validRequest: {
+      protocolVersion: '1',
+      serverEpoch: 'epoch-1',
+      streamId: 'stream-1',
+      writerOrigin: 'writer-1',
+      envelopeNumber: '1',
+      commands: [
+        {
+          kind: 'CREATE',
+          entry: {
+            entryId: 'entry-1',
+            streamId: 'stream-1',
+            type: 'item',
+            createdAt: '2030-01-01T00:00:00Z',
+            content: { text: 'example', checked: false },
+          },
+        },
+      ],
+    },
+    invalidRequest: {
+      protocolVersion: '1',
+      serverEpoch: 'epoch-1',
+      streamId: 'stream-1',
+      writerOrigin: 'writer-1',
+      envelopeNumber: 1,
+      commands: [],
+    },
+    validResponse: {
+      receipt: { envelopeNumber: '1', revision: '1', outcome: 'APPLIED' },
+      cursor: { epoch: 'epoch-1', revision: '1' },
+    },
+  },
+  'sync.pull': {
+    validRequest: {
+      streamId: 'stream-1',
+      cursor: { epoch: 'epoch-1', revision: '1' },
+    },
+    invalidRequest: {
+      streamId: 'stream-1',
+      cursor: { epoch: 'epoch-1', revision: 1 },
+    },
+    validResponse: {
+      kind: 'SNAPSHOT',
+      cursor: { epoch: 'epoch-1', revision: '1' },
+      entries: [],
+      order: [],
+    },
+  },
+} as const satisfies Record<RouteId, ContractExample>;
+
+export const errorExamples = {
+  valid: {
+    invalidRequest: {
+      error: {
+        code: 'INVALID_REQUEST',
+        message: 'Request does not match contract.',
+      },
+    },
+    unauthenticated: {
+      error: {
+        code: 'UNAUTHENTICATED',
+        message: 'Authentication is required.',
+      },
+    },
+    forbidden: {
+      error: { code: 'FORBIDDEN', message: 'Stream access is not permitted.' },
+    },
+    protocolGap: {
+      error: {
+        code: 'PROTOCOL_GAP',
+        message: 'Envelope number is not contiguous.',
+      },
+    },
+    digestConflict: {
+      error: {
+        code: 'DIGEST_CONFLICT',
+        message: 'Retried envelope differs from the stored payload.',
+      },
+    },
+    epochMismatch: {
+      error: {
+        code: 'EPOCH_MISMATCH',
+        message: 'A fresh snapshot is required.',
+      },
+    },
+    conflict: {
+      error: { code: 'CONFLICT', message: 'The requested state conflicts.' },
+    },
+    rateLimited: {
+      error: { code: 'RATE_LIMITED', message: 'Too many requests.' },
+    },
+  },
+  invalid: {
+    unknownCode: {
+      error: { code: 'UNKNOWN_CODE', message: 'Not a declared error code.' },
+    },
+    missingMessage: { error: { code: 'INVALID_REQUEST' } },
+    extraErrorField: {
+      error: {
+        code: 'INVALID_REQUEST',
+        message: 'Request does not match contract.',
+        retryAfterSeconds: 30,
+      },
+    },
+    extraEnvelopeField: {
+      error: {
+        code: 'INVALID_REQUEST',
+        message: 'Request does not match contract.',
+      },
+      requestId: 'request-1',
+    },
+  },
+} as const satisfies {
+  readonly valid: Record<string, ApiError>;
+  readonly invalid: Record<string, unknown>;
+};

@@ -15,5 +15,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "dependencies": {
+    "@sinclair/typebox": "0.34.52"
+  }
 }

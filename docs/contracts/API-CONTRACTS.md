@@ -1,0 +1,134 @@
+# API-Verträge (Entwurf v1)
+
+**Status:** Gemeinsamer Wire-Vertrag in `@dream-stream/contracts`; kein Nachweis implementierter Fachendpunkte. Von den unten gelisteten Routen ist allein `GET /health` im Bootstrap vorhanden. Alle anderen Einträge sind `contract-only` und werden erst durch spätere Serverimplementierung, Autorisierung und Tests zu Endpunkten.
+
+## Dialekt, Version und Validierung
+
+- Normative Schemata: `packages/contracts/src/index.ts`.
+- Dialekt: **JSON Schema draft-07** (`http://json-schema.org/draft-07/schema#`). Die Schemata werden mit `@sinclair/typebox` erzeugt und sind mit Fastify 5s standardmäßigem Ajv-8-Validator kompilierbar.
+- `API_VERSION` und `protocolVersion` sind String-Literale: aktuell jeweils `"1"`. Eine inkompatible Wire-Änderung benötigt eine neue Version und parallele Akzeptanz/Migration; ein unbekannter Wert ist kein stillschweigender Fallback.
+- Alle unbeschränkt wachsenden Wire-Zähler sind dezimale Strings (`^(0|[1-9][0-9]*)$`), insbesondere `envelopeNumber`, `revision`, `orderRevision` und `authenticationGeneration`. JSON-Number darf dafür nicht verwendet werden.
+- Die ausführbaren Positiv-/Negativbeispiele liegen als `contractExamples`, `syncCommandExamples` und `errorExamples` im Contracts-Paket. Der Unit-Test kompiliert jede Route, jeden Sync-Befehl und den Fehlerumschlag mit Ajv und validiert alle Beispiele als Driftcheck.
+
+## Routenkatalog
+
+| ID                    | Methode / Pfad                                           | Status                              |
+| --------------------- | -------------------------------------------------------- | ----------------------------------- |
+| `health`              | `GET /health`                                            | implementiert: nur Bootstrap-Status |
+| `auth.register`       | `POST /v1/auth/register`                                 | contract-only                       |
+| `auth.login`          | `POST /v1/auth/login`                                    | contract-only                       |
+| `auth.logout`         | `POST /v1/auth/logout`                                   | contract-only                       |
+| `auth.password-reset` | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze       |
+| `streams.list`        | `GET /v1/streams`                                        | contract-only                       |
+| `sync.push`           | `POST /v1/sync/push`                                     | contract-only                       |
+| `sync.pull`           | `POST /v1/sync/pull`                                     | contract-only                       |
+
+Jeder Eintrag hat Request-, Erfolgs- und gemeinsamen Fehlervertrag. Ein Schema registriert keine Route und ersetzt keine Autorisierungs-, Mutations- oder Persistenzimplementierung.
+
+## Validierungsregeln und Beispiele
+
+### Registrierung und Anmeldung
+
+`username` erlaubt genau 3–32 ASCII-Zeichen aus `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`; Groß-/Kleinschreib-Normalisierung und Eindeutigkeit sind Serversemantik. `password` hat 1–128 Zeichen. Es gibt keine Komplexitätsregel und **kein Trim/keine Transformation**; Leerzeichen bleiben Teil des Passworts.
+
+```json
+// gültig
+{ "username": "Name-01", "password": " " }
+
+// ungültig: Leerzeichen im Benutzernamen
+{ "username": "no space", "password": " " }
+```
+
+### Einträge und vollständiger Inhaltsstand
+
+Ein `item` hat nicht-leeren, nicht nur aus Leerraum bestehenden Text bis 2.000 Zeichen und ein verpflichtendes `checked`. Eine `heading` hat nicht-leeren, nicht nur aus Leerraum bestehenden **einzeiligen** Text bis 200 Zeichen, ohne CR oder LF, und kein `checked`.
+
+`PUT_CONTENT` ist als `entryType`-diskriminierte Variante modelliert: Bei `item` enthält `content` immer `text` **und** `checked`; bei `heading` nur `text`. Ein partielles Feld-Update und ein Server-Toggle sind nicht zulässig.
+
+```json
+// gültig: vollständiger Item-Inhaltsstand
+{
+  "kind": "PUT_CONTENT",
+  "entryId": "entry-1",
+  "entryType": "item",
+  "content": { "text": "replacement", "checked": false }
+}
+
+// ungültig: checked fehlt, daher kein vollständiger Item-Inhaltsstand
+{
+  "kind": "PUT_CONTENT",
+  "entryId": "entry-1",
+  "entryType": "item",
+  "content": { "text": "replacement" }
+}
+```
+
+## Sync-Umschlag und Befehle
+
+Ein Umschlag enthält `protocolVersion`, `serverEpoch`, `streamId`, `writerOrigin`, `envelopeNumber` und mindestens einen Befehl. Ein gespeicherter Umschlag bleibt unverändert; Retry verwendet dieselbe Umschlagnummer und dieselbe Nutzlast. Die Bindung von erneutem Umschlag an gespeicherten Digest, lückenlose Writer-Fortschritte und Autorisierung bleiben Serververantwortung.
+
+```json
+// gültig: Zähler als verlustfreier String
+{
+  "protocolVersion": "1",
+  "serverEpoch": "epoch-1",
+  "streamId": "stream-1",
+  "writerOrigin": "writer-1",
+  "envelopeNumber": "9007199254740992",
+  "commands": [
+    {
+      "kind": "PUT_CONTENT",
+      "entryId": "entry-1",
+      "entryType": "item",
+      "content": { "text": "replacement", "checked": false }
+    }
+  ]
+}
+
+// ungültig: JSON-Number statt Dezimalstring und leerer Befehlssatz
+{
+  "protocolVersion": "1",
+  "serverEpoch": "epoch-1",
+  "streamId": "stream-1",
+  "writerOrigin": "writer-1",
+  "envelopeNumber": 1,
+  "commands": []
+}
+```
+
+| Befehl             | Ausschließliche Semantik                                                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `CREATE`           | unbekannte Identität mit unveränderlichen Metadaten und vollständigem Anfangsinhalt anlegen           |
+| `PUT_CONTENT`      | vollständigen Text-/Checkboxstand ersetzen; Tombstone nicht wiederbeleben                             |
+| `DELETE_BATCH`     | bekannte IDs löschen; keine unbekannten IDs materialisieren                                           |
+| `RESTORE_BATCH`    | bekannte IDs ausdrücklich mit vollständiger Nutzlast und Referenzreihenfolge wiederherstellen         |
+| `SET_MANUAL_ORDER` | ausschließlich eine beim abgeschlossenen Drag erfasste ID-Folge setzen; keine Inhalte oder Löschungen |
+
+`entryId`, `streamId`, `type` und ursprüngliches `createdAt` sind pro Eintrag unveränderlich. Umschlagfelder einschließlich Befehlssatz sind nach Persistenz unveränderlich. Ein Create mit bekannter ID darf diese Felder nicht umdeuten; ein gewöhnlicher `PUT_CONTENT` oder `SET_MANUAL_ORDER` belebt keinen Tombstone. Eine empfangene Ordnung löscht keine in ihr fehlenden IDs.
+
+`syncCommandExamples` exportiert für `CREATE`, beide `PUT_CONTENT`-Inhaltsformen, `DELETE_BATCH`, `RESTORE_BATCH` und `SET_MANUAL_ORDER` jeweils einen gültigen und einen ungültigen Payload. Die ungültigen Fälle decken unter anderem fehlenden Item-Status, mehrzeilige Heading-Texte, doppelte IDs und leere Restore-Batches ab.
+
+## Pull, Cursor, Epoche und Fehler
+
+`sync.pull` akzeptiert einen optionalen Cursor `{ epoch, revision }` und liefert einen `SNAPSHOT` oder `DELTA` mit neuem Cursor. Der Cursor ist keine JavaScript-Number. Ein Epochenwechsel verlangt einen kontrollierten Vollabgleich; er löscht keine lokale, noch unbestätigte Absicht.
+
+Der Fehlerumschlag lautet:
+
+```json
+{
+  "error": {
+    "code": "PROTOCOL_GAP",
+    "message": "Envelope number is not contiguous."
+  }
+}
+```
+
+Definierte Codes: `INVALID_REQUEST`, `UNAUTHENTICATED`, `FORBIDDEN`, `PROTOCOL_GAP`, `DIGEST_CONFLICT`, `EPOCH_MISMATCH`, `CONFLICT`, `RATE_LIMITED`. Fachliche No-ops wie ein gewöhnliches Edit auf einem Tombstone bleiben quittierbare reguläre Ergebnisse und sind nicht als stilles Queue-Leeren zu interpretieren.
+
+`errorExamples.valid` enthält einen Umschlag für jeden definierten Code; `errorExamples.invalid` deckt unbekannte Codes sowie fehlende und zusätzliche Felder ab. Diese Beispiele dokumentieren nur die Wire-Validierung, nicht die Verfügbarkeit einer Route oder die spätere Serverklassifizierung einzelner Fehler.
+
+## Referenzen
+
+- `docs/SPECIFICATION.md`: AUTH-02/03, TXT-01/02/03, CON-01 bis CON-05, AC-22, AC-33, AC-34.
+- `docs/SYNC-PROTOCOL.md`: Invarianten, §§3–5 und §§10–11.
+- `docs/adr/ADR-04-separate-sync-commands.md` bis `ADR-08-held-delete-explicit-undo.md`, `ADR-12-cookie-auth-security.md`, `ADR-14-manual-backup-restore-epoch.md`, `ADR-16-json-schema-contract-dialect.md`.
