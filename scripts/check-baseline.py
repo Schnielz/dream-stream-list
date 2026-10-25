@@ -15,10 +15,19 @@ class BaselineTests(unittest.TestCase):
             with self.subTest(file=name):
                 self.assertEqual(hashlib.sha256((ROOT/'docs'/name).read_bytes()).hexdigest(),expected['sha256'])
 
-    def test_readme_explains_scope_and_baseline(self):
+    def test_readme_is_stable_entrypoint_and_delegates_status(self):
         readme=(ROOT/'README.md').read_text()
-        for required in ['DSL-001','DSL-008','SPECIFICATION.md','AGENT-WORKFLOW.md','Kein Deployment']:
+        for required in ['SPECIFICATION.md','AGENT-WORKFLOW.md','development-state.md','Produktgrenzen']:
             self.assertIn(required,readme)
+        for forbidden in ['Aktuell freigegebener Umfang','Weitere Produktfunktionen und nachfolgende Issues sind noch nicht gestartet','Dies ist eine **Entwicklungsgrundlage**']:
+            self.assertNotIn(forbidden,readme)
+
+    def test_development_state_covers_backlog_and_global_approval(self):
+        state=(ROOT/'development-state.md').read_text()
+        self.assertIn('aller Arbeitspakete DSL-001 bis DSL-048 ist freigegeben',state)
+        for ident in ['DSL-000',*(f'DSL-{i:03d}' for i in range(1,49))]:
+            with self.subTest(issue=ident):
+                self.assertIn(ident,state)
 
     def test_readme_local_links_exist(self):
         for link in re.findall(r'\[[^\]]+\]\(([^)]+)\)',(ROOT/'README.md').read_text()):
