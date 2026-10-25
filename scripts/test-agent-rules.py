@@ -3,8 +3,10 @@
 from pathlib import Path
 import importlib.util
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,6 +95,11 @@ class AgentRulesTests(unittest.TestCase):
     def test_no_extra_runtime_or_infrastructure_authorization(self):
         for required in ['globale Hermes', 'öffentlichen Cloudflare', 'Leaf-Agenten']:
             self.assertIn(required, self.rules())
+
+    def test_review_correction_limit_is_six_rounds_or_attempts(self):
+        self.assertIn('maximal sechs Korrekturrunden/Versuche', self.rules())
+        convention = (ROOT / 'docs/WORKTREE-REVIEW-CONVENTIONS.md').read_text()
+        self.assertIn('At most six correction rounds/attempts', convention)
 
     def test_backend_api_and_sync_skills_are_actionable_and_guard_invariants(self):
         required = {
@@ -333,6 +340,264 @@ class AgentRulesTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('profile smoke failed:', result.stderr)
                 self.assertIn(expected_error, result.stderr)
+
+    def test_dsl007_validator_accepts_repository_and_rejects_deliberate_fixtures(self):
+        validator = ROOT / 'scripts' / 'validate-agent-assets.py'
+        self.assertTrue(validator.is_file(), validator)
+        valid = subprocess.run(
+            [sys.executable, str(validator), '--root', str(ROOT)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        self.assertIn('agent asset validation passed', valid.stdout)
+
+        fixtures = ROOT / 'scripts' / 'fixtures' / 'agent-assets'
+        fixture_valid = subprocess.run(
+            [sys.executable, str(validator), '--root', str(fixtures / 'valid')],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(fixture_valid.returncode, 0, fixture_valid.stderr)
+        expected_failures = {
+            'missing-agents': 'missing required file AGENTS.md',
+            'broken-skill-reference': 'missing declared skill',
+            'invalid-profile-role': 'profile name',
+            'missing-architecture-reference': 'must reference docs/instructions/architecture.md',
+            'root-status-detail': 'must not contain status or task details',
+            'handoff-missing-learnings': 'handoff must include a Learnings check',
+            'missing-profile-directory': 'missing required profile directory .github/agents',
+            'model-selection-inverted': 'invalid model-selection rule for research',
+            'model-selection-contradictory': 'invalid model-selection rule for research',
+            'absolute-local-link': 'absolute local reference is not allowed',
+            'file-uri-link': 'absolute local reference is not allowed',
+            'file-localhost-uri-link': 'absolute local reference is not allowed',
+            'reference-definition-absolute-local-link': 'absolute local reference is not allowed',
+            'html-href-absolute-local-link': 'absolute local reference is not allowed',
+            'html-src-file-uri-link': 'absolute local reference is not allowed',
+            'html-unquoted-href-absolute-local-link': 'absolute local reference is not allowed',
+            'html-unquoted-src-file-uri-link': 'absolute local reference is not allowed',
+            'markdown-autolink-file-uri': 'absolute local reference is not allowed',
+            'bare-file-uri-link': 'absolute local reference is not allowed',
+            'html-srcset-file-uri-link': 'absolute local reference is not allowed',
+            'reference-definition-path-traversal-link': 'reference outside validation root is not allowed',
+            'html-href-path-traversal-link': 'reference outside validation root is not allowed',
+            'path-traversal-link': 'reference outside validation root is not allowed',
+            'agent-profile-path-traversal-link': 'reference outside validation root is not allowed',
+            'issue-template-path-traversal-link': 'reference outside validation root is not allowed',
+            'pull-request-template-path-traversal-link': 'reference outside validation root is not allowed',
+            'external-agent-profile-symlink': 'validated asset resolves outside validation root',
+            'external-architecture-context-symlink': 'validated asset resolves outside validation root',
+            'invalid-profile-frontmatter-unknown': 'unknown YAML frontmatter key',
+            'invalid-profile-frontmatter-nonscalar-tools': 'tools must be a YAML list of scalar strings',
+            'invalid-profile-tools-numeric': 'tools must be a YAML list of scalar strings',
+            'invalid-profile-tools-boolean-null': 'tools must be a YAML list of scalar strings',
+            'invalid-profile-tools-nested': 'tools must be a YAML list of scalar strings',
+            'invalid-profile-tools-unquoted': 'tools must be a YAML list of scalar strings',
+            'invalid-profile-tools-malformed-comma': 'tools must be a YAML list of scalar strings',
+            'invalid-skill-frontmatter-unknown': 'unknown YAML frontmatter key',
+            'model-selection-model-first-contradictory': 'invalid model-selection rule for research',
+            'handoff-execution-missing-evidence': 'executed handoff must include issue / acceptance criteria',
+        }
+        for fixture, message in expected_failures.items():
+            with self.subTest(fixture=fixture):
+                result = subprocess.run(
+                    [sys.executable, str(validator), '--root', str(fixtures / fixture)],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+
+        for valid_fixture in ['valid-execution-handoff', 'https-external-link']:
+            with self.subTest(valid_fixture=valid_fixture):
+                execution_handoff = subprocess.run(
+                    [sys.executable, str(validator), '--root', str(fixtures / valid_fixture)],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(execution_handoff.returncode, 0, execution_handoff.stderr)
+
+    def test_dsl007_validator_requires_canonical_templates_and_sections(self):
+        validator = ROOT / 'scripts' / 'validate-agent-assets.py'
+        fixture = ROOT / 'scripts' / 'fixtures' / 'agent-assets' / 'valid'
+        cases = {
+            '.github/PULL_REQUEST_TEMPLATE.md': 'missing required file .github/PULL_REQUEST_TEMPLATE.md',
+            '.github/ISSUE_TEMPLATE/dsl-work-item.md': 'missing required file .github/ISSUE_TEMPLATE/dsl-work-item.md',
+        }
+        for relative, message in cases.items():
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary) / 'fixture'
+                shutil.copytree(fixture, root)
+                (root / relative).unlink()
+                result = subprocess.run(
+                    [sys.executable, str(validator), '--root', str(root)],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+
+        required_contents = {
+            '.github/ISSUE_TEMPLATE/dsl-work-item.md': (
+                '## Definition of Ready',
+                '- [ ] Worktree convention is feasible: one issue, one branch/worktree, one implementer.',
+                '## Definition of Done',
+                '- [ ] Two-stage independent review recorded: specification fidelity, then quality and safety.',
+            ),
+            '.github/PULL_REQUEST_TEMPLATE.md': (
+                '## Definition of Done',
+                '- [ ] Definition of Ready was satisfied before implementation.',
+                '## Independent review',
+                '- [ ] Stage 1 — specification fidelity: `pass` / `request_changes`',
+                '- [ ] Stage 2 — quality and safety: `pass` / `request_changes`',
+                '- Worktree/branch:',
+            ),
+        }
+        for relative, contents in required_contents.items():
+            for content in contents:
+                with self.subTest(relative=relative, content=content), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary) / 'fixture'
+                    shutil.copytree(fixture, root)
+                    path = root / relative
+                    self.assertIn(content, path.read_text())
+                    path.write_text(path.read_text().replace(content, '', 1))
+                    result = subprocess.run(
+                        [sys.executable, str(validator), '--root', str(root)],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('missing required', result.stderr)
+
+    def test_dsl007_status_detail_detection_rejects_current_english_and_bare_issue_forms(self):
+        validator = ROOT / 'scripts' / 'validate-agent-assets.py'
+        fixture = ROOT / 'scripts' / 'fixtures' / 'agent-assets' / 'valid'
+        for detail in [
+            'Current status: implementation in progress.',
+            'Current progress: blocked.',
+            'Progress: completed.',
+            'Status: blocked.',
+            'Fortschritt: in Bearbeitung.',
+            'Aktueller Status: blockiert.',
+            'Status: abgeschlossen.',
+            'Scope for #8 is authorized.',
+        ]:
+            with self.subTest(detail=detail):
+                with tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary) / 'fixture'
+                    shutil.copytree(fixture, root)
+                    agents = root / 'AGENTS.md'
+                    agents.write_text(agents.read_text() + f'\n{detail}\n')
+                    result = subprocess.run(
+                        [sys.executable, str(validator), '--root', str(root)],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('must not contain status or task details', result.stderr)
+
+    def test_dsl007_status_detection_allows_normative_blocked_rule(self):
+        validator = ROOT / 'scripts' / 'validate-agent-assets.py'
+        fixture = ROOT / 'scripts' / 'fixtures' / 'agent-assets' / 'valid'
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / 'fixture'
+            shutil.copytree(fixture, root)
+            agents = root / 'AGENTS.md'
+            agents.write_text(
+                agents.read_text()
+                + '\nWhen a request is blocked, explain the authorization boundary and escalate it.\n'
+            )
+            result = subprocess.run(
+                [sys.executable, str(validator), '--root', str(root)],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dsl007_html_entity_encoded_local_references_fail_closed(self):
+        validator = ROOT / 'scripts' / 'validate-agent-assets.py'
+        fixture = ROOT / 'scripts' / 'fixtures' / 'agent-assets' / 'valid'
+        encoded_references = {
+            'quoted href absolute path': '<a href="&#x2f;etc/passwd">local</a>',
+            'unquoted src absolute path': '<img src=&#47;etc/passwd alt=local>',
+            'quoted href file URI': "<a href='&#102;ile&#58;///etc/passwd'>local</a>",
+            'unquoted src file URI': '<img src=&#x66;ile&#58;///etc/passwd alt=local>',
+        }
+        for label, reference in encoded_references.items():
+            with self.subTest(reference=label):
+                with tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary) / 'fixture'
+                    shutil.copytree(fixture, root)
+                    document = root / 'docs' / 'instructions' / 'architecture.md'
+                    document.write_text(document.read_text() + f'\n{reference}\n')
+                    result = subprocess.run(
+                        [sys.executable, str(validator), '--root', str(root)],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('absolute local reference is not allowed', result.stderr)
+
+    def test_dsl007_every_validation_fixture_requires_real_agents_md(self):
+        fixtures = ROOT / 'scripts' / 'fixtures' / 'agent-assets'
+        for root in sorted(path for path in fixtures.iterdir() if path.is_dir()):
+            with self.subTest(root=root.name):
+                if root.name == 'missing-agents':
+                    self.assertFalse((root / 'AGENTS.md').exists())
+                else:
+                    self.assertTrue((root / 'AGENTS.md').is_file())
+
+    def test_dsl007_templates_define_ready_done_worktree_and_two_stage_review(self):
+        required = {
+            '.github/ISSUE_TEMPLATE/dsl-work-item.md': ['Definition of Ready', 'Definition of Done', 'Worktree'],
+            '.github/PULL_REQUEST_TEMPLATE.md': ['Diff scope', 'RED', 'GREEN', 'Independent review'],
+            'docs/handoffs/DSL-007-example.md': ['request_changes', 'Learnings', 'Limits', 'no external write'],
+            'docs/WORKTREE-REVIEW-CONVENTIONS.md': ['one issue, one branch/worktree', 'specification fidelity', 'quality and safety'],
+        }
+        for relative, phrases in required.items():
+            with self.subTest(path=relative):
+                text = (ROOT / relative).read_text()
+                for phrase in phrases:
+                    self.assertIn(phrase, text)
+
+    def test_dsl007_terra_selection_marks_only_pure_implementation(self):
+        path = ROOT / 'scripts' / 'validate-agent-assets.py'
+        spec = importlib.util.spec_from_file_location('agent_asset_validator', path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.execution_model_requirement('pure-implementation'), 'gpt-terra')
+        for task_kind in ['research', 'architecture-planning', 'product-planning', 'independent-review']:
+            with self.subTest(task_kind=task_kind):
+                self.assertIsNone(module.execution_model_requirement(task_kind))
+
+        convention = (ROOT / 'docs/WORKTREE-REVIEW-CONVENTIONS.md').read_text()
+        issue_template = (ROOT / '.github/ISSUE_TEMPLATE/dsl-work-item.md').read_text()
+        handoff = (ROOT / 'docs/handoffs/DSL-007-example.md').read_text()
+        for text in [convention, issue_template, handoff]:
+            self.assertIn('pure-implementation', text)
+            self.assertIn('gpt-terra', text)
+            self.assertIn('orchestrator-selected', text)
 
 
 if __name__ == '__main__':

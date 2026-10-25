@@ -49,7 +49,8 @@ Der gezielte Override `@angular/build@22.2.4` → Vite **8.3.5** ersetzt dessen 
 | `npm run typecheck`                       | Strict TS inklusive Tests/Tools und Angular-Templateprüfung via `ngc`                                   |
 | `npm run lint`                            | Typinformiertes ESLint für TypeScript; JS-Konfigurationen mit ESLint-Regeln                             |
 | `npm run format:check` / `npm run format` | Prettier prüfen / formatieren; historische Baseline und Upstreamassets explizit ausgenommen             |
-| `npm run check:baseline`                  | Bestehende 5 Baseline- und 10 Agentenregelprüfungen                                                     |
+| `npm run check:baseline`                  | Bestehende Baseline-/Agentenregelprüfungen plus Validator für Profile, Skills, Referenzen und Handoffs  |
+| `npm run check:agent-assets`              | Prüft Profile/Skill-Frontmatter, Namen, relative Referenzen, Pflichtabschnitte und Handoffs             |
 | `npm run check:upstream`                  | SHA-256 aller 48 unveränderten Angular-Upstreamdateien einschließlich Lizenz                            |
 
 ### Lokale Server und Browser

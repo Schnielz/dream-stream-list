@@ -43,7 +43,7 @@ Projekt-Skills liegen in `.agents/skills/<name>/SKILL.md`, Rollenprofile in `.gi
 
 ## Review, Integration und Sicherheit
 
-Unabhängig erst Spezifikationstreue, dann Qualität/Sicherheit prüfen. Befunde gezielt beheben, höchstens zwei Korrekturrunden, danach eskalieren. Leaf-Agenten schließen keine Issues, mergen nicht, pushen nicht und deployen nicht selbst. Der autorisierte Orchestrator prüft tatsächliche Ergebnisse und integriert unter bestehenden Repositoryregeln. Kein Branchschutz-Bypass oder erfundene menschliche GitHub-Freigabe.
+Unabhängig erst Spezifikationstreue, dann Qualität/Sicherheit prüfen. Befunde gezielt beheben, maximal sechs Korrekturrunden/Versuche, danach eskalieren. Leaf-Agenten schließen keine Issues, mergen nicht, pushen nicht und deployen nicht selbst. Der autorisierte Orchestrator prüft tatsächliche Ergebnisse und integriert unter bestehenden Repositoryregeln. Kein Branchschutz-Bypass oder erfundene menschliche GitHub-Freigabe.
 
 Kein Deployment oder Infrastruktur-/DNS-/Proxy-/Hostumbau ohne entsprechende Freigabe. Keine Secrets, Cookies, Passwörter oder Eintragstexte in Logs, Issues oder Fixtures. Bestehende Daten/Dienste erhalten; kein Host-Docker-Socket und keine globale Paket-/Modell-/Profilumstellung. Rollen, Werkzeuglisten und Dateipfade sind keine harte Sandbox. Schreibfreigaben respektieren.
 

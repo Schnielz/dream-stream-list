@@ -26,7 +26,8 @@
     "lint": "npm run build:contracts && eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check:baseline": "python3 scripts/check-baseline.py && python3 scripts/test-agent-rules.py",
+    "check:agent-assets": "python3 scripts/validate-agent-assets.py",
+    "check:baseline": "python3 scripts/check-baseline.py && python3 scripts/test-agent-rules.py && npm run check:agent-assets",
     "check": "npm run check:baseline && npm run check:upstream && npm run format:check && npm run lint && npm run typecheck && npm run build && npm test",
     "check:upstream": "sha256sum --check .agents/upstream/angular-skills/SHA256SUMS"
   },
