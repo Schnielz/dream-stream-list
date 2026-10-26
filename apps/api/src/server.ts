@@ -1,6 +1,14 @@
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { buildApp } from './app.js';
+import { openStorage } from './storage/index.js';
 
-const app = buildApp();
+const databasePath = resolve(
+  process.env['DREAM_STREAM_DATABASE_PATH'] ?? 'data/dream-stream.sqlite',
+);
+mkdirSync(dirname(databasePath), { recursive: true });
+const app = buildApp({ storage: openStorage({ databasePath }) });
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     void app.close().catch((error: unknown) => {

@@ -43,6 +43,13 @@ export class StorageSchemaError extends Error {
   }
 }
 
+export class UsernameAlreadyRegisteredError extends Error {
+  constructor() {
+    super('Username is already registered.');
+    this.name = 'UsernameAlreadyRegisteredError';
+  }
+}
+
 const migrationOne: Migration = {
   version: 1,
   name: 'initial-storage-schema',
@@ -216,7 +223,14 @@ export class Storage {
       this.insertOwnedStream(input.streamId, input.userId, input.createdAt);
     });
 
-    create();
+    try {
+      create();
+    } catch (error: unknown) {
+      if (isUsernameNormalizedUniqueConstraint(error)) {
+        throw new UsernameAlreadyRegisteredError();
+      }
+      throw error;
+    }
     return { userId: input.userId, streamId: input.streamId };
   }
 
@@ -229,6 +243,15 @@ export class Storage {
         input.createdAt,
       );
     })();
+  }
+
+  readUserPasswordHashByNormalizedUsername(
+    usernameNormalized: string,
+  ): string | undefined {
+    const row = this.database
+      .prepare('SELECT password_hash FROM users WHERE username_normalized = ?')
+      .get(usernameNormalized) as { password_hash: string } | undefined;
+    return row?.password_hash;
   }
 
   private insertOwnedStream(
@@ -804,6 +827,15 @@ function readPragmaNumber(result: unknown, key: string): number {
     throw new StorageSchemaError(`Unexpected PRAGMA ${key} value`);
   }
   return value;
+}
+
+function isUsernameNormalizedUniqueConstraint(error: unknown): boolean {
+  return (
+    isRecord(error) &&
+    error['code'] === 'SQLITE_CONSTRAINT_UNIQUE' &&
+    typeof error['message'] === 'string' &&
+    error['message'].includes('users.username_normalized')
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

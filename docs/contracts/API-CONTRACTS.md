@@ -1,6 +1,6 @@
 # API-Verträge (Entwurf v1)
 
-**Status:** Gemeinsamer Wire-Vertrag in `@dream-stream/contracts`; kein Nachweis implementierter Fachendpunkte. Von den unten gelisteten Routen ist allein `GET /health` im Bootstrap vorhanden. Alle anderen Einträge sind `contract-only` und werden erst durch spätere Serverimplementierung, Autorisierung und Tests zu Endpunkten.
+**Status:** Gemeinsamer Wire-Vertrag in `@dream-stream/contracts`; `GET /health` und `POST /v1/auth/register` sind mit echten Fastify-/SQLite-Tests implementiert. Alle übrigen Einträge sind `contract-only` und werden erst durch spätere Serverimplementierung, Autorisierung und Tests zu Endpunkten.
 
 ## Dialekt, Version und Validierung
 
@@ -12,16 +12,16 @@
 
 ## Routenkatalog
 
-| ID                    | Methode / Pfad                                           | Status                              |
-| --------------------- | -------------------------------------------------------- | ----------------------------------- |
-| `health`              | `GET /health`                                            | implementiert: nur Bootstrap-Status |
-| `auth.register`       | `POST /v1/auth/register`                                 | contract-only                       |
-| `auth.login`          | `POST /v1/auth/login`                                    | contract-only                       |
-| `auth.logout`         | `POST /v1/auth/logout`                                   | contract-only                       |
-| `auth.password-reset` | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze       |
-| `streams.list`        | `GET /v1/streams`                                        | contract-only                       |
-| `sync.push`           | `POST /v1/sync/push`                                     | contract-only                       |
-| `sync.pull`           | `POST /v1/sync/pull`                                     | contract-only                       |
+| ID                    | Methode / Pfad                                           | Status                                         |
+| --------------------- | -------------------------------------------------------- | ---------------------------------------------- |
+| `health`              | `GET /health`                                            | implementiert: nur Bootstrap-Status            |
+| `auth.register`       | `POST /v1/auth/register`                                 | implementiert: Konto-/Standardstream-Bootstrap |
+| `auth.login`          | `POST /v1/auth/login`                                    | contract-only                                  |
+| `auth.logout`         | `POST /v1/auth/logout`                                   | contract-only                                  |
+| `auth.password-reset` | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze                  |
+| `streams.list`        | `GET /v1/streams`                                        | contract-only                                  |
+| `sync.push`           | `POST /v1/sync/push`                                     | contract-only                                  |
+| `sync.pull`           | `POST /v1/sync/pull`                                     | contract-only                                  |
 
 Jeder Eintrag hat Request-, Erfolgs- und gemeinsamen Fehlervertrag. Ein Schema registriert keine Route und ersetzt keine Autorisierungs-, Mutations- oder Persistenzimplementierung.
 
@@ -123,7 +123,7 @@ Der Fehlerumschlag lautet:
 }
 ```
 
-Definierte Codes: `INVALID_REQUEST`, `UNAUTHENTICATED`, `FORBIDDEN`, `PROTOCOL_GAP`, `DIGEST_CONFLICT`, `EPOCH_MISMATCH`, `CONFLICT`, `RATE_LIMITED`. Fachliche No-ops wie ein gewöhnliches Edit auf einem Tombstone bleiben quittierbare reguläre Ergebnisse und sind nicht als stilles Queue-Leeren zu interpretieren.
+Definierte Codes: `INVALID_REQUEST`, `UNAUTHENTICATED`, `FORBIDDEN`, `PROTOCOL_GAP`, `DIGEST_CONFLICT`, `EPOCH_MISMATCH`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL_ERROR`. Fachliche No-ops wie ein gewöhnliches Edit auf einem Tombstone bleiben quittierbare reguläre Ergebnisse und sind nicht als stilles Queue-Leeren zu interpretieren.
 
 `errorExamples.valid` enthält einen Umschlag für jeden definierten Code; `errorExamples.invalid` deckt unbekannte Codes sowie fehlende und zusätzliche Felder ab. Diese Beispiele dokumentieren nur die Wire-Validierung, nicht die Verfügbarkeit einer Route oder die spätere Serverklassifizierung einzelner Fehler.
 

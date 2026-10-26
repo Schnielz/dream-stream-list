@@ -61,6 +61,31 @@ describe('versioned API contract schemas', () => {
     );
   });
 
+  it('declares registration as a sessionless account bootstrap route', () => {
+    const register = routeContracts.find(
+      (route) => route.id === 'auth.register',
+    );
+    expect(register).toBeDefined();
+    expect(register!.implementationStatus).toBe('implemented');
+
+    const validateResponse = ajv.compile(register!.responseSchema);
+    expect(
+      validateResponse({
+        accountId: 'account-1',
+        defaultStreamId: 'stream-1',
+        authenticationGeneration: '1',
+      }),
+    ).toBe(true);
+    expect(
+      validateResponse({
+        accountId: 'account-1',
+        defaultStreamId: 'stream-1',
+        authenticationGeneration: '1',
+        sessionExpiresAt: '2030-01-01T00:00:00Z',
+      }),
+    ).toBe(false);
+  });
+
   it('validates a snapshot entry without weakening additional-property checks', () => {
     const pull = routeContracts.find((route) => route.id === 'sync.pull');
     expect(pull).toBeDefined();

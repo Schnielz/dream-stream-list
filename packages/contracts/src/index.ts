@@ -352,6 +352,7 @@ export const apiErrorSchema = withMetadata(
             Type.Literal('EPOCH_MISMATCH'),
             Type.Literal('CONFLICT'),
             Type.Literal('RATE_LIMITED'),
+            Type.Literal('INTERNAL_ERROR'),
           ]),
           message: Type.String({ minLength: 1, maxLength: 256 }),
         },
@@ -375,13 +376,14 @@ export function createHealthResponse(): HealthResponse {
 
 const emptyObjectSchema = Type.Object({}, { additionalProperties: false });
 
-const registerRequestSchema = withMetadata(
+export const registerRequestSchema = withMetadata(
   'auth-register-request',
   Type.Object(
     { username: usernameSchema, password: passwordSchema },
     { additionalProperties: false },
   ),
 );
+export type RegisterRequest = Static<typeof registerRequestSchema>;
 const loginRequestSchema = withMetadata(
   'auth-login-request',
   Type.Object(
@@ -389,6 +391,18 @@ const loginRequestSchema = withMetadata(
     { additionalProperties: false },
   ),
 );
+const registerResponseSchema = withMetadata(
+  'auth-register-response',
+  Type.Object(
+    {
+      accountId: identifierSchema,
+      defaultStreamId: identifierSchema,
+      authenticationGeneration: decimalCounterSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type RegisterResponse = Static<typeof registerResponseSchema>;
 const authResponseSchema = withMetadata(
   'auth-response',
   Type.Object(
@@ -539,8 +553,8 @@ export interface RouteContract<Id extends RouteId = RouteId> {
 }
 
 /**
- * This registry is a schema catalogue, not route registration. Only `health`
- * is implemented in the bootstrap API; every other entry is contract-only.
+ * This registry is a schema catalogue, not route registration. `health` and
+ * `auth.register` are implemented; every other entry is contract-only.
  */
 export const routeContracts = [
   {
@@ -554,11 +568,11 @@ export const routeContracts = [
   },
   {
     id: 'auth.register',
-    implementationStatus: 'contract-only',
+    implementationStatus: 'implemented',
     method: 'POST',
     path: '/v1/auth/register',
     requestSchema: registerRequestSchema,
-    responseSchema: authResponseSchema,
+    responseSchema: registerResponseSchema,
     errorResponseSchema: apiErrorSchema,
   },
   {
@@ -645,8 +659,7 @@ export const contractExamples = {
     validResponse: {
       accountId: 'account-1',
       defaultStreamId: 'stream-1',
-      authenticationGeneration: '0',
-      sessionExpiresAt: '2030-01-01T00:00:00Z',
+      authenticationGeneration: '1',
     },
   },
   'auth.login': {
@@ -774,6 +787,9 @@ export const errorExamples = {
     },
     rateLimited: {
       error: { code: 'RATE_LIMITED', message: 'Too many requests.' },
+    },
+    internalError: {
+      error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' },
     },
   },
   invalid: {
