@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-**Stand:** 25. Oktober 2026 · Laufender Zustand laut GitHub-Issues, PRs und lokalen Worktrees.
+**Stand:** 26. Oktober 2026 · Laufender Zustand laut GitHub-Issues, PRs und lokalen Worktrees.
 
 ## Freigabe und Regeln
 
@@ -29,8 +29,8 @@ Statuswerte: **erledigt** = GitHub-Issue geschlossen; **in Arbeit** = lokaler Ar
 | [DSL-011 / #12](https://github.com/Schnielz/dream-stream-list/issues/12) – Host-, HTTPS- und Bootstrap-Inventur       | **bereit**          | Zunächst lesend; Änderungen müssen konkret begrenzt und reversibel sein.                |
 | [DSL-012 / #13](https://github.com/Schnielz/dream-stream-list/issues/13) – SQLite-Schema und Migrationen              | **erledigt**        | —                                                                                       |
 | [DSL-013 / #14](https://github.com/Schnielz/dream-stream-list/issues/14) – Registrierung und Standardstream           | **erledigt**        | —                                                                                       |
-| [DSL-014 / #15](https://github.com/Schnielz/dream-stream-list/issues/15) – Login und Cookie-Sitzungen                 | **in Arbeit**       | Worktree `issue/15-login-sessions`; DSL-013 erfüllt.                                    |
-| [DSL-015 / #16](https://github.com/Schnielz/dream-stream-list/issues/16) – Autorisierung, CSRF und Login-Begrenzung   | **blockiert**       | DSL-014                                                                                 |
+| [DSL-014 / #15](https://github.com/Schnielz/dream-stream-list/issues/15) – Login und Cookie-Sitzungen                 | **erledigt**        | —                                                                                       |
+| [DSL-015 / #16](https://github.com/Schnielz/dream-stream-list/issues/16) – Autorisierung, CSRF und Login-Begrenzung   | **bereit**          | Vorgänger erfüllt.                                                                      |
 | [DSL-016 / #17](https://github.com/Schnielz/dream-stream-list/issues/17) – Administrativer Passwortreset              | **blockiert**       | DSL-014, DSL-015                                                                        |
 | [DSL-017 / #18](https://github.com/Schnielz/dream-stream-list/issues/18) – Create- und Text/Status-Befehle            | **bereit**          | Vorgänger erfüllt.                                                                      |
 | [DSL-018 / #19](https://github.com/Schnielz/dream-stream-list/issues/19) – Delete und Undo-Restore                    | **blockiert**       | DSL-017                                                                                 |
