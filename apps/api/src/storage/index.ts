@@ -33,8 +33,41 @@ export interface CreatedUserWithStandardStream {
   readonly streamId: string;
 }
 
+export interface LoginUser {
+  readonly userId: string;
+  readonly passwordHash: string;
+  readonly authenticationGeneration: number;
+  readonly defaultStreamId: string;
+}
+
+export interface CreateSessionInput {
+  readonly sessionId: string;
+  readonly userId: string;
+  readonly sessionTokenHash: string;
+  readonly authenticationGeneration: number;
+  readonly expiresAt: string;
+  readonly lastSeenAt: string;
+  readonly createdAt: string;
+}
+
+export interface AuthenticateAndExtendSessionInput {
+  readonly sessionTokenHash: string;
+  readonly now: string;
+  readonly expiresAt: string;
+}
+
+export interface AuthenticatedSession {
+  readonly userId: string;
+  readonly authenticationGeneration: number;
+}
+
 export type StorageTable =
-  'entries' | 'stream_members' | 'streams' | 'sync_writers' | 'users';
+  | 'entries'
+  | 'sessions'
+  | 'stream_members'
+  | 'streams'
+  | 'sync_writers'
+  | 'users';
 
 export class StorageSchemaError extends Error {
   constructor(message: string) {
@@ -252,6 +285,136 @@ export class Storage {
       .prepare('SELECT password_hash FROM users WHERE username_normalized = ?')
       .get(usernameNormalized) as { password_hash: string } | undefined;
     return row?.password_hash;
+  }
+
+  readLoginUserByNormalizedUsername(
+    usernameNormalized: string,
+  ): LoginUser | undefined {
+    const row = this.database
+      .prepare(
+        `SELECT id, password_hash, auth_generation, standard_stream_id
+         FROM users
+         WHERE username_normalized = ?`,
+      )
+      .get(usernameNormalized) as
+      | {
+          id: string;
+          password_hash: string;
+          auth_generation: number;
+          standard_stream_id: string | null;
+        }
+      | undefined;
+    if (row === undefined || row.standard_stream_id === null) {
+      return undefined;
+    }
+    return {
+      userId: row.id,
+      passwordHash: row.password_hash,
+      authenticationGeneration: row.auth_generation,
+      defaultStreamId: row.standard_stream_id,
+    };
+  }
+
+  createSession(input: CreateSessionInput): void {
+    requireNonEmptyFields({
+      sessionId: input.sessionId,
+      userId: input.userId,
+      sessionTokenHash: input.sessionTokenHash,
+      expiresAt: input.expiresAt,
+      lastSeenAt: input.lastSeenAt,
+      createdAt: input.createdAt,
+    });
+    if (
+      !Number.isInteger(input.authenticationGeneration) ||
+      input.authenticationGeneration < 1
+    ) {
+      throw new RangeError(
+        'authenticationGeneration must be a positive integer',
+      );
+    }
+    this.database
+      .prepare(
+        `INSERT INTO sessions (
+          id,
+          user_id,
+          session_token_hash,
+          auth_generation,
+          expires_at,
+          last_seen_at,
+          revoked_at,
+          created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`,
+      )
+      .run(
+        input.sessionId,
+        input.userId,
+        input.sessionTokenHash,
+        input.authenticationGeneration,
+        input.expiresAt,
+        input.lastSeenAt,
+        input.createdAt,
+      );
+  }
+
+  revokeSessionByTokenHash(sessionTokenHash: string, revokedAt: string): void {
+    requireNonEmptyFields({ sessionTokenHash, revokedAt });
+    this.database
+      .prepare(
+        `UPDATE sessions
+         SET revoked_at = ?
+         WHERE session_token_hash = ? AND revoked_at IS NULL`,
+      )
+      .run(revokedAt, sessionTokenHash);
+  }
+
+  authenticateAndExtendSession(
+    input: AuthenticateAndExtendSessionInput,
+  ): AuthenticatedSession | undefined {
+    requireNonEmptyFields({ ...input });
+    const authenticate = this.database.transaction(() => {
+      const session = this.database
+        .prepare(
+          `SELECT sessions.id, sessions.user_id, sessions.auth_generation
+           FROM sessions
+           INNER JOIN users ON users.id = sessions.user_id
+           WHERE sessions.session_token_hash = ?
+             AND sessions.revoked_at IS NULL
+             AND sessions.expires_at > ?
+             AND sessions.auth_generation = users.auth_generation`,
+        )
+        .get(input.sessionTokenHash, input.now) as
+        { id: string; user_id: string; auth_generation: number } | undefined;
+      if (session === undefined) {
+        return undefined;
+      }
+
+      const update = this.database
+        .prepare(
+          `UPDATE sessions
+           SET last_seen_at = ?, expires_at = ?
+           WHERE id = ?
+             AND revoked_at IS NULL
+             AND expires_at > ?
+             AND auth_generation = (
+               SELECT auth_generation FROM users WHERE id = ?
+             )`,
+        )
+        .run(
+          input.now,
+          input.expiresAt,
+          session.id,
+          input.now,
+          session.user_id,
+        );
+      if (update.changes !== 1) {
+        return undefined;
+      }
+      return {
+        userId: session.user_id,
+        authenticationGeneration: session.auth_generation,
+      };
+    });
+    return authenticate();
   }
 
   private insertOwnedStream(

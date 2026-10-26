@@ -86,6 +86,32 @@ describe('versioned API contract schemas', () => {
     ).toBe(false);
   });
 
+  it('declares login and logout as cookie-only session routes', () => {
+    const login = routeContracts.find((route) => route.id === 'auth.login');
+    const logout = routeContracts.find((route) => route.id === 'auth.logout');
+    expect(login?.implementationStatus).toBe('implemented');
+    expect(logout?.implementationStatus).toBe('implemented');
+
+    const validateResponse = ajv.compile(login!.responseSchema);
+    expect(
+      validateResponse({
+        accountId: 'account-1',
+        defaultStreamId: 'stream-1',
+        authenticationGeneration: '1',
+        sessionExpiresAt: '2030-01-01T00:00:00Z',
+      }),
+    ).toBe(true);
+    expect(
+      validateResponse({
+        accountId: 'account-1',
+        defaultStreamId: 'stream-1',
+        authenticationGeneration: '1',
+        sessionExpiresAt: '2030-01-01T00:00:00Z',
+        sessionToken: 'must-not-appear-in-json',
+      }),
+    ).toBe(false);
+  });
+
   it('validates a snapshot entry without weakening additional-property checks', () => {
     const pull = routeContracts.find((route) => route.id === 'sync.pull');
     expect(pull).toBeDefined();

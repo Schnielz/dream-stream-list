@@ -384,7 +384,7 @@ export const registerRequestSchema = withMetadata(
   ),
 );
 export type RegisterRequest = Static<typeof registerRequestSchema>;
-const loginRequestSchema = withMetadata(
+export const loginRequestSchema = withMetadata(
   'auth-login-request',
   Type.Object(
     { username: usernameSchema, password: passwordSchema },
@@ -403,7 +403,7 @@ const registerResponseSchema = withMetadata(
   ),
 );
 export type RegisterResponse = Static<typeof registerResponseSchema>;
-const authResponseSchema = withMetadata(
+export const authResponseSchema = withMetadata(
   'auth-response',
   Type.Object(
     {
@@ -415,6 +415,8 @@ const authResponseSchema = withMetadata(
     { additionalProperties: false },
   ),
 );
+export type LoginRequest = Static<typeof loginRequestSchema>;
+export type AuthResponse = Static<typeof authResponseSchema>;
 const passwordResetRequestSchema = withMetadata(
   'password-reset-request',
   Type.Object(
@@ -553,8 +555,9 @@ export interface RouteContract<Id extends RouteId = RouteId> {
 }
 
 /**
- * This registry is a schema catalogue, not route registration. `health` and
- * `auth.register` are implemented; every other entry is contract-only.
+ * This registry is a schema catalogue, not route registration. `health`,
+ * `auth.register`, `auth.login` and `auth.logout` are implemented; every
+ * other entry is contract-only.
  */
 export const routeContracts = [
   {
@@ -577,7 +580,7 @@ export const routeContracts = [
   },
   {
     id: 'auth.login',
-    implementationStatus: 'contract-only',
+    implementationStatus: 'implemented',
     method: 'POST',
     path: '/v1/auth/login',
     requestSchema: loginRequestSchema,
@@ -586,7 +589,7 @@ export const routeContracts = [
   },
   {
     id: 'auth.logout',
-    implementationStatus: 'contract-only',
+    implementationStatus: 'implemented',
     method: 'POST',
     path: '/v1/auth/logout',
     requestSchema: withMetadata('auth-logout-request', emptyObjectSchema),
@@ -668,7 +671,7 @@ export const contractExamples = {
     validResponse: {
       accountId: 'account-1',
       defaultStreamId: 'stream-1',
-      authenticationGeneration: '0',
+      authenticationGeneration: '1',
       sessionExpiresAt: '2030-01-01T00:00:00Z',
     },
   },

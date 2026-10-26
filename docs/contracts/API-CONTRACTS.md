@@ -1,6 +1,6 @@
 # API-Verträge (Entwurf v1)
 
-**Status:** Gemeinsamer Wire-Vertrag in `@dream-stream/contracts`; `GET /health` und `POST /v1/auth/register` sind mit echten Fastify-/SQLite-Tests implementiert. Alle übrigen Einträge sind `contract-only` und werden erst durch spätere Serverimplementierung, Autorisierung und Tests zu Endpunkten.
+**Status:** Gemeinsamer Wire-Vertrag in `@dream-stream/contracts`; `GET /health`, `POST /v1/auth/register`, `POST /v1/auth/login` und `POST /v1/auth/logout` sind mit echten Fastify-/SQLite-Tests implementiert. Alle übrigen Einträge sind `contract-only` und werden erst durch spätere Serverimplementierung, Autorisierung und Tests zu Endpunkten.
 
 ## Dialekt, Version und Validierung
 
@@ -16,8 +16,8 @@
 | --------------------- | -------------------------------------------------------- | ---------------------------------------------- |
 | `health`              | `GET /health`                                            | implementiert: nur Bootstrap-Status            |
 | `auth.register`       | `POST /v1/auth/register`                                 | implementiert: Konto-/Standardstream-Bootstrap |
-| `auth.login`          | `POST /v1/auth/login`                                    | contract-only                                  |
-| `auth.logout`         | `POST /v1/auth/logout`                                   | contract-only                                  |
+| `auth.login`          | `POST /v1/auth/login`                                    | implementiert: opaque Cookie-Sitzung           |
+| `auth.logout`         | `POST /v1/auth/logout`                                   | implementiert: aktuelle Sitzung widerrufen     |
 | `auth.password-reset` | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze                  |
 | `streams.list`        | `GET /v1/streams`                                        | contract-only                                  |
 | `sync.push`           | `POST /v1/sync/push`                                     | contract-only                                  |
@@ -30,6 +30,8 @@ Jeder Eintrag hat Request-, Erfolgs- und gemeinsamen Fehlervertrag. Ein Schema r
 ### Registrierung und Anmeldung
 
 `username` erlaubt genau 3–32 ASCII-Zeichen aus `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`; Groß-/Kleinschreib-Normalisierung und Eindeutigkeit sind Serversemantik. `password` hat 1–128 Zeichen. Es gibt keine Komplexitätsregel und **kein Trim/keine Transformation**; Leerzeichen bleiben Teil des Passworts.
+
+Ein erfolgreicher Login gibt Konto-, Standardstream- und Authentifizierungsgeneration sowie den ISO-Ablaufzeitpunkt zurück. Das opaque Sitzungstoken erscheint ausschließlich als `Secure`, `HttpOnly`, `SameSite=Strict`-Cookie mit Pfad `/`; es ist weder JSON-Feld noch Browser-Webstorage-Wert. Logout widerruft die durch dieses Cookie bezeichnete Sitzung und löscht das Cookie.
 
 ```json
 // gültig
