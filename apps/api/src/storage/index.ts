@@ -226,6 +226,29 @@ export class Storage {
     return row.count;
   }
 
+  userCanAccessStream(userId: string, streamId: string): boolean {
+    return (
+      this.database
+        .prepare(
+          `SELECT 1 FROM stream_members
+           WHERE user_id = ? AND stream_id = ? LIMIT 1`,
+        )
+        .get(userId, streamId) !== undefined
+    );
+  }
+
+  userCanAccessEntry(userId: string, entryId: string): boolean {
+    return (
+      this.database
+        .prepare(
+          `SELECT 1 FROM entries
+           INNER JOIN stream_members ON stream_members.stream_id = entries.stream_id
+           WHERE stream_members.user_id = ? AND entries.id = ? LIMIT 1`,
+        )
+        .get(userId, entryId) !== undefined
+    );
+  }
+
   createUserWithStandardStream(
     input: CreateUserWithStandardStreamInput,
   ): CreatedUserWithStandardStream {

@@ -12,6 +12,7 @@ import { createPasswordHasher, verifyPassword } from '../src/auth/password.js';
 import { openStorage, type Storage } from '../src/storage/index.js';
 
 const registrationPassword = ' preserved password ';
+const applicationOrigin = 'https://dream-stream.invalid';
 
 function createRegistrationFixture(options?: {
   readonly registrationService?: RegistrationService;
@@ -91,6 +92,7 @@ describe('registration', () => {
       const response = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/register',
+        headers: { origin: applicationOrigin },
         payload: { username: 'Alpha-01', password: registrationPassword },
       });
 
@@ -139,11 +141,13 @@ describe('registration', () => {
         fixture.app.inject({
           method: 'POST',
           url: '/v1/auth/register',
+          headers: { origin: applicationOrigin },
           payload: { username: 'abc', password: ' ' },
         }),
         fixture.app.inject({
           method: 'POST',
           url: '/v1/auth/register',
+          headers: { origin: applicationOrigin },
           payload: { username: 'a'.repeat(32), password: 'p'.repeat(128) },
         }),
       ]);
@@ -171,6 +175,7 @@ describe('registration', () => {
         const response = await fixture.app.inject({
           method: 'POST',
           url: '/v1/auth/register',
+          headers: { origin: applicationOrigin },
           payload,
         });
         expectInvalidRequest(response);
@@ -190,7 +195,10 @@ describe('registration', () => {
       const response = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/register',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          origin: applicationOrigin,
+        },
         payload: '{"username":',
       });
 
@@ -209,7 +217,10 @@ describe('registration', () => {
       const response = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/register',
-        headers: { 'content-type': 'application/xml' },
+        headers: {
+          'content-type': 'application/xml',
+          origin: applicationOrigin,
+        },
         payload: '<registration />',
       });
 
@@ -229,11 +240,13 @@ describe('registration', () => {
         fixture.app.inject({
           method: 'POST',
           url: '/v1/auth/register',
+          headers: { origin: applicationOrigin },
           payload: { username: 'CaseRace', password: registrationPassword },
         }),
         fixture.app.inject({
           method: 'POST',
           url: '/v1/auth/register',
+          headers: { origin: applicationOrigin },
           payload: { username: 'caserace', password: registrationPassword },
         }),
       ]);
@@ -281,6 +294,7 @@ describe('registration', () => {
       const response = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/register',
+        headers: { origin: applicationOrigin },
         payload: { username: 'Candidate', password: registrationPassword },
       });
 
@@ -305,6 +319,7 @@ describe('registration', () => {
       const response = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/register',
+        headers: { origin: applicationOrigin },
         payload: { username: 'Unexpected', password: registrationPassword },
       });
 

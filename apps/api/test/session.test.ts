@@ -128,4 +128,57 @@ describe('session storage', () => {
       fixture.dispose();
     }
   });
+
+  it('rejects foreign stream and entry IDs at the storage authorization boundary', () => {
+    const fixture = createStorageFixture();
+    try {
+      fixture.storage.createUserWithStandardStream({
+        userId: 'other-user',
+        username: 'OtherUser',
+        usernameNormalized: 'otheruser',
+        passwordHash: '$argon2id$other-test-only',
+        streamId: 'other-stream',
+        createdAt: '2026-10-26T00:00:00.000Z',
+      });
+      const database = new Database(fixture.databasePath);
+      try {
+        database
+          .prepare(
+            `INSERT INTO entries (
+              id, stream_id, entry_type, created_at, creator_user_id,
+              is_deleted, text_content, is_completed, changed_revision, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            'other-entry',
+            'other-stream',
+            'item',
+            '2026-10-26T00:00:00.000Z',
+            'other-user',
+            0,
+            'private item',
+            0,
+            0,
+            null,
+          );
+      } finally {
+        database.close();
+      }
+
+      expect(
+        fixture.storage.userCanAccessStream('user-session', 'other-stream'),
+      ).toBe(false);
+      expect(
+        fixture.storage.userCanAccessEntry('user-session', 'other-entry'),
+      ).toBe(false);
+      expect(
+        fixture.storage.userCanAccessStream('other-user', 'other-stream'),
+      ).toBe(true);
+      expect(
+        fixture.storage.userCanAccessEntry('other-user', 'other-entry'),
+      ).toBe(true);
+    } finally {
+      fixture.dispose();
+    }
+  });
 });

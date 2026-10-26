@@ -10,8 +10,14 @@ import {
 import {
   RegistrationConflictError,
   createRegistrationService,
+  normalizeUsername,
   type RegistrationService,
 } from './auth/registration.js';
+import {
+  LoginAttemptLimiter,
+  RateLimitedError,
+  type LoginAttemptClock,
+} from './auth/rate-limit.js';
 import {
   InvalidCredentialsError,
   SESSION_COOKIE_NAME,
@@ -22,6 +28,15 @@ import {
   type LogoutService,
   type SessionClock,
 } from './auth/session.js';
+import {
+  CSRF_COOKIE_NAME,
+  DEFAULT_APPLICATION_ORIGIN,
+  ForbiddenRequestError,
+  assertCsrfToken,
+  assertPermittedRequestOrigin,
+  createCsrfToken,
+  normalizeApplicationOrigin,
+} from './auth/security.js';
 import type { Storage } from './storage/index.js';
 
 export interface BuildAppOptions {
@@ -30,6 +45,11 @@ export interface BuildAppOptions {
   readonly loginService?: LoginService;
   readonly logoutService?: LogoutService;
   readonly sessionClock?: SessionClock;
+  readonly applicationOrigin?: string;
+  readonly loginAttemptLimit?: number;
+  readonly loginAttemptWindowMilliseconds?: number;
+  readonly loginAttemptClock?: LoginAttemptClock;
+  readonly trustedProxyAddresses?: readonly string[];
 }
 
 const registerRoute = getRoute('auth.register');
@@ -49,6 +69,9 @@ function getRoute<Id extends (typeof routeContracts)[number]['id']>(
 export function buildApp(options: BuildAppOptions) {
   const app = Fastify({
     logger: false,
+    bodyLimit: 16 * 1_024,
+    trustProxy: (address, hop) =>
+      hop === 0 && (options.trustedProxyAddresses ?? []).includes(address),
     ajv: { customOptions: { removeAdditional: false } },
   });
   const registrationService =
@@ -58,10 +81,48 @@ export function buildApp(options: BuildAppOptions) {
   const logoutService =
     options.logoutService ?? createLogoutService(options.storage);
   const sessionClock = options.sessionClock ?? { now: () => new Date() };
+  const applicationOrigin = normalizeApplicationOrigin(
+    options.applicationOrigin ?? DEFAULT_APPLICATION_ORIGIN,
+  );
+  const authenticationAttemptLimiterOptions = {
+    maxAttempts: options.loginAttemptLimit ?? 5,
+    windowMilliseconds:
+      options.loginAttemptWindowMilliseconds ?? 15 * 60 * 1_000,
+    ...(options.loginAttemptClock === undefined
+      ? {}
+      : { clock: options.loginAttemptClock }),
+  };
+  const registrationAttemptLimiter = new LoginAttemptLimiter(
+    authenticationAttemptLimiterOptions,
+  );
+  const loginAttemptLimiter = new LoginAttemptLimiter(
+    authenticationAttemptLimiterOptions,
+  );
 
   void app.register(cookie);
 
+  app.addHook('preHandler', (request, _reply, done) => {
+    try {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        assertPermittedRequestOrigin(request, applicationOrigin);
+      }
+      done();
+    } catch (error: unknown) {
+      done(error instanceof Error ? error : new Error('Request failed.'));
+    }
+  });
+
   app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ForbiddenRequestError) {
+      return reply.code(403).send({
+        error: { code: 'FORBIDDEN', message: error.message },
+      });
+    }
+    if (error instanceof RateLimitedError) {
+      return reply.code(429).send({
+        error: { code: 'RATE_LIMITED', message: error.message },
+      });
+    }
     if (error instanceof RegistrationConflictError) {
       return reply.code(409).send({
         error: { code: 'CONFLICT', message: error.message },
@@ -70,6 +131,14 @@ export function buildApp(options: BuildAppOptions) {
     if (error instanceof InvalidCredentialsError) {
       return reply.code(401).send({
         error: { code: 'UNAUTHENTICATED', message: error.message },
+      });
+    }
+    if (isRequestBodyTooLargeError(error)) {
+      return reply.code(413).send({
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'Request body is too large.',
+        },
       });
     }
     if (isInvalidRequestError(error)) {
@@ -97,6 +166,7 @@ export function buildApp(options: BuildAppOptions) {
       },
     },
     async (request, reply) => {
+      registrationAttemptLimiter.consume(request.ip);
       const response = await registrationService.register(request.body);
       return reply.code(201).send(response);
     },
@@ -111,11 +181,19 @@ export function buildApp(options: BuildAppOptions) {
       },
     },
     async (request, reply) => {
+      loginAttemptLimiter.consume(
+        `${request.ip}:${normalizeUsername(request.body.username)}`,
+      );
       const result = await loginService.login(request.body);
       reply.setCookie(
         SESSION_COOKIE_NAME,
         result.sessionToken,
         cookieOptions(result.response.sessionExpiresAt),
+      );
+      reply.setCookie(
+        CSRF_COOKIE_NAME,
+        createCsrfToken(),
+        csrfCookieOptions(result.response.sessionExpiresAt),
       );
       return reply.code(200).send(result.response);
     },
@@ -130,11 +208,16 @@ export function buildApp(options: BuildAppOptions) {
       },
     },
     (request, reply) => {
+      assertCsrfToken(
+        request.cookies[CSRF_COOKIE_NAME],
+        request.headers['x-dream-stream-csrf'],
+      );
       logoutService.logout(
         request.cookies[SESSION_COOKIE_NAME],
         sessionClock.now(),
       );
       reply.clearCookie(SESSION_COOKIE_NAME, cookieOptions());
+      reply.clearCookie(CSRF_COOKIE_NAME, csrfCookieOptions());
       return reply.code(200).send({ loggedOut: true });
     },
   );
@@ -157,6 +240,29 @@ function cookieOptions(expiresAt?: string) {
           maxAge: SESSION_TTL_SECONDS,
         }),
   };
+}
+
+function csrfCookieOptions(expiresAt?: string) {
+  return {
+    httpOnly: false,
+    path: '/',
+    sameSite: 'strict' as const,
+    secure: true,
+    ...(expiresAt === undefined
+      ? {}
+      : {
+          expires: new Date(expiresAt),
+          maxAge: SESSION_TTL_SECONDS,
+        }),
+  };
+}
+
+function isRequestBodyTooLargeError(error: unknown): error is FastifyError {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as FastifyError).code === 'FST_ERR_CTP_BODY_TOO_LARGE'
+  );
 }
 
 function isInvalidRequestError(error: unknown): error is FastifyError {

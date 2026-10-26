@@ -8,6 +8,8 @@ import { hashPassword } from '../src/auth/password.js';
 import { createLoginService, hashSessionToken } from '../src/auth/session.js';
 import { openStorage, type Storage } from '../src/storage/index.js';
 
+const applicationOrigin = 'https://dream-stream.invalid';
+
 const account = {
   userId: 'user-login',
   username: 'LoginUser',
@@ -59,6 +61,7 @@ describe('login and opaque cookie sessions', () => {
       const response = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/login',
+        headers: { origin: applicationOrigin },
         payload: { username: 'loginuser', password: account.password },
       });
 
@@ -69,16 +72,27 @@ describe('login and opaque cookie sessions', () => {
         authenticationGeneration: '1',
         sessionExpiresAt: '2027-01-24T00:00:00.000Z',
       });
-      const cookie = response.headers['set-cookie'];
-      expect(cookie).toContain('HttpOnly');
-      expect(cookie).toContain('Secure');
-      expect(cookie).toContain('SameSite=Strict');
-      expect(cookie).toContain('Path=/');
-      expect(cookie).toContain('Max-Age=7776000');
+      const cookies = asCookieList(response.headers['set-cookie']);
+      const sessionCookie = cookies.find((value) =>
+        value.startsWith('dream_stream_session='),
+      );
+      const csrfCookie = cookies.find((value) =>
+        value.startsWith('dream_stream_csrf='),
+      );
+      expect(sessionCookie).toContain('HttpOnly');
+      expect(sessionCookie).toContain('Secure');
+      expect(sessionCookie).toContain('SameSite=Strict');
+      expect(sessionCookie).toContain('Path=/');
+      expect(sessionCookie).toContain('Max-Age=7776000');
+      expect(csrfCookie).not.toContain('HttpOnly');
+      expect(csrfCookie).toContain('Secure');
+      expect(csrfCookie).toContain('SameSite=Strict');
+      expect(csrfCookie).toContain('Path=/');
+      expect(csrfCookie).toContain('Max-Age=7776000');
       expect(response.body).not.toContain(account.password);
       expect(fixture.storage.countRows('sessions')).toBe(1);
 
-      const sessionPair = String(cookie).split(';', 1)[0];
+      const sessionPair = sessionCookie!.split(';', 1)[0];
       expect(sessionPair).toBeDefined();
       const sessionToken = sessionPair!.split('=', 2)[1];
       expect(sessionToken).toBeDefined();
@@ -104,11 +118,13 @@ describe('login and opaque cookie sessions', () => {
         fixture.app.inject({
           method: 'POST',
           url: '/v1/auth/login',
+          headers: { origin: applicationOrigin },
           payload: { username: 'missing', password: account.password },
         }),
         fixture.app.inject({
           method: 'POST',
           url: '/v1/auth/login',
+          headers: { origin: applicationOrigin },
           payload: { username: account.username, password: 'wrong password' },
         }),
       ]);
@@ -134,6 +150,7 @@ describe('login and opaque cookie sessions', () => {
       const response = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/login',
+        headers: { origin: applicationOrigin },
         payload: { username: 'ab', password: account.password, extra: true },
       });
 
@@ -176,27 +193,45 @@ describe('login and opaque cookie sessions', () => {
       const login = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/login',
+        headers: { origin: applicationOrigin },
         payload: { username: account.username, password: account.password },
       });
-      const sessionCookie = String(login.headers['set-cookie']).split(
-        ';',
-        1,
-      )[0];
+      const cookies = asCookieList(login.headers['set-cookie']);
+      const sessionCookie = cookies.find((value) =>
+        value.startsWith('dream_stream_session='),
+      );
+      const csrfCookie = cookies.find((value) =>
+        value.startsWith('dream_stream_csrf='),
+      );
+      expect(sessionCookie).toBeDefined();
+      expect(csrfCookie).toBeDefined();
       const logout = await fixture.app.inject({
         method: 'POST',
         url: '/v1/auth/logout',
-        headers: { cookie: sessionCookie },
+        headers: {
+          cookie: `${sessionCookie!.split(';', 1)[0]}; ${csrfCookie!.split(';', 1)[0]}`,
+          origin: applicationOrigin,
+          'x-dream-stream-csrf': csrfCookie!.split('=', 2)[1]!.split(';', 1)[0],
+        },
         payload: {},
       });
 
       expect(logout.statusCode).toBe(200);
       expect(logout.json()).toEqual({ loggedOut: true });
-      const clearedCookie = logout.headers['set-cookie'];
-      expect(clearedCookie).toContain('Max-Age=0');
-      expect(clearedCookie).toContain('HttpOnly');
-      expect(clearedCookie).toContain('Secure');
-      expect(clearedCookie).toContain('SameSite=Strict');
-      expect(clearedCookie).toContain('Path=/');
+      const clearedCookies = asCookieList(logout.headers['set-cookie']);
+      const clearedSessionCookie = clearedCookies.find((value) =>
+        value.startsWith('dream_stream_session='),
+      );
+      const clearedCsrfCookie = clearedCookies.find((value) =>
+        value.startsWith('dream_stream_csrf='),
+      );
+      expect(clearedSessionCookie).toContain('Max-Age=0');
+      expect(clearedSessionCookie).toContain('HttpOnly');
+      expect(clearedSessionCookie).toContain('Secure');
+      expect(clearedSessionCookie).toContain('SameSite=Strict');
+      expect(clearedSessionCookie).toContain('Path=/');
+      expect(clearedCsrfCookie).toContain('Max-Age=0');
+      expect(clearedCsrfCookie).not.toContain('HttpOnly');
       const database = new Database(fixture.databasePath, { readonly: true });
       try {
         const row = database
@@ -211,3 +246,10 @@ describe('login and opaque cookie sessions', () => {
     }
   });
 });
+
+function asCookieList(header: string | string[] | undefined): string[] {
+  if (header === undefined) {
+    return [];
+  }
+  return Array.isArray(header) ? header : [header];
+}
