@@ -3,6 +3,13 @@ import type {
   AuthResponse,
   Entry,
   RegisterRequest,
+  OnlineCommand,
+  OnlineMutationRequest,
+  OnlineResult,
+} from '@dream-stream/contracts';
+import {
+  isOnlineResult,
+  isStreamEntriesResponse,
 } from '@dream-stream/contracts';
 import { ApiFailure, ReadApi, type Stream } from './read-api';
 
@@ -31,9 +38,21 @@ export class SessionState {
       )
         this.invalidateOtherTab();
     };
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (this.draft() || this.uncertain() || this.saving())
+        event.preventDefault();
+    };
+    const onNetwork = () => this.online.set(navigator.onLine);
+    window.addEventListener('online', onNetwork);
+    window.addEventListener('offline', onNetwork);
+    window.addEventListener('beforeunload', beforeUnload);
     window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onVisibility);
     inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('online', onNetwork);
+      window.removeEventListener('offline', onNetwork);
+      window.removeEventListener('beforeunload', beforeUnload);
+      this.resetUndo();
       window.removeEventListener('storage', onStorage);
       document.removeEventListener('visibilitychange', onVisibility);
     });
@@ -81,8 +100,228 @@ export class SessionState {
   );
   readonly locked = signal(localStorage.getItem(this.lockKey) !== null);
 
+  readonly draft = signal<Extract<
+    OnlineCommand,
+    { kind: 'create' | 'edit' }
+  > | null>(null);
+  readonly saving = signal(false);
+  readonly uncertain = signal<OnlineMutationRequest | null>(null);
+  readonly needsReview = signal(false);
+  readonly writeMessage = signal('');
+  private precondition: string | null = null;
+  beginCreate(type: 'item' | 'heading'): void {
+    if (this.draft() || this.saving() || this.uncertain()) return;
+    this.draft.set(
+      type === 'item'
+        ? { kind: 'create', type, content: { text: '', checked: false } }
+        : { kind: 'create', type, content: { text: '' } },
+    );
+  }
+  setDraftText(text: string): void {
+    const draft = this.draft();
+    if (draft && !this.saving() && !this.uncertain())
+      this.draft.set(
+        draft.type === 'item'
+          ? { ...draft, content: { text, checked: draft.content.checked } }
+          : { ...draft, content: { text } },
+      );
+  }
+  readonly undo = signal<OnlineResult['undo']>(null);
+  readonly undoSeconds = signal(0);
+  readonly undoExpired = signal(false);
+  readonly ready = signal(false);
+  readonly online = signal(navigator.onLine);
+  private undoTimer: ReturnType<typeof setInterval> | undefined;
+  private resetUndo(): void {
+    clearInterval(this.undoTimer);
+    this.undo.set(null);
+    this.undoSeconds.set(0);
+    this.undoExpired.set(false);
+  }
+  private showUndo(undo: OnlineResult['undo']): void {
+    this.resetUndo();
+    if (!undo) return;
+    const tick = () => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((Date.parse(undo.expiresAt) - Date.now()) / 1000),
+      );
+      this.undoSeconds.set(remaining);
+      if (!remaining) {
+        this.resetUndo();
+        this.undoExpired.set(true);
+      }
+    };
+    this.undo.set(undo);
+    tick();
+    if (this.undo()) this.undoTimer = setInterval(tick, 100);
+  }
+  beginEdit(entry: Entry): void {
+    if (this.draft() || this.saving() || this.uncertain()) return;
+    this.draft.set(
+      entry.type === 'item'
+        ? {
+            kind: 'edit',
+            entryId: entry.entryId,
+            type: 'item',
+            content: { ...entry.content },
+          }
+        : {
+            kind: 'edit',
+            entryId: entry.entryId,
+            type: 'heading',
+            content: { ...entry.content },
+          },
+    );
+  }
+  setDraftChecked(checked: boolean): void {
+    const draft = this.draft();
+    if (draft?.type === 'item' && !this.saving() && !this.uncertain())
+      this.draft.set({ ...draft, content: { ...draft.content, checked } });
+  }
+  discardDraft(): void {
+    if (!this.saving() && !this.uncertain()) {
+      this.draft.set(null);
+      this.needsReview.set(false);
+    }
+  }
+  reviewDraft(): void {
+    if (this.precondition && !this.saving() && !this.uncertain())
+      this.needsReview.set(false);
+  }
+  async saveDraft(): Promise<void> {
+    const draft = this.draft();
+    if (draft) await this.write(draft);
+  }
+  async toggle(entry: Entry): Promise<void> {
+    if (entry.type !== 'item' || this.draft()) return;
+    this.beginEdit(entry);
+    this.setDraftChecked(!entry.content.checked);
+    await this.saveDraft();
+  }
+  async deleteEntry(entry: Entry): Promise<void> {
+    if (!this.draft())
+      await this.write({ kind: 'delete', entryId: entry.entryId });
+  }
+  async undoDelete(): Promise<void> {
+    const undo = this.undo();
+    if (undo && !this.draft())
+      await this.write({
+        kind: 'undo',
+        deleteOperationId: undo.deleteOperationId,
+      });
+  }
+  private async write(command: OnlineCommand): Promise<void> {
+    if (
+      !this.current(this.generation) ||
+      !this.account() ||
+      !this.precondition ||
+      this.saving() ||
+      this.uncertain() ||
+      this.needsReview()
+    )
+      return;
+    if (!navigator.onLine) {
+      this.writeMessage.set(
+        'Offline: nicht gesendet. Entwurf bleibt erhalten.',
+      );
+      return;
+    }
+    const generation = this.generation;
+    const stream = this.selected();
+    const input: OnlineMutationRequest = {
+      operationId: crypto.randomUUID(),
+      precondition: this.precondition,
+      command,
+    };
+    this.saving.set(true);
+    this.resetUndo();
+    this.writeMessage.set('Speicherung ausstehend …');
+    try {
+      const result = await this.api.mutate(stream, input);
+      if (!this.current(generation)) return;
+      await this.acceptResult(result, input, stream, generation);
+    } catch (error) {
+      if (!this.current(generation)) return;
+      if (
+        error instanceof ApiFailure &&
+        [400, 401, 403, 409, 413].includes(error.status)
+      ) {
+        if (error.status === 401) {
+          this.clear();
+          this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
+          return;
+        }
+        this.needsReview.set(true);
+        await this.loadEntries(stream);
+        if (this.current(generation))
+          this.writeMessage.set(
+            'Änderung abgelehnt. Aktuellen Stand und erhaltenen Entwurf prüfen; kein automatischer Merge.',
+          );
+      } else {
+        this.uncertain.set(input);
+        this.writeMessage.set(
+          'Ausgang unklar. Nicht erneut senden; Ergebnis aufklären. Entwurf bleibt erhalten.',
+        );
+      }
+    } finally {
+      if (this.current(generation)) this.saving.set(false);
+    }
+  }
+  private async acceptResult(
+    result: unknown,
+    input: OnlineMutationRequest,
+    stream: string,
+    generation: number,
+  ): Promise<void> {
+    if (!isOnlineResult(result) || result.operationId !== input.operationId)
+      throw new Error('Unidentified result');
+    this.uncertain.set(null);
+    if (result.outcome === 'applied') {
+      this.draft.set(null);
+      this.needsReview.set(false);
+      this.showUndo(result.undo);
+    } else this.needsReview.set(true);
+    // A receipt identifies the operation, not the latest stream state.
+    await this.loadEntries(stream);
+    if (this.current(generation))
+      this.writeMessage.set(
+        result.outcome === 'applied'
+          ? 'Gespeichert – vom Server bestätigt.'
+          : 'Sicher nicht ausgeführt. Entwurf prüfen und bewusst erneut speichern.',
+      );
+  }
+  async resolveMutation(): Promise<void> {
+    const input = this.uncertain();
+    if (!input || this.saving() || !this.current(this.generation)) return;
+    const generation = this.generation;
+    const stream = this.selected();
+    this.saving.set(true);
+    this.writeMessage.set('Ergebnisaufklärung ausstehend …');
+    try {
+      const result = await this.api.resolveMutation(stream, input.operationId);
+      if (!this.current(generation)) return;
+      await this.acceptResult(result, input, stream, generation);
+    } catch {
+      if (this.current(generation))
+        this.writeMessage.set(
+          'Ausgang unklar. Aufklärung fehlgeschlagen; weiterhin gesperrt.',
+        );
+    } finally {
+      if (this.current(generation)) this.saving.set(false);
+    }
+  }
+
   private clear(): void {
     this.generation++;
+    this.draft.set(null);
+    this.uncertain.set(null);
+    this.saving.set(false);
+    this.needsReview.set(false);
+    this.writeMessage.set('');
+    this.precondition = null;
+    this.ready.set(false);
+    this.resetUndo();
     this.selection++;
     this.account.set(null);
     this.streams.set([]);
@@ -153,7 +392,21 @@ export class SessionState {
     }
   }
   async select(id: string): Promise<void> {
+    if (this.saving() || this.uncertain() || this.draft()) return;
+    this.resetUndo();
+    await this.loadEntries(id);
+  }
+  async reloadEntries(): Promise<void> {
+    if (!this.saving() && !this.uncertain())
+      await this.loadEntries(this.selected());
+  }
+  private async loadEntries(id: string): Promise<void> {
     if (!this.account()) return;
+    // Reloading the base must not silently rebase an existing draft's write.
+    // Require explicit review before any preserved draft uses the fresh token.
+    if (this.draft()) this.needsReview.set(true);
+    this.precondition = null;
+    this.ready.set(false);
     const generation = this.generation;
     const selection = ++this.selection;
     this.selected.set(id);
@@ -162,6 +415,7 @@ export class SessionState {
     try {
       const page = await this.api.entries(id);
       if (!this.current(generation) || selection !== this.selection) return;
+      if (!isStreamEntriesResponse(page)) throw new Error('Invalid entry page');
       const byId = new Map(page.entries.map((entry) => [entry.entryId, entry]));
       if (
         page.order.length !== page.entries.length ||
@@ -171,6 +425,8 @@ export class SessionState {
       )
         throw new Error('Invalid entry page');
       this.entries.set(page.order.map((entryId) => byId.get(entryId)!));
+      this.precondition = page.precondition;
+      this.ready.set(true);
       this.message.set('');
     } catch (error) {
       if (!this.current(generation) || selection !== this.selection) return;

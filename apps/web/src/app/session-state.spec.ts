@@ -212,12 +212,14 @@ describe('session lifecycle', () => {
   });
   it('ignores a late entry response after confirmed logout', async () => {
     let resolve!: (value: {
+      precondition: string;
       revision: string;
       orderRevision: string;
       order: string[];
       entries: import('@dream-stream/contracts').Entry[];
     }) => void;
     const page = new Promise<{
+      precondition: string;
       revision: string;
       orderRevision: string;
       order: string[];
@@ -239,6 +241,7 @@ describe('session lifecycle', () => {
     await vi.waitFor(() => expect(state.selected()).toBe('s'));
     await state.logout();
     resolve({
+      precondition: 'p1',
       revision: '0',
       orderRevision: '0',
       order: ['i'],

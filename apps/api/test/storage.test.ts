@@ -118,7 +118,7 @@ describe('SQLite storage migrations', () => {
     try {
       const storage = openStorage({ databasePath });
       try {
-        expect(storage.schemaVersion).toBe(1);
+        expect(storage.schemaVersion).toBe(2);
         expect(storage.journalMode).toBe('wal');
         expect(storage.foreignKeysEnabled).toBe(true);
       } finally {
@@ -127,9 +127,73 @@ describe('SQLite storage migrations', () => {
 
       const reopened = openStorage({ databasePath });
       try {
-        expect(reopened.schemaVersion).toBe(1);
+        expect(reopened.schemaVersion).toBe(2);
       } finally {
         reopened.close();
+      }
+    } finally {
+      removeTemporaryDatabase(directory);
+    }
+  });
+
+  it('preserves populated schema-one data when migrating to schema two and reopening', () => {
+    const { directory, databasePath } = createTemporaryDatabasePath();
+    const tables = [
+      'users',
+      'streams',
+      'stream_members',
+      'sessions',
+      'entries',
+      'sync_writers',
+    ] as const;
+    const snapshot = (database: Database.Database) =>
+      tables.map((table) =>
+        database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(),
+      );
+    try {
+      const legacy = new Database(databasePath);
+      let before: unknown[];
+      try {
+        DEFAULT_MIGRATIONS[0]!.apply(legacy);
+        legacy.exec(`
+          BEGIN;
+          UPDATE schema_meta SET schema_version = 1;
+          INSERT INTO users VALUES ('u', 'Legacy', 'legacy', 'fixture-hash', 3, 's', '2026-01-01');
+          INSERT INTO streams VALUES ('s', 'u', 7, 4, '["h","i"]', '2026-01-01');
+          INSERT INTO stream_members VALUES ('s', 'u', 'owner', '2026-01-01');
+          INSERT INTO sessions VALUES ('session', 'u', 'fixture-token-hash', 3, '2999-01-01', '2026-01-02', NULL, '2026-01-01');
+          INSERT INTO entries VALUES ('h', 's', 'heading', '2026-01-01', 'u', 0, 'Heading', NULL, 5, NULL);
+          INSERT INTO entries VALUES ('i', 's', 'item', '2026-01-01', 'u', 0, 'Checked item', 1, 6, NULL);
+          INSERT INTO entries VALUES ('d', 's', 'item', '2026-01-01', 'u', 1, 'Deleted item', 0, 7, '2026-01-02');
+          INSERT INTO sync_writers VALUES ('u', 's', 'writer', '2', 'fixture-digest', '{}', 7);
+          COMMIT;
+        `);
+        before = snapshot(legacy);
+      } finally {
+        legacy.close();
+      }
+      let previousToken: string | undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const storage = openStorage({ databasePath });
+        expect(storage.schemaVersion).toBe(2);
+        storage.close();
+        const database = new Database(databasePath);
+        try {
+          const after = snapshot(database);
+          const stream = (after[1] as { precondition?: string }[])[0]!;
+          expect(stream.precondition).toEqual(expect.any(String));
+          expect(stream.precondition).not.toBe('');
+          expect(stream.precondition).not.toBe(previousToken);
+          previousToken = stream.precondition;
+          delete stream.precondition;
+          expect(after).toEqual(before);
+          expect(
+            database.prepare('SELECT * FROM online_results').all(),
+          ).toEqual([]);
+          expect(database.pragma('foreign_key_check')).toEqual([]);
+        } finally {
+          database.close();
+        }
       }
     } finally {
       removeTemporaryDatabase(directory);
@@ -139,7 +203,7 @@ describe('SQLite storage migrations', () => {
   it('rolls every migration back when one migration fails', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const failingMigration: Migration = {
-      version: 2,
+      version: 3,
       name: 'deliberately-failing-test-migration',
       apply(database) {
         database.exec('CREATE TABLE should_not_persist (id TEXT PRIMARY KEY)');
@@ -724,10 +788,10 @@ describe('SQLite storage migrations', () => {
     }
   });
 
-  it('opens and reopens a valid version-two database', () => {
+  it('opens and reopens a valid future version-three database', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const laterMigration: Migration = {
-      version: 2,
+      version: 3,
       name: 'known-later-schema-for-version-sequencing-test',
       apply(database) {
         database.exec(`
@@ -743,14 +807,14 @@ describe('SQLite storage migrations', () => {
     try {
       const migrated = openStorage({ databasePath, migrations });
       try {
-        expect(migrated.schemaVersion).toBe(2);
+        expect(migrated.schemaVersion).toBe(3);
       } finally {
         migrated.close();
       }
 
       const reopened = openStorage({ databasePath, migrations });
       try {
-        expect(reopened.schemaVersion).toBe(2);
+        expect(reopened.schemaVersion).toBe(3);
       } finally {
         reopened.close();
       }
@@ -759,10 +823,10 @@ describe('SQLite storage migrations', () => {
     }
   });
 
-  it('rejects a version-two entries CHECK with uppercase type literals before changing its journal mode', () => {
+  it('rejects a version-three entries CHECK with uppercase type literals before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
-    const versionTwoMigration: Migration = {
-      version: 2,
+    const versionThreeMigration: Migration = {
+      version: 3,
       name: 'version-two-state-for-check-literal-preflight-test',
       apply(database) {
         database.exec(`
@@ -773,7 +837,7 @@ describe('SQLite storage migrations', () => {
         `);
       },
     };
-    const migrations = [...DEFAULT_MIGRATIONS, versionTwoMigration];
+    const migrations = [...DEFAULT_MIGRATIONS, versionThreeMigration];
     const storage = openStorage({ databasePath, migrations });
     storage.close();
 
@@ -805,10 +869,10 @@ describe('SQLite storage migrations', () => {
     }
   });
 
-  it('rejects a version-two database with foreign schema objects before changing its journal mode', () => {
+  it('rejects a version-three database with foreign schema objects before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
-    const versionTwoMigration: Migration = {
-      version: 2,
+    const versionThreeMigration: Migration = {
+      version: 3,
       name: 'version-two-state-for-exact-preflight-test',
       apply(database) {
         database.exec(`
@@ -819,7 +883,7 @@ describe('SQLite storage migrations', () => {
         `);
       },
     };
-    const migrations = [...DEFAULT_MIGRATIONS, versionTwoMigration];
+    const migrations = [...DEFAULT_MIGRATIONS, versionThreeMigration];
     const storage = openStorage({ databasePath, migrations });
     storage.close();
 
@@ -855,10 +919,10 @@ describe('SQLite storage migrations', () => {
     }
   });
 
-  it('rejects an altered version-two known table before changing its journal mode', () => {
+  it('rejects an altered version-three known table before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
-    const versionTwoMigration: Migration = {
-      version: 2,
+    const versionThreeMigration: Migration = {
+      version: 3,
       name: 'version-two-state-for-known-table-test',
       apply(database) {
         database.exec(`
@@ -869,7 +933,7 @@ describe('SQLite storage migrations', () => {
         `);
       },
     };
-    const migrations = [...DEFAULT_MIGRATIONS, versionTwoMigration];
+    const migrations = [...DEFAULT_MIGRATIONS, versionThreeMigration];
     const storage = openStorage({ databasePath, migrations });
     storage.close();
 
@@ -908,7 +972,7 @@ describe('SQLite storage migrations', () => {
   it('validates a stored version-one schema before applying a future migration', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const futureMigration: Migration = {
-      version: 2,
+      version: 3,
       name: 'future-migration-after-version-one-preflight-test',
       apply(database) {
         database.exec(
@@ -916,7 +980,10 @@ describe('SQLite storage migrations', () => {
         );
       },
     };
-    const storage = openStorage({ databasePath });
+    const storage = openStorage({
+      databasePath,
+      migrations: DEFAULT_MIGRATIONS.slice(0, 1),
+    });
     storage.close();
 
     try {

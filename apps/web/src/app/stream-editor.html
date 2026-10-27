@@ -1,0 +1,134 @@
+<h2>Einträge</h2>
+<p>
+  Onlinebearbeitung: Erst die Serverbestätigung bedeutet gespeichert. Entwürfe
+  bleiben nur in diesem Tab; Abmelden entfernt sie.
+</p>
+@if (!state.online()) {
+<p class="notice">Offline. Änderungen werden nicht automatisch gesendet.</p>
+}
+<p aria-live="polite" data-testid="write-status">{{ state.writeMessage() }}</p>
+@if (state.uncertain()) {
+<p class="notice">
+  Ausgang unklar. Weitere Änderungen bleiben bis zur Ergebnisaufklärung
+  gesperrt.
+</p>
+<button
+  type="button"
+  [disabled]="state.saving()"
+  (click)="state.resolveMutation()"
+>
+  Ergebnis aufklären
+</button>
+} @if (state.needsReview() && !state.uncertain()) {
+<p class="notice">
+  Die Änderung wurde nicht übernommen. Vergleiche den aktuellen Eintrag mit
+  deinem Entwurf. Keine automatische Zusammenführung.
+</p>
+<button type="button" [disabled]="state.saving()" (click)="state.reviewDraft()">
+  Aktuellen Stand geprüft – Entwurf erneut bearbeiten
+</button>
+}
+<button
+  type="button"
+  [disabled]="state.saving() || !!state.uncertain()"
+  (click)="state.reloadEntries()"
+>
+  Aktuellen Stand laden
+</button>
+<fieldset [disabled]="state.saving() || !!state.uncertain()">
+  <legend>Online-Einträge</legend>
+  <button
+    type="button"
+    [disabled]="!!state.draft()"
+    (click)="state.beginCreate('item')"
+  >
+    Neuer Eintrag
+  </button>
+  <button
+    type="button"
+    [disabled]="!!state.draft()"
+    (click)="state.beginCreate('heading')"
+  >
+    Neue Überschrift
+  </button>
+  @if (state.draft(); as draft) {
+  <form (submit)="$event.preventDefault(); state.saveDraft()">
+    <h3>
+      {{ draft.kind === 'create' ? 'Neuer Entwurf' : 'Eintrag bearbeiten' }}
+    </h3>
+    <label
+      >Entwurfstext
+      <textarea
+        required
+        [maxLength]="draft.type === 'item' ? 2000 : 200"
+        [value]="draft.content.text"
+        (input)="text($event)"
+      ></textarea>
+    </label>
+    @if (draft.type === 'item') {
+    <label
+      ><input
+        type="checkbox"
+        [checked]="draft.content.checked"
+        (change)="checked($event)"
+      />Erledigt im Entwurf</label
+    >
+    } @else {
+    <p>Visuelle Überschrift, einzeilig und ohne Hierarchie.</p>
+    }
+    <button
+      type="submit"
+      [disabled]="state.needsReview() || !state.ready() || !draft.content.text.trim()"
+    >
+      Speichern
+    </button>
+    <button type="button" (click)="state.discardDraft()">
+      Entwurf verwerfen
+    </button>
+  </form>
+  } @if (state.undo()) {
+  <button
+    type="button"
+    [disabled]="!!state.draft() || state.needsReview()"
+    (click)="state.undoDelete()"
+  >
+    Rückgängig ({{ state.undoSeconds() }} s)
+  </button>
+  } @if (state.undoExpired()) {
+  <p>Rückgängig-Frist abgelaufen.</p>
+  } @if (state.entries().length === 0 && !state.message()) {
+  <p>Keine Einträge.</p>
+  }
+  <ul aria-label="Bestätigte Einträge">
+    @for (entry of state.entries(); track entry.entryId) {
+    <li [attr.data-entry-id]="entry.entryId">
+      @if (entry.type === 'heading') {
+      <h3 class="entry-text">{{ entry.content.text }}</h3>
+      } @else {
+      <label
+        ><input
+          type="checkbox"
+          [checked]="entry.content.checked"
+          [disabled]="!!state.draft() || state.needsReview()"
+          (change)="toggle($event, entry)"
+        /><span class="entry-text">{{ entry.content.text }}</span></label
+      >
+      }
+      <button
+        type="button"
+        [disabled]="!!state.draft()"
+        (click)="state.beginEdit(entry)"
+      >
+        Bearbeiten
+      </button>
+      <button
+        type="button"
+        [disabled]="!!state.draft() || state.needsReview()"
+        (click)="state.deleteEntry(entry)"
+      >
+        Löschen
+      </button>
+    </li>
+    }
+  </ul>
+</fieldset>

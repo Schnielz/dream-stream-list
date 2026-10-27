@@ -237,6 +237,7 @@ it('reads live entries only for a current stream member', async () => {
       });
       expect(result.statusCode).toBe(200);
       expect(result.json()).toEqual({
+        precondition: expect.any(String) as unknown,
         revision: '0',
         orderRevision: '0',
         order: ['heading-1', 'item-1'],
@@ -316,7 +317,13 @@ it('reads live entries only for a current stream member', async () => {
             headers: { cookie },
           })
         ).json(),
-      ).toEqual({ revision: '0', orderRevision: '0', order: [], entries: [] });
+      ).toEqual({
+        precondition: expect.any(String) as unknown,
+        revision: '0',
+        orderRevision: '0',
+        order: [],
+        entries: [],
+      });
       db.prepare(
         'UPDATE stream_members SET role = ? WHERE stream_id = ? AND user_id = ?',
       ).run('editor', b.standard_stream_id, a.id);

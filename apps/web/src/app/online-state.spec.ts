@@ -1,0 +1,184 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type {
+  OnlineMutationRequest,
+  StreamEntriesResponse,
+} from '@dream-stream/contracts';
+import { ApiFailure, ReadApi } from './read-api';
+import { SessionState } from './session-state';
+const page: StreamEntriesResponse = {
+  precondition: 'p1',
+  revision: '0',
+  orderRevision: '0',
+  entries: [],
+  order: [],
+};
+function setup(api: Partial<ReadApi>) {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: ReadApi,
+        useValue: { entries: vi.fn().mockResolvedValue(page), ...api },
+      },
+    ],
+  });
+  const state = TestBed.inject(SessionState);
+  state.account.set({
+    accountId: 'a',
+    defaultStreamId: 's',
+    authenticationGeneration: '1',
+    sessionExpiresAt: '2999-01-01',
+  });
+  return state;
+}
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal('navigator', {
+    onLine: true,
+    locks: {
+      request: (_name: string, callback: () => Promise<unknown>) => callback(),
+    },
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+it('keeps an unconfirmed draft and blocks colliding writes until identity resolution', async () => {
+  const mutate = vi.fn().mockRejectedValue(new Error('ACK lost'));
+  const resolveMutation = vi.fn().mockResolvedValue({
+    operationId: 'wrong',
+    outcome: 'applied',
+    precondition: 'p2',
+    undo: null,
+  });
+  const state = setup({ mutate, resolveMutation });
+  await state.select('s');
+  state.beginCreate('item');
+  state.setDraftText('Unconfirmed');
+  await state.saveDraft();
+  expect(state.writeMessage()).toContain('Ausgang unklar');
+  expect(state.draft()?.content.text).toBe('Unconfirmed');
+  await state.saveDraft();
+  expect(mutate).toHaveBeenCalledOnce();
+  await state.resolveMutation();
+  expect(state.uncertain()).not.toBeNull();
+  resolveMutation.mockImplementation((_stream: string, operationId: string) =>
+    Promise.resolve({
+      operationId,
+      outcome: 'cancelled',
+      precondition: 'p1',
+      undo: null,
+    }),
+  );
+  await state.resolveMutation();
+  expect(state.uncertain()).toBeNull();
+  expect(state.draft()?.content.text).toBe('Unconfirmed');
+  expect(state.writeMessage()).toContain('nicht ausgeführt');
+});
+it('reloads after stale rejection while preserving a draft for explicit review', async () => {
+  const state = setup({
+    mutate: vi.fn().mockRejectedValue(new ApiFailure(409)),
+  });
+  await state.select('s');
+  state.beginCreate('heading');
+  state.setDraftText('Keep draft');
+  await state.saveDraft();
+  expect(state.draft()?.content.text).toBe('Keep draft');
+  expect(state.needsReview()).toBe(true);
+  expect(state.writeMessage()).toContain('abgelehnt');
+});
+it('blocks a stale draft after manual reload until explicit review of text and checkbox', async () => {
+  const original: StreamEntriesResponse = {
+    ...page,
+    order: ['i'],
+    entries: [
+      {
+        entryId: 'i',
+        streamId: 's',
+        type: 'item',
+        createdAt: '2026-01-01',
+        content: { text: 'Original', checked: false },
+      },
+    ],
+  };
+  const external: StreamEntriesResponse = {
+    ...original,
+    precondition: 'p2',
+    revision: '1',
+    entries: [
+      {
+        ...original.entries[0]!,
+        type: 'item',
+        content: { text: 'Other client', checked: true },
+      },
+    ],
+  };
+  const entries = vi.fn().mockResolvedValue(original);
+  const mutate = vi.fn((_stream: string, input: OnlineMutationRequest) =>
+    Promise.resolve({
+      operationId: input.operationId,
+      outcome: 'applied' as const,
+      precondition: 'p3',
+      undo: null,
+    }),
+  );
+  const state = setup({ entries, mutate });
+  await state.select('s');
+  state.beginEdit(state.entries()[0]!);
+  const draft = state.draft();
+  entries.mockResolvedValue(external);
+  await state.reloadEntries();
+  expect(state.entries()[0]?.content).toEqual({
+    text: 'Other client',
+    checked: true,
+  });
+  expect(state.draft()).toEqual(draft);
+  await state.saveDraft();
+  expect(mutate).not.toHaveBeenCalled();
+  expect(state.needsReview()).toBe(true);
+  // Another reload must not implicitly acknowledge the preserved draft.
+  await state.reloadEntries();
+  expect(state.needsReview()).toBe(true);
+  state.reviewDraft();
+  await state.saveDraft();
+  expect(mutate).toHaveBeenCalledOnce();
+  const [stream, input] = mutate.mock.calls[0]!;
+  expect(stream).toBe('s');
+  expect(input.operationId).toBeTypeOf('string');
+  expect(input.precondition).toBe('p2');
+  expect(input.command).toEqual(draft);
+  expect(state.draft()).toBeNull();
+  expect(state.needsReview()).toBe(false);
+  expect(state.writeMessage()).toContain('Gespeichert');
+});
+it('ignores a late mutation result after logout and clears private drafts', async () => {
+  let finish!: (value: unknown) => void;
+  const pending = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const state = setup({
+    mutate: vi.fn().mockReturnValue(pending),
+    logout: vi.fn().mockResolvedValue({ loggedOut: true }),
+  });
+  vi.stubGlobal('navigator', {
+    onLine: true,
+    locks: {
+      request: (_name: string, callback: () => Promise<unknown>) => callback(),
+    },
+  });
+  await state.select('s');
+  state.beginCreate('item');
+  state.setDraftText('Private');
+  const saving = state.saveDraft();
+  await state.logout();
+  finish({
+    operationId: 'late',
+    outcome: 'applied',
+    precondition: 'p2',
+    undo: null,
+  });
+  await saving;
+  expect(state.draft()).toBeNull();
+  expect(state.entries()).toEqual([]);
+  expect(state.writeMessage()).toBe('');
+  vi.unstubAllGlobals();
+});

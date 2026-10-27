@@ -13,6 +13,8 @@ const origin = 'https://127.0.0.1:4174';
 const app = buildApp({
   storage: openStorage({ databasePath: `${dir}/test.sqlite` }),
   applicationOrigin: origin,
+  // Isolated synthetic accounts exceed the production per-IP registration cap.
+  loginAttemptLimit: 100,
 });
 await app.listen({ host: '127.0.0.1', port: 0 });
 const address = app.server.address();

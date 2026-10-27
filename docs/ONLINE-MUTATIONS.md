@@ -1,0 +1,89 @@
+# V1-B2 Onlinevertrag
+
+Normativ sind die gemeinsamen Schemata/Typen/Beispiele in `packages/contracts/src/index.ts`, umgesetzt in Fastify und SQLite. [ADR-18](adr/ADR-18-online-mutation-results.md) ist nach unabhängigem Review und gezielter Nachprüfung Accepted. Die historischen `/v1/sync/*`-Routen bleiben contract-only.
+
+## Lesen und Precondition
+
+`GET /v1/streams/:streamId/entries` liefert `StreamEntriesResponse`:
+
+```json
+{
+  "revision": "0",
+  "precondition": "opaque-token",
+  "orderRevision": "0",
+  "order": [],
+  "entries": []
+}
+```
+
+`order` enthält jede lebende Eintrags-ID genau einmal; Tombstones erscheinen nicht. Numerische Revisionen sind Dezimalstrings, **kein Ersatz** für die opake Precondition. Jeder Writerstart rotiert Precondition-Tokens, auch nach Restore. Ein frisches GET ist vor bewusster Neubearbeitung erforderlich. API und UI verwenden `no-store`.
+
+## Schreiben
+
+`POST /v1/streams/:streamId/mutations` mit Sessioncookie, gleicher Origin, übereinstimmendem CSRF-Cookie und `x-dream-stream-csrf`:
+
+```json
+{
+  "operationId": "client-generated-unique-id",
+  "precondition": "token-from-last-read",
+  "command": {
+    "kind": "create",
+    "type": "item",
+    "content": { "text": "Beispiel", "checked": false }
+  }
+}
+```
+
+Befehle:
+
+| kind     | Weitere Felder                                                                   | Wirkung                                                      |
+| -------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `create` | `type: item`, `content: {text, checked}` oder `type: heading`, `content: {text}` | Server vergibt ID/Erstellzeit, hängt Eintrag an              |
+| `edit`   | `entryId`, unveränderter `type`, vollständiges passendes `content`               | Nur Inhalt eines lebenden Eintrags; kein Upsert/Typwechsel   |
+| `delete` | `entryId`                                                                        | Tombstone und Entfernung dieser ID aus der Ordnung           |
+| `undo`   | `deleteOperationId`                                                              | Ausschließlich zugeordneten Delete serverseitig zurücknehmen |
+
+Text nicht leer/blank; Item maximal 2000 Zeichen, Überschrift maximal 200 Zeichen und einzeilig. Zusätzliche Felder, fehlende Checkbox oder falsche Typen werden abgelehnt; keine AJV-Typkonvertierung. Command und erwarteter Token sind unveränderlich für dieselbe Operation-ID. Der gespeicherte SHA-256-Digest bezieht sich auf `JSON.stringify` des validierten Requests einschließlich Feldreihenfolge. Identisches Wiederholen ist nur Ergebnisabruf ohne erneute Wirkung, nicht die UI-Recoverystrategie.
+
+Erfolg `200 OnlineResult`:
+
+```json
+{
+  "operationId": "client-generated-unique-id",
+  "outcome": "applied",
+  "precondition": "token-after-commit",
+  "undo": null
+}
+```
+
+Delete liefert statt `null` `{ "deleteOperationId": "client-generated-unique-id", "expiresAt": "2026-10-27T14:00:05.000Z" }`. Die Frist beträgt fünf Sekunden **ab serverseitigem Commitzeitpunkt**, nicht ab Empfang. Prüfung unter dem Schreiblock: `now < expiresAt` und unveränderter Delete-Precondition-Token. Bereits eine Zwischenänderung an einem anderen Eintrag sperrt Undo. Wiederholtes Undo/abgelaufene Frist/zwischenzeitliche Änderung stellt nichts wieder her. Inhalt und ursprüngliche Position stammen ausschließlich vom Server.
+
+## Aufklärung statt blindem Retry
+
+Bei Netzwerkfehler, Timeout, verlorenem ACK, 5xx oder nicht eindeutig validierbarer Antwort bleibt die Operation unbestätigt. Keine weitere kollidierende Mutation und kein automatisches Replay beim Wiederverbinden.
+
+`POST /v1/streams/:streamId/mutations/resolve` mit `{ "operationId": "..." }`, derselben Konto-/Streamberechtigung und CSRF/Origin:
+
+- Vorhandener Ergebnisdatensatz: exakt zugeordnetes `OnlineResult`, auch nach späteren Änderungen/Neustart. Das Ergebnis beschreibt die historische Operation, **nicht** den neuesten Streamzustand; danach autoritativ lesen.
+- Kein Ergebnisdatensatz: atomar als `cancelled` versiegeln und `OnlineResult` mit `outcome: cancelled`, aktuellem Token und `undo: null` liefern. Ein verspätetes Original erhält ebenfalls `cancelled` und mutiert nichts. Erst diese Barriere beweist Nichtausführung, nicht eine leere GET-Abfrage.
+- Fehler/uneindeutige Antwort: unbestätigt und gesperrt bleiben. Kontowechsel/Logout verwirft alte UI-Callbacks und entfernt private Daten.
+
+Die UI validiert Result-Schema und Operation-ID, erhält unbestätigte Texte/Checkboxwerte als sichtbaren Entwurf und lädt nach bestätigtem Ergebnis neu. Ein stale/abgelehnter Entwurf wird nicht automatisch gemergt oder erneut gesendet; aktueller Inhalt und Entwurf müssen ausdrücklich geprüft werden. Ist der Read nicht möglich, bleiben weitere Writes bis zu einem erfolgreichen Read gesperrt.
+
+Entwürfe und unklare Schreiboperationen liegen **nur im Tab-Speicher**, nicht in einer Offlinequeue. `beforeunload` warnt vor Verlassen mit Entwurf/ausstehendem/unklarem Write; bewusstes Verlassen, Browserabsturz oder Logout kann diesen lokalen Entwurf entfernen. Logout/Kontowechsel entfernt private Entwürfe absichtlich. Keine Crash-/Offline-Durabilitygarantie und keine Speicherung privater Eintragstexte in localStorage/IndexedDB.
+
+## Fehlervertrag
+
+| Status                | code                                         | Wirkung                                                                                                                        |
+| --------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 400 / 413             | `INVALID_REQUEST`                            | Schema/Größe abgelehnt, keine Mutation                                                                                         |
+| 401                   | `UNAUTHENTICATED`                            | Kein gültiges Cookie, widerrufen/abgelaufen oder falsche Sitzungsgeneration                                                    |
+| 403                   | `FORBIDDEN`                                  | Origin/CSRF, fremder Stream oder keine Schreibrolle                                                                            |
+| 409                   | `CONFLICT`                                   | Stale Token, unerlaubter Typwechsel, fehlender/gelöschter Eintrag, ID-Reuse oder unzulässiges Undo; atomar ohne Domainänderung |
+| 500 / Transportfehler | `INTERNAL_ERROR` / kein belastbares Ergebnis | Ausgang nicht aus dem Fehler ableiten; aufklären                                                                               |
+
+Alle Fach-/Rechteprüfungen erfolgen gemeinsam mit Mutation/Ergebnis in einer kurzen SQLite-Transaktion. Kein Hashing von Passwörtern und kein Netzwerkzugriff unter Schreiblock. Requestdigest ist begrenzt auf den kleinen validierten JSON-Request. Ein Backendwriter, bestehende sichere Authentifizierung und Kontentrennung bleiben Voraussetzung.
+
+## Prüfung und Grenzen
+
+`apps/api/test/v1-mutations.test.ts`, `apps/web/src/app/online-state.spec.ts` und `e2e-real/mutations.spec.ts` sind ausführbare Nachweise. `npm run test:e2e:real` nutzt echte API/SQLite über isoliertes lokales HTTPS, keine synthetischen API-Responses. Die Tests ersetzen weder unabhängiges Review noch privaten Zielbetrieb/Backup-/Restorefreigabe oder echten Galaxy-/Vivaldi-/Gboard-Smoke. Schema 2 hat keine Downmigration; alter B1-Code verweigert die neuere Datenbank. Keine Infrastrukturänderung oder Deploymentfreigabe durch diesen Vertrag.

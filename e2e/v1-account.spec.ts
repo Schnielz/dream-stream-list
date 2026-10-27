@@ -32,6 +32,7 @@ test('account screen displays rejected login and ordered entries, then clears th
   await page.route('**/v1/streams/s/entries', (route) =>
     route.fulfill({
       json: {
+        precondition: 'p1',
         revision: '0',
         orderRevision: '0',
         order: ['i'],

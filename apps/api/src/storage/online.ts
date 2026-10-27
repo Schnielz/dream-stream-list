@@ -1,0 +1,229 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type {
+  OnlineMutationRequest,
+  OnlineResult,
+} from '@dream-stream/contracts';
+import type { DatabaseConnection } from './index.js';
+
+export class OnlineConflict extends Error {}
+export class OnlineAccessError extends Error {
+  constructor(readonly status: 401 | 403) {
+    super('Access denied');
+  }
+}
+interface StoredResult {
+  request_digest: string | null;
+  result_json: string;
+  undo_json: string | null;
+}
+interface UndoSnapshot {
+  entryId: string;
+  order: string[];
+}
+
+/** Session generation, write permission, CAS, domain and receipt share one lock. */
+export function mutateOnline(
+  db: DatabaseConnection,
+  sessionHash: string,
+  now: string,
+  streamId: string,
+  input: OnlineMutationRequest,
+): OnlineResult {
+  return db
+    .transaction(() => {
+      const { userId, precondition, order } = authorize(
+        db,
+        sessionHash,
+        now,
+        streamId,
+      );
+      const existing = readResult(db, userId, streamId, input.operationId);
+      if (existing) {
+        if (
+          existing.request_digest !== null &&
+          existing.request_digest !== requestDigest(input)
+        )
+          throw new OnlineConflict('Operation ID reused');
+        return JSON.parse(existing.result_json) as OnlineResult;
+      }
+      if (precondition !== input.precondition)
+        throw new OnlineConflict('Stale precondition');
+      const command = input.command;
+      const next = randomUUID();
+      let undo: OnlineResult['undo'] = null;
+      let snapshot: UndoSnapshot | null = null;
+      if (command.kind === 'create') {
+        const entryId = randomUUID();
+        db.prepare(
+          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, changed_revision)
+        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?))`,
+        ).run(
+          entryId,
+          streamId,
+          command.type,
+          now,
+          userId,
+          command.content.text,
+          command.type === 'item' ? Number(command.content.checked) : null,
+          streamId,
+        );
+        order.push(entryId);
+      } else if (command.kind === 'edit') {
+        const updated = db
+          .prepare(
+            `UPDATE entries SET text_content = ?, is_completed = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
+          )
+          .run(
+            command.content.text,
+            command.type === 'item' ? Number(command.content.checked) : null,
+            streamId,
+            command.entryId,
+            streamId,
+            command.type,
+          );
+        if (updated.changes !== 1)
+          throw new OnlineConflict('Entry unavailable');
+      } else if (command.kind === 'delete') {
+        const index = order.indexOf(command.entryId);
+        if (index < 0) throw new OnlineConflict('Entry unavailable');
+        snapshot = { entryId: command.entryId, order: [...order] };
+        const deleted = db
+          .prepare(
+            `UPDATE entries SET is_deleted = 1, deleted_at = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND is_deleted = 0`,
+          )
+          .run(now, streamId, command.entryId, streamId);
+        if (deleted.changes !== 1)
+          throw new OnlineConflict('Entry unavailable');
+        order.splice(index, 1);
+        undo = {
+          deleteOperationId: input.operationId,
+          expiresAt: new Date(Date.parse(now) + 5000).toISOString(),
+        };
+      } else {
+        const stored = readResult(
+          db,
+          userId,
+          streamId,
+          command.deleteOperationId,
+        );
+        const deletion = stored
+          ? (JSON.parse(stored.result_json) as OnlineResult)
+          : null;
+        if (
+          !stored?.undo_json ||
+          !deletion?.undo ||
+          deletion.precondition !== precondition ||
+          Date.parse(deletion.undo.expiresAt) <= Date.parse(now)
+        )
+          throw new OnlineConflict('Undo unavailable');
+        const deleted = JSON.parse(stored.undo_json) as UndoSnapshot;
+        const restored = db
+          .prepare(
+            `UPDATE entries SET is_deleted = 0, deleted_at = NULL, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND is_deleted = 1`,
+          )
+          .run(streamId, deleted.entryId, streamId);
+        if (restored.changes !== 1)
+          throw new OnlineConflict('Undo unavailable');
+        order.splice(0, order.length, ...deleted.order);
+      }
+      db.prepare(
+        'UPDATE streams SET precondition = ?, revision = revision + 1, order_revision = order_revision + ?, active_order_json = ? WHERE id = ?',
+      ).run(
+        next,
+        command.kind === 'edit' ? 0 : 1,
+        JSON.stringify(order),
+        streamId,
+      );
+      const result: OnlineResult = {
+        operationId: input.operationId,
+        outcome: 'applied',
+        precondition: next,
+        undo,
+      };
+      db.prepare(
+        'INSERT INTO online_results (user_id, stream_id, operation_id, request_digest, result_json, undo_json) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(
+        userId,
+        streamId,
+        input.operationId,
+        requestDigest(input),
+        JSON.stringify(result),
+        snapshot ? JSON.stringify(snapshot) : null,
+      );
+      return result;
+    })
+    .immediate();
+}
+/** Resolve is a cancellation barrier, never a replay: absent IDs are sealed. */
+export function resolveOnline(
+  db: DatabaseConnection,
+  sessionHash: string,
+  now: string,
+  streamId: string,
+  operationId: string,
+): OnlineResult {
+  return db
+    .transaction(() => {
+      const { userId, precondition } = authorize(
+        db,
+        sessionHash,
+        now,
+        streamId,
+      );
+      const existing = readResult(db, userId, streamId, operationId);
+      if (existing) return JSON.parse(existing.result_json) as OnlineResult;
+      const result: OnlineResult = {
+        operationId,
+        outcome: 'cancelled',
+        precondition,
+        undo: null,
+      };
+      db.prepare(
+        'INSERT INTO online_results (user_id, stream_id, operation_id, request_digest, result_json) VALUES (?, ?, ?, NULL, ?)',
+      ).run(userId, streamId, operationId, JSON.stringify(result));
+      return result;
+    })
+    .immediate();
+}
+function requestDigest(input: OnlineMutationRequest): string {
+  return createHash('sha256').update(JSON.stringify(input)).digest('hex');
+}
+function readResult(
+  db: DatabaseConnection,
+  userId: string,
+  streamId: string,
+  operationId: string,
+) {
+  return db
+    .prepare(
+      'SELECT request_digest, result_json, undo_json FROM online_results WHERE user_id = ? AND stream_id = ? AND operation_id = ?',
+    )
+    .get(userId, streamId, operationId) as StoredResult | undefined;
+}
+function authorize(
+  db: DatabaseConnection,
+  sessionHash: string,
+  now: string,
+  streamId: string,
+) {
+  const session = db
+    .prepare(
+      `SELECT sessions.user_id FROM sessions JOIN users ON users.id = sessions.user_id
+    WHERE sessions.session_token_hash = ? AND sessions.revoked_at IS NULL AND sessions.expires_at > ? AND sessions.auth_generation = users.auth_generation`,
+    )
+    .get(sessionHash, now) as { user_id: string } | undefined;
+  if (!session) throw new OnlineAccessError(401);
+  const stream = db
+    .prepare(
+      `SELECT streams.precondition, streams.active_order_json, stream_members.role FROM streams JOIN stream_members ON streams.id = stream_members.stream_id WHERE streams.id = ? AND stream_members.user_id = ?`,
+    )
+    .get(streamId, session.user_id) as
+    | { precondition: string; active_order_json: string; role: string }
+    | undefined;
+  if (!stream || stream.role === 'viewer') throw new OnlineAccessError(403);
+  return {
+    userId: session.user_id,
+    precondition: stream.precondition,
+    order: JSON.parse(stream.active_order_json) as string[],
+  };
+}

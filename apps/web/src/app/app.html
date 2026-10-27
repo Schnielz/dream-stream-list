@@ -48,29 +48,14 @@
     @for (stream of session.streams(); track stream.streamId) {
     <button
       type="button"
+      [disabled]="session.saving() || !!session.uncertain() || !!session.draft()"
       [attr.aria-pressed]="session.selected() === stream.streamId"
       (click)="session.select(stream.streamId)"
     >
       {{ stream.streamId }}
     </button>
     }
-    <h2>Einträge</h2>
-    @if (session.entries().length === 0 && !session.message()) {
-    <p>Keine Einträge.</p>
-    }
-    <ul>
-      @for (entry of session.entries(); track entry.entryId) {
-      <li>
-        @if (entry.type === 'heading') {
-        <strong>{{ entry.content.text }}</strong> } @else {
-        <span
-          >{{ entry.content.checked ? '☑' : '☐' }} {{ entry.content.text
-          }}</span
-        >
-        }
-      </li>
-      }
-    </ul>
+    <app-stream-editor />
   </section>
   }
   <p>Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.</p>

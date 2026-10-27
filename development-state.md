@@ -1,27 +1,24 @@
 # Entwicklungsstand
 
-**Stand:** 27. Oktober 2026 · Planungsbasis `main` bei `d644862`; V1-B1 im Feature-Worktree implementiert, nicht als gesamtes V1 abgenommen.
+**Stand:** 27. Oktober 2026 · Integrationsbasis `main` bei `b471eeb` (V1-B1, PR #69); B2 unabhängig geprüft, Integration im zugehörigen Feature-PR. Keine vollständige V1-Abnahme.
 
 ## Aktuelle Priorität und Freigabe
 
-- Freigegeben ist die Prozessverschlankung und **Online-V1 vor vollständiger Offline-/Mehrgerätebearbeitung**. Einstieg: [V1-Plan](docs/IMPLEMENTATION-PLAN.md), [V1-Scope/Abnahme](docs/V1-SCOPE.md), [Workflow](docs/WORKTREE-REVIEW-CONVENTIONS.md).
-- Die frühere Freigabe DSL-001 bis DSL-048 bleibt für die spätere Vollversion erhalten, ist aber keine Pflichtreihenfolge für V1. [Paketzuordnung](docs/planning/V1-DSL-MAPPING.md) trennt reuse/partial/defer; keine alte AC oder Issue gilt dadurch als erledigt.
-- ADR-17 ist **Accepted**, nach unabhängigem Review und gezielter Nachprüfung. Die Nutzerentscheidung zur Priorisierung ist kein technischer Abnahmenachweis.
-- Änderung von `AGENTS.md` ausdrücklich zusätzlich freigegeben und umgesetzt; strukturelle Abschlussprüfung und unabhängiges Review bestanden.
-- Aktuelle Trackeränderungen folgen separat durch den autorisierten Orchestrator. GitHub-Status wurde hier nicht neu abgefragt; [bisherige Übersicht](docs/archive/development-state-before-v1.md) ist nur historische Referenz.
+- Freigegeben ist **Online-V1 vor vollständiger Offline-/Mehrgerätebearbeitung**. Einstieg: [V1-Plan](docs/IMPLEMENTATION-PLAN.md), [V1-Scope/Abnahme](docs/V1-SCOPE.md), [Workflow](docs/WORKTREE-REVIEW-CONVENTIONS.md).
+- B2 darf nach bestandenen Gates integriert werden; anschließend ist Deploymentvorbereitung zulässig, **kein Deployment oder Infrastrukturumbau**. B3-Bedienung sowie B4-Geräte-/Betriebsgates bleiben offen.
+- ADR-17 ist **Accepted**; [ADR-18](docs/adr/ADR-18-online-mutation-results.md) ebenfalls, jeweils nach unabhängigem Review und gezielter Nachprüfung. Entscheidungen und lokale Tests ersetzen keine Produkt-/Betriebsabnahme. Trackeränderungen schließen keine historischen Issues allein durch V1-Teilumfänge.
+- Die frühere DSL-001–048-Freigabe bleibt Vollversionsbacklog. [Paketzuordnung](docs/planning/V1-DSL-MAPPING.md) trennt reuse/partial/defer; kein historisches Issue wird allein durch einen V1-Teilumfang geschlossen.
 
-## V1-B1: Stand und Nachweisgrenzen
+## V1-B1/B2: Ergebnis und Grenzen
 
-- Registrierung, Anmeldung, Abmeldung und kontogebundene Stream-/Eintragsanzeige sind im Feature-Worktree umgesetzt; Schreibfunktionen für Einträge gehören nicht zu B1. Der unabhängige Review und die gezielte Nachprüfung des Recovery-Fixes sind bestanden; den Integrationsstatus zeigt der zugehörige PR. Die vollständige V1-Abnahme steht noch aus.
-- API-/Frontend-Tests und lokaler HTTPS-E2E decken unter anderem Kontentrennung, Logout und Recovery bei fehlendem CSRF-Cookie ab. Der E2E nutzt echte API und isolierte SQLite-Testdaten, aber synthetisch vorbereitete Einträge; er ersetzt weder echte Geräte- noch Deployment-, Persistenz-, Backup- oder Restore-Nachweise.
-- Unklare Sitzungsoperationen bleiben über Reload gesperrt; Logout-Recovery widerruft nur die mit dem Session-Cookie identifizierbare Sitzung. Web Locks und Epoch-Prüfungen garantieren nicht, dass nach Abbruch oder Transportverlust verspätete `Set-Cookie`-Header aus einer noch laufenden Operation ausbleiben. Serverseitige Serialisierung/Reconciliation bzw. geeignetes Cookie-Protokoll ist für eine vollständige Garantie offen. Details und weitere Browsergrenzen: [Leseadapter](apps/web/README.md).
+- **B1 integriert (PR #69):** Registrierung, Login/Logout, kontogebundene Stream-/Eintragsanzeige und Recovery bei fehlendem CSRF-Cookie. Unabhängiges Review einschließlich Recovery-Fix bestanden.
+- **B2 geprüft:** Online-Create/Edit/Checkbox/Überschrift/Delete und fünf Sekunden Undo, atomarer Stream-CAS, konto-/streamgebundene Ergebnisidentität und Absenzbarriere. Das Blockreview fand einen Lost-Update-Pfad beim Reload mit Entwurf; Korrektur und Regressionen wurden unabhängig mit `pass` nachgeprüft. Integrationsstatus und exakter Commit stehen im Feature-PR.
+- [Onlinevertrag](docs/ONLINE-MUTATIONS.md) und [B2-Handoff](docs/V1-B2-HANDOFF.md) enthalten Nachweise und Grenzen. Schema 2 hat keine Downmigration; ein altes B1-Binary ist kein Rollback. Writerstart invalidiert alte Write-Tokens auch nach Restore.
+- Echte lokale HTTPS-/Chromiumtests verwenden Fastify und isolierte synthetische SQLite-Daten. Kein Galaxy-S25-/Vivaldi-/Gboard-Smoke, kein privates Deployment-, Persistenz- oder Betriebsbackup-/Restore-Gate. B3/B4 und die vollständige V1-Abnahme bleiben offen.
+- Unbestätigte Entwürfe liegen nur im Tab-Speicher; keine Crash-Durability oder Offlinequeue. Bekannte B1-Grenzen verspäteter `Set-Cookie`-Header nach unklarem Login/Logout bleiben offen; Details im [Onlineadapter](apps/web/README.md).
 
-## Erhaltene Arbeit und Grenzen
+## Erhaltene Arbeit und Rechte
 
-- Angular/Fastify/SQLite, Verträge, Registrierung, Login, Autorisierung/CSRF und Viewport-Vorarbeit aus der Basis wiederverwenden, nicht neu bauen.
-- **DSL-016 pausiert:** unfertiger Passwortreset in Worktree `dsl016` bleibt unangetastet und ist kein V1-Blocker. Keine Übernahme oder Löschung ohne neuen Auftrag.
-- Fremde lokale Bootstrapänderungen im Root-Worktree und andere Worktrees bleiben unangetastet; Statuspflege erfolgt im jeweiligen Feature-Worktree, nicht in einem separaten Status-PR.
-- Keine Erweiterung bestehender Deploymentrechte. Private HTTPS-/Persistenz-/Backup-/Restore- und echte Gerätenachweise sind vor privatem Release nötig; die vollen 42 historischen ACs nicht.
-- Externe Änderungen nur mit konkretem freigegebenem Ziel, reversibel und Read-back. Kein öffentlicher Cloudflare-Tunnel, kein ungeplanter VPN-Scope, kein Zugriff auf fremde Daten/Dienste.
-
-Status, Freigaben und Blocker hier kurz pflegen; keine Testchronik. Der [historische Plan](docs/archive/IMPLEMENTATION-PLAN-1.0.md) und `docs/planning/work-items.json` bleiben Backlogreferenzen, nicht täglicher Lesepflichtkontext.
+- **DSL-016 pausiert:** Passwortreset im Worktree `dsl016` bleibt unangetastet und ist kein V1-Blocker. Fremde Bootstrapänderungen im Root und andere Worktrees bleiben erhalten.
+- Keine Erweiterung bestehender Deploymentrechte, keine Infrastruktur-/DNS-/Proxy-/Hoständerung, kein öffentlicher Cloudflare-Tunnel oder vorgezogener VPN-Scope. Externe Writes nur am konkret freigegebenen Ziel mit exaktem Read-back.
+- [Historischer Stand](docs/archive/development-state-before-v1.md), [Plan 1.0](docs/archive/IMPLEMENTATION-PLAN-1.0.md) und `docs/planning/work-items.json` bleiben Backlogreferenzen; keine Vollversionsabnahme durch B1/B2.

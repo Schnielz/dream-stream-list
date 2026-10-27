@@ -1,10 +1,12 @@
 import cookie from '@fastify/cookie';
+import { OnlineAccessError, OnlineConflict } from './storage/online.js';
 import Fastify, { type FastifyError } from 'fastify';
 import {
   apiErrorSchema,
   createHealthResponse,
   healthResponseSchema,
   routeContracts,
+  type OnlineMutationRequest,
   type LoginRequest,
   type RegisterRequest,
 } from '@dream-stream/contracts';
@@ -74,7 +76,7 @@ export function buildApp(options: BuildAppOptions) {
     bodyLimit: 16 * 1_024,
     trustProxy: (address, hop) =>
       hop === 0 && (options.trustedProxyAddresses ?? []).includes(address),
-    ajv: { customOptions: { removeAdditional: false } },
+    ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
   });
   const registrationService =
     options.registrationService ?? createRegistrationService(options.storage);
@@ -115,6 +117,20 @@ export function buildApp(options: BuildAppOptions) {
   });
 
   app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof OnlineConflict)
+      return reply.code(409).send({
+        error: {
+          code: 'CONFLICT',
+          message: 'State changed or operation unavailable. Reload required.',
+        },
+      });
+    if (error instanceof OnlineAccessError)
+      return reply.code(error.status).send({
+        error: {
+          code: error.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN',
+          message: 'Access denied.',
+        },
+      });
     if (error instanceof ForbiddenRequestError) {
       return reply.code(403).send({
         error: { code: 'FORBIDDEN', message: error.message },
@@ -292,6 +308,60 @@ export function buildApp(options: BuildAppOptions) {
           },
         });
       return reply.send(result.value);
+    },
+  );
+
+  const mutationRoute = getRoute('streams.mutate');
+  app.post<{ Params: { streamId: string }; Body: OnlineMutationRequest }>(
+    mutationRoute.path,
+    {
+      schema: {
+        params: entriesRoute.requestSchema,
+        body: mutationRoute.requestSchema,
+        response: { 200: mutationRoute.responseSchema },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      assertCsrfToken(
+        request.cookies[CSRF_COOKIE_NAME],
+        request.headers['x-dream-stream-csrf'],
+      );
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      if (!token) throw new OnlineAccessError(401);
+      return options.storage.mutateOnline(
+        hashSessionToken(token),
+        sessionClock.now().toISOString(),
+        request.params.streamId,
+        request.body,
+      );
+    },
+  );
+
+  const resolveRoute = getRoute('streams.resolve');
+  app.post<{ Params: { streamId: string }; Body: { operationId: string } }>(
+    resolveRoute.path,
+    {
+      schema: {
+        params: entriesRoute.requestSchema,
+        body: resolveRoute.requestSchema,
+        response: { 200: resolveRoute.responseSchema },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      assertCsrfToken(
+        request.cookies[CSRF_COOKIE_NAME],
+        request.headers['x-dream-stream-csrf'],
+      );
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      if (!token) throw new OnlineAccessError(401);
+      return options.storage.resolveOnline(
+        hashSessionToken(token),
+        sessionClock.now().toISOString(),
+        request.params.streamId,
+        request.body.operationId,
+      );
     },
   );
 

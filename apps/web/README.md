@@ -1,8 +1,12 @@
-# V1-B1 Leseadapter
+# V1-B1/B2 Onlineadapter
 
-Der Web-Adapter nutzt die implementierten Endpunkte `GET /v1/streams` und `GET /v1/streams/:streamId/entries` mit Cookie-Sitzung und `Cache-Control: no-store`. Letzterer liefert `{ revision: string, orderRevision: string, order: string[], entries: Entry[] }`. `Entry` stammt aus `@dream-stream/contracts`; `order` enthält jede zurückgegebene lebende Eintrags-ID genau einmal. Die UI verwirft unvollständige Ordnung und Einträge eines anderen Streams. Fehler (insbesondere 401/403) werden nicht als leere Liste behandelt. Der echte HTTPS-E2E-Test prüft API, Kontentrennung und Darstellung.
+Der Web-Adapter nutzt die implementierten Endpunkte `GET /v1/streams` und `GET /v1/streams/:streamId/entries` mit Cookie-Sitzung und `Cache-Control: no-store`. Letzterer liefert `{ revision: string, precondition: string, orderRevision: string, order: string[], entries: Entry[] }`. `Entry` stammt aus `@dream-stream/contracts`; `order` enthält jede zurückgegebene lebende Eintrags-ID genau einmal. Die UI verwirft unvollständige Ordnung und Einträge eines anderen Streams. Fehler (insbesondere 401/403) werden nicht als leere Liste behandelt. Der echte HTTPS-E2E-Test prüft API, Kontentrennung und Darstellung.
 
 Die Web-App nutzt relative `/v1`-URLs. Entwicklungsserver und Produktion benötigen eine gleiche Origin bzw. einen explizit konfigurierten Reverse-Proxy; der statische E2E-Server bietet keine API. Die bestehende API verwendet sichere Cookies und CSRF-Header für Logout.
+
+## Onlinebearbeitung
+
+V1-B2 ergänzt Create, Inhaltsbearbeitung inklusive Checkbox, visuelle Überschriften sowie Delete mit fünf Sekunden Online-Undo. `SessionState` verwaltet Serverbestätigung, Entwürfe, stale Ablehnung, Pending/Offline/Unknown und Sitzungsgeneration; `StreamEditor` stellt die Bedienung dar. Gemeinsame Wire-Typen kommen aus den Verträgen. [Onlinevertrag und Fehlergrenzen](../../docs/ONLINE-MUTATIONS.md) sowie [ADR-18 (Accepted)](../../docs/adr/ADR-18-online-mutation-results.md) beschreiben die atomare Ergebnisaufklärung. Kein automatisches Retry und keine Offlinequeue. Entwürfe liegen nur im Tab-Speicher; vor Verlassen warnt `beforeunload`, Logout/Kontowechsel entfernt private Daten.
 
 ## Sitzungsgrenzen
 
@@ -14,4 +18,4 @@ Cookie-setzende Login-/Logout-Fetches dieser App werden per originweitem Web Loc
 
 ## Echter lokaler E2E-Test
 
-`npm run test:e2e:real` baut API und Angular und startet einen lokalen HTTPS-Testproxy auf `127.0.0.1:4174` mit einer echten Fastify-Instanz und einer isolierten temporären SQLite-Datei. Er benötigt OpenSSL und Chromium (`/usr/bin/chromium` oder `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Zertifikat und Datenbank werden nach dem Lauf gelöscht; Playwright beendet den Server. Der Test legt zwei Testkonten über die Oberfläche an; da V1-B1 noch keine Schreib-API für Einträge hat, werden ausschließlich synthetische Einträge direkt in der Testdatenbank vorbereitet. Alle API-Antworten sind echt. Port 4174 muss frei sein. Der lokale Test ist kein HTTPS-Betriebs- oder Gerätenachweis.
+`npm run test:e2e:real` baut API und Angular und startet einen lokalen HTTPS-Testproxy auf `127.0.0.1:4174` mit einer echten Fastify-Instanz und einer isolierten temporären SQLite-Datei. Er benötigt OpenSSL und Chromium (`/usr/bin/chromium` oder `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Zertifikat und Datenbank werden nach dem Lauf gelöscht; Playwright beendet den Server. Die B1-Kontentrennungstests bereiten weiterhin synthetische Einträge direkt in der Testdatenbank vor. Die B2-Tests erstellen und verändern Einträge über echte API/Oberfläche; sie prüfen auch ACK-Verlust nach Commit, Offline/Nicht-Commit, stale Entwurfsprüfung und Undo inklusive Frist und verlorener Antwort. Nur der isolierte Testserver erhöht sein Registrierungslimit für die zusätzlichen Testkonten; die Produktionsgrenze bleibt unverändert. Alle API-Antworten sind echt. Port 4174 muss frei sein. Der lokale Test ist kein HTTPS-Betriebs- oder Gerätenachweis.

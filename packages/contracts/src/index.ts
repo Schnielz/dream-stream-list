@@ -1,4 +1,5 @@
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
+import { Value } from '@sinclair/typebox/value';
 
 /**
  * Fastify 5's default AJV validator supports JSON Schema draft-07. Route
@@ -434,7 +435,7 @@ const passwordResetResponseSchema = withMetadata(
     { additionalProperties: false },
   ),
 );
-const streamsListResponseSchema = withMetadata(
+export const streamsListResponseSchema = withMetadata(
   'streams-list-response',
   Type.Object(
     {
@@ -457,6 +458,7 @@ const streamsListResponseSchema = withMetadata(
     { additionalProperties: false },
   ),
 );
+export type StreamsListResponse = Static<typeof streamsListResponseSchema>;
 const syncPushResponseSchema = withMetadata(
   'sync-push-response',
   Type.Object(
@@ -489,6 +491,7 @@ export const streamEntriesResponseSchema = withMetadata(
   Type.Object(
     {
       revision: decimalCounterSchema,
+      precondition: identifierSchema,
       orderRevision: decimalCounterSchema,
       order: Type.Array(identifierSchema, { uniqueItems: true }),
       entries: Type.Array(entrySchema),
@@ -552,6 +555,89 @@ const syncPullResponseSchema = withMetadata(
   ]),
 );
 
+export const onlineCommandSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Literal('create'),
+      type: Type.Literal('item'),
+      content: itemContentSchema,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('create'),
+      type: Type.Literal('heading'),
+      content: headingContentSchema,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('edit'),
+      entryId: identifierSchema,
+      type: Type.Literal('item'),
+      content: itemContentSchema,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('edit'),
+      entryId: identifierSchema,
+      type: Type.Literal('heading'),
+      content: headingContentSchema,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { kind: Type.Literal('delete'), entryId: identifierSchema },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { kind: Type.Literal('undo'), deleteOperationId: identifierSchema },
+    { additionalProperties: false },
+  ),
+]);
+export type OnlineCommand = Static<typeof onlineCommandSchema>;
+export const onlineMutationRequestSchema = Type.Object(
+  {
+    operationId: identifierSchema,
+    precondition: identifierSchema,
+    command: onlineCommandSchema,
+  },
+  { additionalProperties: false },
+);
+export type OnlineMutationRequest = Static<typeof onlineMutationRequestSchema>;
+export const onlineResolveRequestSchema = Type.Object(
+  { operationId: identifierSchema },
+  { additionalProperties: false },
+);
+export const onlineResultSchema = Type.Object(
+  {
+    operationId: identifierSchema,
+    outcome: Type.Union([Type.Literal('applied'), Type.Literal('cancelled')]),
+    precondition: identifierSchema,
+    undo: Type.Union([
+      Type.Null(),
+      Type.Object(
+        { deleteOperationId: identifierSchema, expiresAt: Type.String() },
+        { additionalProperties: false },
+      ),
+    ]),
+  },
+  { additionalProperties: false },
+);
+export type OnlineResult = Static<typeof onlineResultSchema>;
+export function isOnlineResult(value: unknown): value is OnlineResult {
+  return Value.Check(onlineResultSchema, value);
+}
+export function isStreamEntriesResponse(
+  value: unknown,
+): value is StreamEntriesResponse {
+  return Value.Check(streamEntriesResponseSchema, value);
+}
+
 export type RouteId =
   | 'health'
   | 'auth.register'
@@ -560,6 +646,8 @@ export type RouteId =
   | 'auth.password-reset'
   | 'streams.list'
   | 'streams.entries'
+  | 'streams.mutate'
+  | 'streams.resolve'
   | 'sync.push'
   | 'sync.pull';
 
@@ -574,11 +662,28 @@ export interface RouteContract<Id extends RouteId = RouteId> {
 }
 
 /**
- * This registry is a schema catalogue, not route registration. `health`,
- * `auth.register`, `auth.login`, `auth.logout` and `streams.list` are
- * implemented; every other entry is contract-only.
+ * This registry is a schema catalogue, not route registration. Each entry
+ * states its implementation status; historical sync routes remain contract-only.
  */
 export const routeContracts = [
+  {
+    id: 'streams.mutate',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:streamId/mutations',
+    requestSchema: onlineMutationRequestSchema,
+    responseSchema: onlineResultSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'streams.resolve',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:streamId/mutations/resolve',
+    requestSchema: onlineResolveRequestSchema,
+    responseSchema: onlineResultSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
   {
     id: 'health',
     implementationStatus: 'implemented',
@@ -685,6 +790,37 @@ export type ContractExample = {
  * boundaries; they do not assert that contract-only routes are available.
  */
 export const contractExamples = {
+  'streams.mutate': {
+    validRequest: {
+      operationId: 'op-1',
+      precondition: 'version-1',
+      command: {
+        kind: 'create',
+        type: 'item',
+        content: { text: 'Example', checked: false },
+      },
+    },
+    invalidRequest: {
+      operationId: 'op-1',
+      command: { kind: 'create', type: 'item', content: { text: 'Example' } },
+    },
+    validResponse: {
+      operationId: 'op-1',
+      outcome: 'applied',
+      precondition: 'version-2',
+      undo: null,
+    },
+  },
+  'streams.resolve': {
+    validRequest: { operationId: 'op-1' },
+    invalidRequest: { operationId: '' },
+    validResponse: {
+      operationId: 'op-1',
+      outcome: 'cancelled',
+      precondition: 'version-1',
+      undo: null,
+    },
+  },
   health: {
     validRequest: {},
     invalidRequest: { unexpected: true },
@@ -737,6 +873,7 @@ export const contractExamples = {
     validRequest: { streamId: 'stream-1' },
     invalidRequest: { streamId: '' },
     validResponse: {
+      precondition: 'version-1',
       revision: '0',
       orderRevision: '0',
       order: [],

@@ -1,23 +1,15 @@
 import { Injectable } from '@angular/core';
 import type {
   AuthResponse,
-  Entry,
+  StreamEntriesResponse,
+  StreamsListResponse,
+  OnlineMutationRequest,
+  OnlineResult,
   RegisterRequest,
 } from '@dream-stream/contracts';
 
-export interface Stream {
-  streamId: string;
-  role: 'owner' | 'editor' | 'viewer';
-  revision: string;
-  orderRevision: string;
-}
-/** B1 read adapter: GET returns ordered entry IDs and shared Entry objects. */
-export interface EntryPage {
-  revision: string;
-  orderRevision: string;
-  order: string[];
-  entries: Entry[];
-}
+export type Stream = StreamsListResponse['streams'][number];
+export type EntryPage = StreamEntriesResponse;
 export class ApiFailure extends Error {
   constructor(readonly status: number) {
     super(`HTTP ${status}`);
@@ -60,6 +52,39 @@ export class ReadApi {
         'x-dream-stream-csrf': csrf ? decodeURIComponent(csrf) : '',
       },
       body: '{}',
+    });
+  }
+  mutate(
+    streamId: string,
+    input: OnlineMutationRequest,
+  ): Promise<OnlineResult> {
+    return this.mutationPost(
+      `/v1/streams/${encodeURIComponent(streamId)}/mutations`,
+      input,
+    );
+  }
+  resolveMutation(
+    streamId: string,
+    operationId: string,
+  ): Promise<OnlineResult> {
+    return this.mutationPost(
+      `/v1/streams/${encodeURIComponent(streamId)}/mutations/resolve`,
+      { operationId },
+    );
+  }
+  private mutationPost<T>(path: string, body: unknown): Promise<T> {
+    const csrf = document.cookie
+      .split('; ')
+      .find((part) => part.startsWith('dream_stream_csrf='))
+      ?.slice('dream_stream_csrf='.length);
+    return this.request(path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-dream-stream-csrf': csrf ? decodeURIComponent(csrf) : '',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
     });
   }
   streams(): Promise<{ streams: Stream[] }> {

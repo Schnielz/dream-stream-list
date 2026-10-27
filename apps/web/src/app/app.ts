@@ -6,6 +6,7 @@ import {
   inject,
 } from '@angular/core';
 import { SessionState } from './session-state';
+import { StreamEditor } from './stream-editor';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { createHealthResponse } from '@dream-stream/contracts';
 import {
@@ -27,7 +28,11 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
 
 @Component({
   selector: 'app-root',
-  imports: [ScrollingModule, MeasuredVariableVirtualScrollDirective],
+  imports: [
+    ScrollingModule,
+    MeasuredVariableVirtualScrollDirective,
+    StreamEditor,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
   styleUrl: './app.css',

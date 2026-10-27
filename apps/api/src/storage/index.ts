@@ -1,4 +1,7 @@
 import Database from 'better-sqlite3';
+import { randomUUID } from 'node:crypto';
+import { mutateOnline, resolveOnline } from './online.js';
+import type { OnlineMutationRequest } from '@dream-stream/contracts';
 
 export type DatabaseConnection = Database.Database;
 
@@ -202,7 +205,22 @@ const migrationOne: Migration = {
   },
 };
 
-export const DEFAULT_MIGRATIONS: readonly Migration[] = [migrationOne];
+const migrationTwo: Migration = {
+  version: 2,
+  name: 'online-preconditions-and-results',
+  apply(database) {
+    database.exec(`ALTER TABLE streams ADD COLUMN precondition TEXT NOT NULL DEFAULT '';
+      CREATE TABLE online_results (
+        user_id TEXT NOT NULL REFERENCES users(id), stream_id TEXT NOT NULL REFERENCES streams(id),
+        operation_id TEXT NOT NULL, request_digest TEXT, result_json TEXT NOT NULL,
+        undo_json TEXT, PRIMARY KEY (user_id, stream_id, operation_id)
+      );`);
+  },
+};
+export const DEFAULT_MIGRATIONS: readonly Migration[] = [
+  migrationOne,
+  migrationTwo,
+];
 
 export class Storage {
   readonly schemaVersion: number;
@@ -211,8 +229,46 @@ export class Storage {
 
   constructor(private readonly database: DatabaseConnection) {
     this.schemaVersion = readSchemaVersion(database);
+    // A fresh opaque token on every writer start fences pre-restore clients,
+    // including backups whose numeric revisions happen to match.
+    if (this.schemaVersion >= 2)
+      database
+        .transaction(() => {
+          const streams = database.prepare('SELECT id FROM streams').all() as {
+            id: string;
+          }[];
+          for (const { id } of streams)
+            database
+              .prepare('UPDATE streams SET precondition = ? WHERE id = ?')
+              .run(randomUUID(), id);
+        })
+        .immediate();
     this.journalMode = readJournalMode(database.pragma('journal_mode'));
     this.foreignKeysEnabled = readForeignKeysEnabled(database);
+  }
+
+  mutateOnline(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    input: OnlineMutationRequest,
+  ) {
+    return mutateOnline(this.database, sessionHash, now, streamId, input);
+  }
+
+  resolveOnline(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    operationId: string,
+  ) {
+    return resolveOnline(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      operationId,
+    );
   }
 
   close(): void {
@@ -280,7 +336,7 @@ export class Storage {
       const stream = this.database
         .prepare(
           `SELECT CAST(streams.revision AS TEXT) AS revision,
-        CAST(streams.order_revision AS TEXT) AS order_revision, streams.active_order_json
+        CAST(streams.order_revision AS TEXT) AS order_revision, streams.active_order_json, streams.precondition
         FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
         WHERE streams.id = ? AND stream_members.user_id = ?`,
         )
@@ -289,6 +345,7 @@ export class Storage {
             revision: string;
             order_revision: string;
             active_order_json: string;
+            precondition: string;
           }
         | undefined;
       if (!stream) return { kind: 'forbidden' as const };
@@ -336,6 +393,7 @@ export class Storage {
         kind: 'ok' as const,
         value: {
           revision: stream.revision,
+          precondition: stream.precondition,
           orderRevision: stream.order_revision,
           order: order as string[],
           entries,
@@ -575,6 +633,9 @@ export class Storage {
         ) VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(streamId, ownerUserId, 0, 0, '[]', createdAt);
+    this.database
+      .prepare('UPDATE streams SET precondition = ? WHERE id = ?')
+      .run(randomUUID(), streamId);
     this.database
       .prepare(
         `INSERT INTO stream_members (stream_id, user_id, role, created_at)
