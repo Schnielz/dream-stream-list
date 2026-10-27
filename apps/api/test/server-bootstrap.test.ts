@@ -6,6 +6,26 @@ import { type Storage } from '../src/storage/index.js';
 import { startServer } from '../src/server-bootstrap.js';
 
 describe('executable server bootstrap', () => {
+  it.each([
+    { DREAM_STREAM_PORT: 'invalid' },
+    { DREAM_STREAM_HOST: 'host.example' },
+  ])(
+    'validates listener configuration before opening storage',
+    async (environment) => {
+      const openStorage = vi.fn();
+      const error = vi.fn();
+      const exit = vi.fn();
+      await startServer({
+        dependencies: { openStorage },
+        environment,
+        console: { error, log: vi.fn() },
+        setExitCode: exit,
+      });
+      expect(openStorage).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledExactlyOnceWith('Server startup failed.');
+      expect(exit).toHaveBeenCalledExactlyOnceWith(1);
+    },
+  );
   it('validates the application origin before opening a database', async () => {
     const error = vi.fn();
     const openStorage = vi.fn(() => {

@@ -2,7 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
-const temporaryDirectory = fileURLToPath(new URL('./.t', import.meta.url));
+const temporaryDirectory =
+  process.env['TMPDIR'] ?? fileURLToPath(new URL('./.t', import.meta.url));
 mkdirSync(temporaryDirectory, { recursive: true });
 process.env['TMPDIR'] = temporaryDirectory;
 

@@ -4,6 +4,7 @@ import { buildApp } from './app.js';
 import { formatSafeErrorForConsole } from './safe-error.js';
 import { readRuntimeSecurityConfig } from './runtime-config.js';
 import { openStorage } from './storage/index.js';
+import { readListenConfig } from './listen-config.js';
 
 export interface ServerBootstrapDependencies {
   readonly mkdirSync: typeof mkdirSync;
@@ -44,6 +45,7 @@ export async function startServer(
   let app: ReturnType<typeof buildApp>;
 
   try {
+    const listenConfig = readListenConfig(environment);
     const runtimeSecurityConfig =
       dependencies.readRuntimeSecurityConfig(environment);
     const databasePath = dependencies.resolve(
@@ -68,7 +70,7 @@ export async function startServer(
       });
     }
 
-    await app.listen({ host: '127.0.0.1', port: 0 });
+    await app.listen(listenConfig);
     output.log(app.server.address());
   } catch (error: unknown) {
     output.error(formatSafeErrorForConsole('Server startup failed.', error));

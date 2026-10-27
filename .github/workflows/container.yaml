@@ -1,0 +1,151 @@
+name: Validate and publish private application
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.22.1'
+          cache: npm
+      - name: Validate source
+        run: |
+          npm install --global npm@11.19.1
+          npm ci --ignore-scripts
+          npm rebuild better-sqlite3 argon2 --ignore-scripts=false
+          npx playwright install --with-deps chromium
+          echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
+      - run: npm run check
+      - run: npm run test:e2e:real
+      - run: python3 -m unittest discover -s scripts -p test_deployment.py
+
+  build-arm64:
+    needs: validate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build web ARM64 image without publishing
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          target: web
+          platforms: linux/arm64
+          load: true
+          tags: dsl-web:test-arm64
+      - name: Build API ARM64 image without publishing
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          target: api
+          platforms: linux/arm64
+          load: true
+          tags: dsl-api:test-arm64
+      - name: Validate Compose model and hardened image runtime
+        run: |
+          python3 scripts/update-deployment-compose.py ops/compose.production.yaml /tmp/compose.ci.yaml \
+            "sha256:$(printf 'a%.0s' {1..64})" "sha256:$(printf 'b%.0s' {1..64})"
+          # Synthetic CI inputs, never target discovery or deployed digests.
+          DREAM_STREAM_HTTPS_UPSTREAM_BIND=127.0.0.1 DREAM_STREAM_HTTPS_UPSTREAM_PORT=18080 \
+            DREAM_STREAM_APPLICATION_ORIGIN=https://ci.invalid DREAM_STREAM_SQLITE_VOLUME=dsl-ci-data \
+            docker compose -f /tmp/compose.ci.yaml config --quiet
+          python3 scripts/smoke-containers.py
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
+    needs: build-arm64
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    concurrency:
+      group: publish-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse to overwrite commit tags
+        shell: bash
+        run: |
+          set -euo pipefail
+          for repo in dream-stream-list dream-stream-list-api; do
+            image="ghcr.io/schnielz/${repo}:sha-${GITHUB_SHA}"
+            if output=$(docker buildx imagetools inspect "$image" 2>&1); then
+              echo "Commit tag already exists; refusing overwrite: $image" >&2
+              exit 1
+            elif ! printf '%s' "$output" | grep -qi 'manifest unknown'; then
+              echo 'Cannot establish commit tag absence; refusing publication.' >&2
+              exit 1
+            fi
+          done
+      - name: Publish web tags
+        id: publish_web
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          target: web
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ghcr.io/schnielz/dream-stream-list:sha-${{ github.sha }}
+            ghcr.io/schnielz/dream-stream-list:stable
+      - name: Publish API tags
+        id: publish_api
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          target: api
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ghcr.io/schnielz/dream-stream-list-api:sha-${{ github.sha }}
+            ghcr.io/schnielz/dream-stream-list-api:stable
+      - name: Update deployment branch
+        env:
+          WEB_IMAGE_DIGEST: ${{ steps.publish_web.outputs.digest }}
+          API_IMAGE_DIGEST: ${{ steps.publish_api.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for digest in "$WEB_IMAGE_DIGEST" "$API_IMAGE_DIGEST"; do
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+          done
+          DEPLOY_WORKTREE="${RUNNER_TEMP}/dream-stream-deploy"
+          git fetch origin deploy:refs/remotes/origin/deploy
+          git worktree add --detach "$DEPLOY_WORKTREE" origin/deploy
+          mkdir -p "$DEPLOY_WORKTREE/ops"
+          python3 scripts/update-deployment-compose.py \
+            ops/compose.production.yaml "$DEPLOY_WORKTREE/ops/compose.production.yaml" \
+            "$WEB_IMAGE_DIGEST" "$API_IMAGE_DIGEST"
+          cd "$DEPLOY_WORKTREE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add ops/compose.production.yaml
+          if git diff --cached --quiet; then
+            echo 'Deployment manifest already current.'
+            exit 0
+          fi
+          CHANGED_FILES="$(git diff --cached --name-only)"
+          [[ "$CHANGED_FILES" == "ops/compose.production.yaml" ]] || exit 1
+          git commit -m "Deploy ${GITHUB_SHA::12}"
+          git push origin HEAD:deploy

@@ -1,0 +1,69 @@
+# Reviewed source template, NOT deployable before CI substitutes both digests.
+# Target values are administrator-supplied; no host binding/origin/storage guessed.
+services:
+  web:
+    image: ghcr.io/schnielz/dream-stream-list@__WEB_IMAGE_DIGEST__
+    platform: linux/arm64
+    user: '1000:1000'
+    ports:
+      - target: 8080
+        published: '${DREAM_STREAM_HTTPS_UPSTREAM_PORT:?Set approved upstream port}'
+        host_ip: '${DREAM_STREAM_HTTPS_UPSTREAM_BIND:?Set approved private upstream bind IP}'
+        protocol: tcp
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [application, edge]
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000,mode=1777
+    restart: unless-stopped
+    cpus: 0.50
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '3' }
+
+  # One Fastify writer. Never scale this service or share the volume with
+  # another running stack/writer; SQLite WAL requires local filesystem semantics.
+  api:
+    image: ghcr.io/schnielz/dream-stream-list-api@__API_IMAGE_DIGEST__
+    platform: linux/arm64
+    user: '1000:1000'
+    environment:
+      DREAM_STREAM_APPLICATION_ORIGIN: '${DREAM_STREAM_APPLICATION_ORIGIN:?Set approved private HTTPS origin}'
+      DREAM_STREAM_HOST: 0.0.0.0
+      DREAM_STREAM_PORT: '3000'
+      DREAM_STREAM_DATABASE_PATH: /data/dream-stream.sqlite
+    volumes:
+      - type: volume
+        source: sqlite-data
+        target: /data
+    networks: [application]
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,uid=1000,gid=1000,mode=1777
+    restart: unless-stopped
+    stop_grace_period: 30s
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '3' }
+
+networks:
+  application:
+    internal: true
+  # Only nginx joins this bridge so Docker can publish its private host port.
+  edge: {}
+
+volumes:
+  sqlite-data:
+    external: true
+    name: '${DREAM_STREAM_SQLITE_VOLUME:?Set approved pre-provisioned local named volume}'
