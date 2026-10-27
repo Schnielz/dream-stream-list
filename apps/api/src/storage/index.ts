@@ -226,6 +226,124 @@ export class Storage {
     return row.count;
   }
 
+  listStreamsForSession(sessionTokenHash: string, now: string) {
+    const session = this.database
+      .prepare(
+        `
+      SELECT sessions.user_id FROM sessions
+      INNER JOIN users ON users.id = sessions.user_id
+      WHERE sessions.session_token_hash = ? AND sessions.revoked_at IS NULL
+        AND sessions.expires_at > ? AND sessions.auth_generation = users.auth_generation
+    `,
+      )
+      .get(sessionTokenHash, now) as { user_id: string } | undefined;
+    if (session === undefined) return undefined;
+    const rows = this.database
+      .prepare(
+        `
+      SELECT streams.id, CAST(streams.revision AS TEXT) AS revision,
+        CAST(streams.order_revision AS TEXT) AS order_revision, stream_members.role
+      FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
+      WHERE stream_members.user_id = ?
+      ORDER BY streams.created_at, streams.id
+    `,
+      )
+      .all(session.user_id) as {
+      id: string;
+      revision: string;
+      order_revision: string;
+      role: 'owner' | 'editor' | 'viewer';
+    }[];
+    return rows.map((row) => ({
+      streamId: row.id,
+      role: row.role,
+      revision: row.revision,
+      orderRevision: row.order_revision,
+    }));
+  }
+
+  readStreamEntriesForSession(
+    sessionTokenHash: string,
+    now: string,
+    streamId: string,
+  ) {
+    return this.database.transaction(() => {
+      const session = this.database
+        .prepare(
+          `SELECT sessions.user_id FROM sessions
+        INNER JOIN users ON users.id = sessions.user_id
+        WHERE sessions.session_token_hash = ? AND sessions.revoked_at IS NULL
+          AND sessions.expires_at > ? AND sessions.auth_generation = users.auth_generation`,
+        )
+        .get(sessionTokenHash, now) as { user_id: string } | undefined;
+      if (!session) return { kind: 'unauthenticated' as const };
+      const stream = this.database
+        .prepare(
+          `SELECT CAST(streams.revision AS TEXT) AS revision,
+        CAST(streams.order_revision AS TEXT) AS order_revision, streams.active_order_json
+        FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
+        WHERE streams.id = ? AND stream_members.user_id = ?`,
+        )
+        .get(streamId, session.user_id) as
+        | {
+            revision: string;
+            order_revision: string;
+            active_order_json: string;
+          }
+        | undefined;
+      if (!stream) return { kind: 'forbidden' as const };
+      const rows = this.database
+        .prepare(
+          `SELECT id, entry_type, created_at, text_content, is_completed
+        FROM entries WHERE stream_id = ? AND is_deleted = 0`,
+        )
+        .all(streamId) as {
+        id: string;
+        entry_type: 'item' | 'heading';
+        created_at: string;
+        text_content: string;
+        is_completed: number | null;
+      }[];
+      const order: unknown = JSON.parse(stream.active_order_json);
+      if (
+        !Array.isArray(order) ||
+        order.some((id: unknown) => typeof id !== 'string') ||
+        new Set(order).size !== order.length ||
+        order.length !== rows.length
+      )
+        throw new Error('Invalid stream order');
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const entries = order.map((id: string) => {
+        const row = byId.get(id);
+        if (!row) throw new Error('Invalid stream order');
+        const base = { entryId: row.id, streamId, createdAt: row.created_at };
+        return row.entry_type === 'item'
+          ? {
+              ...base,
+              type: 'item' as const,
+              content: {
+                text: row.text_content,
+                checked: row.is_completed === 1,
+              },
+            }
+          : {
+              ...base,
+              type: 'heading' as const,
+              content: { text: row.text_content },
+            };
+      });
+      return {
+        kind: 'ok' as const,
+        value: {
+          revision: stream.revision,
+          orderRevision: stream.order_revision,
+          order: order as string[],
+          entries,
+        },
+      };
+    })();
+  }
+
   userCanAccessStream(userId: string, streamId: string): boolean {
     return (
       this.database

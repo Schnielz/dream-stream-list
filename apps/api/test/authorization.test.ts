@@ -200,8 +200,15 @@ describe('authorization and CSRF boundary', () => {
 
       expect((await attempt()).statusCode).toBe(401);
       expect((await attempt()).statusCode).toBe(401);
-      const limited = await attempt();
+      const limited = await fixture.app.inject({
+        method: 'POST',
+        url: '/v1/auth/login',
+        headers: { origin: applicationOrigin },
+        payload: { username: account.username, password: account.password },
+      });
       expect(limited.statusCode).toBe(429);
+      expect(limited.headers['set-cookie']).toBeUndefined();
+      expect(fixture.storage.countRows('sessions')).toBe(0);
       expect(limited.json()).toEqual({
         error: { code: 'RATE_LIMITED', message: 'Too many requests.' },
       });

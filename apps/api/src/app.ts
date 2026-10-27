@@ -1,6 +1,7 @@
 import cookie from '@fastify/cookie';
 import Fastify, { type FastifyError } from 'fastify';
 import {
+  apiErrorSchema,
   createHealthResponse,
   healthResponseSchema,
   routeContracts,
@@ -24,6 +25,7 @@ import {
   SESSION_TTL_SECONDS,
   createLoginService,
   createLogoutService,
+  hashSessionToken,
   type LoginService,
   type LogoutService,
   type SessionClock,
@@ -219,6 +221,77 @@ export function buildApp(options: BuildAppOptions) {
       reply.clearCookie(SESSION_COOKIE_NAME, cookieOptions());
       reply.clearCookie(CSRF_COOKIE_NAME, csrfCookieOptions());
       return reply.code(200).send({ loggedOut: true });
+    },
+  );
+
+  const streamsRoute = getRoute('streams.list');
+  app.get(
+    streamsRoute.path,
+    {
+      schema: {
+        response: { 200: streamsRoute.responseSchema, 401: apiErrorSchema },
+      },
+    },
+    (request, reply) => {
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      const streams =
+        token === undefined
+          ? undefined
+          : options.storage.listStreamsForSession(
+              hashSessionToken(token),
+              sessionClock.now().toISOString(),
+            );
+      reply.header('Cache-Control', 'no-store');
+      if (streams === undefined)
+        return reply.code(401).send({
+          error: {
+            code: 'UNAUTHENTICATED',
+            message: 'Authentication is required.',
+          },
+        });
+      return reply.send({ streams });
+    },
+  );
+
+  const entriesRoute = getRoute('streams.entries');
+  app.get<{ Params: { streamId: string } }>(
+    entriesRoute.path,
+    {
+      schema: {
+        params: entriesRoute.requestSchema,
+        response: {
+          200: entriesRoute.responseSchema,
+          401: apiErrorSchema,
+          403: apiErrorSchema,
+        },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      const result =
+        token === undefined
+          ? { kind: 'unauthenticated' as const }
+          : options.storage.readStreamEntriesForSession(
+              hashSessionToken(token),
+              sessionClock.now().toISOString(),
+              request.params.streamId,
+            );
+      if (result.kind === 'unauthenticated')
+        return reply.code(401).send({
+          error: {
+            code: 'UNAUTHENTICATED',
+            message: 'Authentication is required.',
+          },
+        });
+      if (result.kind === 'forbidden')
+        return reply.code(403).send({
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Stream access is not permitted.',
+          },
+        });
+      return reply.send(result.value);
     },
   );
 

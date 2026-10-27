@@ -3,7 +3,9 @@ import {
   Component,
   signal,
   viewChild,
+  inject,
 } from '@angular/core';
+import { SessionState } from './session-state';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { createHealthResponse } from '@dream-stream/contracts';
 import {
@@ -31,6 +33,14 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
   styleUrl: './app.css',
 })
 export class App {
+  protected readonly session = inject(SessionState);
+  protected username = '';
+  protected password = '';
+  protected submit(action: 'login' | 'register'): void {
+    const credentials = { username: this.username, password: this.password };
+    this.password = '';
+    void this.session[action](credentials);
+  }
   protected readonly bootstrapStatus = createHealthResponse().status;
   protected readonly scrollSpikeRecords = signal(createScrollSpikeRecords());
   private readonly virtualScrollStrategy = viewChild.required(

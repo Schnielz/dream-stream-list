@@ -155,6 +155,7 @@ describe('login and opaque cookie sessions', () => {
       });
 
       expect(response.statusCode).toBe(400);
+      expect(response.headers['set-cookie']).toBeUndefined();
       expect(response.json()).toEqual({
         error: { code: 'INVALID_REQUEST', message: 'Invalid request.' },
       });

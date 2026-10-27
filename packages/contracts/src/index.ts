@@ -442,7 +442,11 @@ const streamsListResponseSchema = withMetadata(
         Type.Object(
           {
             streamId: identifierSchema,
-            role: Type.Literal('owner'),
+            role: Type.Union([
+              Type.Literal('owner'),
+              Type.Literal('editor'),
+              Type.Literal('viewer'),
+            ]),
             revision: decimalCounterSchema,
             orderRevision: decimalCounterSchema,
           },
@@ -480,6 +484,20 @@ const syncPullRequestSchema = withMetadata(
     { additionalProperties: false },
   ),
 );
+export const streamEntriesResponseSchema = withMetadata(
+  'stream-entries-response',
+  Type.Object(
+    {
+      revision: decimalCounterSchema,
+      orderRevision: decimalCounterSchema,
+      order: Type.Array(identifierSchema, { uniqueItems: true }),
+      entries: Type.Array(entrySchema),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type StreamEntriesResponse = Static<typeof streamEntriesResponseSchema>;
+
 const liveItemEntryStateSchema = Type.Object(
   {
     entryId: identifierSchema,
@@ -541,6 +559,7 @@ export type RouteId =
   | 'auth.logout'
   | 'auth.password-reset'
   | 'streams.list'
+  | 'streams.entries'
   | 'sync.push'
   | 'sync.pull';
 
@@ -556,8 +575,8 @@ export interface RouteContract<Id extends RouteId = RouteId> {
 
 /**
  * This registry is a schema catalogue, not route registration. `health`,
- * `auth.register`, `auth.login` and `auth.logout` are implemented; every
- * other entry is contract-only.
+ * `auth.register`, `auth.login`, `auth.logout` and `streams.list` are
+ * implemented; every other entry is contract-only.
  */
 export const routeContracts = [
   {
@@ -613,11 +632,26 @@ export const routeContracts = [
   },
   {
     id: 'streams.list',
-    implementationStatus: 'contract-only',
+    implementationStatus: 'implemented',
     method: 'GET',
     path: '/v1/streams',
     requestSchema: withMetadata('streams-list-request', emptyObjectSchema),
     responseSchema: streamsListResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'streams.entries',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/streams/:streamId/entries',
+    requestSchema: withMetadata(
+      'stream-entries-request',
+      Type.Object(
+        { streamId: identifierSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: streamEntriesResponseSchema,
     errorResponseSchema: apiErrorSchema,
   },
   {
@@ -697,6 +731,16 @@ export const contractExamples = {
           orderRevision: '0',
         },
       ],
+    },
+  },
+  'streams.entries': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: '' },
+    validResponse: {
+      revision: '0',
+      orderRevision: '0',
+      order: [],
+      entries: [],
     },
   },
   'sync.push': {

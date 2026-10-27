@@ -1,5 +1,78 @@
 <main [attr.data-toolchain-health]="bootstrapStatus">
   <h1>Dream Stream</h1>
+  <section aria-label="Konto">
+    @if (!session.account() && !session.locked()) {
+    <form (submit)="$event.preventDefault(); submit('login')">
+      <label
+        >Benutzername
+        <input
+          name="username"
+          required
+          autocomplete="username"
+          [value]="username"
+          (input)="username = $any($event.target).value"
+      /></label>
+      <label
+        >Passwort
+        <input
+          name="password"
+          type="password"
+          required
+          autocomplete="current-password"
+          [value]="password"
+          (input)="password = $any($event.target).value"
+      /></label>
+      <button type="submit" [disabled]="session.busy()">Anmelden</button>
+      <button
+        type="button"
+        [disabled]="session.busy() || !username || !password"
+        (click)="submit('register')"
+      >
+        Registrieren
+      </button>
+    </form>
+    } @if (session.account() || session.locked()) {
+    <button
+      type="button"
+      [disabled]="session.busy()"
+      (click)="session.logout()"
+    >
+      Abmelden
+    </button>
+    }
+    <p role="status">{{ session.message() }}</p>
+  </section>
+  @if (session.account()) {
+  <section aria-label="Streams und Einträge">
+    <h2>Streams</h2>
+    @for (stream of session.streams(); track stream.streamId) {
+    <button
+      type="button"
+      [attr.aria-pressed]="session.selected() === stream.streamId"
+      (click)="session.select(stream.streamId)"
+    >
+      {{ stream.streamId }}
+    </button>
+    }
+    <h2>Einträge</h2>
+    @if (session.entries().length === 0 && !session.message()) {
+    <p>Keine Einträge.</p>
+    }
+    <ul>
+      @for (entry of session.entries(); track entry.entryId) {
+      <li>
+        @if (entry.type === 'heading') {
+        <strong>{{ entry.content.text }}</strong> } @else {
+        <span
+          >{{ entry.content.checked ? '☑' : '☐' }} {{ entry.content.text
+          }}</span
+        >
+        }
+      </li>
+      }
+    </ul>
+  </section>
+  }
   <p>Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.</p>
 
   <section aria-labelledby="scroll-spike-heading">

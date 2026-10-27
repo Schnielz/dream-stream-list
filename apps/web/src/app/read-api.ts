@@ -1,0 +1,78 @@
+import { Injectable } from '@angular/core';
+import type {
+  AuthResponse,
+  Entry,
+  RegisterRequest,
+} from '@dream-stream/contracts';
+
+export interface Stream {
+  streamId: string;
+  role: 'owner' | 'editor' | 'viewer';
+  revision: string;
+  orderRevision: string;
+}
+/** B1 read adapter: GET returns ordered entry IDs and shared Entry objects. */
+export interface EntryPage {
+  revision: string;
+  orderRevision: string;
+  order: string[];
+  entries: Entry[];
+}
+export class ApiFailure extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class ReadApi {
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await fetch(path, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      ...init,
+    });
+    if (!response.ok) throw new ApiFailure(response.status);
+    return (await response.json()) as T;
+  }
+  register(credentials: RegisterRequest): Promise<unknown> {
+    return this.post('/v1/auth/register', credentials);
+  }
+  login(credentials: RegisterRequest): Promise<AuthResponse> {
+    return this.post('/v1/auth/login', credentials);
+  }
+  logout(): Promise<{ loggedOut: true }> {
+    let csrf = document.cookie
+      .split('; ')
+      .find((part) => part.startsWith('dream_stream_csrf='))
+      ?.slice('dream_stream_csrf='.length);
+    // Logout uses a double-submit token, not a session-bound secret. Recreate
+    // it when a failed login delivered no CSRF cookie; the server still checks
+    // both the Origin and the matching cookie/header before revoking a session.
+    if (!csrf) {
+      csrf = crypto.randomUUID();
+      document.cookie = `dream_stream_csrf=${csrf}; Path=/; Secure; SameSite=Strict`;
+    }
+    return this.request('/v1/auth/logout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-dream-stream-csrf': csrf ? decodeURIComponent(csrf) : '',
+      },
+      body: '{}',
+    });
+  }
+  streams(): Promise<{ streams: Stream[] }> {
+    return this.request('/v1/streams');
+  }
+  entries(id: string): Promise<EntryPage> {
+    return this.request(`/v1/streams/${encodeURIComponent(id)}/entries`);
+  }
+  private post<T>(path: string, body: unknown): Promise<T> {
+    return this.request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+}

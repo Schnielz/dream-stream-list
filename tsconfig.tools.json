@@ -5,5 +5,11 @@
     "moduleResolution": "NodeNext",
     "types": ["node"]
   },
-  "include": ["vitest.config.ts", "playwright.config.ts", "e2e/**/*.ts"]
+  "include": [
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "e2e/**/*.ts",
+    "playwright.real.config.ts",
+    "e2e-real/**/*.ts"
+  ]
 }
