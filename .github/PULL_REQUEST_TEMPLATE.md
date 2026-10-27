@@ -1,29 +1,28 @@
+<!-- workflow: online-v1 -->
+
 ## Scope
 
-- Issue / AC / ADR references:
-- Diff scope and non-goals:
+- Block / V1-AC / ADR, Diff scope und Nicht-Ziele:
 
 ## Evidence
 
-| Stage               | Actual command | Result | Boundary proved |
-| ------------------- | -------------- | ------ | --------------- |
-| RED (if applicable) |                |        |                 |
-| GREEN               |                |        |                 |
-| CI/local checks     |                |        |                 |
+- Fokussierte Tests und tatsächliche Ergebnisse:
+- RED/GREEN soweit anwendbar; bei trivialem Wiring/Doku kein erfundener RED:
+- Finale Vollsuite einmal am endgültigen Codeblock; Doku-only strukturelle Checks:
 
 ## Definition of Done
 
-- [ ] Definition of Ready was satisfied before implementation.
-- [ ] No deployment, rights, branch-protection, or global runtime/trust change is included.
-- [ ] Handoff includes limits and the Learnings decision.
+- [ ] Taskbrief, Freigaben und Kriterien erfüllt; keine zusätzlichen Rechte/Deployment-/Truständerungen.
+- [ ] Grenzen und Learnings angegeben; kein alter DSL-Abschluss durch V1-Teilumfang.
 
 ## Independent review
 
-- [ ] Stage 1 — specification fidelity: `pass` / `request_changes`
-- [ ] Stage 2 — quality and safety: `pass` / `request_changes`
-- Reviewer evidence and remaining blockers:
+- [ ] Ein unabhängiger Reviewer prüft Scope und Qualität/Sicherheit; `pass` / `request_changes`.
+- Reine Statusdocs: Review nicht nötig; Regel-/Plan-/Architekturänderungen nicht ausgenommen.
+- Reviewnachweis/Blocker:
 
 ## Handoff and integration
 
 - Worktree/branch:
-- External writes: none by leaf agent; integration remains with the authorized orchestrator.
+- Kurzer Handoff: Basis, Diffscope, echte Checks, Grenzen, nächste Übergabe.
+- Externe Writes: keine durch Leaf-Agenten; Integration nur durch autorisierten Orchestrator.

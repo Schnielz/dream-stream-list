@@ -571,13 +571,62 @@ class AgentRulesTests(unittest.TestCase):
             '.github/ISSUE_TEMPLATE/dsl-work-item.md': ['Definition of Ready', 'Definition of Done', 'Worktree'],
             '.github/PULL_REQUEST_TEMPLATE.md': ['Diff scope', 'RED', 'GREEN', 'Independent review'],
             'docs/handoffs/DSL-007-example.md': ['request_changes', 'Learnings', 'Limits', 'no external write'],
-            'docs/WORKTREE-REVIEW-CONVENTIONS.md': ['one issue, one branch/worktree', 'specification fidelity', 'quality and safety'],
+            'docs/WORKTREE-REVIEW-CONVENTIONS.md': ['Ein Funktionsblock', 'specification fidelity', 'quality and safety'],
         }
         for relative, phrases in required.items():
             with self.subTest(path=relative):
                 text = (ROOT / relative).read_text()
                 for phrase in phrases:
                     self.assertIn(phrase, text)
+
+    def test_v1_root_rules_do_not_require_offline_implementation(self):
+        rules = self.rules()
+        for required in ['V1', 'Revision', 'kein blindes Retry', 'risikobasiert', 'Statusdocs']:
+            self.assertIn(required.lower(), rules.lower())
+        for obsolete in ['Ein Issue, ein eigener Branch/Worktree', 'Lokaler Commit vor „gespeichert“', 'gehaltene Deletes vor Versand dauerhaft speichern']:
+            self.assertNotIn(obsolete, rules)
+
+    def test_v1_assets_link_short_scope_and_keep_size_bounded(self):
+        paths = list((ROOT / '.agents/skills').glob('dsl-*/SKILL.md'))
+        paths += list((ROOT / '.github/agents').glob('*.agent.md'))
+        for path in paths:
+            text = path.read_text()
+            with self.subTest(path=path):
+                self.assertLessEqual(len(text.splitlines()), 55)
+                self.assertTrue('V1-SCOPE.md' in text or 'WORKTREE-REVIEW-CONVENTIONS.md' in text)
+        workflow = (ROOT / 'docs/WORKTREE-REVIEW-CONVENTIONS.md').read_text()
+        for phrase in ['Ein unabhängiger Reviewer pro Block', 'Statusdocs brauchen kein Review', 'Risikobasiertes TDD', 'Finale Vollsuite', 'Doku-only', 'Unabhängige Reads bündeln']:
+            self.assertIn(phrase, workflow)
+
+    def test_v1_template_version_and_missing_markers_fail_closed(self):
+        validator = ROOT / 'scripts/validate-agent-assets.py'
+        spec = importlib.util.spec_from_file_location('v1_validator', validator)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for relative, markers in module.V1_TEMPLATE_MARKERS.items():
+            original = (ROOT / relative).read_text()
+            self.assertIn('<!-- workflow: online-v1 -->', original)
+            for marker in [*markers, '<!-- workflow: online-v1 -->']:
+                with self.subTest(path=relative, marker=marker), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    for name in module.V1_TEMPLATE_MARKERS:
+                        target = root / name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text((ROOT / name).read_text())
+                    module.validate_templates(root)
+                    (root / relative).write_text(original.replace(marker, '', 1))
+                    with self.assertRaises(module.ValidationError):
+                        module.validate_templates(root)
+            for bad_version in ['unknown', 'online-v1 -->\n<!-- workflow: online-v1']:
+                with self.subTest(version=bad_version), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    for name in module.V1_TEMPLATE_MARKERS:
+                        target = root / name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text((ROOT / name).read_text())
+                    (root / relative).write_text(original.replace('workflow: online-v1', 'workflow: ' + bad_version, 1))
+                    with self.assertRaises(module.ValidationError):
+                        module.validate_templates(root)
 
     def test_dsl007_terra_selection_marks_only_pure_implementation(self):
         path = ROOT / 'scripts' / 'validate-agent-assets.py'

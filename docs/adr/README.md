@@ -2,6 +2,10 @@
 
 Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickler und Agenten. Vor architekturrelevanten Änderungen die [Architektur-Instructions](../instructions/architecture.md) und die betroffenen ADRs lesen.
 
+## Aktueller V1-Einstieg
+
+[ADR-17 – Online-V1](ADR-17-online-first-v1.md) ist **Accepted**, nach unabhängigem Review. Nutzerpriorität: [V1-Scope](../V1-SCOPE.md) und [kurzer Plan](../IMPLEMENTATION-PLAN.md). ADR-04–09/11/13/14 bleiben Vollversionsreferenzen; ihre Offline-/Vollabnahmepflichten werden für V1 gezielt überlagert, nicht historisch gelöscht. Keine neuen Deploymentrechte.
+
 ## Baseline
 
 Die bestehenden Entscheidungen ADR-01 bis ADR-14 wurden aus dem Entscheidungsregister des unveränderten Architekturentwurfs 0.2 übernommen. Ihre ID und Bedeutung bleiben erhalten. Entwurfsentscheidung ist nicht gleich implementierte oder abgenommene Funktion; technische Gates bleiben in den jeweiligen Nachweisen/Issues sichtbar.

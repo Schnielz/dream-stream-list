@@ -1,31 +1,30 @@
 ---
-name: DSL work item
-about: Bounded implementation or validation work
+name: DSL vertical block
+about: Bounded V1 block or documentation change
 ---
+
+<!-- workflow: online-v1 -->
 
 ## Goal and non-goals
 
-- Goal:
-- Non-goals:
+- Ziel/Nicht-Ziele, betroffene V1-ACs und Pfade:
+- Alte DSL-Teilumfänge (keine automatische Issue-Erledigung):
 
 ## Definition of Ready
 
-- [ ] Scope, acceptance criteria, dependencies, and required approvals are explicit.
-- [ ] Applicable specification, instructions, ADRs, and existing commands are linked.
-- [ ] Worktree convention is feasible: one issue, one branch/worktree, one implementer.
-- [ ] Model selection: `pure-implementation` with no research or planning required uses `gpt-terra`; research, architecture/product planning, and independent review remain `orchestrator-selected`.
-- [ ] No unapproved infrastructure, permission, runtime, or deployment action is implied.
+- [ ] Ein vertikaler Block, ein Branch/Worktree, ein Implementierer.
+- [ ] Vorgänger/Freigaben, betroffene Verträge/ADRs und passende Checks benannt; kein vollständiger Baseline-Leseauftrag.
+- Model selection: `pure-implementation` uses `gpt-terra` as default; research, architecture/product planning, and independent review are `orchestrator-selected`. Sol-Ausnahme gemäß Projektregeln.
+- [ ] Keine zusätzlichen Infrastruktur-/Deployment-/Runtime-/Berechtigungsaktionen impliziert.
 
 ## Acceptance criteria and verification
 
-- [ ] Criterion with an observable result:
-- [ ] Negative/error case:
-- Commands actually run:
+- Beobachtbares Ergebnis und wichtiger Fehlerfall:
+- Geplante fokussierte Checks; finale Vollsuite nur am Codeblock, Doku-only strukturell:
 
 ## Definition of Done
 
-- [ ] Scope is complete; no unrelated changes or secrets were added.
-- [ ] Tests and checks are recorded with actual outcomes; RED/GREEN only when observed.
-- [ ] Two-stage independent review recorded: specification fidelity, then quality and safety.
-- [ ] Handoff records diff scope, limits, and the Learnings decision.
-- [ ] Leaf agents do not close, merge, push, or deploy.
+- [ ] Kriterien und tatsächliche Checks belegt; RED/GREEN nur soweit anwendbar und beobachtet.
+- [ ] Ein unabhängiges Review für den Block; reine Statusdocs ausgenommen.
+- [ ] Kurzer Handoff mit Diffscope, Grenzen und Learnings; keine fremden Änderungen/Secrets.
+- [ ] Leaf-Agenten schließen/mergen/pushen/deployen nicht.

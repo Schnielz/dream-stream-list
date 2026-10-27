@@ -1,21 +1,21 @@
 # Dream Stream
 
-Persönliche Offline-first-Listenanwendung für Aufgaben, Einkäufe und Gedanken. Ein flacher, frei geordneter Stream enthält Einträge und rein visuelle Überschriften.
+Persönliche Listenanwendung für Aufgaben, Einkäufe und Gedanken: zuerst Online-V1, später vollständige Offlinebearbeitung. Ein flacher, frei geordneter Stream enthält Einträge und rein visuelle Überschriften.
 
-## Verbindliche Grundlagen
+## Kurzer Einstieg
 
-1. [Spezifikation 1.3](docs/SPECIFICATION.md) – Anforderungen und 42 Abnahmeszenarien.
-2. [Architektur 0.2](docs/ARCHITECTURE.md) und [Sync-Protokoll 0.2](docs/SYNC-PROTOCOL.md).
-3. [Implementierungsplan](docs/IMPLEMENTATION-PLAN.md) und [Agentischer Workflow](docs/AGENT-WORKFLOW.md).
+1. [Online-V1-Scope](docs/V1-SCOPE.md) – kompakte Abnahme der ersten nutzbaren Version.
+2. [V1-Plan](docs/IMPLEMENTATION-PLAN.md) und [aktueller Workflow](docs/WORKTREE-REVIEW-CONVENTIONS.md).
+3. [Historische Baselines](docs/archive/README.md): [Spezifikation](docs/SPECIFICATION.md), Architektur, Sync und [AGENT-WORKFLOW](docs/AGENT-WORKFLOW.md) sind Referenzen für später, keine V1-Pflichtlektüre.
 4. [Akzeptierter Mock V3](mockups/stream-screen.html) – visuelle Referenz.
 5. [Notion-Ablage](docs/NOTION.md) – konsolidierte Dokumentation.
 6. [Entwicklungsstand](development-state.md) – Freigaben, Issue-Status, Blocker und besondere Restriktionen.
 
-Die Baseline ist in `docs/planning/work-items.json` mit SHA-256-Prüfsummen fixiert. Fachliche Spezifikation und versionierte Verträge haben Vorrang vor vereinfachten Mockdarstellungen.
+Die historische Baseline bleibt in `docs/planning/work-items.json` mit SHA-256-Prüfsummen fixiert. Für V1 gelten der abgegrenzte Scope und API-first definierte Verträge; Mock-Grundbedienung inklusive Undo/Drag bleibt online erhalten.
 
 ## Produktgrenzen
 
-Nicht zum MVP gehören Bilder, Sharing-/Mehrstream-UI, KI, Erinnerungen, Themes, VPN-Einrichtung oder Hintergrundsynchronisierung. Dream Stream verwendet keinen öffentlichen Cloudflare-Tunnel. Das Datenmodell soll spätere Streams, Mitgliedschaften und Eintragstypen ermöglichen, ohne diese Funktionen vorwegzunehmen.
+Nicht zu V1 gehören Offline-Outbox, IndexedDB-Konfliktengine, automatisches Replay oder Mehrgeräte-Mergegarantien; ebenso wenig Bilder, Sharing-/Mehrstream-UI, KI, Erinnerungen, Themes, VPN-Einrichtung oder Hintergrundsynchronisierung. Dream Stream verwendet keinen öffentlichen Cloudflare-Tunnel. Das Datenmodell soll spätere Streams, Mitgliedschaften und Eintragstypen ermöglichen, ohne diese Funktionen vorwegzunehmen.
 
 ## Reproduzierbarer Einstieg
 
@@ -76,4 +76,4 @@ npm run start -w @dream-stream/web
 
 ## Mitarbeit
 
-Vor Änderungen [AGENTS.md](AGENTS.md), [development-state.md](development-state.md) und das betreffende GitHub-Issue samt Kommentaren lesen. Pro Issue einen eigenen Branch/Worktree verwenden, Verträge zuerst ändern, Tests ausführen und ein unabhängiges Review einholen. Keine Secrets, privaten Roh-Notion-Exporte, `node_modules`, `dist`, `.env` oder temporären Screenshots einchecken.
+Vor Änderungen [AGENTS.md](AGENTS.md), [development-state.md](development-state.md) und das betreffende GitHub-Issue samt Kommentaren lesen. Pro vertikalem Funktionsblock einen eigenen Branch/Worktree verwenden, Verträge zuerst ändern, risikobasiert testen und ein unabhängiges Review einholen (reine Statusdocs ausgenommen). Keine Secrets, privaten Roh-Notion-Exporte, `node_modules`, `dist`, `.env` oder temporären Screenshots einchecken.

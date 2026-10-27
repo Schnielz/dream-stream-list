@@ -30,7 +30,7 @@ REQUIRED_TEMPLATE_SECTIONS = {
         '## Handoff and integration',
     ),
 }
-REQUIRED_CANONICAL_TEMPLATE_MARKERS = {
+LEGACY_TEMPLATE_MARKERS = {
     '.github/ISSUE_TEMPLATE/dsl-work-item.md': (
         '- [ ] Worktree convention is feasible: one issue, one branch/worktree, one implementer.',
         '- [ ] Two-stage independent review recorded: specification fidelity, then quality and safety.',
@@ -42,6 +42,19 @@ REQUIRED_CANONICAL_TEMPLATE_MARKERS = {
         '- Worktree/branch:',
     ),
 }
+V1_TEMPLATE_MARKERS = {
+    '.github/ISSUE_TEMPLATE/dsl-work-item.md': (
+        '- [ ] Ein vertikaler Block, ein Branch/Worktree, ein Implementierer.',
+        '- [ ] Ein unabhängiges Review für den Block; reine Statusdocs ausgenommen.',
+    ),
+    '.github/PULL_REQUEST_TEMPLATE.md': (
+        '- [ ] Taskbrief, Freigaben und Kriterien erfüllt; keine zusätzlichen Rechte/Deployment-/Truständerungen.',
+        '- [ ] Ein unabhängiger Reviewer prüft Scope und Qualität/Sicherheit; `pass` / `request_changes`.',
+        '- Worktree/branch:',
+    ),
+}
+
+
 REQUIRED_PROFILE_NAMES = frozenset({
     'backend-developer',
     'frontend-developer',
@@ -329,7 +342,13 @@ def validate_templates(root: Path) -> None:
         for heading in REQUIRED_TEMPLATE_SECTIONS.get(relative, ()):
             if heading not in text:
                 raise ValidationError(f'{relative}: missing required section {heading}')
-        for marker in REQUIRED_CANONICAL_TEMPLATE_MARKERS.get(relative, ()):
+        # Unversioned templates are retained only for historical fixture compatibility.
+        # Active repository templates are required to declare online-v1 by rule tests.
+        versions = re.findall(r'<!-- workflow: (.*?) -->', text)
+        if versions and versions != ['online-v1']:
+            raise ValidationError(f'{relative}: unsupported or duplicate workflow version')
+        markers = V1_TEMPLATE_MARKERS if versions else LEGACY_TEMPLATE_MARKERS
+        for marker in markers.get(relative, ()):
             if marker not in text:
                 raise ValidationError(f'{relative}: missing required marker {marker}')
         resolve_markdown_links(path, root)

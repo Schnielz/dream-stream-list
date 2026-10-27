@@ -1,6 +1,6 @@
 # Architektur-Instructions
 
-Diese Regeln gelten für Architektur-, Schnittstellen-, Persistenz-, Sicherheits- und Betriebsentscheidungen. Vor einer entsprechenden Änderung diese Datei, den [ADR-Index](../adr/README.md) und die betroffenen ADRs lesen. Die fachliche Spezifikation bleibt maßgeblich; eine ADR ist keine Erlaubnis, Anforderungen oder Berechtigungsgrenzen zu ändern.
+Diese Regeln gelten für Architektur-, Schnittstellen-, Persistenz-, Sicherheits- und Betriebsentscheidungen. Vor einer entsprechenden Änderung diese Datei, den [ADR-Index](../adr/README.md) und die betroffenen ADRs lesen. Für neue Arbeit gilt der abgegrenzte [V1-Scope](../V1-SCOPE.md); die lange Spezifikation bleibt Vollversionsreferenz. Eine ADR ist keine Erlaubnis, Anforderungen oder Berechtigungsgrenzen zu ändern.
 
 ## Wann ein ADR erforderlich ist
 
@@ -13,7 +13,7 @@ Eine neue ADR oder eine ausdrücklich verknüpfte Ablösung ist erforderlich bei
 - einen Leistungsansatz mit architektonischen Folgen;
 - Deployment, persistente Daten, Sicherung oder Wiederherstellung.
 
-Reine Fehlerkorrekturen, lokale Umbenennungen und gewöhnliche Bibliotheksnutzung benötigen keine künstliche ADR, solange sie eine dokumentierte Entscheidung nicht verändern. Bei unklarer Tragweite begründen, warum eine ADR erforderlich ist oder nicht.
+Triviales Wiring, reine Fehlerkorrekturen, lokale Umbenennungen und gewöhnliche Bibliotheksnutzung benötigen keine künstliche ADR, solange sie eine dokumentierte Entscheidung nicht verändern. Bei unklarer Tragweite begründen, warum eine ADR erforderlich ist oder nicht.
 
 ## Inhalt und Lebenszyklus
 
