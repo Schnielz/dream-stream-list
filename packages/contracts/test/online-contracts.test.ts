@@ -60,6 +60,19 @@ it('keeps every online command distinct, complete and free of extra fields', () 
   ])
     expect(validate(invalid)).toBe(false);
 });
+it('accepts explicit order and batch deletion but rejects ambiguous ID sets', () => {
+  const validate = new Ajv({ strict: true }).compile(onlineCommandSchema);
+  expect(validate({ kind: 'reorder', order: ['b', 'a'] })).toBe(true);
+  expect(validate({ kind: 'deleteMany', entryIds: ['a', 'b'] })).toBe(true);
+  for (const command of [
+    { kind: 'reorder', order: ['a', 'a'] },
+    { kind: 'reorder', order: [''] },
+    { kind: 'reorder', order: ['a'], entries: [] },
+    { kind: 'deleteMany', entryIds: [] },
+    { kind: 'deleteMany', entryIds: ['a', 'a'] },
+  ])
+    expect(validate(command)).toBe(false);
+});
 it('uses the wire schema itself for browser runtime guards', () => {
   expect(isOnlineResult(contractExamples['streams.mutate'].validResponse)).toBe(
     true,

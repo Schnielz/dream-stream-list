@@ -39,7 +39,12 @@ export class SessionState {
         this.invalidateOtherTab();
     };
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (this.draft() || this.uncertain() || this.saving())
+      if (
+        this.draft() ||
+        this.actionDraft() ||
+        this.uncertain() ||
+        this.saving()
+      )
         event.preventDefault();
     };
     const onNetwork = () => this.online.set(navigator.onLine);
@@ -104,13 +109,62 @@ export class SessionState {
     OnlineCommand,
     { kind: 'create' | 'edit' }
   > | null>(null);
+  readonly actionDraft = signal<Extract<
+    OnlineCommand,
+    { kind: 'reorder' | 'deleteMany' }
+  > | null>(null);
+  readonly actionPreview = signal<Entry[]>([]);
+  private canBeginAction(): boolean {
+    return (
+      !!this.account() &&
+      this.ready() &&
+      !this.draft() &&
+      !this.actionDraft() &&
+      !this.saving() &&
+      !this.uncertain() &&
+      !this.needsReview()
+    );
+  }
+  async reorder(order: string[]): Promise<void> {
+    if (!this.canBeginAction()) return;
+    const live = new Set(this.entries().map((e) => e.entryId));
+    if (
+      order.length !== live.size ||
+      new Set(order).size !== live.size ||
+      order.some((id) => !live.has(id))
+    )
+      return;
+    this.actionDraft.set({ kind: 'reorder', order: [...order] });
+    const byId = new Map(this.entries().map((e) => [e.entryId, e]));
+    this.actionPreview.set(order.map((id) => byId.get(id)!));
+    await this.saveAction();
+  }
+  async deleteEntries(entryIds: string[]): Promise<void> {
+    if (!this.canBeginAction() || !entryIds.length) return;
+    this.actionDraft.set({ kind: 'deleteMany', entryIds: [...entryIds] });
+    this.actionPreview.set(
+      this.entries().filter((e) => entryIds.includes(e.entryId)),
+    );
+    await this.saveAction();
+  }
+  async saveAction(): Promise<void> {
+    const command = this.actionDraft();
+    if (command) await this.write(command);
+  }
+  discardAction(): void {
+    if (this.saving() || this.uncertain()) return;
+    this.actionDraft.set(null);
+    this.actionPreview.set([]);
+    this.needsReview.set(false);
+  }
   readonly saving = signal(false);
   readonly uncertain = signal<OnlineMutationRequest | null>(null);
   readonly needsReview = signal(false);
   readonly writeMessage = signal('');
   private precondition: string | null = null;
   beginCreate(type: 'item' | 'heading'): void {
-    if (this.draft() || this.saving() || this.uncertain()) return;
+    if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
+      return;
     this.draft.set(
       type === 'item'
         ? { kind: 'create', type, content: { text: '', checked: false } }
@@ -157,7 +211,8 @@ export class SessionState {
     if (this.undo()) this.undoTimer = setInterval(tick, 100);
   }
   beginEdit(entry: Entry): void {
-    if (this.draft() || this.saving() || this.uncertain()) return;
+    if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
+      return;
     this.draft.set(
       entry.type === 'item'
         ? {
@@ -194,18 +249,18 @@ export class SessionState {
     if (draft) await this.write(draft);
   }
   async toggle(entry: Entry): Promise<void> {
-    if (entry.type !== 'item' || this.draft()) return;
+    if (entry.type !== 'item' || this.draft() || this.actionDraft()) return;
     this.beginEdit(entry);
     this.setDraftChecked(!entry.content.checked);
     await this.saveDraft();
   }
   async deleteEntry(entry: Entry): Promise<void> {
-    if (!this.draft())
+    if (!this.draft() && !this.actionDraft())
       await this.write({ kind: 'delete', entryId: entry.entryId });
   }
   async undoDelete(): Promise<void> {
     const undo = this.undo();
-    if (undo && !this.draft())
+    if (undo && !this.draft() && !this.actionDraft())
       await this.write({
         kind: 'undo',
         deleteOperationId: undo.deleteOperationId,
@@ -279,6 +334,8 @@ export class SessionState {
     this.uncertain.set(null);
     if (result.outcome === 'applied') {
       this.draft.set(null);
+      this.actionDraft.set(null);
+      this.actionPreview.set([]);
       this.needsReview.set(false);
       this.showUndo(result.undo);
     } else this.needsReview.set(true);
@@ -315,6 +372,8 @@ export class SessionState {
   private clear(): void {
     this.generation++;
     this.draft.set(null);
+    this.actionDraft.set(null);
+    this.actionPreview.set([]);
     this.uncertain.set(null);
     this.saving.set(false);
     this.needsReview.set(false);
@@ -392,7 +451,8 @@ export class SessionState {
     }
   }
   async select(id: string): Promise<void> {
-    if (this.saving() || this.uncertain() || this.draft()) return;
+    if (this.saving() || this.uncertain() || this.draft() || this.actionDraft())
+      return;
     this.resetUndo();
     await this.loadEntries(id);
   }
@@ -404,13 +464,13 @@ export class SessionState {
     if (!this.account()) return;
     // Reloading the base must not silently rebase an existing draft's write.
     // Require explicit review before any preserved draft uses the fresh token.
-    if (this.draft()) this.needsReview.set(true);
+    if (this.draft() || this.actionDraft()) this.needsReview.set(true);
     this.precondition = null;
     this.ready.set(false);
     const generation = this.generation;
     const selection = ++this.selection;
+    if (this.selected() !== id) this.entries.set([]);
     this.selected.set(id);
-    this.entries.set([]);
     this.message.set('Einträge werden geladen …');
     try {
       const page = await this.api.entries(id);

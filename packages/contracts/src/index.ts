@@ -595,6 +595,23 @@ export const onlineCommandSchema = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object(
+    {
+      kind: Type.Literal('reorder'),
+      order: Type.Array(identifierSchema, { uniqueItems: true }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('deleteMany'),
+      entryIds: Type.Array(identifierSchema, {
+        uniqueItems: true,
+        minItems: 1,
+      }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
     { kind: Type.Literal('undo'), deleteOperationId: identifierSchema },
     { additionalProperties: false },
   ),

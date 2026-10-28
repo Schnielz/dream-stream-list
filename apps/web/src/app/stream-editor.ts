@@ -1,51 +1,486 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
 import { SessionState } from './session-state';
+import { moveEntries, searchStream } from './stream-interaction';
 
 @Component({
   selector: 'app-stream-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, NgTemplateOutlet],
   templateUrl: './stream-editor.html',
-  styles: `
-    :host {
-      display: block;
-    }
-    form,
-    li {
-      margin-block: 1rem;
-    }
-    textarea {
-      display: block;
-      width: min(100%, 42rem);
-      min-height: 5rem;
-    }
-    .entry-text {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-    button {
-      margin: 0.25rem;
-      min-height: 2.75rem;
-    }
-    .notice {
-      border-left: 0.25rem solid currentColor;
-      padding: 0.75rem;
-    }
-  `,
+  styleUrl: './stream-editor.css',
+  host: { '(document:keydown)': 'shortcut($event)' },
 })
 export class StreamEditor {
   protected readonly state = inject(SessionState);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly scroll = viewChild<ElementRef<HTMLElement>>('scroll');
+  private readonly editor =
+    viewChild<ElementRef<HTMLTextAreaElement>>('editor');
+  private readonly dialog =
+    viewChild<ElementRef<HTMLDialogElement>>('detailsDialog');
+  protected readonly searchInput =
+    viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  protected readonly searchOpen = signal(false);
+  protected readonly query = signal('');
+  protected readonly hit = signal(0);
+  protected readonly results = computed(() =>
+    searchStream(this.state.entries(), this.query()),
+  );
+  protected readonly activeHit = computed(() =>
+    Math.min(this.hit(), Math.max(0, this.results().hits.length - 1)),
+  );
+  protected readonly selecting = signal(false);
+  protected readonly selection = signal<Set<string>>(new Set());
+  protected readonly detailsId = signal<string | null>(null);
+  protected readonly details = computed(() =>
+    this.state.entries().find((e) => e.entryId === this.detailsId()),
+  );
+  protected readonly orphanedDraft = computed(() => {
+    const draft = this.state.draft();
+    return draft?.kind === 'edit' &&
+      !this.state.entries().some((entry) => entry.entryId === draft.entryId)
+      ? draft
+      : null;
+  });
+  protected readonly blocked = computed(
+    () =>
+      !this.state.ready() ||
+      this.state.saving() ||
+      !!this.state.uncertain() ||
+      !!this.state.draft() ||
+      !!this.state.actionDraft() ||
+      this.state.needsReview(),
+  );
+  protected readonly dragging = signal<Set<string>>(new Set());
+  protected readonly drop = signal<{ id: string; after: boolean } | null>(null);
+  protected readonly overTrash = signal(false);
+  protected readonly awayFromBottom = signal(false);
+  protected readonly announcement = signal('');
+  private readonly draftKey = computed(() => {
+    const draft = this.state.draft();
+    return draft ? (draft.kind === 'create' ? 'create' : draft.entryId) : '';
+  });
+  private pressTimer: ReturnType<typeof setTimeout> | undefined;
+  private pressStart = { x: 0, y: 0 };
+  private suppressClick = false;
+  private cancelDrag: (() => void) | undefined;
+  private returnFocus: HTMLElement | null = null;
+  private anchor: { id: string; offset: number } | null = null;
+  private follow = true;
+
+  constructor() {
+    let previousDraft = '';
+    let pendingReturnFocus: string | null = null;
+    let previousEntries: Entry[] | undefined;
+    let previousStream = '';
+    afterRenderEffect(() => {
+      const key = this.draftKey();
+      const entries = this.state.entries();
+      const stream = this.state.selected();
+      const canReturnFocus =
+        this.state.ready() && !this.state.saving() && !this.state.uncertain();
+      untracked(() => {
+        if (stream !== previousStream) {
+          this.selection.set(new Set());
+          this.selecting.set(false);
+          this.detailsId.set(null);
+          this.query.set('');
+          this.cancelDrag?.();
+          this.follow = true;
+          this.anchor = null;
+          previousStream = stream;
+          pendingReturnFocus = null;
+          previousDraft = '';
+        }
+        if (entries !== previousEntries) {
+          this.cancelDrag?.();
+          this.selection.set(
+            new Set(
+              [...this.selection()].filter((id) =>
+                entries.some((e) => e.entryId === id),
+              ),
+            ),
+          );
+          const viewport = this.scroll()?.nativeElement;
+          if (viewport) {
+            if (this.follow) viewport.scrollTop = viewport.scrollHeight;
+            else if (this.anchor) {
+              const row = this.row(this.anchor.id);
+              if (row)
+                viewport.scrollTop +=
+                  row.getBoundingClientRect().top -
+                  viewport.getBoundingClientRect().top -
+                  this.anchor.offset;
+            }
+          }
+          this.rememberScroll();
+          previousEntries = entries;
+        }
+        if (key !== previousDraft) {
+          if (key) this.editor()?.nativeElement.focus({ preventScroll: true });
+          else if (previousDraft) pendingReturnFocus = previousDraft;
+          previousDraft = key;
+        }
+        // A confirmed result clears the draft before reload/finally reenables
+        // controls. Defer focus rather than attempting a disabled button once.
+        if (pendingReturnFocus && canReturnFocus) {
+          const target =
+            pendingReturnFocus === 'create'
+              ? this.host.nativeElement.querySelector<HTMLElement>(
+                  '[data-create]',
+                )
+              : this.row(pendingReturnFocus)?.querySelector<HTMLElement>(
+                  '[data-edit]',
+                );
+          if (target && !target.matches(':disabled')) {
+            target.focus({ preventScroll: true });
+            pendingReturnFocus = null;
+          }
+        }
+        if (this.detailsId() && !this.details()) this.closeDetails();
+      });
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.cancelPress();
+      this.cancelDrag?.();
+    });
+  }
+  private row(id: string): HTMLElement | undefined {
+    return [
+      ...this.host.nativeElement.querySelectorAll<HTMLElement>(
+        '[data-entry-id]',
+      ),
+    ].find((el) => el.dataset['entryId'] === id);
+  }
+  protected rememberScroll(): void {
+    const viewport = this.scroll()?.nativeElement;
+    if (!viewport) return;
+    this.follow =
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 55;
+    this.awayFromBottom.set(!this.follow);
+    const top = viewport.getBoundingClientRect().top;
+    const row = [
+      ...viewport.querySelectorAll<HTMLElement>('[data-entry-id]'),
+    ].find((el) => el.getBoundingClientRect().bottom > top);
+    this.anchor = row
+      ? {
+          id: row.dataset['entryId']!,
+          offset: row.getBoundingClientRect().top - top,
+        }
+      : null;
+  }
+  protected bottom(): void {
+    const viewport = this.scroll()?.nativeElement;
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+    this.rememberScroll();
+  }
   protected text(event: Event): void {
     if (event.target instanceof HTMLTextAreaElement)
       this.state.setDraftText(event.target.value);
+  }
+  protected checked(event: Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.state.setDraftChecked(event.target.checked);
   }
   protected toggle(event: Event, entry: Entry): void {
     if (event.target instanceof HTMLInputElement && entry.type === 'item')
       event.target.checked = entry.content.checked;
     void this.state.toggle(entry);
   }
-  protected checked(event: Event): void {
+  protected beginEdit(entry: Entry): void {
+    this.state.beginEdit(entry);
+  }
+  protected editKey(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (
+      event.key === 'Escape' &&
+      !this.state.saving() &&
+      !this.state.uncertain()
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.state.discardDraft();
+    } else if (
+      event.key === 'Enter' &&
+      (!event.shiftKey || this.state.draft()?.type === 'heading')
+    ) {
+      event.preventDefault();
+      void this.state.saveDraft();
+    }
+  }
+  protected selectEntry(id: string): void {
+    if (this.blocked()) return;
+    this.selecting.set(true);
+    const next = new Set(this.selection());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.selection.set(next);
+  }
+  protected exitSelection(): void {
+    this.selecting.set(false);
+    this.selection.set(new Set());
+  }
+  protected activate(event: Event, entry: Entry): void {
+    if (this.suppressClick) {
+      event.preventDefault();
+      this.suppressClick = false;
+      return;
+    }
+    if (this.selecting()) this.selectEntry(entry.entryId);
+    else if (entry.type === 'item') void this.state.toggle(entry);
+  }
+  protected press(event: PointerEvent, id: string): void {
+    this.cancelPress();
+    this.suppressClick = false;
+    if (event.button !== 0 || this.blocked()) return;
+    this.pressStart = { x: event.clientX, y: event.clientY };
+    this.pressTimer = setTimeout(() => {
+      this.suppressClick = true;
+      this.selecting.set(true);
+      this.selection.set(new Set([...this.selection(), id]));
+      this.announcement.set('Auswahl gestartet');
+    }, 500);
+  }
+  protected movePress(event: PointerEvent): void {
+    if (
+      Math.hypot(
+        event.clientX - this.pressStart.x,
+        event.clientY - this.pressStart.y,
+      ) > 9
+    )
+      this.cancelPress();
+  }
+  protected cancelPress(): void {
+    clearTimeout(this.pressTimer);
+  }
+  protected async deleteSelected(): Promise<void> {
+    await this.state.deleteEntries([...this.selection()]);
+    if (!this.state.actionDraft()) this.exitSelection();
+  }
+  protected openDetails(entry: Entry, event: Event): void {
+    this.returnFocus =
+      event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    this.detailsId.set(entry.entryId);
+    this.dialog()?.nativeElement.showModal();
+  }
+  protected closeDetails(): void {
+    this.dialog()?.nativeElement.close();
+    this.detailsId.set(null);
+    this.returnFocus?.focus({ preventScroll: true });
+  }
+  protected editDetails(): void {
+    const entry = this.details();
+    this.closeDetails();
+    if (entry) this.beginEdit(entry);
+  }
+  protected toggleSearch(): void {
+    this.searchOpen.update((value) => !value);
+    if (!this.searchOpen()) {
+      this.query.set('');
+      this.hit.set(0);
+    } else
+      setTimeout(() =>
+        this.searchInput()?.nativeElement.focus({ preventScroll: true }),
+      );
+  }
+  protected search(event: Event): void {
     if (event.target instanceof HTMLInputElement)
-      this.state.setDraftChecked(event.target.checked);
+      this.query.set(event.target.value);
+    this.hit.set(0);
+    this.jumpHit();
+  }
+  protected searchKey(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    this.navigateHit(event.shiftKey ? -1 : 1);
+  }
+  protected navigateHit(delta: number): void {
+    const count = this.results().hits.length;
+    if (!count) return;
+    this.hit.set((this.activeHit() + delta + count) % count);
+    this.jumpHit();
+  }
+  private jumpHit(): void {
+    // DOM marks update after the signal change; keep keyboard focus in search.
+    requestAnimationFrame(() => {
+      const mark =
+        this.host.nativeElement.querySelector<HTMLElement>('mark.active-match');
+      const viewport = this.scroll()?.nativeElement;
+      if (mark && viewport) {
+        viewport.scrollTop +=
+          mark.getBoundingClientRect().top -
+          viewport.getBoundingClientRect().top -
+          viewport.clientHeight / 2;
+        this.rememberScroll();
+      }
+    });
+  }
+  protected shortcut(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      if (!this.searchOpen()) this.toggleSearch();
+      else this.searchInput()?.nativeElement.focus();
+    } else if (
+      event.key === 'Escape' &&
+      !this.dialog()?.nativeElement.open &&
+      !this.state.draft()
+    ) {
+      if (this.searchOpen()) this.toggleSearch();
+      else this.exitSelection();
+    }
+  }
+  protected keyboardMove(event: KeyboardEvent, id: string): void {
+    if (
+      this.blocked() ||
+      !['ArrowUp', 'ArrowDown', 'Delete'].includes(event.key)
+    )
+      return;
+    event.preventDefault();
+    const ids =
+      this.selecting() && this.selection().has(id)
+        ? this.selection()
+        : new Set([id]);
+    if (event.key === 'Delete') {
+      void this.state.deleteEntries([...ids]);
+      return;
+    }
+    const order = this.state.entries().map((e) => e.entryId);
+    const indexes = order.flatMap((entryId, i) =>
+      ids.has(entryId) ? [i] : [],
+    );
+    const up = event.key === 'ArrowUp';
+    const target =
+      order[up ? Math.min(...indexes) - 1 : Math.max(...indexes) + 1];
+    if (target) void this.state.reorder(moveEntries(order, ids, target, !up));
+  }
+  protected startDrag(event: PointerEvent, id: string): void {
+    if (
+      event.button !== 0 ||
+      this.blocked() ||
+      !(event.currentTarget instanceof HTMLElement)
+    )
+      return;
+    event.preventDefault();
+    this.cancelDrag?.();
+    const handle = event.currentTarget;
+    const entries = this.state.entries();
+    const ids =
+      this.selecting() && this.selection().has(id)
+        ? new Set(this.selection())
+        : new Set([id]);
+    const start = { x: event.clientX, y: event.clientY };
+    let active = false;
+    let frame = 0;
+    let y = event.clientY;
+    const cleanup = () => {
+      cancelAnimationFrame(frame);
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', cleanup);
+      handle.removeEventListener('lostpointercapture', cleanup);
+      this.dragging.set(new Set());
+      this.drop.set(null);
+      this.overTrash.set(false);
+      this.cancelDrag = undefined;
+    };
+    const autoScroll = () => {
+      const viewport = this.scroll()?.nativeElement;
+      if (viewport && active && !this.overTrash()) {
+        const bounds = viewport.getBoundingClientRect();
+        if (y < bounds.top + 40) viewport.scrollTop -= 10;
+        else if (y > bounds.bottom - 40) viewport.scrollTop += 10;
+      }
+      frame = requestAnimationFrame(autoScroll);
+    };
+    const move = (ev: PointerEvent) => {
+      if (entries !== this.state.entries() || this.blocked()) {
+        cleanup();
+        return;
+      }
+      if (!active && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5)
+        return;
+      active = true;
+      y = ev.clientY;
+      this.dragging.set(ids);
+      const trash = this.host.nativeElement
+        .querySelector<HTMLElement>('[data-trash]')
+        ?.getBoundingClientRect();
+      this.overTrash.set(
+        !!trash &&
+          ev.clientX >= trash.left &&
+          ev.clientX <= trash.right &&
+          y >= trash.top &&
+          y <= trash.bottom,
+      );
+      const bounds = this.scroll()?.nativeElement.getBoundingClientRect();
+      if (
+        this.overTrash() ||
+        !bounds ||
+        ev.clientX < bounds.left ||
+        ev.clientX > bounds.right ||
+        y < bounds.top ||
+        y > bounds.bottom
+      ) {
+        this.drop.set(null);
+        return;
+      }
+      const rows = [
+        ...this.host.nativeElement.querySelectorAll<HTMLElement>(
+          '[data-entry-id]',
+        ),
+      ].filter((row) => !ids.has(row.dataset['entryId']!));
+      const target =
+        rows.find((row) => y < row.getBoundingClientRect().bottom) ??
+        rows.at(-1);
+      this.drop.set(
+        target
+          ? {
+              id: target.dataset['entryId']!,
+              after:
+                y >
+                target.getBoundingClientRect().top + target.offsetHeight / 2,
+            }
+          : null,
+      );
+    };
+    const end = () => {
+      const target = this.drop();
+      const trash = this.overTrash();
+      const valid =
+        active && entries === this.state.entries() && !this.blocked();
+      cleanup();
+      if (!valid) return;
+      this.rememberScroll();
+      if (trash) void this.state.deleteEntries([...ids]);
+      else if (target)
+        void this.state.reorder(
+          moveEntries(
+            entries.map((e) => e.entryId),
+            ids,
+            target.id,
+            target.after,
+          ),
+        );
+    };
+    this.cancelDrag = cleanup;
+    handle.setPointerCapture(event.pointerId);
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', cleanup);
+    handle.addEventListener('lostpointercapture', cleanup);
+    frame = requestAnimationFrame(autoScroll);
   }
 }

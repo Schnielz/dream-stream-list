@@ -495,3 +495,198 @@ it('atomically creates an item and rejects the second stale client without lost 
   expect(stale.statusCode).toBe(409);
   expect((await page()).json<{ entries: unknown[] }>().entries).toHaveLength(1);
 });
+
+it('persists exact order permutations without changing content and rejects incomplete, stale and foreign orders', async () => {
+  const { app, headers, streamId, page, send, databasePath } = await setup();
+  for (const text of ['Alpha', 'Beta', 'Gamma']) {
+    expect(
+      (
+        await send({
+          kind: 'create',
+          type: 'item',
+          content: { text, checked: false },
+        })
+      ).statusCode,
+    ).toBe(200);
+  }
+  const before = (await page()).json<
+    import('@dream-stream/contracts').StreamEntriesResponse
+  >();
+  const order = [...before.order].reverse();
+  const url = `/v1/streams/${streamId}/mutations`;
+  const payload = {
+    operationId: randomUUID(),
+    precondition: before.precondition,
+    command: { kind: 'reorder', order },
+  };
+  expect(
+    (await app.inject({ method: 'POST', url, headers, payload })).statusCode,
+  ).toBe(200);
+  const reordered = (await page()).json<
+    import('@dream-stream/contracts').StreamEntriesResponse
+  >();
+  expect(reordered.order).toEqual(order);
+  expect(reordered.entries).toEqual([...before.entries].reverse());
+  expect(reordered.orderRevision).not.toBe(before.orderRevision);
+  expect(
+    (
+      await app.inject({
+        method: 'POST',
+        url,
+        headers,
+        payload: { ...payload, operationId: randomUUID() },
+      })
+    ).statusCode,
+  ).toBe(409);
+  for (const invalidOrder of [
+    order.slice(1),
+    [...order, 'foreign'],
+    ['foreign', ...order.slice(1)],
+  ]) {
+    expect(
+      (await send({ kind: 'reorder', order: invalidOrder })).statusCode,
+    ).toBe(409);
+    expect((await page()).json()).toEqual(reordered);
+  }
+  const otherCredentials = {
+    username: 'OtherOrderUser',
+    password: 'test password',
+  };
+  await app.inject({
+    method: 'POST',
+    url: '/v1/auth/register',
+    headers: { origin: headers.origin },
+    payload: otherCredentials,
+  });
+  const otherLogin = await app.inject({
+    method: 'POST',
+    url: '/v1/auth/login',
+    headers: { origin: headers.origin },
+    payload: otherCredentials,
+  });
+  const otherHeaders = {
+    ...headers,
+    cookie: otherLogin.cookies.map((c) => `${c.name}=${c.value}`).join('; '),
+    'x-dream-stream-csrf': otherLogin.cookies.find(
+      (c) => c.name === 'dream_stream_csrf',
+    )!.value,
+  };
+  expect(
+    (
+      await app.inject({
+        method: 'POST',
+        url,
+        headers: otherHeaders,
+        payload: { ...payload, precondition: reordered.precondition },
+      })
+    ).statusCode,
+  ).toBe(403);
+  await app.close();
+  const restarted = buildApp({ storage: openStorage({ databasePath }) });
+  cleanups.push(() => restarted.close());
+  const restored = (
+    await restarted.inject({
+      method: 'GET',
+      url: `/v1/streams/${streamId}/entries`,
+      headers,
+    })
+  ).json<import('@dream-stream/contracts').StreamEntriesResponse>();
+  expect(restored.order).toEqual(order);
+  expect(restored.entries).toEqual([...before.entries].reverse());
+});
+it('deletes a selected batch atomically and restores its exact original order with one undo', async () => {
+  const { send, page } = await setup();
+  for (const text of ['First', 'Middle', 'Last'])
+    await send({
+      kind: 'create',
+      type: 'item',
+      content: { text, checked: true },
+    });
+  const before = (await page()).json<
+    import('@dream-stream/contracts').StreamEntriesResponse
+  >();
+  const ids = [before.order[0]!, before.order[2]!];
+  expect(
+    (await send({ kind: 'deleteMany', entryIds: [ids[0]!, 'foreign'] }))
+      .statusCode,
+  ).toBe(409);
+  expect((await page()).json()).toEqual(before);
+  const response = await send({ kind: 'deleteMany', entryIds: ids });
+  expect(response.statusCode).toBe(200);
+  const deletion =
+    response.json<import('@dream-stream/contracts').OnlineResult>();
+  expect(
+    (await page()).json<
+      import('@dream-stream/contracts').StreamEntriesResponse
+    >().order,
+  ).toEqual([before.order[1]]);
+  expect(
+    (await send({ kind: 'undo', deleteOperationId: deletion.operationId }))
+      .statusCode,
+  ).toBe(200);
+  const restored = (await page()).json<
+    import('@dream-stream/contracts').StreamEntriesResponse
+  >();
+  expect(restored.order).toEqual(before.order);
+  expect(restored.entries).toEqual(before.entries);
+});
+it('reconciles an order receipt historically and seals a delayed order without replay', async () => {
+  const { app, headers, streamId, page, send } = await setup();
+  for (const text of ['One', 'Two'])
+    await send({
+      kind: 'create',
+      type: 'item',
+      content: { text, checked: false },
+    });
+  const before = (await page()).json<
+    import('@dream-stream/contracts').StreamEntriesResponse
+  >();
+  const url = `/v1/streams/${streamId}/mutations`;
+  const payload = {
+    operationId: randomUUID(),
+    precondition: before.precondition,
+    command: { kind: 'reorder', order: [...before.order].reverse() },
+  };
+  const committed = await app.inject({ method: 'POST', url, headers, payload });
+  expect(committed.statusCode).toBe(200);
+  await send({
+    kind: 'create',
+    type: 'heading',
+    content: { text: 'Intervening' },
+  });
+  const current = (await page()).json<
+    import('@dream-stream/contracts').StreamEntriesResponse
+  >();
+  expect(
+    (
+      await app.inject({
+        method: 'POST',
+        url: `${url}/resolve`,
+        headers,
+        payload: { operationId: payload.operationId },
+      })
+    ).json(),
+  ).toEqual(committed.json());
+  expect((await page()).json()).toEqual(current);
+  const delayed = {
+    ...payload,
+    operationId: randomUUID(),
+    precondition: current.precondition,
+  };
+  expect(
+    (
+      await app.inject({
+        method: 'POST',
+        url: `${url}/resolve`,
+        headers,
+        payload: { operationId: delayed.operationId },
+      })
+    ).json(),
+  ).toMatchObject({ outcome: 'cancelled' });
+  expect(
+    (
+      await app.inject({ method: 'POST', url, headers, payload: delayed })
+    ).json(),
+  ).toMatchObject({ outcome: 'cancelled' });
+  expect((await page()).json()).toEqual(current);
+});

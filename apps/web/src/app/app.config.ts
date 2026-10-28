@@ -1,3 +1,4 @@
+import '@angular/common/locales/global/de';
 import {
   type ApplicationConfig,
   provideBrowserGlobalErrorListeners,

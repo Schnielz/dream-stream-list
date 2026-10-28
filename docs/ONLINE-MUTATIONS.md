@@ -1,4 +1,4 @@
-# V1-B2 Onlinevertrag
+# V1 Onlinevertrag
 
 Normativ sind die gemeinsamen Schemata/Typen/Beispiele in `packages/contracts/src/index.ts`, umgesetzt in Fastify und SQLite. [ADR-18](adr/ADR-18-online-mutation-results.md) ist nach unabhängigem Review und gezielter Nachprüfung Accepted. Die historischen `/v1/sync/*`-Routen bleiben contract-only.
 
@@ -57,6 +57,12 @@ Erfolg `200 OnlineResult`:
 ```
 
 Delete liefert statt `null` `{ "deleteOperationId": "client-generated-unique-id", "expiresAt": "2026-10-27T14:00:05.000Z" }`. Die Frist beträgt fünf Sekunden **ab serverseitigem Commitzeitpunkt**, nicht ab Empfang. Prüfung unter dem Schreiblock: `now < expiresAt` und unveränderter Delete-Precondition-Token. Bereits eine Zwischenänderung an einem anderen Eintrag sperrt Undo. Wiederholtes Undo/abgelaufene Frist/zwischenzeitliche Änderung stellt nichts wieder her. Inhalt und ursprüngliche Position stammen ausschließlich vom Server.
+
+## B3: Reihenfolge und Auswahl
+
+`reorder` mit `order: string[]` akzeptiert ausschließlich eine exakte Permutation aller lebenden Stream-IDs. Fehlende, zusätzliche, doppelte oder fremde IDs werden abgelehnt; keine implizite Löschung und keine Inhaltsänderung. `deleteMany` mit nichtleeren, eindeutigen `entryIds` löscht die angegebene Auswahl atomar. Eine unzulässige ID verwirft den gesamten Batch. Ein Undo stellt die gesamte Auswahl samt ursprünglicher Ordnung wieder her; dieselbe Fünfsekundenfrist und Stream-Precondition wie beim Einzeldelete gelten. Alte B2-Einzeldelete-Receipts bleiben lesbar, keine neue Schemaversion.
+
+Beide Befehle nutzen dieselbe Autorisierung, CAS- und Ergebnisaufklärung wie B2. Die UI verändert die bestätigte Liste nicht vor Serverbestätigung. Bei Ablehnung oder unklarem Ausgang bleibt eine sichtbare Aktionsvorschau erhalten. Wiederholtes Laden entsperrt die Aktion nicht; erneutes Speichern erfordert ausdrückliche Prüfung. Neue IDs nach einem Fremdwrite werden nicht still in einen alten Ordnungsentwurf eingefügt: verwerfen und bewusst neu anordnen.
 
 ## Aufklärung statt blindem Retry
 

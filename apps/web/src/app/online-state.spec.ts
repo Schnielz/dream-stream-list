@@ -182,3 +182,73 @@ it('ignores a late mutation result after logout and clears private drafts', asyn
   expect(state.writeMessage()).toBe('');
   vi.unstubAllGlobals();
 });
+
+it('preserves a rejected order intent across reloads and only resends after explicit review', async () => {
+  const original: StreamEntriesResponse = {
+    ...page,
+    order: ['a', 'b'],
+    entries: ['a', 'b'].map((entryId) => ({
+      entryId,
+      streamId: 's',
+      type: 'item',
+      createdAt: '2026-01-01',
+      content: { text: entryId, checked: false },
+    })),
+  };
+  const external = { ...original, precondition: 'p2', order: ['b', 'a'] };
+  const entries = vi.fn().mockResolvedValue(original);
+  const mutate = vi
+    .fn<ReadApi['mutate']>()
+    .mockRejectedValue(new ApiFailure(409));
+  const state = setup({ entries, mutate });
+  await state.select('s');
+  entries.mockResolvedValue(external);
+  await state.reorder(['b', 'a']);
+  expect(state.actionDraft()).toEqual({ kind: 'reorder', order: ['b', 'a'] });
+  expect(state.needsReview()).toBe(true);
+  await state.reloadEntries();
+  await state.saveAction();
+  expect(mutate).toHaveBeenCalledOnce();
+  state.reviewDraft();
+  mutate.mockImplementation((_s: string, input: OnlineMutationRequest) =>
+    Promise.resolve({
+      operationId: input.operationId,
+      outcome: 'applied',
+      precondition: 'p3',
+      undo: null,
+    }),
+  );
+  await state.saveAction();
+  expect(mutate).toHaveBeenCalledTimes(2);
+  expect(mutate.mock.calls[1]![1].precondition).toBe('p2');
+  expect(state.actionDraft()).toBeNull();
+});
+it('keeps confirmed order under ACK loss and blocks other actions until resolution', async () => {
+  const original: StreamEntriesResponse = {
+    ...page,
+    order: ['a', 'b'],
+    entries: ['a', 'b'].map((entryId) => ({
+      entryId,
+      streamId: 's',
+      type: 'item',
+      createdAt: '2026-01-01',
+      content: { text: entryId, checked: false },
+    })),
+  };
+  const mutate = vi.fn().mockRejectedValue(new Error('ACK lost'));
+  const state = setup({ entries: vi.fn().mockResolvedValue(original), mutate });
+  await state.select('s');
+  await state.reorder(['b', 'a']);
+  expect(state.entries().map((e) => e.entryId)).toEqual(['a', 'b']);
+  expect(state.uncertain()?.command).toEqual({
+    kind: 'reorder',
+    order: ['b', 'a'],
+  });
+  state.beginCreate('item');
+  expect(state.draft()).toBeNull();
+  await state.deleteEntries(['a']);
+  await state.saveAction();
+  expect(mutate).toHaveBeenCalledOnce();
+  await state.logout();
+  expect(state.actionDraft()).toBeNull();
+});

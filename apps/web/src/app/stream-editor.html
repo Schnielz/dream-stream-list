@@ -1,4 +1,4 @@
-<h2>Einträge</h2>
+<h2>Dein Stream</h2>
 <p>
   Onlinebearbeitung: Erst die Serverbestätigung bedeutet gespeichert. Entwürfe
   bleiben nur in diesem Tab; Abmelden entfernt sie.
@@ -7,6 +7,7 @@
 <p class="notice">Offline. Änderungen werden nicht automatisch gesendet.</p>
 }
 <p aria-live="polite" data-testid="write-status">{{ state.writeMessage() }}</p>
+<p class="sr-only" aria-live="polite">{{ announcement() }}</p>
 @if (state.uncertain()) {
 <p class="notice">
   Ausgang unklar. Weitere Änderungen bleiben bis zur Ergebnisaufklärung
@@ -21,10 +22,14 @@
 </button>
 } @if (state.needsReview() && !state.uncertain()) {
 <p class="notice">
-  Die Änderung wurde nicht übernommen. Vergleiche den aktuellen Eintrag mit
-  deinem Entwurf. Keine automatische Zusammenführung.
+  Die Änderung wurde nicht übernommen. Vergleiche den aktuellen Eintrag und die
+  bestätigte Reihenfolge mit deinem Entwurf. Keine automatische Zusammenführung.
 </p>
-<button type="button" [disabled]="state.saving()" (click)="state.reviewDraft()">
+<button
+  type="button"
+  [disabled]="state.saving() || !state.ready()"
+  (click)="state.reviewDraft()"
+>
   Aktuellen Stand geprüft – Entwurf erneut bearbeiten
 </button>
 }
@@ -35,22 +40,286 @@
 >
   Aktuellen Stand laden
 </button>
-<fieldset [disabled]="state.saving() || !!state.uncertain()">
-  <legend>Online-Einträge</legend>
+<button
+  type="button"
+  [attr.aria-expanded]="searchOpen()"
+  (click)="toggleSearch()"
+>
+  {{ searchOpen() ? 'Suche schließen' : 'Suche öffnen' }}
+</button>
+@if (searchOpen()) {
+<div class="search-bar">
+  <label
+    >Einträge und Überschriften suchen
+    <input
+      #searchInput
+      type="search"
+      autocomplete="off"
+      [value]="query()"
+      (input)="search($event)"
+      (keydown)="searchKey($event)"
+  /></label>
+  <span aria-live="polite" data-testid="match-count"
+    >{{ results().hits.length ? activeHit() + 1 : 0 }}/{{ results().hits.length
+    }}</span
+  >
   <button
     type="button"
-    [disabled]="!!state.draft()"
+    [disabled]="!results().hits.length"
+    (click)="navigateHit(-1)"
+  >
+    Vorheriger Treffer
+  </button>
+  <button
+    type="button"
+    [disabled]="!results().hits.length"
+    (click)="navigateHit(1)"
+  >
+    Nächster Treffer
+  </button>
+</div>
+} @if (state.actionDraft(); as action) {
+<section class="notice" aria-label="Unbestätigte Aktion">
+  <h3>
+    {{ action.kind === 'reorder' ? 'Gewünschte Reihenfolge (unbestätigt)' : 'Zum
+    Löschen vorgemerkt (unbestätigt)' }}
+  </h3>
+  <p>Die Liste darunter zeigt ausschließlich den bestätigten Stand.</p>
+  @for (entry of state.actionPreview(); track entry.entryId) {
+  <p class="entry-text">{{ entry.content.text }}</p>
+  }
+  <button
+    type="button"
+    [disabled]="state.saving() || !!state.uncertain() || state.needsReview() || !state.ready()"
+    (click)="state.saveAction()"
+  >
+    Aktion speichern
+  </button>
+  <button
+    type="button"
+    [disabled]="state.saving() || !!state.uncertain()"
+    (click)="state.discardAction()"
+  >
+    Aktion verwerfen
+  </button>
+</section>
+} @if (selecting()) {
+<div class="selection-bar" aria-label="Auswahl">
+  <strong>{{ selection().size }} ausgewählt</strong>
+  <button type="button" (click)="exitSelection()">Auswahl beenden</button>
+  <button
+    type="button"
+    [disabled]="blocked() || !selection().size"
+    (click)="deleteSelected()"
+  >
+    Auswahl löschen
+  </button>
+</div>
+} @else {
+<button type="button" [disabled]="blocked()" (click)="selecting.set(true)">
+  Einträge auswählen
+</button>
+}
+<p class="sr-only" id="drag-help">
+  Am Griff ziehen oder mit Pfeil auf/ab verschieben. Entf löscht die verschobene
+  Auswahl. Lange auf Text drücken startet die Auswahl.
+</p>
+<div
+  #scroll
+  class="stream-scroll"
+  (scroll)="rememberScroll()"
+  tabindex="0"
+  aria-label="Stream-Scrollbereich"
+>
+  @if (state.entries().length === 0 && !state.message()) {
+  <p>Keine Einträge.</p>
+  }
+  <ul aria-label="Bestätigte Einträge">
+    @for (row of results().rows; track row.entry.entryId) {
+    <li
+      [attr.data-entry-id]="row.entry.entryId"
+      [class.selected]="selection().has(row.entry.entryId)"
+      [class.done]="row.entry.type === 'item' && row.entry.content.checked"
+      [class.dragging]="dragging().has(row.entry.entryId)"
+      [class.drop-before]="drop()?.id === row.entry.entryId && !drop()?.after"
+      [class.drop-after]="drop()?.id === row.entry.entryId && drop()?.after"
+    >
+      <div class="entry-line">
+        @if (selecting()) {
+        <button
+          type="button"
+          [disabled]="blocked()"
+          [attr.aria-label]="row.entry.content.text + ' auswählen'"
+          [attr.aria-pressed]="selection().has(row.entry.entryId)"
+          (click)="selectEntry(row.entry.entryId)"
+        >
+          {{ selection().has(row.entry.entryId) ? '☑' : '☐' }}
+        </button>
+        } @else if (row.entry.type === 'item') {
+        <input
+          type="checkbox"
+          [attr.aria-label]="row.entry.content.text"
+          [checked]="row.entry.content.checked"
+          [disabled]="blocked()"
+          (change)="toggle($event, row.entry)"
+        />
+        }
+        <div class="entry-content">
+          @if (row.entry.type === 'heading') {
+          <h3
+            class="entry-text"
+            (pointerdown)="press($event, row.entry.entryId)"
+            (pointermove)="movePress($event)"
+            (pointerup)="cancelPress()"
+            (pointercancel)="cancelPress()"
+            (pointerleave)="cancelPress()"
+            (contextmenu)="$event.preventDefault()"
+            (click)="activate($event, row.entry)"
+            (dblclick)="beginEdit(row.entry)"
+          >
+            @for (part of row.parts; track $index) { @if (part.hit >= 0) {<mark
+              [class.active-match]="part.hit === activeHit()"
+              >{{ part.text }}</mark
+            >} @else {<span>{{ part.text }}</span>} }
+          </h3>
+          } @else {
+          <button
+            type="button"
+            class="entry-text text-action"
+            [disabled]="blocked()"
+            [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : row.entry.content.checked"
+            (pointerdown)="press($event, row.entry.entryId)"
+            (pointermove)="movePress($event)"
+            (pointerup)="cancelPress()"
+            (pointercancel)="cancelPress()"
+            (pointerleave)="cancelPress()"
+            (contextmenu)="$event.preventDefault()"
+            (click)="activate($event, row.entry)"
+          >
+            @for (part of row.parts; track $index) { @if (part.hit >= 0) {<mark
+              [class.active-match]="part.hit === activeHit()"
+              >{{ part.text }}</mark
+            >} @else {<span>{{ part.text }}</span>} }
+          </button>
+          }
+        </div>
+        <button
+          class="drag-handle"
+          type="button"
+          [disabled]="blocked()"
+          [attr.aria-label]="row.entry.content.text + ' verschieben'"
+          aria-describedby="drag-help"
+          (pointerdown)="startDrag($event, row.entry.entryId)"
+          (keydown)="keyboardMove($event, row.entry.entryId)"
+        >
+          ⠿
+        </button>
+      </div>
+      @if (state.draft()?.kind === 'edit' && draftKey() === row.entry.entryId) {
+      <ng-container [ngTemplateOutlet]="draftForm" />
+      }
+      <div class="entry-actions">
+        <button
+          data-edit
+          type="button"
+          [disabled]="blocked()"
+          (click)="beginEdit(row.entry)"
+        >
+          Bearbeiten
+        </button>
+        <button type="button" (click)="openDetails(row.entry, $event)">
+          Details anzeigen
+        </button>
+        <button
+          type="button"
+          [disabled]="blocked()"
+          (click)="selectEntry(row.entry.entryId)"
+        >
+          Auswählen
+        </button>
+        <button
+          type="button"
+          [disabled]="blocked()"
+          (click)="state.deleteEntry(row.entry)"
+        >
+          Löschen
+        </button>
+      </div>
+    </li>
+    }
+  </ul>
+</div>
+@if (awayFromBottom()) {
+<button type="button" (click)="bottom()">Zum neuesten Eintrag</button> } @if
+(dragging().size) {
+<div
+  data-trash
+  class="trash-drop"
+  [class.over-trash]="overTrash()"
+  role="status"
+>
+  Papierkorb – {{ dragging().size }} Einträge löschen
+</div>
+} @if (state.undo()) {
+<button type="button" [disabled]="blocked()" (click)="state.undoDelete()">
+  Rückgängig ({{ state.undoSeconds() }} s)
+</button>
+} @if (state.undoExpired()) {
+<p>Rückgängig-Frist abgelaufen.</p>
+} @if (orphanedDraft(); as draft) {
+<section class="notice" aria-label="Entwurf für gelöschten Eintrag">
+  <h3>Entwurf für gelöschten Eintrag</h3>
+  <p>
+    Der bearbeitete Eintrag wurde gelöscht. Dein Entwurf bleibt zum Lesen und
+    Kopieren erhalten, wird aber nicht gespeichert oder automatisch neu
+    angelegt. Verwirf den Entwurf, um wieder neue Einträge anzulegen. Nur ein
+    ausdrücklich neu angelegter Eintrag kann diesen Inhalt erneut speichern.
+  </p>
+  <label
+    >Entwurfstext
+    <textarea readonly [value]="draft.content.text"></textarea>
+  </label>
+  @if (draft.type === 'item') {
+  <label
+    ><input
+      type="checkbox"
+      disabled
+      [checked]="draft.content.checked"
+    />Erledigt im Entwurf</label
+  >
+  } @else {
+  <p>Visuelle Überschrift, einzeilig und ohne Hierarchie.</p>
+  }
+  <button
+    type="button"
+    [disabled]="state.saving() || !!state.uncertain()"
+    (click)="state.discardDraft()"
+  >
+    Entwurf verwerfen
+  </button>
+</section>
+}
+<section aria-label="Composer">
+  <button
+    data-create
+    type="button"
+    [disabled]="blocked()"
     (click)="state.beginCreate('item')"
   >
     Neuer Eintrag
   </button>
   <button
     type="button"
-    [disabled]="!!state.draft()"
+    [disabled]="blocked()"
     (click)="state.beginCreate('heading')"
   >
     Neue Überschrift
   </button>
+  @if (state.draft()?.kind === 'create') {
+  <ng-container [ngTemplateOutlet]="draftForm" /> }
+</section>
+<!-- The same controlled editor is rendered inline for edits and below for creation. -->
+<ng-template #draftForm>
   @if (state.draft(); as draft) {
   <form (submit)="$event.preventDefault(); state.saveDraft()">
     <h3>
@@ -59,16 +328,20 @@
     <label
       >Entwurfstext
       <textarea
+        #editor
         required
+        [disabled]="state.saving() || !!state.uncertain()"
         [maxLength]="draft.type === 'item' ? 2000 : 200"
         [value]="draft.content.text"
         (input)="text($event)"
+        (keydown)="editKey($event)"
       ></textarea>
     </label>
     @if (draft.type === 'item') {
     <label
       ><input
         type="checkbox"
+        [disabled]="state.saving() || !!state.uncertain()"
         [checked]="draft.content.checked"
         (change)="checked($event)"
       />Erledigt im Entwurf</label
@@ -78,57 +351,47 @@
     }
     <button
       type="submit"
-      [disabled]="state.needsReview() || !state.ready() || !draft.content.text.trim()"
+      [disabled]="state.saving() || !!state.uncertain() || state.needsReview() || !state.ready() || !draft.content.text.trim()"
     >
       Speichern
     </button>
-    <button type="button" (click)="state.discardDraft()">
+    <button
+      type="button"
+      [disabled]="state.saving() || !!state.uncertain()"
+      (click)="state.discardDraft()"
+    >
       Entwurf verwerfen
     </button>
   </form>
-  } @if (state.undo()) {
-  <button
-    type="button"
-    [disabled]="!!state.draft() || state.needsReview()"
-    (click)="state.undoDelete()"
-  >
-    Rückgängig ({{ state.undoSeconds() }} s)
-  </button>
-  } @if (state.undoExpired()) {
-  <p>Rückgängig-Frist abgelaufen.</p>
-  } @if (state.entries().length === 0 && !state.message()) {
-  <p>Keine Einträge.</p>
   }
-  <ul aria-label="Bestätigte Einträge">
-    @for (entry of state.entries(); track entry.entryId) {
-    <li [attr.data-entry-id]="entry.entryId">
-      @if (entry.type === 'heading') {
-      <h3 class="entry-text">{{ entry.content.text }}</h3>
-      } @else {
-      <label
-        ><input
-          type="checkbox"
-          [checked]="entry.content.checked"
-          [disabled]="!!state.draft() || state.needsReview()"
-          (change)="toggle($event, entry)"
-        /><span class="entry-text">{{ entry.content.text }}</span></label
+</ng-template>
+<dialog
+  #detailsDialog
+  aria-labelledby="details-title"
+  (cancel)="$event.preventDefault(); closeDetails()"
+>
+  <h2 id="details-title">
+    {{ details()?.type === 'heading' ? 'Überschrift – Details' :
+    'Eintragsdetails' }}
+  </h2>
+  @if (details(); as entry) {
+  <p class="entry-text">{{ entry.content.text }}</p>
+  <dl>
+    <dt>Angelegt am</dt>
+    <dd>
+      <time [attr.datetime]="entry.createdAt"
+        >{{ entry.createdAt | date:'medium':'':'de' }}</time
       >
-      }
-      <button
-        type="button"
-        [disabled]="!!state.draft()"
-        (click)="state.beginEdit(entry)"
-      >
-        Bearbeiten
-      </button>
-      <button
-        type="button"
-        [disabled]="!!state.draft() || state.needsReview()"
-        (click)="state.deleteEntry(entry)"
-      >
-        Löschen
-      </button>
-    </li>
-    }
-  </ul>
-</fieldset>
+    </dd>
+    <dt>Status</dt>
+    <dd>
+      {{ entry.type === 'heading' ? 'Überschrift' : entry.content.checked ?
+      'Abgehakt' : 'Offen' }}
+    </dd>
+  </dl>
+  <button type="button" [disabled]="blocked()" (click)="editDetails()">
+    Bearbeiten
+  </button>
+  }
+  <button type="button" (click)="closeDetails()">Details schließen</button>
+</dialog>

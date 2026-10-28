@@ -17,7 +17,9 @@ interface StoredResult {
   undo_json: string | null;
 }
 interface UndoSnapshot {
-  entryId: string;
+  // Existing B2 receipts remain readable without a schema migration.
+  entryId?: string;
+  entryIds?: string[];
   order: string[];
 }
 
@@ -83,18 +85,36 @@ export function mutateOnline(
           );
         if (updated.changes !== 1)
           throw new OnlineConflict('Entry unavailable');
-      } else if (command.kind === 'delete') {
-        const index = order.indexOf(command.entryId);
-        if (index < 0) throw new OnlineConflict('Entry unavailable');
-        snapshot = { entryId: command.entryId, order: [...order] };
-        const deleted = db
-          .prepare(
-            `UPDATE entries SET is_deleted = 1, deleted_at = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND is_deleted = 0`,
-          )
-          .run(now, streamId, command.entryId, streamId);
-        if (deleted.changes !== 1)
+      } else if (command.kind === 'reorder') {
+        if (
+          command.order.length !== order.length ||
+          new Set(command.order).size !== order.length ||
+          command.order.some((id) => !order.includes(id))
+        )
+          throw new OnlineConflict(
+            'Order must contain every live entry exactly once',
+          );
+        order.splice(0, order.length, ...command.order);
+      } else if (command.kind === 'delete' || command.kind === 'deleteMany') {
+        const ids =
+          command.kind === 'delete' ? [command.entryId] : command.entryIds;
+        if (
+          !ids.length ||
+          new Set(ids).size !== ids.length ||
+          ids.some((id) => !order.includes(id))
+        )
           throw new OnlineConflict('Entry unavailable');
-        order.splice(index, 1);
+        snapshot = { entryIds: ids, order: [...order] };
+        const remove = db.prepare(
+          `UPDATE entries SET is_deleted = 1, deleted_at = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND is_deleted = 0`,
+        );
+        for (const id of ids) {
+          if (remove.run(now, streamId, id, streamId).changes !== 1)
+            throw new OnlineConflict('Entry unavailable');
+        }
+        const deleting = new Set(ids);
+        const remaining = order.filter((id) => !deleting.has(id));
+        order.splice(0, order.length, ...remaining);
         undo = {
           deleteOperationId: input.operationId,
           expiresAt: new Date(Date.parse(now) + 5000).toISOString(),
@@ -117,13 +137,16 @@ export function mutateOnline(
         )
           throw new OnlineConflict('Undo unavailable');
         const deleted = JSON.parse(stored.undo_json) as UndoSnapshot;
-        const restored = db
-          .prepare(
-            `UPDATE entries SET is_deleted = 0, deleted_at = NULL, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND is_deleted = 1`,
-          )
-          .run(streamId, deleted.entryId, streamId);
-        if (restored.changes !== 1)
-          throw new OnlineConflict('Undo unavailable');
+        const ids =
+          deleted.entryIds ?? (deleted.entryId ? [deleted.entryId] : []);
+        if (!ids.length) throw new OnlineConflict('Undo unavailable');
+        const restore = db.prepare(
+          `UPDATE entries SET is_deleted = 0, deleted_at = NULL, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND is_deleted = 1`,
+        );
+        for (const id of ids) {
+          if (restore.run(streamId, id, streamId).changes !== 1)
+            throw new OnlineConflict('Undo unavailable');
+        }
         order.splice(0, order.length, ...deleted.order);
       }
       db.prepare(
