@@ -4,17 +4,6 @@ on:
   push:
     branches: ['**']
   pull_request:
-  # Temporary bootstrap only: remove immediately after the first successful release.
-  workflow_dispatch:
-    inputs:
-      reviewed_sha:
-        description: 'Exact current main SHA independently reviewed for this bootstrap'
-        required: true
-        type: string
-      confirmation:
-        description: 'Type ABSENT dream-stream-list dream-stream-list-api after independently checking both packages'
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -76,7 +65,7 @@ jobs:
           python3 scripts/smoke-containers.py
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'Schnielz/dream-stream-list' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.repository == 'Schnielz/dream-stream-list' && github.ref == 'refs/heads/main'
     needs: [validate, build-arm64]
     runs-on: ubuntu-24.04
     permissions:
@@ -88,6 +77,10 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
+      - name: Publication disabled
+        run: |
+          echo 'Publication disabled: authenticated GHCR missing-tag detection is not verified.' >&2
+          exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Release preflight
         run: bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
@@ -98,11 +91,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Refuse existing tags and check temporary bootstrap authorization
-        env:
-          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
-          BOOTSTRAP_CONFIRMATION: ${{ inputs.confirmation }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Refuse existing or unverifiable commit tags
         run: bash "$GITHUB_WORKSPACE/scripts/guard-release-tags.sh"
       - name: Recheck current main before image publication
         run: bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
