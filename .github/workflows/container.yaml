@@ -64,8 +64,8 @@ jobs:
           python3 scripts/smoke-containers.py
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
-    needs: build-arm64
+    if: github.event_name == 'push' && github.repository == 'Schnielz/dream-stream-list' && github.ref == 'refs/heads/main'
+    needs: [validate, build-arm64]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -73,8 +73,11 @@ jobs:
     concurrency:
       group: publish-main
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Release preflight
+        run: bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -124,6 +127,7 @@ jobs:
         env:
           WEB_IMAGE_DIGEST: ${{ steps.publish_web.outputs.digest }}
           API_IMAGE_DIGEST: ${{ steps.publish_api.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -147,5 +151,14 @@ jobs:
           fi
           CHANGED_FILES="$(git diff --cached --name-only)"
           [[ "$CHANGED_FILES" == "ops/compose.production.yaml" ]] || exit 1
-          git commit -m "Deploy ${GITHUB_SHA::12}"
-          git push origin HEAD:deploy
+          # Create the Git objects via API, then update an existing ref only.
+          # PATCH refuses a missing branch and non-fast-forward updates.
+          base="$(git rev-parse HEAD)"
+          base_tree="$(git rev-parse 'HEAD^{tree}')"
+          blob="$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input <(python3 -c 'import json,pathlib; print(json.dumps({"content":pathlib.Path("ops/compose.production.yaml").read_text(),"encoding":"utf-8"}))') --jq .sha)"
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/trees" --input <(python3 -c 'import json,sys; print(json.dumps({"base_tree":sys.argv[1],"tree":[{"path":"ops/compose.production.yaml","mode":"100644","type":"blob","sha":sys.argv[2]}]}))' "$base_tree" "$blob") --jq .sha)"
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/git/commits" --input <(python3 -c 'import json,sys; print(json.dumps({"message":"Deploy " + sys.argv[1][:12],"tree":sys.argv[2],"parents":[sys.argv[3]]}))' "$GITHUB_SHA" "$tree" "$base") --jq .sha)"
+          bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/deploy" -f sha="$commit" -F force=false >/dev/null
+          actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/deploy" --jq .object.sha)"
+          [[ "$actual" == "$commit" ]] || { echo 'Deploy ref read-back differs.' >&2; exit 1; }

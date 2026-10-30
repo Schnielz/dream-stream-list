@@ -8,7 +8,7 @@ Referenz ausschließlich lesend geprüft: `Schnielz/certification-learning-platf
 
 1. Feature-/PR-Validierung mit rein lesenden GitHub-Rechten.
 2. Tatsächlicher ARM64-Build beider Images und gehärteter Smoke auf isoliertem CI-Docker, **ohne Veröffentlichung**.
-3. Erst ein erfolgreicher Push auf geschütztes `main` veröffentlicht Web/API nach GHCR. Nur dieser Job erhält `packages: write` und `contents: write`.
+3. Erst ein ausdrücklich bestätigter manueller Lauf auf geprüftem `main` veröffentlicht Web/API nach GHCR. Nur dieser Job erhält `packages: write` und `contents: write`.
 4. Beide Build-Ausgabedigests werden gemeinsam in genau `ops/compose.production.yaml` auf separatem `deploy`-Branch festgeschrieben.
 5. Portainer pollt diesen Branch. Keine Agent-Verbindung zum Host-Docker-Socket, keine Controller-API oder Webhooks.
 
@@ -26,7 +26,11 @@ Die Vorlage enthält bewusst zwei Platzhalter, keine erfundenen Digests. Der get
 
 ## Vor erstem Zielstart festzulegen
 
-**GitHub:** Dream-Stream-`main` wurde als ungeschützt zurückgelesen; der Publishingjob bleibt dadurch absichtlich gesperrt. Schutz/Rulesets und Schreibrecht des Actions-Tokens auf `deploy` müssen vor Veröffentlichung geklärt werden. Noch kein `deploy`-Branch oder GHCR-Paket durch diese Vorbereitung angelegt. Paketprivatsphäre und read-only Git-/Registryzugang des Controllers vor echtem Betrieb prüfen; keine Secrets in Git oder Chat.
+**GitHub:** Jeder direkte Push auf `main` im Repository `Schnielz/dream-stream-list` veröffentlicht automatisch, sofern Validierung und ARM64-Smoke im selben Lauf erfolgreich sind; Pull Requests veröffentlichen nicht. `main` wurde zuvor als ungeschützt zurückgelesen: Schreibberechtigte können ohne unabhängige Prüfung Code oder Workflow ändern und damit eine Veröffentlichung auslösen. Branchschutz und unabhängige Prüfung bleiben empfohlen. Der Push-SHA muss vor Veröffentlichung und unmittelbar vor dem Deploy-Ref-Update dem aktuellen Remote-`main` entsprechen; ein bereits vorhandener `deploy`-Branch ist Pflicht und wird nicht angelegt. Zwischen letzter Prüfung und Ref-Update kann `main` dennoch weiterlaufen (Race). Die beiden Registry-Publikationen sind nicht atomar: Bei einem Fehler können einzelne Commit- oder Stable-Tags bereits verändert sein, ohne dass `deploy` aktualisiert wird; vorhandene Commit-Tags blockieren einen erneuten Versuch. Die veröffentlichten Images werden nach dem Smoke-Test neu gebaut und sind daher nicht notwendigerweise bitgleich mit den getesteten Images. Actions benötigt Paket- und Inhaltsschreibrechte; Rulesets können das Update verweigern. Paketprivatsphäre und read-only Git-/Registryzugang des Controllers vor echtem Betrieb prüfen; keine Secrets in Git oder Chat.
+
+Die Publish-Concurrency-Warteschlange (`queue: max`, ohne Abbruch laufender Jobs) fasst höchstens 100 wartende Jobs. Ist sie voll, werden neu eintreffende Jobs abgewiesen; auch der aktuelle `main`-Stand kann dann unveröffentlicht bleiben und muss nach Kapazitätsprüfung bewusst erneut angestoßen werden. Die Reihenfolge richtet sich nach dem Eintritt in die Warteschlange, nicht nach der Commit-Reihenfolge; veraltete Läufe scheitern an der Preflight-Prüfung.
+
+Der Remote-`main` wird vor Veröffentlichung und unmittelbar vor dem Deploy-Ref-Update erneut geprüft. Zwischen letzter Prüfung und Update kann `main` dennoch weiterlaufen: Es gibt keine atomare Kopplung beider Refs. Ein Lauf kann Images veröffentlicht haben, obwohl das spätere Ref-Update scheitert; SHA-Tagguard und Teilpublish erfordern dann eine bewusste Wiederherstellung statt blindem Wiederanlauf. Das API-Update setzt nur einen existierenden `deploy`-Ref und verweigert Nicht-Fast-Forward-Updates; weder Portainer noch der Host werden durch den Workflow direkt verändert. Ein tatsächliches Deployment und dessen weitere Freigaben bleiben offen.
 
 **Portainer:** Zielinstanz/Stack separat bestätigen, Pollingbranch `deploy`, Datei `ops/compose.production.yaml`. Vier verpflichtende Stackvariablen ohne Image-Digestvariablen:
 
