@@ -74,10 +74,18 @@ jobs:
                       raise ValueError('bearer')
                   headers = {'Authorization': 'Bearer ' + bearer, 'Accept': accept}
                   for label, tag in (('known-tag', 'sha-dcdf1340f9b9533a11867b3e95f01944089f9ef8'), ('random-tag', 'diagnostic-absent-' + nonce)):
-                      status, _ = get('ghcr.io', '/v2/schnielz/' + name + '/manifests/' + tag, headers)
+                      status, response_body = get('ghcr.io', '/v2/schnielz/' + name + '/manifests/' + tag, headers)
                       print(name + ' ' + label + ' HTTP ' + str(status))
                       if (label == 'known-tag' and status != 200) or (label == 'random-tag' and status != 404):
                           raise ValueError('inconclusive status')
+                      if label == 'random-tag':
+                          data = json.loads(response_body)
+                          errors = data['errors']
+                          if (not isinstance(errors, list) or len(errors) != 1
+                                  or not isinstance(errors[0], dict)
+                                  or errors[0].get('code') != 'MANIFEST_UNKNOWN'):
+                              raise ValueError('inconclusive missing manifest')
+                          print(name + ' random-tag has MANIFEST_UNKNOWN response')
               print('Probe complete; status codes alone do not authorize publication.')
 
           try:

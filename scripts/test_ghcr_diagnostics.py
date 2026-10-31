@@ -29,8 +29,8 @@ class Response:
 class DiagnosticsTests(unittest.TestCase):
     def test_inline_probe_is_read_only_and_never_prints_response_data(self):
         responses = [(200, b'{"object":{"sha":"' + b'a' * 40 + b'"}}'),
-                     (200, b'{"token":"SECRET-BEARER"}'), (200, b'SECRET-BODY'), (404, b'SECRET-BODY'),
-                     (200, b'{"token":"SECRET-BEARER"}'), (200, b'SECRET-BODY'), (404, b'SECRET-BODY')]
+                     (200, b'{"token":"SECRET-BEARER"}'), (200, b'SECRET-BODY'), (404, b'{"errors":[{"code":"MANIFEST_UNKNOWN"}]}'),
+                     (200, b'{"token":"SECRET-BEARER"}'), (200, b'SECRET-BODY'), (404, b'{"errors":[{"code":"MANIFEST_UNKNOWN"}]}')]
         calls = []
         class Connection:
             def __init__(self, host, **kw):
@@ -52,6 +52,26 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertNotIn('SECRET', output.getvalue())
         self.assertIn('200', output.getvalue())
         self.assertIn('404', output.getvalue())
+
+    def test_generic_or_malformed_404_is_not_a_valid_missing_manifest(self):
+        for body in (b'SECRET-BODY', b'{}', b'{"errors":[{"code":"DENIED"}]}', b'{"errors":[]}'):
+            responses = [(200, b'{"object":{"sha":"' + b'a' * 40 + b'"}}'),
+                         (200, b'{"token":"SECRET-BEARER"}'), (200, b''), (404, body)]
+            calls = []
+            class Connection:
+                def __init__(self, host, **kw): calls.append(host)
+                def request(self, method, path, headers): pass
+                def getresponse(self): return Response(*responses.pop(0))
+                def close(self): pass
+            env = {'GITHUB_TOKEN': 'SECRET-INPUT', 'GITHUB_SHA': 'a' * 40,
+                   'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+                   'GITHUB_REPOSITORY': 'Schnielz/dream-stream-list'}
+            output = io.StringIO()
+            with self.subTest(body=body), patch.dict(os.environ, env, clear=True), patch.object(http.client, 'HTTPSConnection', Connection), contextlib.redirect_stdout(output):
+                with self.assertRaises(SystemExit):
+                    exec(compile(program(), str(WORKFLOW), 'exec'), {'__name__': '__main__'})
+                self.assertNotIn('SECRET', output.getvalue())
+                self.assertEqual(len(calls), 4)
 
     def test_unexpected_missing_status_fails_closed(self):
         responses = [(200, b'{"object":{"sha":"' + b'a' * 40 + b'"}}'),
