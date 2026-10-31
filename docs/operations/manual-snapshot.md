@@ -17,6 +17,12 @@ python3 scripts/backup_snapshot.py /pfad/zur/datenbank.sqlite /geschuetztes/ziel
 
 Das Skript erstellt mit der SQLite-Backup-API eine temporäre Kopie, prüft deren Integrität und Schema und veröffentlicht sie per Hardlink ohne Überschreiben. Exit-Code 0 bedeutet, dass Datei- und Verzeichnis-`fsync` erfolgreich waren; es ist kein Nachweis eines funktionierenden Restores. Bei Fehler vor Veröffentlichung wird kein Ziel erwartet. Bei Fehler während oder nach Veröffentlichung kann die Zieldatei existieren und ihre Dauerhaftigkeit ungewiss sein: erst prüfen, nicht blind überschreiben oder löschen. Das Skript bereinigt keine älteren Backups.
 
+## Abrupter Abbruch und verbliebene temporäre Dateien
+
+Ein abrupter Prozessabbruch kann die `finally`-Bereinigung verhindern. Ein lokaler Subprozess-Test hält das Skript unmittelbar vor dem Hardlink an und beendet es mit `SIGKILL`: Das Ziel fehlt, aber eine `.snapshot-*`-Datei mit synthetischen Daten bleibt zurück (im Test Modus `0600`). Sie ist als **sensibler Datenbankinhalt** zu behandeln, nicht als freigegebenes Backup. Der Test belegt nur diesen Abbruchzeitpunkt; er belegt weder Verhalten bei Stromausfall noch alle anderen Abbruchzeitpunkte oder Dateisysteme. Ein Abbruch während oder nach Veröffentlichung kann ein Ziel und/oder temporäre Namen zurücklassen; Ziel und Dauerhaftigkeit sind dann ungewiss.
+
+Nach einem Abbruch das geschützte Zielverzeichnis weiterhin exklusiv kontrollieren, Zugriffe beschränken und keine Dateiinhalte oder sensiblen Pfade veröffentlichen. Zuerst sicherstellen, dass der betroffene Snapshot-Prozess beendet ist und kein anderer Prozess dort arbeitet. Verbliebene `.snapshot-*`-Dateien und mögliche SQLite-Sidecars anhand des konkreten Vorgangs identifizieren; nicht allein anhand des Namens pauschal löschen. Ziel und etwaige Verknüpfungen gesondert prüfen; temporäre Namen können nach begonnener Veröffentlichung auf dieselben Daten wie das Ziel zeigen. Unklare Zuordnung, Berechtigungen oder Aufbewahrungspflichten mit der verantwortlichen Person klären. Erst danach ausdrücklich autorisierte Reste nach den geltenden Vorgaben für sensible Daten entfernen; normales Löschen garantiert keine sichere physische Löschung. Keine automatische Bereinigung und keine zusätzlichen Berechtigungen voraussetzen.
+
 ## Sicherheitstests
 
 Die Snapshot-Sicherheitstests laufen in der CI und lokal im Repository-Root mit:

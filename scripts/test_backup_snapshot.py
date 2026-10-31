@@ -1,5 +1,7 @@
 import pathlib
 import re
+import select
+import signal
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -186,6 +188,53 @@ class BackupSnapshotTest(unittest.TestCase):
                 again = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
                 self.assertNotEqual(again.returncode, 0)
                 self.assertEqual(target.read_bytes(), before)
+
+    @unittest.skipUnless(hasattr(signal, 'SIGKILL'), 'requires SIGKILL')
+    def test_sigkill_before_publication_leaves_sensitive_temporary_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+                db.execute("UPDATE schema_meta SET sync_epoch = 'sensitive-synthetic-marker'")
+                db.commit()
+            before = source.read_bytes()
+            # The child executes the real snapshot but pauses at its publication
+            # boundary, after backup, validation and file fsync have completed.
+            child = '''
+import sys
+from pathlib import Path
+from scripts import backup_snapshot
+
+def pause_before_link(temporary, destination):
+    print('ready', flush=True)
+    sys.stdin.buffer.read(1)
+    raise RuntimeError('publication was unexpectedly resumed')
+
+backup_snapshot.os.link = pause_before_link
+backup_snapshot.snapshot(Path(sys.argv[1]), Path(sys.argv[2]))
+'''
+            process = subprocess.Popen([sys.executable, '-c', child, str(source), str(target)],
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            try:
+                ready, _, _ = select.select([process.stdout], [], [], 10)
+                self.assertTrue(ready, 'child did not reach publication boundary')
+                self.assertEqual(process.stdout.readline(), b'ready\n')
+                process.kill()
+                _, stderr = process.communicate(timeout=10)
+                self.assertEqual(process.returncode, -signal.SIGKILL, stderr)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.communicate()
+            self.assertFalse(target.exists())
+            leftovers = list(root.glob('.snapshot-*'))
+            self.assertEqual(len(leftovers), 1)
+            self.assertEqual(leftovers[0].stat().st_mode & 0o777, 0o600)
+            with closing(sqlite3.connect(leftovers[0])) as db:
+                self.assertEqual(db.execute('SELECT sync_epoch FROM schema_meta').fetchone(),
+                                 ('sensitive-synthetic-marker',))
+            self.assertEqual(source.read_bytes(), before)
 
     def test_publication_collision_preserves_new_destination_and_cleans_temporary_file(self):
         with tempfile.TemporaryDirectory() as tmp:
