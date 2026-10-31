@@ -1,5 +1,7 @@
 # V1-B3 – Reviewübergabe
 
+**Historischer Blocknachweis:** PR #73 wurde am 28. Oktober 2026 integriert (`3bb6ac5d4ac6548cf9a9ccd2fb6056ca9e49dc8c`). Die folgenden Quellstände, Testzahlen und damaligen Grenzen bleiben historische Evidenz. Aktueller Release-/Betriebsstand und offene Gates: [Entwicklungsstand](../development-state.md), [Deploymentstand](DEPLOYMENT-STATUS.md).
+
 Featurebasis `c4c4e786da0e3d0edfa2242a89d1a34a3c343147`; Integrationsbasis `58cc9f273dbd88235d4b0effe7d122b33d9ad7be` (Compose, PR #72). Branch `feat/v1-b3`, PR #73. **Blockreview und gezielte P1-Nachprüfung bestanden; Integration und kombinierte Abschlussprüfungen stehen im Feature-PR. Keine vollständige V1-Abnahme.**
 
 ## Ergebnis

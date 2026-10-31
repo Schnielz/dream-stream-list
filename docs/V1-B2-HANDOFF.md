@@ -1,5 +1,7 @@
 # V1-B2 – Review-Handoff
 
+**Historischer Blocknachweis:** Die folgenden Ergebnisse und Grenzen beziehen sich auf den damaligen B2-Stand. B2 ist integriert; aktueller Release-/Betriebsstand und noch offene Gates stehen im [Entwicklungsstand](../development-state.md) und [Deploymentstand](DEPLOYMENT-STATUS.md). Spätere Veröffentlichung oder Betreiberberichte ändern die hier dokumentierten damaligen Testumfänge nicht.
+
 ## Ergebnis und Diffscope
 
 - Basis `b471eeb`, Worktree `/workspace/projects/dream-stream-list-worktrees/v1-b2`, Branch `feat/v1-b2`. Autorarbeit ohne externe Writes; Commit/Push/PR/Integration anschließend ausdrücklich autorisiert. Exakten Integrationsstatus zeigt der Feature-PR. Root-/DSL-016-Worktrees und Infrastruktur unangetastet.

@@ -10,6 +10,7 @@ Persönliche Listenanwendung für Aufgaben, Einkäufe und Gedanken: zuerst Onlin
 4. [Akzeptierter Mock V3](mockups/stream-screen.html) – visuelle Referenz.
 5. [Notion-Ablage](docs/NOTION.md) – konsolidierte Dokumentation.
 6. [Entwicklungsstand](development-state.md) – Freigaben, Issue-Status, Blocker und besondere Restriktionen.
+7. [Privater Deploymentstand](docs/DEPLOYMENT-STATUS.md) und [Compose-Betriebsanleitung](docs/COMPOSE-DEPLOYMENT.md) – Releasebelege, Betreiberangaben und verbleibende Betriebs-/Gerätegates.
 
 Die historische Baseline bleibt in `docs/planning/work-items.json` mit SHA-256-Prüfsummen fixiert. Für V1 gelten der abgegrenzte Scope und API-first definierte Verträge; Mock-Grundbedienung inklusive Undo/Drag bleibt online erhalten.
 
