@@ -3,6 +3,19 @@ import { expect, test } from '@playwright/test';
 test('measures the local Chromium CDK variable-height spike', async ({
   page,
 }) => {
+  await page.route('**/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        accountId: 'a',
+        defaultStreamId: 's',
+        authenticationGeneration: '1',
+        sessionExpiresAt: '2030-01-01T00:00:00Z',
+      },
+    }),
+  );
+  await page.route('**/v1/streams', (route) =>
+    route.fulfill({ json: { streams: [] } }),
+  );
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {

@@ -39,6 +39,9 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
 })
 export class App {
   protected readonly session = inject(SessionState);
+  constructor() {
+    void this.session.restore();
+  }
   protected username = '';
   protected password = '';
   protected submit(action: 'login' | 'register'): void {

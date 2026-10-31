@@ -240,9 +240,7 @@ test('keyboard block reorder and selected delete undo persist after reload', asy
     .press('ArrowDown');
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
   await page.reload();
-  await page.getByLabel('Benutzername').fill('B3Order');
-  await page.getByLabel('Passwort').fill('synthetic test password');
-  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
   await row(page, 'First')
     .getByRole('button', { name: 'Auswählen', exact: true })
@@ -257,8 +255,6 @@ test('keyboard block reorder and selected delete undo persist after reload', asy
   await page.getByRole('button', { name: /^Rückgängig/ }).click();
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
   await page.reload();
-  await page.getByLabel('Benutzername').fill('B3Order');
-  await page.getByLabel('Passwort').fill('synthetic test password');
-  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
 });

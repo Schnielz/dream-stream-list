@@ -33,6 +33,11 @@ export class ReadApi {
   login(credentials: RegisterRequest): Promise<AuthResponse> {
     return this.post('/v1/auth/login', credentials);
   }
+  session(): Promise<AuthResponse> {
+    return this.request('/v1/auth/session', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
   logout(): Promise<{ loggedOut: true }> {
     let csrf = document.cookie
       .split('; ')
@@ -88,7 +93,7 @@ export class ReadApi {
     });
   }
   streams(): Promise<{ streams: Stream[] }> {
-    return this.request('/v1/streams');
+    return this.request('/v1/streams', { signal: AbortSignal.timeout(10000) });
   }
   entries(id: string): Promise<EntryPage> {
     return this.request(`/v1/streams/${encodeURIComponent(id)}/entries`);

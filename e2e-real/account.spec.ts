@@ -59,6 +59,9 @@ test('real registration, session, stream isolation and logout through HTTPS prox
   const streamA = seed('TestAccountA', 'Nur Konto A');
   await login(page, 'TestAccountA');
   await expect(page.getByText('Nur Konto A')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+  await expect(page.getByText('Nur Konto A')).toBeVisible();
   expect(
     await page.evaluate(async () => (await fetch('/v1/streams')).status),
   ).toBe(200);

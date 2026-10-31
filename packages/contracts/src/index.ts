@@ -418,6 +418,9 @@ export const authResponseSchema = withMetadata(
 );
 export type LoginRequest = Static<typeof loginRequestSchema>;
 export type AuthResponse = Static<typeof authResponseSchema>;
+export function isAuthResponse(value: unknown): value is AuthResponse {
+  return Value.Check(authResponseSchema, value);
+}
 const passwordResetRequestSchema = withMetadata(
   'password-reset-request',
   Type.Object(
@@ -659,6 +662,7 @@ export type RouteId =
   | 'health'
   | 'auth.register'
   | 'auth.login'
+  | 'auth.session'
   | 'auth.logout'
   | 'auth.password-reset'
   | 'streams.list'
@@ -725,6 +729,15 @@ export const routeContracts = [
     method: 'POST',
     path: '/v1/auth/login',
     requestSchema: loginRequestSchema,
+    responseSchema: authResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'auth.session',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/auth/session',
+    requestSchema: withMetadata('auth-session-request', emptyObjectSchema),
     responseSchema: authResponseSchema,
     errorResponseSchema: apiErrorSchema,
   },
@@ -855,6 +868,16 @@ export const contractExamples = {
   'auth.login': {
     validRequest: { username: 'Name-01', password: ' ' },
     invalidRequest: { username: 'ab', password: ' ' },
+    validResponse: {
+      accountId: 'account-1',
+      defaultStreamId: 'stream-1',
+      authenticationGeneration: '1',
+      sessionExpiresAt: '2030-01-01T00:00:00Z',
+    },
+  },
+  'auth.session': {
+    validRequest: {},
+    invalidRequest: { token: 'not-a-contract-field' },
     validResponse: {
       accountId: 'account-1',
       defaultStreamId: 'stream-1',

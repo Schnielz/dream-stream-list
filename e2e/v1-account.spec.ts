@@ -3,6 +3,12 @@ import { expect, test } from '@playwright/test';
 test('account screen displays rejected login and ordered entries, then clears them on logout', async ({
   page,
 }) => {
+  await page.route('**/v1/auth/session', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: 'UNAUTHENTICATED', message: 'missing' } },
+    }),
+  );
   let attempts = 0;
   await page.route('**/v1/auth/login', async (route) => {
     attempts++;

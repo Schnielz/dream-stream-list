@@ -282,6 +282,32 @@ export class Storage {
     return row.count;
   }
 
+  readSessionIdentity(sessionTokenHash: string, now: string) {
+    const row = this.database
+      .prepare(
+        `SELECT users.id, users.standard_stream_id, sessions.auth_generation, sessions.expires_at
+      FROM sessions JOIN users ON users.id = sessions.user_id
+      WHERE sessions.session_token_hash = ? AND sessions.revoked_at IS NULL
+        AND sessions.expires_at > ? AND sessions.auth_generation = users.auth_generation`,
+      )
+      .get(sessionTokenHash, now) as
+      | {
+          id: string;
+          standard_stream_id: string;
+          auth_generation: number;
+          expires_at: string;
+        }
+      | undefined;
+    return (
+      row && {
+        accountId: row.id,
+        defaultStreamId: row.standard_stream_id,
+        authenticationGeneration: String(row.auth_generation),
+        sessionExpiresAt: row.expires_at,
+      }
+    );
+  }
+
   listStreamsForSession(sessionTokenHash: string, now: string) {
     const session = this.database
       .prepare(

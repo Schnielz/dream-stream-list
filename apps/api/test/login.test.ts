@@ -55,6 +55,75 @@ async function createLoginFixture(): Promise<{
 }
 
 describe('login and opaque cookie sessions', () => {
+  it('returns only valid current session identity without extending or setting cookies', async () => {
+    const fixture = await createLoginFixture();
+    try {
+      const anonymous = await fixture.app.inject({
+        method: 'GET',
+        url: '/v1/auth/session',
+      });
+      expect(anonymous.statusCode).toBe(401);
+      const login = await fixture.app.inject({
+        method: 'POST',
+        url: '/v1/auth/login',
+        headers: { origin: applicationOrigin },
+        payload: { username: account.username, password: account.password },
+      });
+      const cookie = asCookieList(login.headers['set-cookie'])
+        .find((value) => value.startsWith('dream_stream_session='))!
+        .split(';', 1)[0]!;
+      const current = await fixture.app.inject({
+        method: 'GET',
+        url: '/v1/auth/session',
+        headers: { cookie },
+      });
+      expect(current.statusCode).toBe(200);
+      expect(current.json()).toEqual(login.json());
+      expect(current.headers['cache-control']).toBe('no-store');
+      expect(current.headers['set-cookie']).toBeUndefined();
+      const db = new Database(fixture.databasePath);
+      db.prepare('UPDATE sessions SET expires_at = ?').run(
+        '2026-10-26T00:00:00.000Z',
+      );
+      expect(
+        (
+          await fixture.app.inject({
+            method: 'GET',
+            url: '/v1/auth/session',
+            headers: { cookie },
+          })
+        ).statusCode,
+      ).toBe(401);
+      db.prepare('UPDATE sessions SET expires_at = ?').run(
+        '2027-01-24T00:00:00.000Z',
+      );
+      db.prepare('UPDATE sessions SET revoked_at = ?').run(
+        '2026-10-26T00:00:00.000Z',
+      );
+      expect(
+        (
+          await fixture.app.inject({
+            method: 'GET',
+            url: '/v1/auth/session',
+            headers: { cookie },
+          })
+        ).statusCode,
+      ).toBe(401);
+      db.prepare('UPDATE sessions SET revoked_at = NULL').run();
+      db.prepare(
+        'UPDATE users SET auth_generation = auth_generation + 1',
+      ).run();
+      db.close();
+      const stale = await fixture.app.inject({
+        method: 'GET',
+        url: '/v1/auth/session',
+        headers: { cookie },
+      });
+      expect(stale.statusCode).toBe(401);
+    } finally {
+      await fixture.dispose();
+    }
+  });
   it('authenticates case-insensitively and issues no session token in JSON', async () => {
     const fixture = await createLoginFixture();
     try {

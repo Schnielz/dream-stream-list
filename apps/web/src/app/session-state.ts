@@ -8,6 +8,7 @@ import type {
   OnlineResult,
 } from '@dream-stream/contracts';
 import {
+  isAuthResponse,
   isOnlineResult,
   isStreamEntriesResponse,
 } from '@dream-stream/contracts';
@@ -98,6 +99,7 @@ export class SessionState {
   readonly entries = signal<Entry[]>([]);
   readonly selected = signal('');
   readonly busy = signal(false);
+  readonly restoring = signal(false);
   readonly message = signal(
     localStorage.getItem(this.lockKey) !== null
       ? 'Sitzung nicht bestätigt. Lokal gesperrt; bitte Abmeldung erneut versuchen.'
@@ -371,6 +373,7 @@ export class SessionState {
 
   private clear(): void {
     this.generation++;
+    this.restoring.set(false);
     this.draft.set(null);
     this.actionDraft.set(null);
     this.actionPreview.set([]);
@@ -387,8 +390,57 @@ export class SessionState {
     this.entries.set([]);
     this.selected.set('');
   }
+  async restore(): Promise<void> {
+    if (this.busy() || this.locked() || this.account() || this.restoring())
+      return;
+    const generation = this.generation;
+    this.restoring.set(true);
+    this.message.set('Sitzung wird geprüft …');
+    try {
+      const account = await this.api.session();
+      if (!this.current(generation) || this.locked()) return;
+      if (
+        !isAuthResponse(account) ||
+        !Number.isFinite(Date.parse(account.sessionExpiresAt)) ||
+        Date.parse(account.sessionExpiresAt) <= Date.now()
+      )
+        throw new Error('Invalid session identity');
+      this.account.set(account);
+      const result = await this.api.streams();
+      if (!this.current(generation) || this.locked()) return;
+      if (Date.parse(account.sessionExpiresAt) <= Date.now()) {
+        this.clear();
+        this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
+        return;
+      }
+      this.streams.set(result.streams);
+      const stream =
+        result.streams.find(
+          (item) => item.streamId === account.defaultStreamId,
+        ) ?? result.streams[0];
+      if (stream) await this.select(stream.streamId);
+      else this.message.set('');
+    } catch (error) {
+      if (!this.current(generation)) return;
+      if (error instanceof ApiFailure && error.status === 401) {
+        this.clear();
+        this.message.set('');
+      } else if (this.account()) {
+        this.message.set('Streams konnten nicht geladen werden.');
+      } else {
+        this.persistLock(true);
+        this.message.set(
+          'Sitzung nicht bestätigt. Lokal gesperrt; bitte Abmeldung erneut versuchen.',
+        );
+      }
+    } finally {
+      if (generation === this.generation) this.restoring.set(false);
+    }
+  }
+
   async register(credentials: RegisterRequest): Promise<void> {
-    if (this.busy() || this.locked() || this.account()) return;
+    if (this.busy() || this.restoring() || this.locked() || this.account())
+      return;
     this.busy.set(true);
     this.message.set('');
     try {
@@ -405,7 +457,8 @@ export class SessionState {
     }
   }
   async login(credentials: RegisterRequest): Promise<void> {
-    if (this.busy() || this.locked() || this.account()) return;
+    if (this.busy() || this.restoring() || this.locked() || this.account())
+      return;
     this.clear();
     this.persistLock(true);
     this.announce();

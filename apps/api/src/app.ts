@@ -240,6 +240,34 @@ export function buildApp(options: BuildAppOptions) {
     },
   );
 
+  const sessionRoute = getRoute('auth.session');
+  app.get(
+    sessionRoute.path,
+    {
+      schema: {
+        response: { 200: sessionRoute.responseSchema, 401: apiErrorSchema },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      const identity = token
+        ? options.storage.readSessionIdentity(
+            hashSessionToken(token),
+            sessionClock.now().toISOString(),
+          )
+        : undefined;
+      if (!identity)
+        return reply.code(401).send({
+          error: {
+            code: 'UNAUTHENTICATED',
+            message: 'Authentication is required.',
+          },
+        });
+      return reply.send(identity);
+    },
+  );
+
   const streamsRoute = getRoute('streams.list');
   app.get(
     streamsRoute.path,

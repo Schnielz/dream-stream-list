@@ -27,6 +27,132 @@ describe('session lifecycle', () => {
     });
   });
 
+  it('restores a valid session and ignores a response after logout', async () => {
+    let resolve!: (value: typeof auth) => void;
+    const identity = new Promise<typeof auth>((r) => {
+      resolve = r;
+    });
+    const state = setup({
+      session: vi.fn().mockReturnValue(identity),
+      logout: vi.fn().mockResolvedValue({ loggedOut: true }),
+      streams: vi.fn().mockResolvedValue({ streams: [] }),
+    });
+    const restoring = state.restore();
+    await state.logout();
+    resolve(auth);
+    await restoring;
+    expect(state.account()).toBeNull();
+  });
+  it('releases an invalidated pending restore without letting its reply clobber a newer restore', async () => {
+    const pending = () => {
+      let resolve!: (value: {
+        precondition: string;
+        revision: string;
+        orderRevision: string;
+        order: string[];
+        entries: [];
+      }) => void;
+      const promise = new Promise<{
+        precondition: string;
+        revision: string;
+        orderRevision: string;
+        order: string[];
+        entries: [];
+      }>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
+    const oldPage = pending();
+    const newPage = pending();
+    const newerAuth = { ...auth, accountId: 'new' };
+    const login = vi.fn().mockResolvedValue(newerAuth);
+    const entries = vi
+      .fn()
+      .mockReturnValueOnce(oldPage.promise)
+      .mockReturnValueOnce(newPage.promise);
+    const state = setup({
+      session: vi
+        .fn()
+        .mockResolvedValueOnce(auth)
+        .mockResolvedValueOnce(newerAuth),
+      streams: vi
+        .fn()
+        .mockResolvedValueOnce({
+          streams: [
+            { streamId: 's', role: 'owner', revision: '0', orderRevision: '0' },
+          ],
+        })
+        .mockResolvedValueOnce({ streams: [] })
+        .mockResolvedValueOnce({
+          streams: [
+            { streamId: 's', role: 'owner', revision: '0', orderRevision: '0' },
+          ],
+        }),
+      entries,
+      login,
+      logout: vi.fn().mockResolvedValue({ loggedOut: true }),
+    });
+    const oldRestore = state.restore();
+    await vi.waitFor(() => expect(entries).toHaveBeenCalledTimes(1));
+    await state.logout();
+    expect(state.restoring()).toBe(false);
+    expect(state.locked()).toBe(false);
+    expect(state.account()).toBeNull();
+    // Login must be accepted even though the old entries request is still pending.
+    const loginPromise = state.login({ username: 'new', password: 'x' });
+    await vi.waitFor(() => expect(login).toHaveBeenCalledOnce());
+    await loginPromise;
+    expect(state.account()).toEqual(newerAuth);
+    await state.logout();
+    const newRestore = state.restore();
+    await vi.waitFor(() => expect(entries).toHaveBeenCalledTimes(2));
+    oldPage.resolve({
+      precondition: 'old',
+      revision: '0',
+      orderRevision: '0',
+      order: [],
+      entries: [],
+    });
+    await oldRestore;
+    expect(state.restoring()).toBe(true);
+    expect(state.account()).toEqual(newerAuth);
+    expect(state.ready()).toBe(false);
+    newPage.resolve({
+      precondition: 'new',
+      revision: '0',
+      orderRevision: '0',
+      order: [],
+      entries: [],
+    });
+    await newRestore;
+    expect(state.restoring()).toBe(false);
+    expect(state.account()).toEqual(newerAuth);
+    expect(state.ready()).toBe(true);
+  });
+  it('does not restore through an existing ambiguous authentication lock', async () => {
+    localStorage.setItem('dream-stream-session-uncertain', '1');
+    const session = vi.fn().mockResolvedValue(auth);
+    const state = setup({ session });
+    await state.restore();
+    expect(session).not.toHaveBeenCalled();
+    expect(state.locked()).toBe(true);
+  });
+  it('fails closed on an expired identity or failed identity request', async () => {
+    for (const session of [
+      vi.fn().mockResolvedValue({
+        ...auth,
+        sessionExpiresAt: '2000-01-01T00:00:00Z',
+      }),
+      vi.fn().mockRejectedValue(new Error('timeout')),
+    ]) {
+      localStorage.clear();
+      const state = setup({ session });
+      await state.restore();
+      expect(state.account()).toBeNull();
+      expect(state.locked()).toBe(true);
+    }
+  });
   it('allows retry after wrong credentials', async () => {
     const state = setup({
       login: vi.fn().mockRejectedValue(new ApiFailure(401)),

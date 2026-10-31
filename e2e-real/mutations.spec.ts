@@ -398,9 +398,7 @@ test('real API creates, edits, checks, deletes and undoes with reload persistenc
     edited.locator('input[type="checkbox"][aria-label]'),
   ).toBeChecked();
   await page.reload();
-  await page.getByLabel('Benutzername').fill('B2Browser');
-  await page.getByLabel('Passwort').fill('test password');
-  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
   await expect(
     edited.locator('input[type="checkbox"][aria-label]'),
   ).toBeChecked();

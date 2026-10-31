@@ -1,7 +1,7 @@
 <main [attr.data-toolchain-health]="bootstrapStatus">
   <h1>Dream Stream</h1>
   <section aria-label="Konto">
-    @if (!session.account() && !session.locked()) {
+    @if (!session.account() && !session.locked() && !session.restoring()) {
     <form (submit)="$event.preventDefault(); submit('login')">
       <label
         >Benutzername
@@ -31,7 +31,7 @@
         Registrieren
       </button>
     </form>
-    } @if (session.account() || session.locked()) {
+    } @if (session.account() || session.locked() || session.restoring()) {
     <button
       type="button"
       [disabled]="session.busy()"
