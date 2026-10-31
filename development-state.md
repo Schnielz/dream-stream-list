@@ -1,14 +1,14 @@
 # Entwicklungsstand
 
-**Stand:** 31. Oktober 2026 · Releasebasis `main` bei `2ac0e3c45305cfdf8b233b9a51dd50f13742a728` (PR #81). B1–B3 integriert; automatische Veröffentlichung erfolgreich, beide Container laut Betreiber healthy. Keine vollständige V1-Abnahme. Exakte Release-/Deploy-/Imagenachweise, Betreiberangaben und offene Tests: [aktueller Deploymentstand](docs/DEPLOYMENT-STATUS.md).
+**Stand:** 31. Oktober 2026 · Releasebasis `main` bei `2ac0e3c45305cfdf8b233b9a51dd50f13742a728` (PR #81). B1–B3 integriert; automatische Veröffentlichung erfolgreich, beide Container laut Betreiber healthy. **Nils hat V1 am 31. Oktober 2026 ausdrücklich angenommen**. Diese Produktannahme belegt keine noch offenen Geräte- oder Betriebsprüfungen. Exakte Release-/Deploy-/Imagenachweise, Betreiberangaben und offene Tests: [aktueller Deploymentstand](docs/DEPLOYMENT-STATUS.md).
 
 ## Aktuelle Priorität und Freigabe
 
 - Freigegeben ist **Online-V1 vor vollständiger Offline-/Mehrgerätebearbeitung**. Einstieg: [V1-Plan](docs/IMPLEMENTATION-PLAN.md), [V1-Scope/Abnahme](docs/V1-SCOPE.md), [Workflow](docs/WORKTREE-REVIEW-CONVENTIONS.md).
 - B1/B2 und **B3 (PR #73)** sind integriert. Compose/GHCR/Portainer ersetzt den verworfenen Kubernetesansatz; PR #71 wurde ohne Merge geschlossen. PR #81 aktiviert die geprüfte automatische Main-Veröffentlichung; Releaseworkflow `41179221698` ist erfolgreich. Die frühere Deaktivierung ist historisch, kein aktueller Blocker.
 - Nils akzeptierte am 31. Oktober 2026 vor PR #81 die dokumentierten kleinen Restrisiken für fortlaufende/autonome Releases. Tag-/Ref-Races, getrennte Imagepublikationen und Smoke/Publish-Neubau bleiben technische Grenzen; [Recovery](docs/release-recovery.md). Keine daraus abgeleiteten zusätzlichen Host-/DNS-/Proxyrechte.
-- **Priorität B4:** Reload-/Sitzungstest nach dem Update, Ziel-Neustartpersistenz, WAL-konsistentes Backup/isolierter Restore und vollständiger echter Telefon-/V1-Smoke bleiben offen. Betreiberbericht `healthy` und einzelne bisherige Gerätetests ersetzen diese Gates nicht.
-- ADR-17 ist **Accepted**; [ADR-18](docs/adr/ADR-18-online-mutation-results.md) ebenfalls, jeweils nach unabhängigem Review und gezielter Nachprüfung. Entscheidungen und lokale Tests ersetzen keine Produkt-/Betriebsabnahme. Trackeränderungen schließen keine historischen Issues allein durch V1-Teilumfänge.
+- **Offene B4-Nachweise:** Reload-/Sitzungstest nach dem Update, Ziel-Neustartpersistenz, WAL-konsistentes Backup/isolierter Restore und vollständiger echter Telefon-/V1-Smoke bleiben trotz V1-Annahme offen. Betreiberbericht `healthy` und einzelne bisherige Gerätetests ersetzen diese Nachweise nicht.
+- ADR-17 ist **Accepted**; [ADR-18](docs/adr/ADR-18-online-mutation-results.md) ebenfalls, jeweils nach unabhängigem Review und gezielter Nachprüfung. Entscheidungen und lokale Tests ersetzen keine offenen Betriebs-/Gerätenachweise. Trackeränderungen schließen keine historischen Issues allein durch V1-Teilumfänge.
 - Die frühere DSL-001–048-Freigabe bleibt Vollversionsbacklog. [Paketzuordnung](docs/planning/V1-DSL-MAPPING.md) trennt reuse/partial/defer; kein historisches Issue wird allein durch einen V1-Teilumfang geschlossen.
 
 ## Integrierte Produktblöcke und Grenzen

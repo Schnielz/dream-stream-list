@@ -1,6 +1,6 @@
 # Privater Deploymentstand – 31. Oktober 2026
 
-Diese Bestandsaufnahme trennt Repository-/CI-Nachweise von Betreiberangaben. Sie ist keine vollständige V1-Abnahme und keine neue Infrastrukturfreigabe. [Entwicklungsstand](../development-state.md), [Betriebsanleitung](COMPOSE-DEPLOYMENT.md), [Recovery und Restrisiken](release-recovery.md).
+Diese Bestandsaufnahme trennt Repository-/CI-Nachweise von Betreiberangaben. Nils hat V1 am 31. Oktober 2026 ausdrücklich angenommen. Diese Produktannahme belegt keine offenen Geräte- oder Betriebsprüfungen und erteilt keine neue Infrastrukturfreigabe. [Entwicklungsstand](../development-state.md), [Betriebsanleitung](COMPOSE-DEPLOYMENT.md), [Recovery und Restrisiken](release-recovery.md).
 
 ## Verifizierter Release- und Manifeststand
 
@@ -34,20 +34,20 @@ Im bisherigen Betreiber-/Gerätetest berichtet:
 - Registrierung, Login und gespeicherte Einträge wurden zuvor am Ziel getestet. Das belegt weder Ziel-Neustartpersistenz noch den vollständigen Telefon-Smoke.
 - Login nach Reload war zuvor defekt. PR [#77](https://github.com/Schnielz/dream-stream-list/pull/77) ist seit dem 31. Oktober 2026 um 00:53:10 UTC gemergt (`fd600b27a524684e5601135a27c6fa0eff14a79d`) und im Release enthalten. **Ein erneuter erfolgreicher Reload-/Sitzungstest nach diesem Update ist noch nicht bestätigt.**
 
-## Freigabe, Restrisiken und offene Gates
+## Freigabe, Restrisiken und offene Nachweise
 
-Nils akzeptierte am 31. Oktober 2026 vor Integration von PR #81 die dokumentierten kleinen Restrisiken für fortlaufende/autonome Releases. Die frühere reine Bootstrap-Akzeptanz ist damit nicht mehr der aktuelle Freigabestand. Das beseitigt keine technischen Risiken und ersetzt keine Produktabnahme:
+Nils akzeptierte am 31. Oktober 2026 vor Integration von PR #81 die dokumentierten kleinen Restrisiken für fortlaufende/autonome Releases. Die ausdrückliche V1-Annahme ist davon zu unterscheiden. Beide beseitigen keine technischen Risiken und belegen keine offenen Prüfungen:
 
 - Tagprüfung und Push sind nicht atomar; andere Registrywriter können dazwischen schreiben. Die Workflow-Concurrency schützt nicht vor externen Writern.
 - Web/API und ihre `stable`-Tags werden getrennt publiziert. Teilpublish, veraltete/gemischte Tags und blockierte Wiederholungen bleiben möglich; Deploy verwendet ausschließlich das Digestpaar.
 - Prüfungen von `main` und Update von `deploy` sind nicht atomar gekoppelt. Die Publishwarteschlange ist begrenzt; [Recovery](release-recovery.md) statt blindem Retry.
 - Branchschutz, Paketprivatsphäre und minimale Controller-/Registryrechte nicht aus einem grünen Lauf ableiten. Vorherige Befunde und Betriebsanforderungen stehen in der [Compose-Anleitung](COMPOSE-DEPLOYMENT.md).
 
-Für V1-B4 / [V1-AC-08/09](V1-SCOPE.md) bleiben ausdrücklich offen:
+Für V1-B4 / [V1-AC-08/09](V1-SCOPE.md) bleiben die folgenden Nachweise als zukünftige Arbeit offen; sie sind kein globaler Blocker der ausgesprochenen V1-Annahme:
 
 1. Reload-/Sitzungswiederherstellung am aktualisierten privaten Ziel bestätigen; danach vollständigen V1-Produkt-Smoke durchführen.
 2. Gespeicherte Daten über kontrollierten Ziel-Neustart/Neuerstellung mit demselben Volume nachweisen; `healthy` allein genügt nicht.
 3. WAL-konsistentes Backup und isolierten Restore in ein anderes Volume real prüfen, einschließlich Kontentrennung und Ablehnung alter Write-Tokens. Kein Datenrollback durch Imagewechsel.
 4. Vollständigen echten Galaxy-S25-/Vivaldi-/Gboard-Smoke ausführen: Login, Eingabe, Checkbox, Überschrift, Delete/Undo, Drag, Suche, Reload, Netzverlust/Recovery und Logout. Der bisherige sichere private Tab ist nur ein Teilnachweis.
 
-Keine vollständige V1- oder Offline-/Mehrgeräteabnahme. Historische Vorbereitungs- und B2/B3-Handoffs bleiben Nachweise ihrer jeweiligen Quellstände, nicht Behauptungen über den heutigen Betrieb. Diese Aktualisierung betrifft Repositorydokumente; ein Notion-Abgleich ist nicht nachgewiesen.
+Die V1-Annahme ist keine Offline-/Mehrgeräteabnahme und kein Nachweis der oben offenen Tests. Historische Vorbereitungs- und B2/B3-Handoffs bleiben Nachweise ihrer jeweiligen Quellstände, nicht Behauptungen über den heutigen Betrieb. Diese Aktualisierung betrifft Repositorydokumente; ein Notion-Abgleich ist nicht nachgewiesen.

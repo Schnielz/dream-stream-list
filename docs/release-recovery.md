@@ -1,6 +1,6 @@
 # Release failure recovery and remaining publication risks
 
-**Status, October 31, 2026:** ongoing automatic publication is enabled by merged PR #81; release run `41179221698` succeeded. The owner accepted the documented small residual risks for ongoing/autonomous releases on October 31, 2026, before that merge, not just for bootstrap. This is not a claim that the races below are eliminated or that V1 acceptance is complete. Exact source/deploy/digest evidence and the operator-reported healthy state are in [current deployment status](DEPLOYMENT-STATUS.md).
+**Status, October 31, 2026:** ongoing automatic publication is enabled by merged PR #81; release run `41179221698` succeeded. The owner accepted the documented small residual risks for ongoing/autonomous releases on October 31, 2026, before that merge, not just for bootstrap. This is distinct from the owner's explicit Online-V1 acceptance on October 31, 2026; neither eliminates the races below or proves the outstanding device and operational checks. Exact source/deploy/digest evidence and the operator-reported healthy state are in [current deployment status](DEPLOYMENT-STATUS.md).
 
 A failed or cancelled run may have published either or both commit tags, may have moved one or both `stable` tags, or may have updated `deploy` despite a lost response. The immutable-tag guard intentionally refuses a rerun if either commit tag exists or its absence cannot be proven. Never delete, retag, overwrite, or infer equivalence from a tag name or an unverified digest to make a rerun pass. Do not bypass the guard.
 
