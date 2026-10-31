@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 from scripts import backup_snapshot
@@ -24,6 +25,96 @@ def app_schema(db):
 
 
 class BackupSnapshotTest(unittest.TestCase):
+    def test_lock_deadline_is_per_contiguous_contention_period(self):
+        with mock.patch.object(backup_snapshot.time, 'monotonic') as clock:
+            check = backup_snapshot.lock_progress_callback()
+            clock.return_value = 100.0
+            check(sqlite3.SQLITE_OK, 10, 20)
+            clock.return_value = 110.0  # progress may exceed the lock budget
+            check(sqlite3.SQLITE_OK, 9, 20)
+            for status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                with self.subTest(status=status):
+                    clock.return_value = 111.0
+                    check(status, 9, 20)
+                    clock.return_value = 112.999
+                    check(status, 9, 20)
+                    clock.return_value = 113.0
+                    with self.assertRaises(backup_snapshot.SnapshotLockTimeout):
+                        check(status, 9, 20)
+                    clock.return_value = 114.0
+                    check(sqlite3.SQLITE_OK, 8, 20)  # progress resets the budget
+
+    def test_non_lock_status_never_becomes_lock_timeout(self):
+        with mock.patch.object(backup_snapshot.time, 'monotonic') as clock:
+            check = backup_snapshot.lock_progress_callback()
+            clock.return_value = 10.0
+            check(sqlite3.SQLITE_BUSY, 1, 2)
+            clock.return_value = 100.0
+            check(sqlite3.SQLITE_ERROR, 1, 2)
+            check(sqlite3.SQLITE_DONE, 0, 2)
+
+    def test_exclusive_lock_fails_with_no_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+            before = source.read_bytes()
+            with closing(sqlite3.connect(source)) as locker:
+                locker.execute('BEGIN EXCLUSIVE')
+                try:
+                    try:
+                        started = time.monotonic()
+                        result = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)],
+                                                capture_output=True, timeout=7)
+                        elapsed = time.monotonic() - started
+                        # 1.5 s permits interpreter startup, SQLite retry cadence and
+                        # ordinary scheduler delay; it is not a hard real-time bound.
+                        self.assertGreaterEqual(elapsed, backup_snapshot.LOCK_WAIT_SECONDS)
+                        self.assertLess(elapsed, backup_snapshot.LOCK_WAIT_SECONDS + 1.5,
+                                        f'lock wait took {elapsed:.3f}s')
+                    except subprocess.TimeoutExpired:
+                        self.fail('snapshot did not stop while source remained exclusively locked')
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b'SnapshotLockTimeout', result.stderr)
+                    self.assertFalse(target.exists())
+                    self.assertEqual(list(root.glob('.snapshot-*')), [])
+                finally:
+                    locker.rollback()
+            self.assertEqual(source.read_bytes(), before)
+
+    def test_lock_released_before_deadline_publishes_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+            before = source.read_bytes()
+            with closing(sqlite3.connect(source)) as locker:
+                locker.execute('BEGIN EXCLUSIVE')
+                process = subprocess.Popen([sys.executable, str(SCRIPT), str(source), str(target)],
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                try:
+                    end = time.monotonic() + 1
+                    while not list(root.glob('.snapshot-*')) and time.monotonic() < end:
+                        time.sleep(0.01)
+                    self.assertTrue(list(root.glob('.snapshot-*')), 'snapshot never started')
+                    time.sleep(0.15)
+                    self.assertIsNone(process.poll())
+                    locker.rollback()
+                    _, stderr = process.communicate(timeout=7)
+                    self.assertEqual(process.returncode, 0, stderr)
+                finally:
+                    locker.rollback()
+                    if process.poll() is None:
+                        process.kill()
+                    process.communicate()
+            self.assertEqual(source.read_bytes(), before)
+            self.assertEqual(list(root.glob('.snapshot-*')), [])
+            with closing(sqlite3.connect(target)) as db:
+                self.assertEqual(db.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+                backup_snapshot.validate_app_schema(db)
+
     def test_copies_live_wal_and_never_overwrites(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = pathlib.Path(tmp) / 'source.sqlite'

@@ -15,10 +15,39 @@ import re
 import sqlite3
 import sys
 import tempfile
+import time
 from contextlib import closing
 
 
 STORAGE = Path(__file__).resolve().parent.parent / 'apps/api/src/storage/index.ts'
+LOCK_WAIT_SECONDS = 2.0
+LOCK_RETRY_SECONDS = 0.05
+
+
+class SnapshotLockTimeout(TimeoutError):
+    """SQLite reported lock contention after the snapshot retry deadline."""
+
+
+def lock_progress_callback():
+    """Limit each uninterrupted run of lock statuses, not total backup time.
+
+    The clock starts at the first observed lock status and resets on progress.
+    SQLite calls and scheduling can extend elapsed wall time beyond this budget.
+    """
+    lock_started = None
+
+    def check_lock(status: int, remaining: int, total: int) -> None:
+        nonlocal lock_started
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            now = time.monotonic()
+            if lock_started is None:
+                lock_started = now
+            elif now - lock_started >= LOCK_WAIT_SECONDS:
+                raise SnapshotLockTimeout('source remained locked during snapshot')
+        else:
+            lock_started = None
+
+    return check_lock
 
 
 def validate_app_schema(db: sqlite3.Connection) -> None:
@@ -65,9 +94,10 @@ def snapshot(source: Path, destination: Path) -> None:
     fd, temporary = tempfile.mkstemp(prefix='.snapshot-', dir=destination.parent)
     os.close(fd)
     try:
-        with closing(sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True)) as src:
+        with closing(sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True,
+                                     timeout=LOCK_RETRY_SECONDS)) as src:
             with closing(sqlite3.connect(temporary)) as dst:
-                src.backup(dst)
+                src.backup(dst, pages=128, progress=lock_progress_callback(), sleep=LOCK_RETRY_SECONDS)
                 if dst.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
                     raise ValueError('snapshot integrity check failed')
                 validate_app_schema(dst)
