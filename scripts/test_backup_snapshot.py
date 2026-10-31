@@ -246,6 +246,21 @@ class BackupSnapshotTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(target.exists())
 
+    def test_file_fsync_failure_prevents_publication_and_cleans_temporary_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'out.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+            before = source.read_bytes()
+            with mock.patch.object(backup_snapshot.os, 'fsync', side_effect=OSError('file fsync failed')) as fsync:
+                with self.assertRaisesRegex(OSError, 'file fsync failed'):
+                    backup_snapshot.snapshot(source, target)
+            fsync.assert_called_once()
+            self.assertFalse(target.exists())
+            self.assertEqual(list(root.glob('.snapshot-*')), [])
+            self.assertEqual(source.read_bytes(), before)
+
     def test_directory_fsync_failure_leaves_published_file_and_no_temp(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, target = pathlib.Path(tmp) / 'source.sqlite', pathlib.Path(tmp) / 'out.sqlite'
