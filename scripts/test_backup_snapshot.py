@@ -255,6 +255,28 @@ backup_snapshot.snapshot(Path(sys.argv[1]), Path(sys.argv[2]))
             self.assertEqual(target.read_bytes(), sentinel)
             self.assertEqual(list(root.glob('.snapshot-*')), [])
 
+    def test_integrity_failure_does_not_publish_or_modify_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+                # Preserve the exact application schema while creating real invalid data.
+                db.execute('PRAGMA ignore_check_constraints=ON')
+                db.execute("INSERT INTO users (id, username, username_normalized, password_hash, created_at) "
+                           "VALUES ('synthetic', '', 'synthetic', 'synthetic', 'synthetic')")
+                db.commit()
+                db.execute('PRAGMA ignore_check_constraints=OFF')
+                self.assertNotEqual(db.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+                backup_snapshot.validate_app_schema(db)
+            before = source.read_bytes()
+            result = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b'ValueError', result.stderr)
+            self.assertFalse(target.exists())
+            self.assertEqual(list(root.glob('.snapshot-*')), [])
+            self.assertEqual(source.read_bytes(), before)
+
     def test_rejects_empty_and_foreign_databases(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
