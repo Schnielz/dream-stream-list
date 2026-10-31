@@ -236,6 +236,48 @@ describe('SQLite storage migrations', () => {
     }
   });
 
+  it.each(['foreign', 'contaminated'])(
+    'rejects a %s database containing sqliteXforeign without modifying it',
+    (kind) => {
+      const { directory, databasePath } = createTemporaryDatabasePath();
+      try {
+        if (kind === 'contaminated') {
+          openStorage({ databasePath }).close();
+        }
+        const database = new Database(databasePath);
+        try {
+          expect(
+            database.pragma('journal_mode = DELETE', { simple: true }),
+          ).toBe('delete');
+          database.exec('CREATE TABLE sqliteXforeign (value TEXT)');
+          database.exec("INSERT INTO sqliteXforeign VALUES ('preserve')");
+        } finally {
+          database.close();
+        }
+
+        expect(() => openStorage({ databasePath })).toThrow(
+          kind === 'foreign'
+            ? /without Dream Stream schema metadata/i
+            : /foreign|incompatible/i,
+        );
+
+        const reopened = new Database(databasePath);
+        try {
+          expect(reopened.pragma('journal_mode', { simple: true })).toBe(
+            'delete',
+          );
+          expect(
+            reopened.prepare('SELECT value FROM sqliteXforeign').all(),
+          ).toEqual([{ value: 'preserve' }]);
+        } finally {
+          reopened.close();
+        }
+      } finally {
+        removeTemporaryDatabase(directory);
+      }
+    },
+  );
+
   it('rejects a foreign nonempty database before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     try {

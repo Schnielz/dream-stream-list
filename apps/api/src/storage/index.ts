@@ -796,7 +796,7 @@ function readUserDefinedSchemaObjects(
       .prepare(
         `SELECT type, name, tbl_name AS tableName, sql
          FROM sqlite_master
-         WHERE name NOT LIKE 'sqlite_%'
+         WHERE name NOT LIKE 'sqlite!_%' ESCAPE '!'
          ORDER BY type, name`,
       )
       .all();
@@ -1161,7 +1161,7 @@ function databaseIsNotEmpty(database: DatabaseConnection): boolean {
   return (
     database
       .prepare(
-        "SELECT 1 AS present FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1",
+        "SELECT 1 AS present FROM sqlite_master WHERE name NOT LIKE 'sqlite!_%' ESCAPE '!' LIMIT 1",
       )
       .get() !== undefined
   );
