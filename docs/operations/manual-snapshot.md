@@ -6,7 +6,7 @@ Dieses Werkzeug ist ein lokaler Prototyp, kein freigegebener Betriebs- oder Rest
 
 - Python 3 mit Standardbibliothek `sqlite3` und einer funktionsfähigen SQLite-Bibliothek, die die benötigten Migrationen und die Backup-API unterstützt. Keine zusätzlichen Python-Pakete sind erforderlich.
 - Berechtigter Zugriff von der ausführenden Umgebung auf die echte SQLite-Datenbank **und deren Verzeichnis und WAL-/SHM-Dateien**, falls vorhanden. SQLite öffnet die Quelle read-only, kann aber WAL-Sidecars benötigen oder anlegen; entsprechende Lese-/Schreibrechte im Quellverzeichnis können erforderlich sein. Keine einzelne Datenbankdatei einer laufenden WAL-Datenbank separat kopieren.
-- Ein bereits vorhandenes, freigegebenes und geschütztes Zielverzeichnis mit ausreichendem Speicherplatz, außerhalb des aktiven Datenbank-Volumes. Der Zielname darf noch nicht existieren. Dateierstellung, Hardlinks und `fsync` für Datei und Verzeichnis müssen auf dem Ziel-Dateisystem funktionieren; die Haltbarkeit hängt zusätzlich von dessen tatsächlichen Garantien ab.
+- Ein bereits vorhandenes, freigegebenes und geschütztes Zielverzeichnis mit ausreichendem Speicherplatz, außerhalb des aktiven Datenbank-Volumes. Der Zielname darf noch nicht existieren; die Sidecar-Namen der Quelldatenbank (`-wal`, `-shm`, `-journal`) werden auch dann abgelehnt, wenn sie gerade fehlen. Diese Prüfung ersetzt nicht die Pflicht, ein separates Zielverzeichnis zu wählen: Sidecars anderer Datenbanken werden nicht erkannt. Dateierstellung, Hardlinks und `fsync` für Datei und Verzeichnis müssen auf dem Ziel-Dateisystem funktionieren; die Haltbarkeit hängt zusätzlich von dessen tatsächlichen Garantien ab.
 
 Im passenden Checkout mit ausdrücklich geprüften Pfaden ausführen:
 

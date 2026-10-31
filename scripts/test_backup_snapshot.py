@@ -121,6 +121,25 @@ class BackupSnapshotTest(unittest.TestCase):
                     db.execute('SELECT 1')
             self.assertEqual(list(pathlib.Path(tmp).glob('.snapshot-*')), [])
 
+    def test_rejects_source_sidecar_names_even_when_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / 'source.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+            before = source.read_bytes()
+            alias = pathlib.Path(tmp) / 'alias'
+            alias.symlink_to(pathlib.Path(tmp), target_is_directory=True)
+            source_alias = pathlib.Path(tmp) / 'source-alias.sqlite'
+            source_alias.symlink_to(source)
+            for suffix in ('-wal', '-shm', '-journal'):
+                target = pathlib.Path(str(source) + suffix)
+                self.assertFalse(target.exists())
+                for input_path, output_path in ((source, target), (source_alias, alias / target.name)):
+                    result = subprocess.run([sys.executable, str(SCRIPT), str(input_path), str(output_path)], capture_output=True)
+                    self.assertNotEqual(result.returncode, 0, suffix)
+                    self.assertFalse(target.exists())
+                    self.assertEqual(source.read_bytes(), before)
+
     def test_missing_source_does_not_create_a_database_or_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = pathlib.Path(tmp) / 'missing.sqlite'

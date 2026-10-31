@@ -49,6 +49,11 @@ def snapshot(source: Path, destination: Path) -> None:
         raise ValueError('source must be an existing regular file')
     if destination.exists() or destination.is_symlink():
         raise FileExistsError('destination already exists')
+    resolved_source = source.resolve()
+    resolved_destination = destination.resolve()
+    if any(resolved_destination == Path(str(resolved_source) + suffix)
+           for suffix in ('-wal', '-shm', '-journal')):
+        raise ValueError('destination must not be a source SQLite sidecar')
     fd, temporary = tempfile.mkstemp(prefix='.snapshot-', dir=destination.parent)
     os.close(fd)
     try:
