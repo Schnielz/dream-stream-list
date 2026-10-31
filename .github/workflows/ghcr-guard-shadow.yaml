@@ -1,0 +1,115 @@
+name: Read-only GHCR guard shadow
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  shadow:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'Schnielz/dream-stream-list' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      # Same requested scopes as publish; this workflow itself only performs GETs.
+      contents: write
+      packages: write
+      actions: read
+    steps:
+      - name: Verify and exercise reviewed guard
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +x
+          python3 -I - <<'PY'
+          import contextlib
+          import hashlib
+          import http.client
+          import io
+          import json
+          import os
+          import re
+          import secrets
+
+          os.environ.pop('SSLKEYLOGFILE', None)
+          EXPECTED = 'f72fc2b2d183024d922b2fa243f9deef3e597378a0dbf42d4c992e2814c53285'
+          ANCHOR = 'dcdf1340f9b9533a11867b3e95f01944089f9ef8'
+
+          def fetch(path, token):
+              connection = http.client.HTTPSConnection('api.github.com', timeout=15)
+              try:
+                  connection.request('GET', path, headers={
+                      'Authorization': 'Bearer ' + token,
+                      'User-Agent': 'ghcr-guard-shadow',
+                      'Accept': 'application/vnd.github.raw+json'})
+                  response = connection.getresponse()
+                  data = response.read(65537)
+                  if response.status != 200 or len(data) > 65536:
+                      raise ValueError('github response')
+                  return data
+              finally:
+                  connection.close()
+
+          def main():
+              sha = os.environ.get('GITHUB_SHA', '')
+              if (os.environ.get('GITHUB_EVENT_NAME') != 'workflow_dispatch'
+                      or os.environ.get('GITHUB_REF') != 'refs/heads/main'
+                      or os.environ.get('GITHUB_REPOSITORY') != 'Schnielz/dream-stream-list'
+                      or not re.fullmatch('[0-9a-f]{40}', sha)):
+                  raise ValueError('context')
+              token = os.environ.pop('GITHUB_TOKEN')
+              if not token or any(c in token for c in '\r\n'):
+                  raise ValueError('token')
+              repo = '/repos/Schnielz/dream-stream-list'
+              main_ref = json.loads(fetch(repo + '/git/ref/heads/main', token))
+              if main_ref['object']['sha'] != sha:
+                  raise ValueError('main')
+              guard = fetch(repo + '/contents/scripts/guard-release-tags.py?ref=' + sha, token)
+              if hashlib.sha256(guard).hexdigest() != EXPECTED:
+                  raise ValueError('guard hash')
+              compiled = compile(guard, '<verified guard>', 'exec')
+              web = '/v2/schnielz/dream-stream-list/manifests/sha-' + ANCHOR
+              api = '/v2/schnielz/dream-stream-list-api/manifests/sha-' + ANCHOR
+              for mode in ('missing', 'web', 'api'):
+                  namespace = {'__name__': 'verified_guard'}
+                  exec(compiled, namespace)
+                  original_get = namespace['get']
+                  calls = []
+                  def observed_get(path, headers):
+                      status, body = original_get(path, headers)
+                      calls.append((path, status))
+                      # To reach the API candidate, let the web candidate pass only
+                      # after its real 200 was observed. No registry write occurs.
+                      if mode == 'api' and path == web and sum(p == web for p, _ in calls) == 2:
+                          if type(status) is not int or status != 200:
+                              raise ValueError('web candidate not present')
+                          return 404, b'{"errors":[{"code":"MANIFEST_UNKNOWN"}]}'
+                      return status, body
+                  namespace['get'] = observed_get
+                  os.environ['GITHUB_TOKEN'] = token
+                  os.environ['GITHUB_SHA'] = secrets.token_hex(20) if mode == 'missing' else ANCHOR
+                  error = None
+                  with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                      try:
+                          namespace['main']()
+                      except BaseException as exc:
+                          error = exc
+                  manifests = [(p, s) for p, s in calls if '/manifests/' in p]
+                  if mode == 'missing':
+                      if error is not None or len(manifests) != 4:
+                          raise ValueError('missing tag inconclusive')
+                  else:
+                      expected_paths = [web, web] if mode == 'web' else [web, web, api, api]
+                      if (type(error) is not ValueError or str(error) != 'tag exists or is unverifiable'
+                              or [p for p, _ in manifests] != expected_paths
+                              or any(type(s) is not int or s != 200 for _, s in manifests)):
+                          raise ValueError('existing tag inconclusive')
+              print('Verified missing tags and each existing tag; API case uses a synthetic web absence after a real 200.')
+
+          try:
+              main()
+          except BaseException:
+              print('Shadow failed or inconclusive; no response details displayed.')
+              raise SystemExit(1) from None
+          PY
