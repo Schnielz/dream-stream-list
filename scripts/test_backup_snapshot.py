@@ -187,6 +187,25 @@ class BackupSnapshotTest(unittest.TestCase):
                 self.assertNotEqual(again.returncode, 0)
                 self.assertEqual(target.read_bytes(), before)
 
+    def test_publication_collision_preserves_new_destination_and_cleans_temporary_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+            original_link = backup_snapshot.os.link
+            sentinel = b'existing backup'
+
+            def collide(temporary, destination):
+                target.write_bytes(sentinel)  # Appears after the initial existence check.
+                original_link(temporary, destination)
+
+            with mock.patch.object(backup_snapshot.os, 'link', side_effect=collide):
+                with self.assertRaises(FileExistsError):
+                    backup_snapshot.snapshot(source, target)
+            self.assertEqual(target.read_bytes(), sentinel)
+            self.assertEqual(list(root.glob('.snapshot-*')), [])
+
     def test_rejects_empty_and_foreign_databases(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
