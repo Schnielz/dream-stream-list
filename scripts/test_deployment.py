@@ -47,6 +47,79 @@ class DeploymentTests(unittest.TestCase):
                 updater.update_file(ROOT / "ops/compose.production.yaml", destination, WEB, "invalid")
             self.assertEqual(destination.read_text(), "untouched")
 
+    def test_deployed_manifest_drift_fails_without_overwriting_hardening(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "compose.yaml"
+            hardened = updater.replace_image_digests(self.source, WEB, API) + "\n# administrator hardening\n"
+            destination.write_text(hardened)
+            with self.assertRaises(ValueError):
+                updater.update_deployed_file(ROOT / "ops/compose.production.yaml", destination, WEB, API)
+            self.assertEqual(destination.read_text(), hardened)
+
+    def test_deployed_manifest_matching_template_updates_only_digests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "compose.yaml"
+            old = updater.replace_image_digests(self.source, WEB, API)
+            destination.write_text(old)
+            new_web, new_api = "sha256:" + "c" * 64, "sha256:" + "d" * 64
+            updater.update_deployed_file(ROOT / "ops/compose.production.yaml", destination, new_web, new_api)
+            self.assertEqual(destination.read_text(), old.replace(WEB, new_web).replace(API, new_api))
+
+    def test_deployed_manifest_symlinks_are_rejected_without_modifying_targets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            deployed = updater.replace_image_digests(self.source, WEB, API)
+            for ancestor_link in (False, True):
+                with self.subTest(ancestor_link=ancestor_link):
+                    case = root / str(ancestor_link)
+                    case.mkdir()
+                    outside = case / "outside"
+                    outside.mkdir()
+                    target = outside / "compose.production.yaml"
+                    target.write_text(deployed)
+                    ops = case / "ops"
+                    if ancestor_link:
+                        ops.symlink_to(outside, target_is_directory=True)
+                    else:
+                        ops.mkdir()
+                        (ops / target.name).symlink_to(target)
+                    destination = ops / target.name
+                    for digests in ((WEB, API), ("sha256:" + "c" * 64, API)):
+                        with self.assertRaises((ValueError, OSError)):
+                            updater.update_deployed_file(ROOT / "ops/compose.production.yaml", destination, *digests)
+                        self.assertEqual(target.read_text(), deployed)
+                        self.assertEqual(sorted(p.name for p in outside.iterdir()), [target.name])
+
+    def test_each_image_push_immediately_follows_main_recheck(self):
+        workflow = (ROOT / ".github/workflows/container.yaml").read_text()
+        for name in ("Publish web tags", "Publish API tags"):
+            preceding = workflow.split("      - name: " + name, 1)[0]
+            last_step = preceding.rsplit("      - name:", 1)[-1]
+            self.assertIn('bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"', last_step)
+        self.assertIn('scripts/update-deployment-compose.py --deployed', workflow)
+
+    def test_workflow_checks_deployment_git_mode_before_update(self):
+        workflow = (ROOT / ".github/workflows/container.yaml").read_text()
+        update_step = workflow.split("      - name: Update deployment branch", 1)[1]
+        self.assertIn('git -C "$DEPLOY_WORKTREE" ls-files --stage -- ops/compose.production.yaml', update_step)
+        self.assertLess(update_step.index('ls-files --stage'), update_step.index('scripts/update-deployment-compose.py --deployed'))
+        self.assertIn('100644', update_step.split('scripts/update-deployment-compose.py --deployed', 1)[0])
+
+    def test_missing_deployed_manifest_never_creates_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "missing.yaml"
+            with self.assertRaises(OSError):
+                updater.update_deployed_file(ROOT / "ops/compose.production.yaml", destination, WEB, API)
+            self.assertFalse(destination.exists())
+
+    def test_deployed_placeholder_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "compose.yaml"
+            destination.write_text(self.source)
+            with self.assertRaises(ValueError):
+                updater.update_deployed_file(ROOT / "ops/compose.production.yaml", destination, WEB, API)
+            self.assertEqual(destination.read_text(), self.source)
+
     def test_only_web_has_a_publishable_edge_network(self):
         # An internal-only endpoint does not exercise the intended host-port path.
         web, api = self.source.split('\n  api:\n', 1)
@@ -95,7 +168,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn("reviewedMainSHA", workflow)
         self.assertIn("needs: [validate, build-arm64]", workflow)
         self.assertLess(workflow.index("name: Release preflight"), workflow.index("uses: docker/login-action@"))
-        self.assertEqual(workflow.count('bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"'), 3)
+        self.assertEqual(workflow.count('bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"'), 4)
         self.assertIn('bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"\n          gh api --method PATCH', workflow)
         self.assertIn("WEB_IMAGE_DIGEST: ${{ steps.publish_web.outputs.digest }}", workflow)
         self.assertIn("API_IMAGE_DIGEST: ${{ steps.publish_api.outputs.digest }}", workflow)

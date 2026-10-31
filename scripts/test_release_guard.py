@@ -61,4 +61,11 @@ class GuardTests(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertEqual(calls, [])
 
+    def test_workflow_runs_tests_and_guard_before_publish(self):
+        text = (ROOT / '.github/workflows/container.yaml').read_text()
+        self.assertIn('test_release_guard.py', text)
+        self.assertNotIn('name: Publication disabled', text)
+        self.assertLess(text.index('name: Refuse existing or unverifiable commit tags'), text.index('name: Publish web tags'))
+        self.assertIn('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', text)
+
 if __name__ == '__main__': unittest.main()

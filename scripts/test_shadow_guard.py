@@ -75,13 +75,12 @@ class ShadowTests(unittest.TestCase):
     def test_auth_failure_is_inconclusive(self):
         self.assertNotEqual(self.execute(auth_status=401)[0], 0)
 
-    def test_publication_stays_disabled_and_shadow_is_read_only(self):
+    def test_shadow_is_read_only_and_pins_guard(self):
         text = WORKFLOW.read_text()
         self.assertNotIn('checkout', text.lower())
         self.assertIn('packages: write', text)
         self.assertIn('contents: write', text)
         self.assertIn('actions: read', text)
-        self.assertIn('name: Publication disabled', (ROOT / '.github/workflows/container.yaml').read_text())
         self.assertIn(hashlib.sha256(GUARD).hexdigest(), text)
 
 if __name__ == '__main__': unittest.main()
