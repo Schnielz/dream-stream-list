@@ -1,5 +1,7 @@
 import pathlib
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import sqlite3
 import subprocess
@@ -114,6 +116,57 @@ class BackupSnapshotTest(unittest.TestCase):
             with closing(sqlite3.connect(target)) as db:
                 self.assertEqual(db.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
                 backup_snapshot.validate_app_schema(db)
+
+    def test_snapshot_remains_coherent_when_wal_commit_interrupts_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as keeper:
+                self.assertEqual(keeper.execute('PRAGMA journal_mode=WAL').fetchone(), ('wal',))
+                keeper.execute('PRAGMA wal_autocheckpoint=0')
+                app_schema(keeper)
+                # Force multiple 128-page backup steps without changing the schema.
+                old_value = 'a' * 1048576
+                new_value = 'b' * 1048576
+                keeper.execute('UPDATE schema_meta SET protocol_version=?, sync_epoch=?', (old_value, 'old'))
+                keeper.commit()
+                self.assertGreater(keeper.execute('PRAGMA page_count').fetchone()[0], 128)
+                start_write = threading.Event()
+                original_callback = backup_snapshot.lock_progress_callback
+                steps = []
+
+                def writer():
+                    if not start_write.wait(5):
+                        raise TimeoutError('backup did not make an intermediate step')
+                    with closing(sqlite3.connect(source, timeout=5)) as db:
+                        db.execute('UPDATE schema_meta SET protocol_version=?, sync_epoch=?', (new_value, 'new'))
+                        db.commit()
+
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    future = executor.submit(writer)
+
+                    def callback_factory():
+                        check_lock = original_callback()
+
+                        def progress(status, remaining, total):
+                            check_lock(status, remaining, total)
+                            if status == sqlite3.SQLITE_OK and remaining and not steps:
+                                steps.append((remaining, total))
+                                start_write.set()
+                                future.result(timeout=5)  # committed before backup resumes
+
+                        return progress
+
+                    with mock.patch.object(backup_snapshot, 'lock_progress_callback', callback_factory):
+                        backup_snapshot.snapshot(source, target)
+                    future.result(timeout=5)
+                self.assertEqual(len(steps), 1)
+                with closing(sqlite3.connect(target)) as copy:
+                    self.assertEqual(copy.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+                    backup_snapshot.validate_app_schema(copy)
+                    self.assertEqual(copy.execute('SELECT protocol_version, sync_epoch FROM schema_meta').fetchone(),
+                                     (new_value, 'new'))
+            self.assertEqual(list(root.glob('.snapshot-*')), [])
 
     def test_copies_live_wal_and_never_overwrites(self):
         with tempfile.TemporaryDirectory() as tmp:
