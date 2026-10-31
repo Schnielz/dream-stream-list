@@ -140,6 +140,31 @@ class BackupSnapshotTest(unittest.TestCase):
                     self.assertFalse(target.exists())
                     self.assertEqual(source.read_bytes(), before)
 
+    def test_rejects_existing_destination_sidecars_without_modifying_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source = root / 'source.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+            for suffix in ('-wal', '-shm', '-journal'):
+                for kind in ('file', 'dangling-symlink'):
+                    with self.subTest(suffix=suffix, kind=kind):
+                        target = root / f'out{suffix}-{kind}.sqlite'
+                        sidecar = pathlib.Path(str(target) + suffix)
+                        if kind == 'file':
+                            sidecar.write_bytes(b'old data')
+                        else:
+                            sidecar.symlink_to('missing')
+                        result = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
+                        self.assertNotEqual(result.returncode, 0, result.stderr)
+                        self.assertFalse(target.exists())
+                        if kind == 'file':
+                            self.assertEqual(sidecar.read_bytes(), b'old data')
+                        else:
+                            self.assertTrue(sidecar.is_symlink())
+                        self.assertEqual(list(root.glob('.snapshot-*')), [])
+                        sidecar.unlink()
+
     def test_missing_source_does_not_create_a_database_or_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = pathlib.Path(tmp) / 'missing.sqlite'

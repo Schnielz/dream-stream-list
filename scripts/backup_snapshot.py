@@ -45,10 +45,18 @@ def validate_app_schema(db: sqlite3.Connection) -> None:
 
 
 def snapshot(source: Path, destination: Path) -> None:
+    """Caller must exclusively control destination and its sidecar namespace."""
     if not source.is_file():
         raise ValueError('source must be an existing regular file')
     if destination.exists() or destination.is_symlink():
         raise FileExistsError('destination already exists')
+    for suffix in ('-wal', '-shm', '-journal'):
+        sidecar = Path(str(destination) + suffix)
+        try:
+            sidecar.lstat()
+        except FileNotFoundError:
+            continue
+        raise FileExistsError('destination SQLite sidecar already exists')
     resolved_source = source.resolve()
     resolved_destination = destination.resolve()
     if any(resolved_destination == Path(str(resolved_source) + suffix)
