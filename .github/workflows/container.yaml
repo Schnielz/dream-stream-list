@@ -28,6 +28,7 @@ jobs:
       - run: npm run test:e2e:real
       - run: python3 -m unittest discover -s scripts -p test_deployment.py
       - run: python3 -m unittest discover -s scripts -p test_bootstrap.py
+      - run: python3 -m unittest discover -s scripts -p test_backup_snapshot.py
       - run: python3 -m unittest discover -s scripts -p test_release_guard.py
       - run: python3 -m unittest discover -s scripts -p test_shadow_guard.py
 

@@ -1,0 +1,135 @@
+import pathlib
+import re
+from contextlib import closing
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+from scripts import backup_snapshot
+
+SCRIPT = pathlib.Path(__file__).with_name('backup_snapshot.py')
+STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
+
+
+def app_schema(db):
+    source = STORAGE.read_text()
+    for name in ('One', 'Two'):
+        sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
+        db.executescript(sql)
+    db.execute('UPDATE schema_meta SET schema_version = 2')
+    db.commit()
+
+
+
+class BackupSnapshotTest(unittest.TestCase):
+    def test_copies_live_wal_and_never_overwrites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / 'source.sqlite'
+            target = pathlib.Path(tmp) / 'snapshot.sqlite'
+            with sqlite3.connect(source) as db:
+                db.execute('PRAGMA journal_mode=WAL')
+                db.execute('PRAGMA wal_autocheckpoint=0')
+                app_schema(db)
+                db.execute("UPDATE schema_meta SET sync_epoch = 'synthetic'")
+                db.commit()
+                result = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                with sqlite3.connect(target) as copy:
+                    self.assertEqual(copy.execute('SELECT sync_epoch FROM schema_meta').fetchall(), [('synthetic',)])
+                before = target.read_bytes()
+                again = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
+                self.assertNotEqual(again.returncode, 0)
+                self.assertEqual(target.read_bytes(), before)
+
+    def test_rejects_empty_and_foreign_databases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for name in ('empty', 'foreign'):
+                source, target = root / (name + '.sqlite'), root / (name + '-out.sqlite')
+                with closing(sqlite3.connect(source)) as db:
+                    if name == 'foreign':
+                        db.execute('CREATE TABLE unrelated (id INTEGER)')
+                        db.commit()
+                before = source.read_bytes()
+                result = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
+                self.assertNotEqual(result.returncode, 0, name)
+                self.assertEqual(source.read_bytes(), before)
+                self.assertFalse(target.exists())
+                self.assertEqual(sorted(p.name for p in root.glob('.snapshot-*')), [])
+
+    def test_rejects_foreign_object_with_sqlite_lookalike_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / 'source.sqlite'
+            target = pathlib.Path(tmp) / 'out.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+                db.execute('CREATE TABLE sqliteXforeign (id INTEGER)')
+                db.commit()
+            result = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(target.exists())
+
+    def test_rejects_tampered_application_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / 'source.sqlite'
+            target = pathlib.Path(tmp) / 'out.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+                db.execute('DROP TRIGGER entries_immutable_identity')
+                db.commit()
+            result = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(target.exists())
+
+    def test_directory_fsync_failure_leaves_published_file_and_no_temp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = pathlib.Path(tmp) / 'source.sqlite', pathlib.Path(tmp) / 'out.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+            original = backup_snapshot.os.fsync
+            calls = []
+            def fail_directory(fd):
+                calls.append(fd)
+                if len(calls) == 2:
+                    raise OSError('directory fsync failed')
+                original(fd)
+            with mock.patch.object(backup_snapshot.os, 'fsync', side_effect=fail_directory):
+                with self.assertRaises(OSError):
+                    backup_snapshot.snapshot(source, target)
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(target.is_file())
+            self.assertEqual(list(pathlib.Path(tmp).glob('.snapshot-*')), [])
+
+    def test_connections_closed_and_no_temp_sidecars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = pathlib.Path(tmp) / 'source.sqlite', pathlib.Path(tmp) / 'out.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db)
+            original = sqlite3.connect
+            connections = []
+            def connect(*args, **kwargs):
+                db = original(*args, **kwargs)
+                connections.append(db)
+                return db
+            with mock.patch.object(backup_snapshot.sqlite3, 'connect', side_effect=connect):
+                backup_snapshot.snapshot(source, target)
+            self.assertGreaterEqual(len(connections), 3)
+            for db in connections:
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    db.execute('SELECT 1')
+            self.assertEqual(list(pathlib.Path(tmp).glob('.snapshot-*')), [])
+
+    def test_missing_source_does_not_create_a_database_or_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / 'missing.sqlite'
+            target = pathlib.Path(tmp) / 'snapshot.sqlite'
+            result = subprocess.run([sys.executable, str(SCRIPT), str(source), str(target)], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(source.exists())
+            self.assertFalse(target.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
