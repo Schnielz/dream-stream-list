@@ -65,36 +65,47 @@ for (const direction of ['down', 'up'] as const) {
       .poll(() => viewport.evaluate((el) => el.scrollTop))
       .not.toBe(before);
     await page.waitForTimeout(500);
-    const measured = await page.evaluate(
-      ({ x, y, dragged }) => {
-        const rows = [
-          ...document.querySelectorAll<HTMLElement>('[data-entry-id]'),
-        ].filter((row) => row.dataset['entryId'] !== dragged);
-        const target =
-          rows.find((row) => y < row.getBoundingClientRect().bottom) ??
-          rows.at(-1)!;
-        return {
-          target: target.dataset['entryId']!,
-          after:
-            y > target.getBoundingClientRect().top + target.offsetHeight / 2,
-          highlighted: document.querySelector<HTMLElement>(
-            '.drop-before, .drop-after',
-          )?.dataset['entryId'],
-          hit: document
-            .elementFromPoint(x, y)
-            ?.closest<HTMLElement>('[data-entry-id]')?.dataset['entryId'],
-        };
-      },
-      { x, y, dragged },
+    // Capture at pointerup before the component commits: auto-scroll can
+    // continue between separate browser-protocol calls.
+    await page.evaluate((dragged) => {
+      document.addEventListener(
+        'pointerup',
+        (event) => {
+          const rows = [
+            ...document.querySelectorAll<HTMLElement>('[data-entry-id]'),
+          ].filter((row) => row.dataset['entryId'] !== dragged);
+          const target =
+            rows.find(
+              (row) => event.clientY < row.getBoundingClientRect().bottom,
+            ) ?? rows.at(-1);
+          if (!target) return;
+          document.documentElement.dataset['releaseMeasure'] = JSON.stringify({
+            target: target.dataset['entryId'],
+            after:
+              event.clientY >
+              target.getBoundingClientRect().top + target.offsetHeight / 2,
+          });
+        },
+        { capture: true, once: true },
+      );
+    }, dragged);
+    const request = page.waitForRequest('**/v1/streams/s/mutations');
+    await page.mouse.up();
+    const measurement = await page.evaluate(
+      () => document.documentElement.dataset['releaseMeasure'],
     );
+    expect(measurement).toBeTruthy();
+    const measured = JSON.parse(measurement!) as {
+      target: string;
+      after: boolean;
+    };
+    expect(ids).toContain(measured.target);
     const expected = ids.filter((id) => id !== dragged);
     expected.splice(
       expected.indexOf(measured.target) + (measured.after ? 1 : 0),
       0,
       dragged,
     );
-    const request = page.waitForRequest('**/v1/streams/s/mutations');
-    await page.mouse.up();
     const body = JSON.parse((await request).postData() ?? '{}') as {
       command: { kind: string; order: string[] };
     };
