@@ -59,9 +59,30 @@ li.drop-after {
   align-items: flex-start;
   gap: 0.5rem;
 }
+.entry-line:has(.heading-content) {
+  align-items: center;
+}
 .entry-content {
   flex: 1 1 auto;
   min-width: 0;
+}
+.heading-content {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.heading-content .entry-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.created-date {
+  flex: none;
+  color: #526352;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 .entry-text {
   margin: 0;

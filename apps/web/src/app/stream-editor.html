@@ -174,7 +174,10 @@
           (change)="toggle($event, row.entry)"
         />
         }
-        <div class="entry-content">
+        <div
+          class="entry-content"
+          [class.heading-content]="row.entry.type === 'heading'"
+        >
           @if (row.entry.type === 'heading') {
           <h3
             class="entry-text"
@@ -192,6 +195,12 @@
               >{{ part.text }}</mark
             >} @else {<span>{{ part.text }}</span>} }
           </h3>
+          <time
+            class="created-date"
+            [attr.datetime]="row.entry.createdAt"
+            [attr.aria-label]="'Angelegt am ' + (row.entry.createdAt | date:'dd.MM.yyyy':'':'de')"
+            >{{ row.entry.createdAt | date:'dd.MM.yyyy':'':'de' }}</time
+          >
           } @else {
           <button
             type="button"
