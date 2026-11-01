@@ -384,6 +384,7 @@ export class StreamEditor {
     const start = { x: event.clientX, y: event.clientY };
     let active = false;
     let frame = 0;
+    let x = event.clientX;
     let y = event.clientY;
     const cleanup = () => {
       cancelAnimationFrame(frame);
@@ -396,41 +397,13 @@ export class StreamEditor {
       this.overTrash.set(false);
       this.cancelDrag = undefined;
     };
-    const autoScroll = () => {
-      const viewport = this.scroll()?.nativeElement;
-      if (viewport && active && !this.overTrash()) {
-        const bounds = viewport.getBoundingClientRect();
-        if (y < bounds.top + 40) viewport.scrollTop -= 10;
-        else if (y > bounds.bottom - 40) viewport.scrollTop += 10;
-      }
-      frame = requestAnimationFrame(autoScroll);
-    };
-    const move = (ev: PointerEvent) => {
-      if (entries !== this.state.entries() || this.blocked()) {
-        cleanup();
-        return;
-      }
-      if (!active && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5)
-        return;
-      active = true;
-      y = ev.clientY;
-      this.dragging.set(ids);
-      const trash = this.host.nativeElement
-        .querySelector<HTMLElement>('[data-trash]')
-        ?.getBoundingClientRect();
-      this.overTrash.set(
-        !!trash &&
-          ev.clientX >= trash.left &&
-          ev.clientX <= trash.right &&
-          y >= trash.top &&
-          y <= trash.bottom,
-      );
+    const updateDrop = () => {
       const bounds = this.scroll()?.nativeElement.getBoundingClientRect();
       if (
         this.overTrash() ||
         !bounds ||
-        ev.clientX < bounds.left ||
-        ev.clientX > bounds.right ||
+        x < bounds.left ||
+        x > bounds.right ||
         y < bounds.top ||
         y > bounds.bottom
       ) {
@@ -455,6 +428,40 @@ export class StreamEditor {
             }
           : null,
       );
+    };
+    const autoScroll = () => {
+      const viewport = this.scroll()?.nativeElement;
+      if (viewport && active && !this.overTrash()) {
+        const bounds = viewport.getBoundingClientRect();
+        const previousScrollTop = viewport.scrollTop;
+        if (y < bounds.top + 40) viewport.scrollTop -= 10;
+        else if (y > bounds.bottom - 40) viewport.scrollTop += 10;
+        if (viewport.scrollTop !== previousScrollTop) updateDrop();
+      }
+      frame = requestAnimationFrame(autoScroll);
+    };
+    const move = (ev: PointerEvent) => {
+      if (entries !== this.state.entries() || this.blocked()) {
+        cleanup();
+        return;
+      }
+      if (!active && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5)
+        return;
+      active = true;
+      x = ev.clientX;
+      y = ev.clientY;
+      this.dragging.set(ids);
+      const trash = this.host.nativeElement
+        .querySelector<HTMLElement>('[data-trash]')
+        ?.getBoundingClientRect();
+      this.overTrash.set(
+        !!trash &&
+          x >= trash.left &&
+          x <= trash.right &&
+          y >= trash.top &&
+          y <= trash.bottom,
+      );
+      updateDrop();
     };
     const end = () => {
       const target = this.drop();
