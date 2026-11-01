@@ -96,7 +96,9 @@ export class ReadApi {
     return this.request('/v1/streams', { signal: AbortSignal.timeout(10000) });
   }
   entries(id: string): Promise<EntryPage> {
-    return this.request(`/v1/streams/${encodeURIComponent(id)}/entries`);
+    return this.request(`/v1/streams/${encodeURIComponent(id)}/entries`, {
+      signal: AbortSignal.timeout(10000),
+    });
   }
   private post<T>(path: string, body: unknown): Promise<T> {
     return this.request(path, {

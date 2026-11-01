@@ -42,6 +42,28 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
+it('keeps a draft and blocks writes when reloading entries times out', async () => {
+  const entries = vi
+    .fn()
+    .mockResolvedValueOnce(page)
+    .mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'))
+    .mockResolvedValueOnce(page);
+  const mutate = vi.fn();
+  const state = setup({ entries, mutate });
+  await state.select('s');
+  state.beginCreate('item');
+  state.setDraftText('Keep this');
+  await state.reloadEntries();
+  expect(state.message()).toBe('Einträge konnten nicht geladen werden.');
+  expect(state.ready()).toBe(false);
+  expect(state.draft()?.content.text).toBe('Keep this');
+  await state.saveDraft();
+  expect(mutate).not.toHaveBeenCalled();
+  await state.reloadEntries();
+  expect(state.ready()).toBe(true);
+  expect(state.needsReview()).toBe(true);
+  expect(state.draft()?.content.text).toBe('Keep this');
+});
 it('keeps an unconfirmed draft and blocks colliding writes until identity resolution', async () => {
   const mutate = vi.fn().mockRejectedValue(new Error('ACK lost'));
   const resolveMutation = vi.fn().mockResolvedValue({
