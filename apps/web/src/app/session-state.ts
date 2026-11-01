@@ -55,6 +55,7 @@ export class SessionState {
     window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onVisibility);
     inject(DestroyRef).onDestroy(() => {
+      this.stopAuthWarning();
       window.removeEventListener('online', onNetwork);
       window.removeEventListener('offline', onNetwork);
       window.removeEventListener('beforeunload', beforeUnload);
@@ -93,6 +94,23 @@ export class SessionState {
     return generation === this.generation;
   }
   private generation = 0;
+  private authWarningTimer: ReturnType<typeof setTimeout> | undefined;
+  private stopAuthWarning(): void {
+    clearTimeout(this.authWarningTimer);
+    this.authWarningTimer = undefined;
+  }
+  private startAuthWarning(generation: number, text: string): () => void {
+    const timer = setTimeout(() => {
+      if (this.current(generation) && this.authWarningTimer === timer)
+        this.message.set(text);
+    }, 10000);
+    this.authWarningTimer = timer;
+    return () => {
+      if (this.authWarningTimer !== timer) return;
+      this.stopAuthWarning();
+      if (this.message() === text) this.message.set('');
+    };
+  }
   private selection = 0;
   readonly account = signal<AuthResponse | null>(null);
   readonly streams = signal<Stream[]>([]);
@@ -372,6 +390,7 @@ export class SessionState {
   }
 
   private clear(): void {
+    this.stopAuthWarning();
     this.generation++;
     this.restoring.set(false);
     this.draft.set(null);
@@ -441,19 +460,29 @@ export class SessionState {
   async register(credentials: RegisterRequest): Promise<void> {
     if (this.busy() || this.restoring() || this.locked() || this.account())
       return;
+    const generation = this.generation;
     this.busy.set(true);
     this.message.set('');
+    const stopWarning = this.startAuthWarning(
+      generation,
+      'Registrierung dauert länger. Der Ausgang ist unbekannt; das Konto kann bereits bestehen.',
+    );
     try {
       await this.api.register(credentials);
+      if (!this.current(generation)) return;
+      stopWarning();
       this.message.set('Registrierung erfolgreich. Bitte anmelden.');
     } catch (error) {
+      if (!this.current(generation)) return;
+      stopWarning();
       this.message.set(
         error instanceof ApiFailure && error.status === 409
           ? 'Benutzername bereits vergeben.'
           : 'Registrierung fehlgeschlagen oder Ausgang unklar.',
       );
     } finally {
-      this.busy.set(false);
+      stopWarning();
+      if (generation === this.generation) this.busy.set(false);
     }
   }
   async login(credentials: RegisterRequest): Promise<void> {
@@ -465,11 +494,16 @@ export class SessionState {
     const generation = this.generation;
     this.busy.set(true);
     this.message.set('');
+    const stopWarning = this.startAuthWarning(
+      generation,
+      'Anmeldung dauert länger. Der Ausgang ist noch unbekannt.',
+    );
     try {
       const account = await this.cookieRequest(generation, () =>
         this.api.login(credentials),
       );
       if (!this.current(generation)) return;
+      stopWarning();
       this.persistLock(false);
       this.announce();
       this.account.set(account);
@@ -483,6 +517,7 @@ export class SessionState {
       if (stream) await this.select(stream.streamId);
     } catch (error) {
       if (!this.current(generation)) return;
+      stopWarning();
       if (
         error instanceof ApiFailure &&
         (error.status === 401 ||
@@ -500,6 +535,7 @@ export class SessionState {
         );
       } else this.message.set('Streams konnten nicht geladen werden.');
     } finally {
+      stopWarning();
       if (generation === this.generation) this.busy.set(false);
     }
   }
@@ -557,11 +593,16 @@ export class SessionState {
     const generation = this.generation;
     this.busy.set(true);
     this.message.set('Abmeldung ausstehend …');
+    const stopWarning = this.startAuthWarning(
+      generation,
+      'Abmeldung dauert länger. Der Ausgang ist noch unbekannt.',
+    );
     try {
       const result = await this.cookieRequest(generation, () =>
         this.api.logout(),
       );
       if (!this.current(generation)) return;
+      stopWarning();
       if (result.loggedOut !== true) throw new Error('Unconfirmed logout');
       this.persistLock(false);
       this.announce();
@@ -570,10 +611,12 @@ export class SessionState {
       );
     } catch {
       if (!this.current(generation)) return;
+      stopWarning();
       this.message.set(
         'Abmeldung nicht bestätigt. Lokal gesperrt; bitte erneut versuchen.',
       );
     } finally {
+      stopWarning();
       if (generation === this.generation) this.busy.set(false);
     }
   }

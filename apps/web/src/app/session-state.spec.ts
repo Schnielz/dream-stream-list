@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 
@@ -17,6 +17,11 @@ function setup(api: Partial<ReadApi>) {
   return TestBed.inject(SessionState);
 }
 describe('session lifecycle', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
   beforeEach(() => {
     localStorage.clear();
     vi.stubGlobal('navigator', {
@@ -27,6 +32,262 @@ describe('session lifecycle', () => {
     });
   });
 
+  it.each(['register', 'login', 'logout'] as const)(
+    'does not show a late warning after a fast %s succeeds',
+    async (operation) => {
+      vi.useFakeTimers();
+      const state = setup({
+        [operation]: vi
+          .fn()
+          .mockResolvedValue(
+            operation === 'login' ? auth : { loggedOut: true },
+          ),
+        streams: vi.fn().mockResolvedValue({ streams: [] }),
+      });
+      if (operation === 'logout') await state.logout();
+      else await state[operation]({ username: 'abc', password: 'x' });
+      const settledMessage = state.message();
+      expect(state.busy()).toBe(false);
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(state.message()).toBe(settledMessage);
+      expect(state.message()).not.toContain('dauert länger');
+    },
+  );
+
+  it.each(['register', 'login', 'logout'] as const)(
+    'replaces a %s warning on rejection and never revives it',
+    async (operation) => {
+      vi.useFakeTimers();
+      let reject!: (error: Error) => void;
+      const pending = new Promise<never>((_, r) => {
+        reject = r;
+      });
+      const state = setup({ [operation]: vi.fn().mockReturnValue(pending) });
+      const request =
+        operation === 'logout'
+          ? state.logout()
+          : state[operation]({ username: 'abc', password: 'x' });
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(state.message()).toContain('dauert länger');
+      expect(state.busy()).toBe(true);
+      reject(new Error('offline'));
+      await request;
+      const failure = state.message();
+      expect(failure).toContain(
+        operation === 'register' ? 'fehlgeschlagen' : 'nicht bestätigt',
+      );
+      expect(state.locked()).toBe(operation !== 'register');
+      expect(state.busy()).toBe(false);
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(state.message()).toBe(failure);
+    },
+  );
+
+  it.each(['register', 'login', 'logout'] as const)(
+    'does not show a late warning after a fast %s rejection',
+    async (operation) => {
+      vi.useFakeTimers();
+      const state = setup({
+        [operation]: vi.fn().mockRejectedValue(new Error('offline')),
+      });
+      if (operation === 'logout') await state.logout();
+      else await state[operation]({ username: 'abc', password: 'x' });
+      const failure = state.message();
+      expect(failure).toContain(
+        operation === 'register' ? 'fehlgeschlagen' : 'nicht bestätigt',
+      );
+      expect(state.locked()).toBe(operation !== 'register');
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(state.message()).toBe(failure);
+    },
+  );
+
+  it('cancels a pending warning when the service is destroyed', async () => {
+    vi.useFakeTimers();
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const state = setup({ register: vi.fn().mockReturnValue(pending) });
+    const request = state.register({ username: 'abc', password: 'x' });
+    TestBed.resetTestingModule();
+    const message = state.message();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(state.message()).toBe(message);
+    finish();
+    await request;
+  });
+
+  it('does not let an obsolete registration clear or replace a newer warning', async () => {
+    vi.useFakeTimers();
+    let finishOld!: () => void;
+    let finishNew!: () => void;
+    const old = new Promise<void>((resolve) => {
+      finishOld = resolve;
+    });
+    const newer = new Promise<void>((resolve) => {
+      finishNew = resolve;
+    });
+    const state = setup({
+      register: vi.fn().mockReturnValueOnce(old).mockReturnValueOnce(newer),
+    });
+    const first = state.register({ username: 'old', password: 'x' });
+    await vi.advanceTimersByTimeAsync(5000);
+    localStorage.setItem('dream-stream-session-change', 'other');
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'dream-stream-session-change',
+        newValue: 'other',
+      }),
+    );
+    const second = state.register({ username: 'new', password: 'x' });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(state.message()).not.toContain('dauert länger');
+    await vi.advanceTimersByTimeAsync(5000);
+    const warning = state.message();
+    expect(warning).toContain('Registrierung dauert');
+    finishOld();
+    await first;
+    expect(state.message()).toBe(warning);
+    expect(state.busy()).toBe(true);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(state.message()).toBe(warning);
+    finishNew();
+    await second;
+    expect(state.message()).toContain('erfolgreich');
+  });
+
+  it('warns about a pending registration without releasing busy state', async () => {
+    vi.useFakeTimers();
+    let resolve!: () => void;
+    const pending = new Promise<void>((r) => {
+      resolve = r;
+    });
+    const state = setup({ register: vi.fn().mockReturnValue(pending) });
+    const registration = state.register({ username: 'abc', password: 'x' });
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(state.message()).toContain('Ausgang');
+    expect(state.message()).toContain('bereits');
+    expect(state.busy()).toBe(true);
+    resolve();
+    await registration;
+    expect(state.message()).toContain('erfolgreich');
+    expect(state.busy()).toBe(false);
+    vi.useRealTimers();
+  });
+  it.each(['login', 'logout'] as const)(
+    'warns while %s waits for the cross-tab lock without starting the request',
+    async (operation) => {
+      vi.useFakeTimers();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: async (_name: string, callback: () => Promise<unknown>) => {
+            await gate;
+            return callback();
+          },
+        },
+      });
+      const api = vi
+        .fn()
+        .mockResolvedValue(operation === 'login' ? auth : { loggedOut: true });
+      const state = setup({
+        [operation]: api,
+        streams: vi.fn().mockResolvedValue({ streams: [] }),
+      });
+      const request =
+        operation === 'login'
+          ? state.login({ username: 'abc', password: 'x' })
+          : state.logout();
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(state.message()).toContain(
+        operation === 'login' ? 'Anmeldung dauert' : 'Abmeldung dauert',
+      );
+      expect(state.busy()).toBe(true);
+      expect(api).not.toHaveBeenCalled();
+      release();
+      await request;
+      expect(api).toHaveBeenCalledOnce();
+      expect(state.message()).not.toContain('dauert länger');
+      vi.useRealTimers();
+    },
+  );
+  it('ignores an invalidated registration completion while a newer registration is pending', async () => {
+    vi.useFakeTimers();
+    let finishOld!: () => void;
+    let finishNew!: () => void;
+    const old = new Promise<void>((resolve) => {
+      finishOld = resolve;
+    });
+    const newer = new Promise<void>((resolve) => {
+      finishNew = resolve;
+    });
+    const state = setup({
+      register: vi.fn().mockReturnValueOnce(old).mockReturnValueOnce(newer),
+    });
+    const first = state.register({ username: 'old', password: 'x' });
+    localStorage.setItem('dream-stream-session-change', 'other');
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'dream-stream-session-change',
+        newValue: 'other',
+      }),
+    );
+    const second = state.register({ username: 'new', password: 'x' });
+    finishOld();
+    await first;
+    expect(state.busy()).toBe(true);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(state.message()).toContain('Registrierung dauert');
+    finishNew();
+    await second;
+    expect(state.message()).toContain('erfolgreich');
+    vi.useRealTimers();
+  });
+  it.each(['login', 'logout'] as const)(
+    'keeps the %s lock until the request settles',
+    async (operation) => {
+      vi.useFakeTimers();
+      let finish!: (value: typeof auth | { loggedOut: true }) => void;
+      const pending = new Promise<typeof auth | { loggedOut: true }>(
+        (resolve) => {
+          finish = resolve;
+        },
+      );
+      let held = false;
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: async (_name: string, callback: () => Promise<unknown>) => {
+            held = true;
+            try {
+              return await callback();
+            } finally {
+              held = false;
+            }
+          },
+        },
+      });
+      const state = setup({
+        [operation]: vi.fn().mockReturnValue(pending),
+        streams: vi.fn().mockResolvedValue({ streams: [] }),
+      });
+      const request =
+        operation === 'login'
+          ? state.login({ username: 'abc', password: 'x' })
+          : state.logout();
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(held).toBe(true);
+      expect(state.busy()).toBe(true);
+      finish(operation === 'login' ? auth : { loggedOut: true });
+      await request;
+      expect(held).toBe(false);
+      expect(state.message()).not.toContain('dauert länger');
+      vi.useRealTimers();
+    },
+  );
   it('restores a valid session and ignores a response after logout', async () => {
     let resolve!: (value: typeof auth) => void;
     const identity = new Promise<typeof auth>((r) => {
