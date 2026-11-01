@@ -2,7 +2,8 @@ import process from 'node:process';
 import { URL } from 'node:url';
 import { createServer as createHttpsServer } from 'node:https';
 import { request as httpRequest } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { access, readFile, unlink, writeFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { extname, resolve, sep } from 'node:path';
 import { buildApp } from '../apps/api/dist/app.js';
 import { openStorage } from '../apps/api/dist/storage/index.js';
@@ -21,6 +22,32 @@ const address = app.server.address();
 if (!address || typeof address === 'string')
   throw new Error('Missing API address');
 const root = resolve('apps/web/dist/web/browser');
+// Local, one-shot test control: never exposed as an HTTP endpoint.
+const marker = (name) => `${dir}/auth-delay-${name}`;
+async function takeDelay(req) {
+  if (req.method !== 'POST' || req.url !== '/v1/auth/login') return false;
+  try {
+    await unlink(marker('enable'));
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+async function waitAtGate(name) {
+  await writeFile(marker(`${name}-waiting`), '');
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    try {
+      await access(marker(`${name}-release`));
+      return;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await sleep(25);
+    }
+  }
+  throw new Error(`Timed out at ${name} gate`);
+}
 const server = createHttpsServer(
   {
     key: await readFile(`${dir}/key.pem`),
@@ -28,6 +55,14 @@ const server = createHttpsServer(
   },
   async (req, res) => {
     if (req.url?.startsWith('/v1/')) {
+      let delayed;
+      try {
+        delayed = await takeDelay(req);
+        if (delayed) await waitAtGate('execution');
+      } catch {
+        res.writeHead(502).end();
+        return;
+      }
       const upstream = httpRequest(
         {
           host: '127.0.0.1',
@@ -36,9 +71,16 @@ const server = createHttpsServer(
           method: req.method,
           headers: req.headers,
         },
-        (response) => {
-          res.writeHead(response.statusCode ?? 502, response.headers);
-          response.pipe(res);
+        async (response) => {
+          try {
+            if (delayed) await waitAtGate('headers');
+            res.writeHead(response.statusCode ?? 502, response.headers);
+            response.pipe(res);
+          } catch {
+            response.destroy();
+            if (!res.headersSent) res.writeHead(502);
+            res.end();
+          }
         },
       );
       upstream.on('error', () => {
