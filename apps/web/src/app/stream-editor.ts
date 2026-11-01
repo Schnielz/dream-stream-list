@@ -33,6 +33,8 @@ export class StreamEditor {
     viewChild<ElementRef<HTMLDialogElement>>('detailsDialog');
   protected readonly searchInput =
     viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private readonly searchToggle =
+    viewChild<ElementRef<HTMLButtonElement>>('searchToggle');
   protected readonly searchOpen = signal(false);
   protected readonly query = signal('');
   protected readonly hit = signal(0);
@@ -291,6 +293,7 @@ export class StreamEditor {
     if (!this.searchOpen()) {
       this.query.set('');
       this.hit.set(0);
+      this.searchToggle()?.nativeElement.focus({ preventScroll: true });
     } else
       setTimeout(() =>
         this.searchInput()?.nativeElement.focus({ preventScroll: true }),

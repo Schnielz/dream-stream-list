@@ -99,6 +99,35 @@ button {
   min-width: 2.75rem;
   padding: 0.25rem 0.75rem;
 }
+.search-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #526352;
+  cursor: pointer;
+}
+.search-toggle[aria-expanded='true'] {
+  background: #edf4ee;
+  color: #286657;
+}
+.search-toggle:focus-visible {
+  outline: 2px solid #286657;
+  outline-offset: 3px;
+}
+.search-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 mark.active-match {
   background: #ffe066;
   color: #000;

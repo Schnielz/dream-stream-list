@@ -42,10 +42,20 @@
 </button>
 <button
   type="button"
+  class="search-toggle"
+  #searchToggle
+  [attr.aria-label]="searchOpen() ? 'Suche schließen' : 'Suche öffnen'"
   [attr.aria-expanded]="searchOpen()"
   (click)="toggleSearch()"
 >
-  {{ searchOpen() ? 'Suche schließen' : 'Suche öffnen' }}
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    @if (searchOpen()) {
+    <path d="M5 5l14 14M19 5L5 19" />
+    } @else {
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="m16 16 4.5 4.5" />
+    }
+  </svg>
 </button>
 @if (searchOpen()) {
 <div class="search-bar">
