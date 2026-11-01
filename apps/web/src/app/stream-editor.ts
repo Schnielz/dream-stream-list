@@ -463,11 +463,13 @@ export class StreamEditor {
       );
       updateDrop();
     };
-    const end = () => {
-      const target = this.drop();
-      const trash = this.overTrash();
+    const end = (ev: PointerEvent) => {
       const valid =
         active && entries === this.state.entries() && !this.blocked();
+      // Geometry or pointer coordinates may have changed since the last frame.
+      if (valid) move(ev);
+      const target = this.drop();
+      const trash = this.overTrash();
       cleanup();
       if (!valid) return;
       this.rememberScroll();
