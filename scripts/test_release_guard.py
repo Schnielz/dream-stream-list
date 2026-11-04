@@ -68,4 +68,12 @@ class GuardTests(unittest.TestCase):
         self.assertLess(text.index('name: Refuse existing or unverifiable commit tags'), text.index('name: Publish web tags'))
         self.assertIn('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', text)
 
+    def test_production_e2e_runs_after_diagnostic_even_on_failure(self):
+        text = (ROOT / '.github/workflows/container.yaml').read_text()
+        production = text.split('- name: Real E2E production build', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn("if: ${{ !cancelled() && (steps.diagnostic_e2e.outcome == 'success' || steps.diagnostic_e2e.outcome == 'failure') }}", production)
+        diagnostic = text.split('- run: npm run test:e2e:real', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn('id: diagnostic_e2e', diagnostic)
+        self.assertNotIn('continue-on-error', diagnostic)
+
 if __name__ == '__main__': unittest.main()

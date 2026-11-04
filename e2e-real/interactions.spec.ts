@@ -1,4 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  attachComposerCapture,
+  startComposerCapture,
+} from './composer-capture.js';
+
+test.afterEach(async ({ page }, info) => {
+  if (info.status !== info.expectedStatus)
+    await attachComposerCapture(page, info);
+});
 
 async function enter(page: Page, username: string) {
   await page.goto('/');
@@ -17,6 +26,7 @@ async function enter(page: Page, username: string) {
 async function create(page: Page, text: string) {
   const composer = page.getByRole('region', { name: 'Composer' });
   const input = composer.locator('textarea');
+  await startComposerCapture(page);
   await input.fill(text);
   await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
@@ -30,6 +40,59 @@ async function create(page: Page, text: string) {
   await expect(input).toBeEnabled();
 }
 const rows = (page: Page) => page.locator('li[data-entry-id]');
+
+test('composer capture records internal state and survives reload', async ({
+  page,
+}) => {
+  await enter(page, 'B3Capture');
+  await startComposerCapture(page);
+  await page.locator('.composer-zone textarea').fill('capture-before-reload');
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'Konto öffnen' }),
+  ).toBeVisible();
+  const events = await page.evaluate(
+    () =>
+      (
+        window as Window & {
+          composerCapture113?: {
+            events: { label: string; domValue?: string; state: unknown }[];
+          };
+        }
+      ).composerCapture113?.events ?? [],
+  );
+  expect(events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        domValue: 'capture-before-reload',
+        textareaDisabled: false,
+        buttonDisabled: false,
+        state:
+          process.env['COMPOSER_DIAGNOSTIC_DEV_BUILD'] === '1'
+            ? expect.objectContaining({
+                draft: expect.objectContaining({
+                  kind: 'create',
+                  type: 'item',
+                  content: expect.objectContaining({
+                    text: 'capture-before-reload',
+                  }),
+                }),
+                saving: false,
+                uncertain: false,
+                needsReview: false,
+                ready: true,
+                composerType: 'item',
+              })
+            : 'unavailable (production build)',
+      }),
+      expect.objectContaining({ label: 'capture-start' }),
+    ]),
+  );
+  expect(
+    events.filter((event: { label: string }) => event.label === 'capture-start')
+      .length,
+  ).toBeGreaterThanOrEqual(2);
+});
 const row = (page: Page, text: string) =>
   rows(page).filter({ has: page.locator('.text-action', { hasText: text }) });
 async function selectRow(rowLocator: ReturnType<typeof row>) {

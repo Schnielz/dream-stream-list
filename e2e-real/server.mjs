@@ -10,7 +10,8 @@ import { openStorage } from '../apps/api/dist/storage/index.js';
 
 const dir = process.env.DREAM_STREAM_E2E_DIR;
 if (!dir) throw new Error('DREAM_STREAM_E2E_DIR is required');
-const origin = 'https://127.0.0.1:4174';
+const port = Number(process.env.DREAM_STREAM_E2E_PORT ?? 4174);
+const origin = `https://127.0.0.1:${port}`;
 const app = buildApp({
   storage: openStorage({ databasePath: `${dir}/test.sqlite` }),
   applicationOrigin: origin,
@@ -119,7 +120,7 @@ const server = createHttpsServer(
 );
 await new Promise((resolveListen, reject) => {
   server.once('error', reject);
-  server.listen(4174, '127.0.0.1', resolveListen);
+  server.listen(port, '127.0.0.1', resolveListen);
 });
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.once(signal, () => {

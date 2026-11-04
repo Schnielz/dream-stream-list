@@ -26,7 +26,31 @@ jobs:
           npx playwright install --with-deps chromium
           echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
       - run: npm run check
+      # The real-E2E failure capture needs Angular's development debug API.
       - run: npm run test:e2e:real
+        id: diagnostic_e2e
+        env:
+          COMPOSER_DIAGNOSTIC_DEV_BUILD: '1'
+      - name: Upload real E2E failure diagnostics
+        if: failure() && steps.diagnostic_e2e.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: real-e2e-failure-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Real E2E production build
+        id: production_e2e
+        if: ${{ !cancelled() && (steps.diagnostic_e2e.outcome == 'success' || steps.diagnostic_e2e.outcome == 'failure') }}
+        run: npm run test:e2e:real
+      - name: Upload production real E2E failure diagnostics
+        if: failure() && steps.production_e2e.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: real-e2e-production-failure-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
       - run: python3 -m unittest discover -s scripts -p test_deployment.py
       - run: python3 -m unittest discover -s scripts -p test_bootstrap.py
       - run: python3 -m unittest discover -s scripts -p test_release_guard.py
