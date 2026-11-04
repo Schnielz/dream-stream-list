@@ -76,4 +76,26 @@ class GuardTests(unittest.TestCase):
         self.assertIn('id: diagnostic_e2e', diagnostic)
         self.assertNotIn('continue-on-error', diagnostic)
 
+    def test_only_known_pointer_cancel_case_is_quarantined_in_both_builds(self):
+        text = (ROOT / '.github/workflows/container.yaml').read_text()
+        spec = (ROOT / 'e2e-real/interactions.spec.ts').read_text()
+        title = 'pointer single and multi-drag retain stream order and pointer cancellation does not write'
+        self.assertEqual(spec.count("test('" + title + "'"), 1)
+        self.assertEqual(sum(title in path.read_text() for path in (ROOT / 'e2e-real').glob('*.spec.ts')), 1)
+        pattern = title + '$'
+        validate = text.split('\n  validate:\n', 1)[1].split('\n  build-arm64:\n', 1)[0]
+        self.assertEqual(validate.count("npm run test:e2e:real -- --grep-invert '" + pattern + "'"), 2)
+        self.assertEqual(validate.count("npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep '" + pattern + "'"), 2)
+        self.assertEqual(validate.count('continue-on-error: true'), 2)
+        for step_id in ('diagnostic_pointer_cancel', 'production_pointer_cancel'):
+            step = validate.split('id: ' + step_id + '\n', 1)[1].split('\n      - ', 1)[0]
+            self.assertIn('continue-on-error: true', step)
+            self.assertIn("npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep '" + pattern + "'", step)
+            self.assertIn('steps.' + step_id + '.outcome == \'failure\'', validate)
+        for step_id in ('diagnostic_e2e', 'production_e2e'):
+            before, after = validate.split('id: ' + step_id + '\n', 1)
+            step = before.rsplit('\n      - ', 1)[-1] + after.split('\n      - ', 1)[0]
+            self.assertNotIn('continue-on-error', step)
+            self.assertIn("npm run test:e2e:real -- --grep-invert '" + pattern + "'", step)
+
 if __name__ == '__main__': unittest.main()
