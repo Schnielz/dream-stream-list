@@ -3,7 +3,7 @@
 **Status:** Accepted (unabhängiges Review bestanden)  
 **Datum:** 2026-10-24  
 **Entscheidungsgrundlage:** DSL-002 / GitHub #3, Manifestscope M0, expliziter Nutzerauftrag  
-**Supersedes / Superseded by:** keine; präzisiert ADR-01 und die Toolchainvorbereitung, ersetzt keine Baseline
+**Supersedes / Superseded by:** präzisiert ADR-01 und die Toolchainvorbereitung; der damalige Node-/npm-Pin ist durch [ADR-21](ADR-21-node-26-toolchain.md) abgelöst, die übrigen Entscheidungen bleiben gültig.
 
 ## Kontext
 

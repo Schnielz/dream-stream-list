@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 # Both Node indexes include linux/arm64. No host Docker socket is required.
-FROM node:24.22.1-bookworm@sha256:6449e19d8184d84062525b6a7524def03146c2cb04a7f08b076680d0e8e4240a AS build
+FROM node:26.13.0-bookworm@sha256:fa52d1669505e29b58c042875b1d65c229e0787a3610fd52869b22b68e480853 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
-RUN test "$(node --version)" = v24.22.1 && test "$(npm --version)" = 11.19.1
+RUN test "$(node --version)" = v26.13.0 && test "$(npm --version)" = 11.20.0
 RUN npm ci --ignore-scripts --no-audit --no-fund && npm rebuild better-sqlite3 argon2 --ignore-scripts=false
 COPY tsconfig*.json ./
 COPY apps/api/ apps/api/
@@ -17,7 +17,7 @@ RUN npm run build
 FROM build AS api-dependencies
 RUN npm ci --omit=dev --workspace=@dream-stream/api --workspace=@dream-stream/contracts --ignore-scripts --no-audit --no-fund && npm rebuild better-sqlite3 argon2 --ignore-scripts=false
 
-FROM node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205 AS api
+FROM node:26.13.0-bookworm-slim@sha256:bc0a2afd3b74ce12222fc8bab99271e66257f021078f5f4a5d687a77d280c1d9 AS api
 ENV NODE_ENV=production DREAM_STREAM_DATABASE_PATH=/data/dream-stream.sqlite DREAM_STREAM_PORT=3000 DREAM_STREAM_HOST=0.0.0.0
 WORKDIR /app
 COPY --from=api-dependencies /app/node_modules ./node_modules

@@ -7,7 +7,8 @@ Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickle
 [ADR-17 – Online-V1](ADR-17-online-first-v1.md) ist **Accepted**, nach unabhängigem Review. Nutzerpriorität: [V1-Scope](../V1-SCOPE.md) und [kurzer Plan](../IMPLEMENTATION-PLAN.md). ADR-04–09/11/13/14 bleiben Vollversionsreferenzen; ihre Offline-/Vollabnahmepflichten werden für V1 gezielt überlagert, nicht historisch gelöscht. Keine neuen Deploymentrechte.
 
 - [ADR-18 – Online-Mutationen](ADR-18-online-mutation-results.md): Accepted nach unabhängigem Review und gezielter Nachprüfung; CAS, fünf Sekunden Undo und atomare Aufklärungsbarriere für V1-B2. Geräte-/Betriebsgates bleiben offen.
-- [ADR-19 – Bewusste Test-Promotion](ADR-19-manual-test-promotion.md): Accepted nach unabhängiger Nachprüfung; trennt Entwicklungs-Merges von der Aktualisierung des vorhandenen `deploy`-Branches für die einzige Testumgebung. Kein Produktions-Releasegate.
+- [ADR-19 – Bewusste Test-Promotion](ADR-19-manual-test-promotion.md): historisch Accepted, inzwischen durch [ADR-22](ADR-22-automatic-main-promotion.md) abgelöst.
+- [ADR-22 – Automatische Main-Promotion](ADR-22-automatic-main-promotion.md): Accepted; dokumentiert Nils' neue Entscheidung und den seit PR #121 integrierten Workflow. Main-Pushes promoten nach bestandenen Gates automatisch auf den vorhandenen `deploy`-Branch; der bekannte Real-E2E-Fall #118 bleibt eng begrenzt nicht blockierend.
 
 ## Baseline
 
@@ -34,6 +35,7 @@ Die bestehenden Entscheidungen ADR-01 bis ADR-14 wurden aus dem Entscheidungsreg
 
 - [ADR-15 – Reproduzierbarer npm-Workspace](ADR-15-reproducible-workspace.md): Accepted nach zwei positiven unabhängigen Reviews; lokale Toolchain-Nachweise, keine Produkt-/Betriebsabnahme.
 - [ADR-16 – JSON-Schema-draft-07-Verträge mit Fastify-Ajv](ADR-16-json-schema-contract-dialect.md): Accepted nach zwei unabhängigen Reviewrunden und Nils' Entscheidung vom 25. Oktober 2026; gemeinsamer versionierter Vertragskatalog, keine Implementierungsbehauptung außer dem vorhandenen Bootstrap-Health-Check.
+- [ADR-21 – Einheitliche Node-26-Toolchain](ADR-21-node-26-toolchain.md): Accepted nach unabhängigem Review; löst nur den Node-/npm-Pin aus ADR-15 ab. Der finale CI-/ARM64-Nachweis steht vor Integration aus. ADR-20 ist im noch offenen Stream-Feature-Entwurf #120 reserviert.
 
 - [ADR-Template](template.md) verwenden und nächste freie ID wählen; bestehende IDs nicht ändern.
 - Proposed, Accepted, Superseded oder Rejected sowie Kontext, Alternativen, Konsequenzen, Verifikation und Referenzen ausdrücklich dokumentieren.

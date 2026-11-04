@@ -1,9 +1,9 @@
 # ADR-19 – Bewusste Promotion in die Testumgebung
 
-**Status:** Accepted (Nils' Entscheidung vom 4. November 2026; unabhängiges Review nach Korrektur bestanden, reale manuelle Promotion nicht ausgeführt)  
+**Status:** Superseded by [ADR-22](ADR-22-automatic-main-promotion.md) (historisch Accepted am 4. November 2026; keine reale manuelle Promotion ausgeführt)  
 **Datum:** 2026-11-04  
 **Entscheidungsgrundlage:** Eine Testumgebung; Entwicklungs-Merges sollen nicht automatisch auf ihr landen.  
-**Supersedes / Superseded by:** Präzisiert die V1-Auslieferung nach ADR-17 und das GitOps-Muster aus ADR-13; keine Änderung der historischen ADRs.
+**Supersedes / Superseded by:** Präzisierte die V1-Auslieferung nach ADR-17 und das GitOps-Muster aus ADR-13; die manuelle Promotion wurde durch [ADR-22](ADR-22-automatic-main-promotion.md) ersetzt.
 
 ## Kontext
 

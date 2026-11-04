@@ -20,12 +20,12 @@ Nicht zu V1 gehören Offline-Outbox, IndexedDB-Konfliktengine, automatisches Rep
 
 ## Reproduzierbarer Einstieg
 
-Voraussetzungen: **Node.js 24.22.1, npm 11.19.1**, Python 3, GNU `sha256sum` und ein installiertes Chromium. `.nvmrc`, `.node-version`, `engines` und `engine-strict` binden die Runtime; sie installieren oder ändern keine globale Runtime.
+Voraussetzungen: **Node.js 26.13.0 LTS, npm 11.20.0**, Python 3, GNU `sha256sum` und ein installiertes Chromium. `.nvmrc`, `.node-version`, `engines` und `engine-strict` binden die Runtime; sie installieren oder ändern keine globale Runtime.
 
 ```sh
-# Node 24.22.1 über den eigenen Versionsmanager/isolierten PATH aktivieren.
-node --version   # v24.22.1
-npm --version    # 11.19.1
+# Node 26.13.0 über den eigenen Versionsmanager/isolierten PATH aktivieren.
+node --version   # v26.13.0
+npm --version    # 11.20.0
 mkdir -p .t
 export TMPDIR="$PWD/.t"
 export npm_config_cache="$PWD/.scratch/npm-cache"
