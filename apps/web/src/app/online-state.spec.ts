@@ -172,37 +172,29 @@ it('blocks a stale draft after manual reload until explicit review of text and c
   expect(state.needsReview()).toBe(false);
   expect(state.writeMessage()).toContain('Gespeichert');
 });
-it('ignores a late mutation result after logout and clears private drafts', async () => {
-  let finish!: (value: unknown) => void;
-  const pending = new Promise((resolve) => {
-    finish = resolve;
+it('blocks logout while a save is pending and preserves its unknown outcome', async () => {
+  let fail!: (reason: Error) => void;
+  const pending = new Promise((_, reject) => {
+    fail = reject;
   });
-  const state = setup({
-    mutate: vi.fn().mockReturnValue(pending),
-    logout: vi.fn().mockResolvedValue({ loggedOut: true }),
-  });
-  vi.stubGlobal('navigator', {
-    onLine: true,
-    locks: {
-      request: (_name: string, callback: () => Promise<unknown>) => callback(),
-    },
-  });
+  const logout = vi.fn().mockResolvedValue({ loggedOut: true });
+  const state = setup({ mutate: vi.fn().mockReturnValue(pending), logout });
   await state.select('s');
   state.beginCreate('item');
   state.setDraftText('Private');
   const saving = state.saveDraft();
   await state.logout();
-  finish({
-    operationId: 'late',
-    outcome: 'applied',
-    precondition: 'p2',
-    undo: null,
-  });
+  expect(logout).not.toHaveBeenCalled();
+  expect(state.draft()?.content.text).toBe('Private');
+  fail(new Error('ACK lost'));
   await saving;
-  expect(state.draft()).toBeNull();
-  expect(state.entries()).toEqual([]);
-  expect(state.writeMessage()).toBe('');
-  vi.unstubAllGlobals();
+  expect(state.uncertain()).not.toBeNull();
+  expect(state.writeMessage()).toContain('Ausgang unklar');
+  expect(state.draft()?.content.text).toBe('Private');
+  await state.logout();
+  expect(logout).not.toHaveBeenCalled();
+  expect(state.draft()?.content.text).toBe('Private');
+  expect(state.uncertain()).not.toBeNull();
 });
 
 it('preserves a rejected order intent across reloads and only resends after explicit review', async () => {
@@ -272,5 +264,6 @@ it('keeps confirmed order under ACK loss and blocks other actions until resoluti
   await state.saveAction();
   expect(mutate).toHaveBeenCalledOnce();
   await state.logout();
-  expect(state.actionDraft()).toBeNull();
+  expect(state.actionDraft()).toEqual({ kind: 'reorder', order: ['b', 'a'] });
+  expect(state.uncertain()).not.toBeNull();
 });

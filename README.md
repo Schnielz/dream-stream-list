@@ -63,6 +63,8 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/absoluter/pfad/chromium npm run test:e2e
 
 Playwright startet ausschließlich für den Testlauf einen lokalen Server auf `127.0.0.1:4173`, akzeptiert keinen vorhandenen Server und beendet den eigenen Prozess anschließend. Ein belegter Port ist ein Fehler und kein Anlass, fremde Prozesse zu beenden. Temporäre Browserdaten liegen unter `.t/`.
 
+Die technische CDK-Scroll-Diagnose mit 10.000 synthetischen Einträgen ist explizit über `/?diagnose=scroll` erreichbar. Sie ist keine Produktfunktion und der URL-Schalter ist kein Zugriffsschutz. Ohne diesen Parameter wird die Diagnose nicht angezeigt.
+
 Optional interaktiv, jeweils mit `Ctrl+C` beenden:
 
 ```sh

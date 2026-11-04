@@ -1,4 +1,59 @@
-<h2>Dein Stream</h2>
+<div class="titleline">
+  <h2>Dein Stream</h2>
+  <div class="header-actions">
+    <button
+      type="button"
+      class="search-toggle"
+      #searchToggle
+      [attr.aria-label]="searchOpen() ? 'Suche schließen' : 'Suche öffnen'"
+      [attr.aria-expanded]="searchOpen()"
+      (click)="toggleSearch()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        @if (searchOpen()) {
+        <path d="M5 5l14 14M19 5L5 19" />
+        } @else {
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m16 16 4.5 4.5" />
+        }
+      </svg></button
+    ><ng-content select="[profile]" />
+  </div>
+</div>
+@if (searchOpen()) {
+<div class="search-bar">
+  <label
+    >Einträge und Überschriften suchen
+    <input
+      #searchInput
+      type="search"
+      placeholder="Einträge und Überschriften suchen"
+      autocomplete="off"
+      [value]="query()"
+      (input)="search($event)"
+      (keydown)="searchKey($event)"
+  /></label>
+  <span aria-live="polite" data-testid="match-count"
+    >{{ results().hits.length ? activeHit() + 1 : 0 }}/{{ results().hits.length
+    }}</span
+  >
+  <button
+    type="button"
+    [disabled]="!results().hits.length"
+    (click)="navigateHit(-1)"
+  >
+    Vorheriger Treffer
+  </button>
+  <button
+    type="button"
+    [disabled]="!results().hits.length"
+    (click)="navigateHit(1)"
+  >
+    Nächster Treffer
+  </button>
+</div>
+}
+<ng-content select="[streams]" />
 <p>
   Onlinebearbeitung: Erst die Serverbestätigung bedeutet gespeichert. Entwürfe
   bleiben nur in diesem Tab; Abmelden entfernt sie.
@@ -40,55 +95,8 @@
 >
   Aktuellen Stand laden
 </button>
-<button
-  type="button"
-  class="search-toggle"
-  #searchToggle
-  [attr.aria-label]="searchOpen() ? 'Suche schließen' : 'Suche öffnen'"
-  [attr.aria-expanded]="searchOpen()"
-  (click)="toggleSearch()"
->
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    @if (searchOpen()) {
-    <path d="M5 5l14 14M19 5L5 19" />
-    } @else {
-    <circle cx="10.5" cy="10.5" r="6.5" />
-    <path d="m16 16 4.5 4.5" />
-    }
-  </svg>
-</button>
-@if (searchOpen()) {
-<div class="search-bar">
-  <label
-    >Einträge und Überschriften suchen
-    <input
-      #searchInput
-      type="search"
-      autocomplete="off"
-      [value]="query()"
-      (input)="search($event)"
-      (keydown)="searchKey($event)"
-  /></label>
-  <span aria-live="polite" data-testid="match-count"
-    >{{ results().hits.length ? activeHit() + 1 : 0 }}/{{ results().hits.length
-    }}</span
-  >
-  <button
-    type="button"
-    [disabled]="!results().hits.length"
-    (click)="navigateHit(-1)"
-  >
-    Vorheriger Treffer
-  </button>
-  <button
-    type="button"
-    [disabled]="!results().hits.length"
-    (click)="navigateHit(1)"
-  >
-    Nächster Treffer
-  </button>
-</div>
-} @if (state.actionDraft(); as action) {
+
+@if (state.actionDraft(); as action) {
 <section class="notice" aria-label="Unbestätigte Aktion">
   <h3>
     {{ action.kind === 'reorder' ? 'Gewünschte Reihenfolge (unbestätigt)' : 'Zum
@@ -119,6 +127,7 @@
   <button type="button" (click)="exitSelection()">Auswahl beenden</button>
   <button
     type="button"
+    class="selection-delete"
     [disabled]="blocked() || !selection().size"
     (click)="deleteSelected()"
   >
@@ -137,7 +146,7 @@
 <div
   #scroll
   class="stream-scroll"
-  (scroll)="rememberScroll()"
+  (scroll)="onScroll()"
   tabindex="0"
   aria-label="Stream-Scrollbereich"
 >
@@ -163,16 +172,20 @@
           [attr.aria-pressed]="selection().has(row.entry.entryId)"
           (click)="selectEntry(row.entry.entryId)"
         >
-          {{ selection().has(row.entry.entryId) ? '☑' : '☐' }}
+          <span class="selection-box" aria-hidden="true">
+            @if (selection().has(row.entry.entryId)) { ✓ }
+          </span>
         </button>
         } @else if (row.entry.type === 'item') {
-        <input
-          type="checkbox"
-          [attr.aria-label]="row.entry.content.text"
-          [checked]="row.entry.content.checked"
-          [disabled]="blocked()"
-          (change)="toggle($event, row.entry)"
-        />
+        <label class="check-target">
+          <input
+            type="checkbox"
+            [attr.aria-label]="row.entry.content.text"
+            [checked]="row.entry.content.checked"
+            [disabled]="blocked()"
+            (change)="toggle($event, row.entry)"
+          />
+        </label>
         }
         <div
           class="entry-content"
@@ -223,6 +236,16 @@
           }
         </div>
         <button
+          type="button"
+          class="menu-trigger"
+          data-edit
+          [attr.aria-label]="'Menü für ' + row.entry.content.text"
+          [attr.aria-expanded]="menuId() === row.entry.entryId"
+          (click)="toggleMenu(row.entry.entryId, $event)"
+        >
+          ⋮
+        </button>
+        <button
           class="drag-handle"
           type="button"
           [disabled]="blocked()"
@@ -231,18 +254,25 @@
           (pointerdown)="startDrag($event, row.entry.entryId)"
           (keydown)="keyboardMove($event, row.entry.entryId)"
         >
-          ⠿
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01" />
+          </svg>
         </button>
       </div>
       @if (state.draft()?.kind === 'edit' && draftKey() === row.entry.entryId) {
       <ng-container [ngTemplateOutlet]="draftForm" />
-      }
-      <div class="entry-actions">
+      } @if (menuId() === row.entry.entryId) {
+      <div
+        class="entry-actions"
+        role="group"
+        aria-label="Eintragsaktionen"
+        [style.left.px]="menuPosition().left"
+        [style.top.px]="menuPosition().top"
+      >
         <button
-          data-edit
           type="button"
           [disabled]="blocked()"
-          (click)="beginEdit(row.entry)"
+          (click)="closeMenu(false); beginEdit(row.entry)"
         >
           Bearbeiten
         </button>
@@ -252,25 +282,29 @@
         <button
           type="button"
           [disabled]="blocked()"
-          (click)="selectEntry(row.entry.entryId)"
+          (click)="closeMenu(true); selectEntry(row.entry.entryId)"
         >
           Auswählen
         </button>
         <button
+          class="danger"
           type="button"
           [disabled]="blocked()"
-          (click)="state.deleteEntry(row.entry)"
+          (click)="closeMenu(true); state.deleteEntry(row.entry)"
         >
           Löschen
         </button>
       </div>
+      }
     </li>
     }
   </ul>
 </div>
 @if (awayFromBottom()) {
-<button type="button" (click)="bottom()">Zum neuesten Eintrag</button> } @if
-(dragging().size) {
+<button class="jump-bottom" type="button" (click)="bottom()">
+  Zum neuesten Eintrag
+</button>
+} @if (dragging().size) {
 <div
   data-trash
   class="trash-drop"
@@ -318,32 +352,55 @@
   </button>
 </section>
 }
-<section aria-label="Composer">
+<section aria-label="Composer" class="composer-zone">
+  @if (state.draft()?.kind !== 'edit') {
+  <div class="composer-input">
+    <textarea
+      #editor
+      [attr.aria-label]="composerType() === 'heading' ? (state.draft()?.kind === 'create' ? 'Überschriftentwurf' : 'Neue Überschrift') : (state.draft()?.kind === 'create' ? 'Entwurfstext' : 'Neuer Eintrag')"
+      [placeholder]="composerType() === 'heading' ? 'Wie heißt die Überschrift?' : 'Was kommt als Nächstes?'"
+      rows="1"
+      [disabled]="state.draft() ? state.saving() || !!state.uncertain() : blocked()"
+      [maxLength]="composerType() === 'heading' ? 200 : 2000"
+      [value]="state.draft()?.content?.text ?? ''"
+      (input)="composerInput($event)"
+      (keydown)="editKey($event)"
+    ></textarea>
+    <button
+      type="button"
+      class="composer-add"
+      [attr.aria-label]="composerType() === 'heading' ? 'Überschrift hinzufügen' : 'Eintrag hinzufügen'"
+      [disabled]="!state.draft() || state.saving() || !!state.uncertain() || state.needsReview() || !state.ready() || !state.draft()?.content?.text?.trim() || (composerType() === 'heading' && (state.draft()?.content?.text?.length ?? 0) > 200)"
+      (click)="state.saveDraft()"
+    >
+      ↑
+    </button>
+  </div>
   <button
-    data-create
     type="button"
-    [disabled]="blocked()"
-    (click)="state.beginCreate('item')"
+    [attr.aria-pressed]="composerType() === 'heading'"
+    [disabled]="state.draft() ? state.saving() || !!state.uncertain() || state.needsReview() : blocked()"
+    (click)="toggleComposerMode()"
   >
-    Neuer Eintrag
+    {{ composerType() === 'heading' ? 'Zurück zum Listeneintrag' : 'Überschrift
+    hinzufügen' }}
   </button>
-  <button
-    type="button"
-    [disabled]="blocked()"
-    (click)="state.beginCreate('heading')"
-  >
-    Neue Überschrift
-  </button>
-  @if (state.draft()?.kind === 'create') {
+  } @if (state.draft()?.kind === 'create') {
   <ng-container [ngTemplateOutlet]="draftForm" /> }
 </section>
 <!-- The same controlled editor is rendered inline for edits and below for creation. -->
 <ng-template #draftForm>
   @if (state.draft(); as draft) {
-  <form (submit)="$event.preventDefault(); state.saveDraft()">
+  <form
+    [class.inline-edit]="draft.kind === 'edit'"
+    (focusin)="editFocusIn()"
+    (focusout)="editFocusOut($event)"
+    (submit)="$event.preventDefault(); state.saveDraft()"
+  >
     <h3>
       {{ draft.kind === 'create' ? 'Neuer Entwurf' : 'Eintrag bearbeiten' }}
     </h3>
+    @if (draft.kind === 'edit') {
     <label
       >Entwurfstext
       <textarea
@@ -356,7 +413,7 @@
         (keydown)="editKey($event)"
       ></textarea>
     </label>
-    @if (draft.type === 'item') {
+    } @if (draft.type === 'item') {
     <label
       ><input
         type="checkbox"
@@ -367,13 +424,14 @@
     >
     } @else {
     <p>Visuelle Überschrift, einzeilig und ohne Hierarchie.</p>
-    }
+    } @if (draft.kind === 'edit') {
     <button
       type="submit"
       [disabled]="state.saving() || !!state.uncertain() || state.needsReview() || !state.ready() || !draft.content.text.trim()"
     >
       Speichern
     </button>
+    }
     <button
       type="button"
       [disabled]="state.saving() || !!state.uncertain()"
@@ -389,28 +447,50 @@
   aria-labelledby="details-title"
   (cancel)="$event.preventDefault(); closeDetails()"
 >
-  <h2 id="details-title">
-    {{ details()?.type === 'heading' ? 'Überschrift – Details' :
-    'Eintragsdetails' }}
-  </h2>
+  <header class="details-header">
+    <h2 id="details-title">
+      {{ details()?.type === 'heading' ? 'Überschrift – Details' :
+      'Eintragsdetails' }}
+    </h2>
+    <button
+      type="button"
+      class="details-close"
+      aria-label="Details schließen"
+      (click)="closeDetails()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
+  </header>
   @if (details(); as entry) {
-  <p class="entry-text">{{ entry.content.text }}</p>
-  <dl>
-    <dt>Angelegt am</dt>
-    <dd>
-      <time [attr.datetime]="entry.createdAt"
-        >{{ entry.createdAt | date:'medium':'':'de' }}</time
-      >
-    </dd>
-    <dt>Status</dt>
-    <dd>
-      {{ entry.type === 'heading' ? 'Überschrift' : entry.content.checked ?
-      'Abgehakt' : 'Offen' }}
-    </dd>
-  </dl>
-  <button type="button" [disabled]="blocked()" (click)="editDetails()">
-    Bearbeiten
-  </button>
+  <div class="details-content">
+    <p class="details-text">{{ entry.content.text }}</p>
+    <dl>
+      <div>
+        <dt>Angelegt am</dt>
+        <dd>
+          <time [attr.datetime]="entry.createdAt"
+            >{{ entry.createdAt | date:'d. MMMM y, HH:mm':'':'de' }}</time
+          >
+        </dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd>
+          {{ entry.type === 'heading' ? 'Überschrift' : entry.content.checked ?
+          'Abgehakt' : 'Offen' }}
+        </dd>
+      </div>
+    </dl>
+    <button
+      class="details-edit"
+      type="button"
+      [disabled]="blocked()"
+      (click)="editDetails()"
+    >
+      Bearbeiten
+    </button>
+  </div>
   }
-  <button type="button" (click)="closeDetails()">Details schließen</button>
 </dialog>

@@ -1,5 +1,5 @@
 <main [attr.data-toolchain-health]="bootstrapStatus">
-  <h1>Dream Stream</h1>
+  <h1 class="brand">Dream Stream</h1>
   <section aria-label="Konto">
     @if (!session.account() && !session.locked() && !session.restoring()) {
     <form (submit)="$event.preventDefault(); submit('login')">
@@ -31,7 +31,8 @@
         Registrieren
       </button>
     </form>
-    } @if (session.account() || session.locked() || session.restoring()) {
+    } @if ((!session.account() && (session.locked() || session.restoring())) ||
+    (session.account() && diagnosticMode)) {
     <button
       type="button"
       [disabled]="session.busy()"
@@ -42,22 +43,50 @@
     }
     <p role="status">{{ session.message() }}</p>
   </section>
-  @if (session.account()) {
+  @if (session.account() && !diagnosticMode) {
   <section aria-label="Streams und Einträge">
-    <h2>Streams</h2>
-    @for (stream of session.streams(); track stream.streamId) {
-    <button
-      type="button"
-      [disabled]="session.saving() || !!session.uncertain() || !!session.draft()"
-      [attr.aria-pressed]="session.selected() === stream.streamId"
-      (click)="session.select(stream.streamId)"
-    >
-      {{ stream.streamId }}
-    </button>
-    }
-    <app-stream-editor />
+    <app-stream-editor>
+      <div streams>
+        <h2>Streams</h2>
+        @for (stream of session.streams(); track stream.streamId; let index =
+        $index) {
+        <button
+          type="button"
+          [disabled]="session.saving() || !!session.uncertain() || !!session.draft()"
+          [attr.aria-pressed]="session.selected() === stream.streamId"
+          (click)="session.select(stream.streamId)"
+        >
+          Stream {{ index + 1 }}
+        </button>
+        }
+      </div>
+      <div profile class="profile">
+        <button
+          type="button"
+          class="account"
+          [attr.aria-label]="profileOpen ? 'Konto schließen' : 'Konto öffnen'"
+          [attr.aria-expanded]="profileOpen"
+          aria-controls="account-panel"
+          (click)="profileOpen = !profileOpen"
+        >
+          <span aria-hidden="true">●</span>
+        </button>
+        @if (profileOpen) {
+        <div id="account-panel" class="account-panel">
+          <strong>Konto</strong>
+          <button
+            type="button"
+            [disabled]="session.busy()"
+            (click)="session.logout(); profileOpen = false"
+          >
+            Abmelden
+          </button>
+        </div>
+        }
+      </div>
+    </app-stream-editor>
   </section>
-  }
+  } @if (diagnosticMode) {
   <p>Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.</p>
 
   <section aria-labelledby="scroll-spike-heading">
@@ -92,4 +121,5 @@
       ></article>
     </cdk-virtual-scroll-viewport>
   </section>
+  }
 </main>

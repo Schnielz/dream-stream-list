@@ -53,6 +53,24 @@ for (const width of [390, 1200]) {
     await page.goto('/');
     const done = page.locator('li[data-entry-id="done"]');
     const open = page.locator('li[data-entry-id="open"]');
+    const rowHeight = await open.evaluate(
+      (row) => row.getBoundingClientRect().height,
+    );
+    expect(rowHeight).toBeGreaterThanOrEqual(44);
+    expect(rowHeight).toBeLessThanOrEqual(45);
+    for (const action of [
+      open.locator('.menu-trigger'),
+      open.locator('.drag-handle'),
+    ]) {
+      const size = await action.evaluate((element) =>
+        element.getBoundingClientRect(),
+      );
+      expect(size.width).toBeGreaterThanOrEqual(44);
+      expect(size.height).toBeGreaterThanOrEqual(44);
+    }
+    const handle = open.locator('.drag-handle');
+    await expect(handle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(handle.locator('svg')).toBeVisible();
     await expect(done.getByRole('checkbox')).toBeChecked();
     await expect(done).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(done.locator('.entry-text')).toHaveCSS(

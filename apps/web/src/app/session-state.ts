@@ -182,13 +182,39 @@ export class SessionState {
   readonly needsReview = signal(false);
   readonly writeMessage = signal('');
   private precondition: string | null = null;
+  private createChecked = false;
   beginCreate(type: 'item' | 'heading'): void {
     if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
       return;
+    this.createChecked = false;
     this.draft.set(
       type === 'item'
         ? { kind: 'create', type, content: { text: '', checked: false } }
         : { kind: 'create', type, content: { text: '' } },
+    );
+  }
+  switchCreateType(): void {
+    const draft = this.draft();
+    if (
+      draft?.kind !== 'create' ||
+      this.saving() ||
+      this.uncertain() ||
+      this.needsReview()
+    )
+      return;
+    if (draft.type === 'item') this.createChecked = draft.content.checked;
+    this.draft.set(
+      draft.type === 'item'
+        ? {
+            kind: 'create',
+            type: 'heading',
+            content: { text: draft.content.text },
+          }
+        : {
+            kind: 'create',
+            type: 'item',
+            content: { text: draft.content.text, checked: this.createChecked },
+          },
     );
   }
   setDraftText(text: string): void {
@@ -266,7 +292,12 @@ export class SessionState {
   }
   async saveDraft(): Promise<void> {
     const draft = this.draft();
-    if (draft) await this.write(draft);
+    if (!draft || !draft.content.text.trim()) return;
+    if (draft.kind === 'create' && draft.type === 'heading') {
+      const text = draft.content.text.trim().replace(/\s*[\r\n]+\s*/g, ' ');
+      if (text.length > 200) return;
+      await this.write({ ...draft, content: { text } });
+    } else await this.write(draft);
   }
   async toggle(entry: Entry): Promise<void> {
     if (entry.type !== 'item' || this.draft() || this.actionDraft()) return;
@@ -587,6 +618,12 @@ export class SessionState {
   }
   async logout(): Promise<void> {
     if (this.busy()) return;
+    if (this.saving() || this.uncertain()) {
+      this.writeMessage.set(
+        'Abmeldung erst nach Abschluss und gegebenenfalls Aufklärung der Speicherung möglich.',
+      );
+      return;
+    }
     this.clear();
     this.persistLock(true);
     this.announce();

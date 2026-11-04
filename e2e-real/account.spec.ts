@@ -17,7 +17,9 @@ async function register(page: Page, username: string) {
 async function login(page: Page, username: string) {
   await credentials(page, username);
   await page.getByRole('button', { name: 'Anmelden' }).click();
-  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Konto öffnen' }),
+  ).toBeVisible();
 }
 function seed(username: string, text: string) {
   const db = new Database(
@@ -60,11 +62,14 @@ test('real registration, session, stream isolation and logout through HTTPS prox
   await login(page, 'TestAccountA');
   await expect(page.getByText('Nur Konto A')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Konto öffnen' }),
+  ).toBeVisible();
   await expect(page.getByText('Nur Konto A')).toBeVisible();
   expect(
     await page.evaluate(async () => (await fetch('/v1/streams')).status),
   ).toBe(200);
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).click();
   await expect(page.getByRole('status')).toContainText('Abmeldung bestätigt');
   await expect(page.getByText('Nur Konto A')).toHaveCount(0);
@@ -88,6 +93,7 @@ test('real registration, session, stream isolation and logout through HTTPS prox
     result.list.streams.map((s: { streamId: string }) => s.streamId),
   ).toEqual([streamB]);
   expect(result.status).toBe(403);
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).click();
   await expect(page.getByRole('status')).toContainText('Abmeldung bestätigt');
 });

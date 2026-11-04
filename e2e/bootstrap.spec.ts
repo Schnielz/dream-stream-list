@@ -30,9 +30,7 @@ test('boots the production shell and the browser-safe contracts export', async (
     'data-toolchain-health',
     'ok',
   );
-  await expect(page.getByRole('main')).toContainText(
-    'Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.',
-  );
+  await expect(page.getByTestId('scroll-spike-viewport')).toHaveCount(0);
   expect(await page.locator('app-root').getAttribute('ng-version')).toMatch(
     /^22\./,
   );

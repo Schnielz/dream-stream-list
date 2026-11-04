@@ -58,7 +58,19 @@ for (const direction of ['down', 'up'] as const) {
       }, direction);
       const dragged = direction === 'down' ? 'entry-0' : 'entry-39';
       const handle = page.locator(`[data-entry-id="${dragged}"] .drag-handle`);
+      await handle.scrollIntoViewIfNeeded();
       const handleBox = (await handle.boundingBox())!;
+      expect(
+        await handle.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return element.contains(
+            document.elementFromPoint(
+              rect.x + rect.width / 2,
+              rect.y + rect.height / 2,
+            ),
+          );
+        }),
+      ).toBe(true);
       const bounds = (await viewport.boundingBox())!;
       const x = handleBox.x + handleBox.width / 2;
       const y =

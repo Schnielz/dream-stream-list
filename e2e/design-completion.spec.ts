@@ -1,0 +1,162 @@
+import { expect, test } from '@playwright/test';
+
+for (const width of [390, 1200]) {
+  test(`completion and selection remain distinct at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route('**/v1/auth/session', (route) =>
+      route.fulfill({
+        json: {
+          accountId: 'a',
+          defaultStreamId: 's',
+          authenticationGeneration: '1',
+          sessionExpiresAt: '2030-01-01T00:00:00Z',
+        },
+      }),
+    );
+    await page.route('**/v1/streams', (route) =>
+      route.fulfill({
+        json: {
+          streams: [
+            { streamId: 's', role: 'owner', revision: '0', orderRevision: '0' },
+          ],
+        },
+      }),
+    );
+    await page.route('**/v1/streams/s/entries', (route) =>
+      route.fulfill({
+        json: {
+          precondition: 'p1',
+          revision: '0',
+          orderRevision: '0',
+          order: ['open', 'done'],
+          entries: [
+            {
+              entryId: 'open',
+              streamId: 's',
+              type: 'item',
+              createdAt: '2026-01-01',
+              content: { text: 'Offen', checked: false },
+            },
+            {
+              entryId: 'done',
+              streamId: 's',
+              type: 'item',
+              createdAt: '2026-01-01',
+              content: { text: 'Erledigt', checked: true },
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto('/');
+    const composer = page.getByRole('region', { name: 'Composer' });
+    const scroll = page.getByLabel('Stream-Scrollbereich');
+    const input = composer.getByRole('textbox', { name: 'Neuer Eintrag' });
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue('');
+    await composer
+      .getByRole('button', { name: 'Überschrift hinzufügen' })
+      .click();
+    const headingInput = composer.getByRole('textbox', {
+      name: 'Neue Überschrift',
+    });
+    await expect(headingInput).toHaveValue('');
+    await headingInput.fill('Eine Überschrift');
+    await expect(
+      composer.getByRole('textbox', { name: 'Überschriftentwurf' }),
+    ).toHaveValue('Eine Überschrift');
+    await composer
+      .getByRole('button', { name: 'Zurück zum Listeneintrag' })
+      .click();
+    await expect(
+      composer.getByRole('textbox', { name: 'Entwurfstext' }),
+    ).toHaveValue('Eine Überschrift');
+    await page.getByRole('button', { name: 'Entwurf verwerfen' }).click();
+    await expect(input).toHaveValue('');
+    const bounds = await composer.boundingBox();
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(800);
+    const height = await scroll.evaluate((el) => el.clientHeight);
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await scroll.evaluate((el) => el.clientHeight)).toBeGreaterThan(
+      height + 100,
+    );
+    await input.fill('Ein neuer Entwurf');
+    await expect(page.getByLabel('Entwurfstext')).toHaveValue(
+      'Ein neuer Entwurf',
+    );
+    await page.getByRole('button', { name: 'Entwurf verwerfen' }).click();
+    const done = page.locator('li[data-entry-id="done"]');
+    const open = page.locator('li[data-entry-id="open"]');
+    const rowHeight = await open.evaluate(
+      (row) => row.getBoundingClientRect().height,
+    );
+    expect(rowHeight).toBeGreaterThanOrEqual(44);
+    expect(rowHeight).toBeLessThanOrEqual(45);
+    for (const action of [
+      open.locator('.menu-trigger'),
+      open.locator('.drag-handle'),
+    ]) {
+      const size = await action.evaluate((element) =>
+        element.getBoundingClientRect(),
+      );
+      expect(size.width).toBeGreaterThanOrEqual(44);
+      expect(size.height).toBeGreaterThanOrEqual(44);
+    }
+    const handle = open.locator('.drag-handle');
+    await expect(handle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(handle.locator('svg')).toBeVisible();
+    await expect(done.getByRole('checkbox')).toBeChecked();
+    await expect(done).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(done.locator('.entry-text')).toHaveCSS(
+      'color',
+      'rgb(105, 117, 109)',
+    );
+    await expect(done.locator('.entry-text')).toHaveCSS('opacity', '1');
+    await expect(done.locator('.entry-text')).toHaveCSS(
+      'text-decoration-line',
+      'line-through',
+    );
+    await page.getByRole('button', { name: 'Einträge auswählen' }).click();
+    await done.getByRole('button', { name: 'Erledigt auswählen' }).click();
+    await expect(
+      done.getByRole('button', { name: 'Erledigt auswählen' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(done).toHaveCSS('background-color', 'rgb(230, 240, 237)');
+    const contrast = await done.locator('.entry-text').evaluate((text) => {
+      const luminance = (color: string) => {
+        const channels = color.match(/\d+/g)?.slice(0, 3).map(Number);
+        if (!channels || channels.length !== 3)
+          throw new Error(`Invalid color: ${color}`);
+        const linear = channels.map((channel) => {
+          const value = channel / 255;
+          return value <= 0.04045
+            ? value / 12.92
+            : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+      };
+      const foreground = luminance(getComputedStyle(text).color);
+      const background = luminance(
+        getComputedStyle(text.closest('li')!).backgroundColor,
+      );
+      return (
+        (Math.max(foreground, background) + 0.05) /
+        (Math.min(foreground, background) + 0.05)
+      );
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    await expect(done).toHaveCSS(
+      'box-shadow',
+      'rgb(156, 190, 176) 0px 0px 0px 1px inset',
+    );
+    await expect(done.locator('.entry-text')).toHaveCSS(
+      'text-decoration-line',
+      'line-through',
+    );
+    await expect(open).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await page.getByRole('button', { name: 'Auswahl beenden' }).click();
+    await expect(done.getByRole('checkbox')).toBeChecked();
+  });
+}

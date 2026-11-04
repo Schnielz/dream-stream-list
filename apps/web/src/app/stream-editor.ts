@@ -21,7 +21,12 @@ import { moveEntries, searchStream } from './stream-interaction';
   imports: [DatePipe, NgTemplateOutlet],
   templateUrl: './stream-editor.html',
   styleUrl: './stream-editor.css',
-  host: { '(document:keydown)': 'shortcut($event)' },
+  host: {
+    '(document:keydown)': 'shortcut($event)',
+    '(document:pointerdown)': 'outsideMenu($event)',
+    '(window:resize)': 'closeMenu(false)',
+    '(window:scroll)': 'onWindowScroll()',
+  },
 })
 export class StreamEditor {
   protected readonly state = inject(SessionState);
@@ -35,6 +40,10 @@ export class StreamEditor {
     viewChild<ElementRef<HTMLInputElement>>('searchInput');
   private readonly searchToggle =
     viewChild<ElementRef<HTMLButtonElement>>('searchToggle');
+  protected readonly emptyComposerType = signal<'item' | 'heading'>('item');
+  protected readonly composerType = computed(
+    () => this.state.draft()?.type ?? this.emptyComposerType(),
+  );
   protected readonly searchOpen = signal(false);
   protected readonly query = signal('');
   protected readonly hit = signal(0);
@@ -44,6 +53,82 @@ export class StreamEditor {
   protected readonly activeHit = computed(() =>
     Math.min(this.hit(), Math.max(0, this.results().hits.length - 1)),
   );
+  protected readonly menuId = signal<string | null>(null);
+  protected readonly menuPosition = signal({ left: 0, top: 0 });
+  private menuTrigger: HTMLElement | null = null;
+  private menuScrollTop = 0;
+  private menuWindowScroll = { x: 0, y: 0 };
+  private menuMain: HTMLElement | null = null;
+  private menuMainScroll = { x: 0, y: 0 };
+  protected toggleMenu(id: string, event: Event): void {
+    if (this.menuId() === id) {
+      this.closeMenu(true);
+      return;
+    }
+    if (!(event.currentTarget instanceof HTMLElement)) return;
+    this.menuTrigger = event.currentTarget;
+    this.menuScrollTop = this.scroll()?.nativeElement.scrollTop ?? 0;
+    this.menuWindowScroll = { x: window.scrollX, y: window.scrollY };
+    this.menuMain = this.menuTrigger.closest('main');
+    this.menuMainScroll = {
+      x: this.menuMain?.scrollLeft ?? 0,
+      y: this.menuMain?.scrollTop ?? 0,
+    };
+    const rect = this.menuTrigger.getBoundingClientRect();
+    this.menuPosition.set({
+      left: Math.max(8, Math.min(rect.right - 175, window.innerWidth - 183)),
+      top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 192)),
+    });
+    this.menuId.set(id);
+    setTimeout(() => {
+      if (this.menuId() === id)
+        this.row(id)
+          ?.querySelector<HTMLButtonElement>(
+            '.entry-actions button:not(:disabled)',
+          )
+          ?.focus({ preventScroll: true });
+    });
+  }
+  protected closeMenu(restore: boolean): void {
+    if (!this.menuId()) return;
+    this.menuId.set(null);
+    if (restore) this.menuTrigger?.focus({ preventScroll: true });
+  }
+  private outsideEditSave = false;
+  protected outsideMenu(event: PointerEvent): void {
+    if (
+      event.target instanceof Element &&
+      !event.target.closest('.entry-actions, .menu-trigger')
+    )
+      this.closeMenu(false);
+    const editForm = this.host.nativeElement.querySelector('.inline-edit');
+    if (
+      this.state.draft()?.kind === 'edit' &&
+      editForm &&
+      event.target instanceof Node &&
+      !editForm.contains(event.target)
+    ) {
+      this.outsideEditSave = true;
+      void this.state.saveDraft();
+    }
+  }
+  protected editFocusIn(): void {
+    this.outsideEditSave = false;
+  }
+  protected editFocusOut(event: FocusEvent): void {
+    if (
+      this.state.draft()?.kind === 'edit' &&
+      !(this.state.saving() && !event.relatedTarget) &&
+      event.currentTarget instanceof HTMLElement &&
+      !(
+        event.relatedTarget instanceof Node &&
+        event.currentTarget.contains(event.relatedTarget)
+      )
+    ) {
+      this.outsideEditSave = true;
+      void this.state.saveDraft();
+    }
+  }
   protected readonly selecting = signal(false);
   protected readonly selection = signal<Set<string>>(new Set());
   protected readonly detailsId = signal<string | null>(null);
@@ -84,6 +169,20 @@ export class StreamEditor {
   private follow = true;
 
   constructor() {
+    const onMainScroll = (event: Event): void => {
+      if (
+        this.menuId() &&
+        event.target === this.menuMain &&
+        this.menuMain &&
+        (this.menuMain.scrollLeft !== this.menuMainScroll.x ||
+          this.menuMain.scrollTop !== this.menuMainScroll.y)
+      )
+        this.closeMenu(false);
+    };
+    document.addEventListener('scroll', onMainScroll, true);
+    inject(DestroyRef).onDestroy(() =>
+      document.removeEventListener('scroll', onMainScroll, true),
+    );
     let previousDraft = '';
     let pendingReturnFocus: string | null = null;
     let previousEntries: Entry[] | undefined;
@@ -96,6 +195,7 @@ export class StreamEditor {
         this.state.ready() && !this.state.saving() && !this.state.uncertain();
       untracked(() => {
         if (stream !== previousStream) {
+          this.menuId.set(null);
           this.selection.set(new Set());
           this.selecting.set(false);
           this.detailsId.set(null);
@@ -132,8 +232,11 @@ export class StreamEditor {
           previousEntries = entries;
         }
         if (key !== previousDraft) {
-          if (key) this.editor()?.nativeElement.focus({ preventScroll: true });
-          else if (previousDraft) pendingReturnFocus = previousDraft;
+          if (key) {
+            this.outsideEditSave = false;
+            this.editor()?.nativeElement.focus({ preventScroll: true });
+          } else if (previousDraft && !this.outsideEditSave)
+            pendingReturnFocus = previousDraft;
           previousDraft = key;
         }
         // A confirmed result clears the draft before reload/finally reenables
@@ -141,9 +244,7 @@ export class StreamEditor {
         if (pendingReturnFocus && canReturnFocus) {
           const target =
             pendingReturnFocus === 'create'
-              ? this.host.nativeElement.querySelector<HTMLElement>(
-                  '[data-create]',
-                )
+              ? this.editor()?.nativeElement
               : this.row(pendingReturnFocus)?.querySelector<HTMLElement>(
                   '[data-edit]',
                 );
@@ -167,6 +268,19 @@ export class StreamEditor {
       ),
     ].find((el) => el.dataset['entryId'] === id);
   }
+  protected onWindowScroll(): void {
+    if (
+      window.scrollX !== this.menuWindowScroll.x ||
+      window.scrollY !== this.menuWindowScroll.y
+    )
+      this.closeMenu(false);
+  }
+  protected onScroll(): void {
+    const scrollTop = this.scroll()?.nativeElement.scrollTop;
+    // Ignore a queued scroll event for the position already visible at opening.
+    if (scrollTop !== this.menuScrollTop) this.closeMenu(false);
+    this.rememberScroll();
+  }
   protected rememberScroll(): void {
     const viewport = this.scroll()?.nativeElement;
     if (!viewport) return;
@@ -188,6 +302,24 @@ export class StreamEditor {
     const viewport = this.scroll()?.nativeElement;
     if (viewport) viewport.scrollTop = viewport.scrollHeight;
     this.rememberScroll();
+  }
+  protected composerInput(event: Event): void {
+    if (!(event.target instanceof HTMLTextAreaElement)) return;
+    if (!this.state.draft()) {
+      if (this.blocked()) return;
+      this.state.beginCreate(this.emptyComposerType());
+      this.emptyComposerType.set('item');
+    }
+    this.state.setDraftText(event.target.value);
+  }
+  protected toggleComposerMode(): void {
+    if (!this.state.draft()) {
+      if (this.blocked()) return;
+      this.emptyComposerType.update((type) =>
+        type === 'item' ? 'heading' : 'item',
+      );
+    } else this.state.switchCreateType();
+    this.editor()?.nativeElement.focus({ preventScroll: true });
   }
   protected text(event: Event): void {
     if (event.target instanceof HTMLTextAreaElement)
@@ -273,8 +405,12 @@ export class StreamEditor {
     if (!this.state.actionDraft()) this.exitSelection();
   }
   protected openDetails(entry: Entry, event: Event): void {
-    this.returnFocus =
-      event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    this.returnFocus = this.menuId()
+      ? this.menuTrigger
+      : event.currentTarget instanceof HTMLElement
+        ? event.currentTarget
+        : null;
+    this.closeMenu(false);
     this.detailsId.set(entry.entryId);
     this.dialog()?.nativeElement.showModal();
   }
@@ -332,6 +468,11 @@ export class StreamEditor {
     });
   }
   protected shortcut(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.menuId()) {
+      event.preventDefault();
+      this.closeMenu(true);
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       if (!this.searchOpen()) this.toggleSearch();

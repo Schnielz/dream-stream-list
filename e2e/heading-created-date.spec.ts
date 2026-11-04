@@ -104,10 +104,12 @@ for (const width of [320, 1200]) {
           await title.evaluate((element) => element.clientWidth),
         );
       }
-      await heading.getByRole('button', { name: 'Details anzeigen' }).focus();
+      await heading.getByRole('button', { name: /Menü für/ }).focus();
       await page.keyboard.press('Enter');
+      await heading.getByRole('button', { name: 'Details anzeigen' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.getByRole('button', { name: 'Details schließen' }).click();
+      await item.getByRole('button', { name: /Menü für/ }).click();
       await item.getByRole('button', { name: 'Details anzeigen' }).click();
       await expect(page.getByRole('dialog').locator('time')).toHaveAttribute(
         'datetime',

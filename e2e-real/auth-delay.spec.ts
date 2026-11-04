@@ -88,7 +88,9 @@ test('two tabs retain the auth lock across separately delayed execution and resp
     await other.evaluate(() => document.body.dataset['lockAcquired']),
   ).toBeUndefined();
   await writeFile(marker('headers-release'), '');
-  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Konto öffnen' }),
+  ).toBeVisible();
   await expect
     .poll(async () =>
       other.evaluate(() => document.body.dataset['lockAcquired']),

@@ -15,22 +15,69 @@ async function enter(page: Page, username: string) {
   ).toBeVisible();
 }
 async function create(page: Page, text: string) {
-  await page
-    .getByRole('button', { name: 'Neuer Eintrag', exact: true })
-    .click();
-  await page.getByLabel('Entwurfstext').fill(text);
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const composer = page.getByRole('region', { name: 'Composer' });
+  const input = composer.locator('textarea');
+  await input.fill(text);
+  await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
+  // The status can still refer to a previous save; wait for this entry and reset.
+  await expect(
+    page.locator('li[data-entry-id] .text-action').getByText(text.trim(), {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(input).toHaveValue('');
+  await expect(input).toBeEnabled();
 }
 const rows = (page: Page) => page.locator('li[data-entry-id]');
 const row = (page: Page, text: string) =>
   rows(page).filter({ has: page.locator('.text-action', { hasText: text }) });
+async function selectRow(rowLocator: ReturnType<typeof row>) {
+  const selectBtn = rowLocator.getByRole('button', { name: /auswählen$/ });
+  if (await selectBtn.isVisible()) {
+    await selectBtn.click();
+  } else {
+    await rowLocator.getByRole('button', { name: /^Menü für/ }).click();
+    await rowLocator
+      .page()
+      .getByRole('group', { name: 'Eintragsaktionen' })
+      .getByRole('button', { name: 'Auswählen', exact: true })
+      .click();
+  }
+}
 async function texts(page: Page) {
   return rows(page)
     .locator('.text-action')
     .allTextContents()
     .then((values) => values.map((value) => value.trim()));
 }
+
+test('create waits for its own save and composer reset', async ({ page }) => {
+  await enter(page, 'B3CreateSync');
+  await create(page, 'First sync');
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let entered!: () => void;
+  const requestSeen = new Promise<void>((resolve) => (entered = resolve));
+  await page.route('**/v1/streams/*/mutations', async (route) => {
+    entered();
+    await gate;
+    await route.continue();
+  });
+  const saving = create(page, 'Second sync');
+  try {
+    await requestSeen;
+    const finishedEarly = await Promise.race([
+      saving.then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 300)),
+    ]);
+    expect(finishedEarly).toBe(false);
+  } finally {
+    release();
+  }
+  await saving;
+  await expect(row(page, 'Second sync')).toHaveCount(1);
+});
 
 test('inline edit respects composition, Shift-Enter and focus, and reload preserves scroll position', async ({
   page,
@@ -39,7 +86,11 @@ test('inline edit respects composition, Shift-Enter and focus, and reload preser
   for (let i = 0; i < 6; i++)
     await create(page, `Entry ${i} ` + 'variable line '.repeat(i * 4));
   const first = row(page, 'Entry 0');
-  await first.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await first.getByRole('button', { name: /^Menü für/ }).click();
+  await page
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Bearbeiten', exact: true })
+    .click();
   const editor = page.getByLabel('Entwurfstext');
   await expect(editor).toBeFocused();
   await editor.fill('Inline');
@@ -57,8 +108,7 @@ test('inline edit respects composition, Shift-Enter and focus, and reload preser
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(
     row(page, 'Inline').getByRole('button', {
-      name: 'Bearbeiten',
-      exact: true,
+      name: /^Menü für/,
     }),
   ).toBeFocused();
   const viewport = page.getByLabel('Stream-Scrollbereich', { exact: true });
@@ -92,9 +142,13 @@ test('details render the date and return focus without browser errors', async ({
   await enter(page, 'B3Details');
   await create(page, 'Details example');
   const trigger = row(page, 'Details example').getByRole('button', {
-    name: 'Details anzeigen',
+    name: /^Menü für/,
   });
   await trigger.click();
+  await page
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Details anzeigen' })
+    .click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog').locator('time')).not.toHaveText('');
   await page.getByRole('button', { name: 'Details schließen' }).click();
@@ -150,12 +204,8 @@ test('pointer single and multi-drag retain stream order and pointer cancellation
   }
   await drag('Last', 'First', false);
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
-  await row(page, 'Last')
-    .getByRole('button', { name: 'Auswählen', exact: true })
-    .click();
-  await row(page, 'Middle')
-    .getByRole('button', { name: 'Middle auswählen', exact: true })
-    .click();
+  await selectRow(row(page, 'Last'));
+  await selectRow(row(page, 'Middle'));
   await drag('Middle', 'First', true);
   await expect.poll(() => texts(page)).toEqual(['First', 'Last', 'Middle']);
   await page.getByRole('button', { name: 'Auswahl beenden' }).click();
@@ -229,25 +279,19 @@ test('keyboard block reorder and selected delete undo persist after reload', asy
 }) => {
   await enter(page, 'B3Order');
   for (const text of ['First', 'Middle', 'Last']) await create(page, text);
-  await row(page, 'First')
-    .getByRole('button', { name: 'Auswählen', exact: true })
-    .click();
-  await row(page, 'Middle')
-    .getByRole('button', { name: 'Middle auswählen', exact: true })
-    .click();
+  await selectRow(row(page, 'First'));
+  await selectRow(row(page, 'Middle'));
   await row(page, 'Middle')
     .getByRole('button', { name: 'Middle verschieben', exact: true })
     .press('ArrowDown');
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Konto öffnen' }),
+  ).toBeVisible();
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
-  await row(page, 'First')
-    .getByRole('button', { name: 'Auswählen', exact: true })
-    .click();
-  await row(page, 'Last')
-    .getByRole('button', { name: 'Last auswählen', exact: true })
-    .click();
+  await selectRow(row(page, 'First'));
+  await selectRow(row(page, 'Last'));
   await page
     .getByRole('button', { name: 'Auswahl löschen', exact: true })
     .click();
@@ -255,6 +299,8 @@ test('keyboard block reorder and selected delete undo persist after reload', asy
   await page.getByRole('button', { name: /^Rückgängig/ }).click();
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Konto öffnen' }),
+  ).toBeVisible();
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
 });

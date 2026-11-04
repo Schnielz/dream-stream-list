@@ -22,7 +22,8 @@ test('measures the local Chromium CDK variable-height spike', async ({
     if (message.type() === 'error') errors.push(message.text());
   });
 
-  await page.goto('/');
+  await page.goto('/?diagnose=scroll');
+  await expect(page.getByLabel('Streams und Einträge')).toHaveCount(0);
   const viewport = page.getByTestId('scroll-spike-viewport');
   await expect(viewport).toHaveAttribute('data-record-count', '10000');
   const initialMeasurement = await viewport.evaluate((element) => ({

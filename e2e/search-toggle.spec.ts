@@ -43,6 +43,23 @@ for (const width of [390, 1200]) {
     );
     await page.goto('/');
     const toggle = page.getByRole('button', { name: 'Suche öffnen' });
+    const title = page.getByRole('heading', { name: 'Dein Stream' });
+    const profile = page.getByRole('button', { name: 'Konto öffnen' });
+    await expect(profile).toBeVisible();
+    await expect(profile).toHaveAttribute('aria-expanded', 'false');
+    await profile.click();
+    await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+    await page.getByRole('button', { name: 'Konto schließen' }).click();
+    const titleBox = (await title.boundingBox())!;
+    const toggleBox = (await toggle.boundingBox())!;
+    const profileBox = (await profile.boundingBox())!;
+    expect(Math.abs(toggleBox.y - profileBox.y)).toBeLessThan(2);
+    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(profileBox.x);
+    expect(
+      Math.abs(
+        titleBox.y + titleBox.height / 2 - (toggleBox.y + toggleBox.height / 2),
+      ),
+    ).toBeLessThan(3);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle.locator('svg')).toBeVisible();
     const size = await toggle.boundingBox();

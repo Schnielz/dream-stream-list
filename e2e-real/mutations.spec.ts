@@ -3,7 +3,7 @@ import type {
   StreamEntriesResponse,
   OnlineMutationRequest,
 } from '@dream-stream/contracts';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Locator } from '@playwright/test';
 async function enter(page: Page, username: string) {
   await page.goto('/');
   await page.getByLabel('Benutzername').fill(username);
@@ -19,15 +19,32 @@ async function enter(page: Page, username: string) {
   ).toBeVisible();
 }
 async function create(page: Page, text: string, heading = false) {
-  await page
-    .getByRole('button', {
-      name: heading ? 'Neue Überschrift' : 'Neuer Eintrag',
-      exact: true,
-    })
-    .click();
-  await page.getByLabel('Entwurfstext').fill(text);
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const composer = page.getByRole('region', { name: 'Composer' });
+  if (heading) {
+    await composer
+      .getByRole('button', { name: 'Überschrift hinzufügen' })
+      .click();
+  }
+  const input = composer.locator('textarea');
+  await input.fill(text);
+  await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
+}
+async function beginEdit(rowLocator: Locator) {
+  await rowLocator.getByRole('button', { name: /^Menü für/ }).click();
+  await rowLocator
+    .page()
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Bearbeiten', exact: true })
+    .click();
+}
+async function deleteRow(rowLocator: Locator) {
+  await rowLocator.getByRole('button', { name: /^Menü für/ }).click();
+  await rowLocator
+    .page()
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Löschen', exact: true })
+    .click();
 }
 test('lost commit ACK stays unconfirmed until identity resolution, including undo', async ({
   page,
@@ -37,18 +54,15 @@ test('lost commit ACK stays unconfirmed until identity resolution, including und
     await route.fetch();
     await route.abort('failed');
   });
-  await page
-    .getByRole('button', { name: 'Neuer Eintrag', exact: true })
-    .click();
-  await page.getByLabel('Entwurfstext').fill('ACK example');
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const composer = page.getByRole('region', { name: 'Composer' });
+  const input = composer.locator('textarea');
+  await input.fill('ACK example');
+  await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText(
     'Ausgang unklar',
   );
-  await expect(page.getByLabel('Entwurfstext')).toHaveValue('ACK example');
-  await expect(
-    page.getByRole('button', { name: 'Speichern', exact: true }),
-  ).toBeDisabled();
+  await expect(input).toHaveValue('ACK example');
+  await expect(composer.locator('.composer-add')).toBeDisabled();
   await page.unroute('**/mutations');
   await page.getByRole('button', { name: 'Ergebnis aufklären' }).click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
@@ -70,7 +84,7 @@ test('lost commit ACK stays unconfirmed until identity resolution, including und
   await page.getByRole('button', { name: 'Ergebnis aufklären' }).click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(row.locator('input[type="checkbox"][aria-label]')).toBeChecked();
-  await row.getByRole('button', { name: 'Löschen' }).click();
+  await deleteRow(row);
   await expect(page.getByRole('button', { name: /^Rückgängig/ })).toBeVisible();
   await page.route('**/mutations', async (route) => {
     await route.fetch();
@@ -90,17 +104,16 @@ test('loss before commit cancels safely, keeps draft, and never replays on recon
   context,
 }) => {
   await enter(page, 'B2BeforeCommit');
-  await page
-    .getByRole('button', { name: 'Neuer Eintrag', exact: true })
-    .click();
-  await page.getByLabel('Entwurfstext').fill('Preserved draft');
+  const composer = page.getByRole('region', { name: 'Composer' });
+  const input = composer.locator('textarea');
+  await input.fill('Preserved draft');
   await context.setOffline(true);
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText('Offline');
   await context.setOffline(false);
-  await expect(page.getByLabel('Entwurfstext')).toHaveValue('Preserved draft');
+  await expect(input).toHaveValue('Preserved draft');
   await page.route('**/mutations', (route) => route.abort('failed'));
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText(
     'Ausgang unklar',
   );
@@ -110,11 +123,11 @@ test('loss before commit cancels safely, keeps draft, and never replays on recon
     'nicht ausgeführt',
   );
   await expect(page.getByRole('listitem')).toHaveCount(0);
-  await expect(page.getByLabel('Entwurfstext')).toHaveValue('Preserved draft');
+  await expect(input).toHaveValue('Preserved draft');
   await page
     .getByRole('button', { name: 'Aktuellen Stand geprüft', exact: false })
     .click();
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(page.getByRole('listitem')).toHaveCount(1);
 });
@@ -128,7 +141,7 @@ for (const recovery of ['stale rejection', 'manual reload'] as const) {
       recovery === 'manual reload' ? 'B2ManualReload' : 'B2Stale',
     );
     await create(page, 'Original');
-    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    await beginEdit(page.getByRole('listitem').filter({ hasText: 'Original' }));
     await page.getByLabel('Entwurfstext').fill('My stale draft');
     const status = await page.evaluate(async () => {
       const streams = (await (
@@ -222,7 +235,11 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
       recovery === 'manual reload' ? 'B3DeletedReload' : 'B3DeletedStale',
     );
     await create(page, 'Externally deleted target');
-    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    await beginEdit(
+      page
+        .getByRole('listitem')
+        .filter({ hasText: 'Externally deleted target' }),
+    );
     const text = 'Preserved <draft>\nSecond line';
     await page.getByLabel('Entwurfstext').fill(text);
     await page.getByLabel('Erledigt im Entwurf').check();
@@ -302,46 +319,39 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
       page.getByRole('button', { name: 'Speichern', exact: true }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole('button', { name: 'Neuer Eintrag', exact: true }),
-    ).toBeDisabled();
+      page.getByRole('region', { name: 'Composer' }).locator('textarea'),
+    ).toHaveCount(0);
     expect((await readEntries()).entries).toEqual([]);
-    const expectedWrites = recovery === 'manual reload' ? 0 : 1;
+    const expectedWrites = 1;
     expect(writes).toHaveLength(expectedWrites);
-    if (recovery === 'stale rejection') {
-      expect(
-        (JSON.parse(writes[0]!) as OnlineMutationRequest).command.kind,
-      ).toBe('edit');
-    }
+    expect((JSON.parse(writes[0]!) as OnlineMutationRequest).command.kind).toBe(
+      'edit',
+    );
     await page
       .getByRole('button', { name: 'Aktuellen Stand geprüft', exact: false })
       .click();
     await expect(preserved).toHaveValue(text);
     await expect(panel.getByLabel('Erledigt im Entwurf')).toBeChecked();
     await expect(
-      page.getByRole('button', { name: 'Neuer Eintrag', exact: true }),
-    ).toBeDisabled();
+      page.getByRole('region', { name: 'Composer' }).locator('textarea'),
+    ).toHaveCount(0);
     expect((await readEntries()).entries).toEqual([]);
     await panel.getByRole('button', { name: 'Entwurf verwerfen' }).click();
     await expect(panel).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: 'Neuer Eintrag', exact: true }),
-    ).toBeEnabled();
+    const composer = page.getByRole('region', { name: 'Composer' });
+    const input = composer.locator('textarea');
+    await expect(input).toBeEnabled();
     await page
       .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
       .click();
-    await expect(
-      page.getByRole('button', { name: 'Neuer Eintrag', exact: true }),
-    ).toBeEnabled();
+    await expect(input).toBeEnabled();
     expect((await readEntries()).entries).toEqual([]);
     expect(writes).toHaveLength(expectedWrites);
-    await page
-      .getByRole('button', { name: 'Neuer Eintrag', exact: true })
-      .click();
-    await page.getByLabel('Entwurfstext').fill(text);
+    await input.fill(text);
     await page.getByLabel('Erledigt im Entwurf').check();
     expect((await readEntries()).entries).toEqual([]);
     expect(writes).toHaveLength(expectedWrites);
-    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await composer.locator('.composer-add').click();
     await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
     const recreated = await readEntries();
     expect(recreated.entries).toHaveLength(1);
@@ -357,10 +367,7 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
 test('delete undo expires visibly after five seconds', async ({ page }) => {
   await enter(page, 'B2UndoExpiry');
   await create(page, 'Expires');
-  await page
-    .getByRole('listitem')
-    .getByRole('button', { name: 'Löschen' })
-    .click();
+  await deleteRow(page.getByRole('listitem'));
   await expect(page.getByRole('button', { name: /^Rückgängig/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Rückgängig/ })).toHaveCount(
     0,
@@ -381,7 +388,7 @@ test('real API creates, edits, checks, deletes and undoes with reload persistenc
   await row.locator('input[type="checkbox"][aria-label]').click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(row.locator('input[type="checkbox"][aria-label]')).toBeChecked();
-  await row.getByRole('button', { name: 'Bearbeiten' }).click();
+  await beginEdit(row);
   await page.getByLabel('Entwurfstext').fill('Edited item');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
@@ -390,7 +397,7 @@ test('real API creates, edits, checks, deletes and undoes with reload persistenc
     page.getByRole('heading', { name: 'Visual heading' }),
   ).toBeVisible();
   const edited = page.getByRole('listitem').filter({ hasText: 'Edited item' });
-  await edited.getByRole('button', { name: 'Löschen' }).click();
+  await deleteRow(edited);
   await expect(page.getByText('Edited item', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: /^Rückgängig/ }).click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
@@ -398,7 +405,9 @@ test('real API creates, edits, checks, deletes and undoes with reload persistenc
     edited.locator('input[type="checkbox"][aria-label]'),
   ).toBeChecked();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Konto öffnen' }),
+  ).toBeVisible();
   await expect(
     edited.locator('input[type="checkbox"][aria-label]'),
   ).toBeChecked();

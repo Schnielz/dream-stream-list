@@ -42,6 +42,7 @@ export class App {
   constructor() {
     void this.session.restore();
   }
+  protected profileOpen = false;
   protected username = '';
   protected password = '';
   protected submit(action: 'login' | 'register'): void {
@@ -50,7 +51,11 @@ export class App {
     void this.session[action](credentials);
   }
   protected readonly bootstrapStatus = createHealthResponse().status;
-  protected readonly scrollSpikeRecords = signal(createScrollSpikeRecords());
+  protected readonly diagnosticMode =
+    new URLSearchParams(window.location.search).get('diagnose') === 'scroll';
+  protected readonly scrollSpikeRecords = signal(
+    this.diagnosticMode ? createScrollSpikeRecords() : [],
+  );
   private readonly virtualScrollStrategy = viewChild.required(
     MeasuredVariableVirtualScrollDirective,
   );
