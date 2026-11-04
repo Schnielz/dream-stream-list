@@ -382,18 +382,44 @@ dialog::backdrop {
 
 .titleline {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
-.titleline h2 {
-  margin: 0;
-  font-size: 23px;
-  letter-spacing: -0.6px;
-  font-weight: 650;
+.stream-heading {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.reload-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #526352;
+  cursor: pointer;
+}
+.reload-button:hover:not(:disabled) {
+  background: var(--green-soft);
+}
+.reload-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .header-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
 }
@@ -429,9 +455,6 @@ dialog::backdrop {
   border-color: #90af9c;
 }
 @media (max-width: 600px) {
-  .titleline h2 {
-    font-size: 22px;
-  }
   .search-bar {
     flex-wrap: wrap;
   }
@@ -463,6 +486,18 @@ dialog::backdrop {
   border-radius: 8px;
   background: var(--green);
   color: white;
+}
+.heading-toggle {
+  background: transparent;
+  border: 0;
+  padding: 0 4px;
+  color: #53674f;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.heading-toggle:hover:not(:disabled) {
+  text-decoration: underline;
 }
 .check-target {
   width: 44px;

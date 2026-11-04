@@ -82,8 +82,10 @@ for (const width of [390, 1200]) {
       'text-decoration-line',
       'line-through',
     );
-    await page.getByRole('button', { name: 'Einträge auswählen' }).click();
+    await open.locator('.menu-trigger').click();
+    await open.getByRole('button', { name: 'Auswählen', exact: true }).click();
     await done.getByRole('button', { name: 'Erledigt auswählen' }).click();
+    await open.getByRole('button', { name: 'Offen auswählen' }).click();
     await expect(
       done.getByRole('button', { name: 'Erledigt auswählen' }),
     ).toHaveAttribute('aria-pressed', 'true');

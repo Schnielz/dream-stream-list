@@ -1,5 +1,20 @@
 <div class="titleline">
-  <h2>Dein Stream</h2>
+  <div class="stream-heading">
+    <ng-content select="[streams]" />
+    <button
+      type="button"
+      class="reload-button"
+      aria-label="Aktuellen Stand laden"
+      title="Aktuellen Stand laden"
+      [disabled]="state.saving() || !!state.uncertain()"
+      (click)="state.reloadEntries()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20 11a8 8 0 1 0-2.4 6.1" />
+        <path d="M20 4v7h-7" />
+      </svg>
+    </button>
+  </div>
   <div class="header-actions">
     <button
       type="button"
@@ -52,13 +67,7 @@
     Nächster Treffer
   </button>
 </div>
-}
-<ng-content select="[streams]" />
-<p>
-  Onlinebearbeitung: Erst die Serverbestätigung bedeutet gespeichert. Entwürfe
-  bleiben nur in diesem Tab; Abmelden entfernt sie.
-</p>
-@if (!state.online()) {
+} @if (!state.online()) {
 <p class="notice">Offline. Änderungen werden nicht automatisch gesendet.</p>
 }
 <p aria-live="polite" data-testid="write-status">{{ state.writeMessage() }}</p>
@@ -87,16 +96,7 @@
 >
   Aktuellen Stand geprüft – Entwurf erneut bearbeiten
 </button>
-}
-<button
-  type="button"
-  [disabled]="state.saving() || !!state.uncertain()"
-  (click)="state.reloadEntries()"
->
-  Aktuellen Stand laden
-</button>
-
-@if (state.actionDraft(); as action) {
+} @if (state.actionDraft(); as action) {
 <section class="notice" aria-label="Unbestätigte Aktion">
   <h3>
     {{ action.kind === 'reorder' ? 'Gewünschte Reihenfolge (unbestätigt)' : 'Zum
@@ -134,10 +134,6 @@
     Auswahl löschen
   </button>
 </div>
-} @else {
-<button type="button" [disabled]="blocked()" (click)="selecting.set(true)">
-  Einträge auswählen
-</button>
 }
 <p class="sr-only" id="drag-help">
   Am Griff ziehen oder mit Pfeil auf/ab verschieben. Entf löscht die verschobene
@@ -378,6 +374,7 @@
   </div>
   <button
     type="button"
+    class="heading-toggle"
     [attr.aria-pressed]="composerType() === 'heading'"
     [disabled]="state.draft() ? state.saving() || !!state.uncertain() || state.needsReview() : blocked()"
     (click)="toggleComposerMode()"

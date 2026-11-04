@@ -111,3 +111,40 @@ main > section[aria-label='Streams und Einträge'] {
 main > section[aria-label='Konto'] p:empty {
   display: none;
 }
+
+.stream-picker {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.stream-picker label {
+  flex: none;
+  font-weight: 600;
+  color: var(--ink);
+}
+.stream-picker select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 220px;
+  height: 44px;
+  border: 1px solid #dde3db;
+  border-radius: 8px;
+  padding: 0 6px;
+  background: #fafbf8;
+  color: var(--ink);
+  cursor: pointer;
+}
+.stream-picker select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .stream-picker {
+    gap: 4px;
+  }
+  .stream-picker label {
+    font-size: 13px;
+  }
+}

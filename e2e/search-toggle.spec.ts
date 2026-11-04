@@ -43,7 +43,7 @@ for (const width of [390, 1200]) {
     );
     await page.goto('/');
     const toggle = page.getByRole('button', { name: 'Suche öffnen' });
-    const title = page.getByRole('heading', { name: 'Dein Stream' });
+    const title = page.locator('.stream-picker label');
     const profile = page.getByRole('button', { name: 'Konto öffnen' });
     await expect(profile).toBeVisible();
     await expect(profile).toHaveAttribute('aria-expanded', 'false');

@@ -46,19 +46,19 @@
   @if (session.account() && !diagnosticMode) {
   <section aria-label="Streams und Einträge">
     <app-stream-editor>
-      <div streams>
-        <h2>Streams</h2>
-        @for (stream of session.streams(); track stream.streamId; let index =
-        $index) {
-        <button
-          type="button"
-          [disabled]="session.saving() || !!session.uncertain() || !!session.draft()"
-          [attr.aria-pressed]="session.selected() === stream.streamId"
-          (click)="session.select(stream.streamId)"
+      <div streams class="stream-picker">
+        <label for="active-stream">Streams</label>
+        <select
+          id="active-stream"
+          [value]="session.selected()"
+          [disabled]="session.busy() || session.saving() || !!session.uncertain() || !!session.draft() || !!session.actionDraft() || session.needsReview()"
+          (change)="session.select($any($event.target).value)"
         >
-          Stream {{ index + 1 }}
-        </button>
-        }
+          @for (stream of session.streams(); track stream.streamId; let index =
+          $index) {
+          <option [value]="stream.streamId">Stream {{ index + 1 }}</option>
+          }
+        </select>
       </div>
       <div profile class="profile">
         <button

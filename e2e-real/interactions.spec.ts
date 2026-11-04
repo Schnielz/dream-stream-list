@@ -146,7 +146,7 @@ test('inline edit respects composition, Shift-Enter and focus, and reload preser
   page,
 }) => {
   await enter(page, 'B3Focus');
-  for (let i = 0; i < 6; i++)
+  for (let i = 0; i < 10; i++)
     await create(page, `Entry ${i} ` + 'variable line '.repeat(i * 4));
   const first = row(page, 'Entry 0');
   await first.getByRole('button', { name: /^Menü für/ }).click();
