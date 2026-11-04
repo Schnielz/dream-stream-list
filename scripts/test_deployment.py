@@ -159,8 +159,9 @@ class DeploymentTests(unittest.TestCase):
 
     def test_workflow_publish_guards_and_mutation_scope(self):
         workflow = (ROOT / ".github/workflows/container.yaml").read_text()
-        self.assertIn("if: github.event_name == 'push'", workflow)
-        self.assertNotIn("workflow_dispatch:", workflow)
+        self.assertIn("  workflow_dispatch:\n", workflow)
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
+        self.assertNotIn("if: github.event_name == 'push'", workflow)
         self.assertIn("bash \"$GITHUB_WORKSPACE/scripts/guard-release-tags.sh\"", workflow)
         self.assertNotIn("github.ref_protected", workflow)
         self.assertIn("github.repository == 'Schnielz/dream-stream-list'", workflow)

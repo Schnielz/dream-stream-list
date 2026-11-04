@@ -7,6 +7,7 @@ Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickle
 [ADR-17 – Online-V1](ADR-17-online-first-v1.md) ist **Accepted**, nach unabhängigem Review. Nutzerpriorität: [V1-Scope](../V1-SCOPE.md) und [kurzer Plan](../IMPLEMENTATION-PLAN.md). ADR-04–09/11/13/14 bleiben Vollversionsreferenzen; ihre Offline-/Vollabnahmepflichten werden für V1 gezielt überlagert, nicht historisch gelöscht. Keine neuen Deploymentrechte.
 
 - [ADR-18 – Online-Mutationen](ADR-18-online-mutation-results.md): Accepted nach unabhängigem Review und gezielter Nachprüfung; CAS, fünf Sekunden Undo und atomare Aufklärungsbarriere für V1-B2. Geräte-/Betriebsgates bleiben offen.
+- [ADR-19 – Bewusste Test-Promotion](ADR-19-manual-test-promotion.md): Accepted nach unabhängiger Nachprüfung; trennt Entwicklungs-Merges von der Aktualisierung des vorhandenen `deploy`-Branches für die einzige Testumgebung. Kein Produktions-Releasegate.
 
 ## Baseline
 
