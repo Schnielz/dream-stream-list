@@ -1,3 +1,5 @@
+import { formatDate } from '@angular/common';
+import '@angular/common/locales/global/de';
 import type { Entry } from '@dream-stream/contracts';
 
 /** The moved block always retains stream order, not selection-click order. */
@@ -25,7 +27,7 @@ export function searchStream(
   entries: Entry[],
   query: string,
 ): {
-  rows: { entry: Entry; parts: SearchPart[] }[];
+  rows: { entry: Entry; parts: SearchPart[]; dateParts?: SearchPart[] }[];
   hits: { entryId: string; part: number }[];
 } {
   const hits: { entryId: string; part: number }[] = [];
@@ -34,19 +36,28 @@ export function searchStream(
     ? new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
     : null;
   const rows = entries.map((entry) => {
-    const text = entry.content.text;
-    const parts: SearchPart[] = [];
-    let at = 0;
-    for (const match of pattern ? text.matchAll(pattern) : []) {
-      if (match.index > at)
-        parts.push({ text: text.slice(at, match.index), hit: -1 });
-      parts.push({ text: match[0], hit: hits.length });
-      hits.push({ entryId: entry.entryId, part: parts.length - 1 });
-      at = match.index + match[0].length;
-    }
-    if (at < text.length || !parts.length)
-      parts.push({ text: text.slice(at), hit: -1 });
-    return { entry, parts };
+    const split = (text: string): SearchPart[] => {
+      const parts: SearchPart[] = [];
+      let at = 0;
+      for (const match of pattern ? text.matchAll(pattern) : []) {
+        if (match.index > at)
+          parts.push({ text: text.slice(at, match.index), hit: -1 });
+        parts.push({ text: match[0], hit: hits.length });
+        hits.push({ entryId: entry.entryId, part: parts.length - 1 });
+        at = match.index + match[0].length;
+      }
+      if (at < text.length || !parts.length)
+        parts.push({ text: text.slice(at), hit: -1 });
+      return parts;
+    };
+    const parts = split(entry.content.text);
+    return entry.type === 'heading'
+      ? {
+          entry,
+          parts,
+          dateParts: split(formatDate(entry.createdAt, 'dd.MM.yyyy', 'de')),
+        }
+      : { entry, parts };
   });
   return { rows, hits };
 }

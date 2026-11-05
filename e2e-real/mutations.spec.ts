@@ -79,7 +79,9 @@ test('lost commit ACK stays unconfirmed until identity resolution, including und
   await expect(
     row.locator('input[type="checkbox"][aria-label]'),
   ).not.toBeChecked();
-  await expect(page.getByLabel('Erledigt im Entwurf')).toBeChecked();
+  await expect(
+    page.locator('.inline-edit').getByRole('checkbox', { name: 'Erledigt' }),
+  ).toBeChecked();
   await page.unroute('**/mutations');
   await page.getByRole('button', { name: 'Ergebnis aufklären' }).click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
@@ -142,7 +144,7 @@ for (const recovery of ['stale rejection', 'manual reload'] as const) {
     );
     await create(page, 'Original');
     await beginEdit(page.getByRole('listitem').filter({ hasText: 'Original' }));
-    await page.getByLabel('Entwurfstext').fill('My stale draft');
+    await page.getByLabel('Text bearbeiten').fill('My stale draft');
     const status = await page.evaluate(async () => {
       const streams = (await (
         await fetch('/v1/streams')
@@ -192,10 +194,14 @@ for (const recovery of ['stale rejection', 'manual reload'] as const) {
     await expect(
       page.getByRole('listitem').locator('input[type="checkbox"][aria-label]'),
     ).toBeChecked();
-    await expect(page.getByLabel('Erledigt im Entwurf')).not.toBeChecked();
-    await expect(page.getByLabel('Entwurfstext')).toHaveValue('My stale draft');
+    await expect(
+      page.locator('.inline-edit').getByRole('checkbox', { name: 'Erledigt' }),
+    ).not.toBeChecked();
+    await expect(page.getByLabel('Text bearbeiten')).toHaveValue(
+      'My stale draft',
+    );
     // Form submission also must not bypass the SessionState review gate.
-    await page.getByLabel('Entwurfstext').evaluate((element) => {
+    await page.getByLabel('Text bearbeiten').evaluate((element) => {
       element.closest('form')!.requestSubmit();
     });
     const current = await page.evaluate(async () => {
@@ -241,8 +247,11 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
         .filter({ hasText: 'Externally deleted target' }),
     );
     const text = 'Preserved <draft>\nSecond line';
-    await page.getByLabel('Entwurfstext').fill(text);
-    await page.getByLabel('Erledigt im Entwurf').check();
+    await page.getByLabel('Text bearbeiten').fill(text);
+    await page
+      .locator('.inline-edit')
+      .getByRole('checkbox', { name: 'Erledigt' })
+      .check();
     const deleted = await page.evaluate(async () => {
       const streams = (await (
         await fetch('/v1/streams')
@@ -348,7 +357,7 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
     expect((await readEntries()).entries).toEqual([]);
     expect(writes).toHaveLength(expectedWrites);
     await input.fill(text);
-    await page.getByLabel('Erledigt im Entwurf').check();
+    await expect(composer.locator('textarea')).toHaveCount(1);
     expect((await readEntries()).entries).toEqual([]);
     expect(writes).toHaveLength(expectedWrites);
     await composer.locator('.composer-add').click();
@@ -356,11 +365,17 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
     const recreated = await readEntries();
     expect(recreated.entries).toHaveLength(1);
     expect(recreated.entries[0]!.entryId).not.toBe(deleted.entryId);
-    expect(recreated.entries[0]!.content).toEqual({ text, checked: true });
+    expect(recreated.entries[0]!.content).toEqual({ text, checked: false });
     expect(writes).toHaveLength(expectedWrites + 1);
     expect(
       (JSON.parse(writes.at(-1)!) as OnlineMutationRequest).command.kind,
     ).toBe('create');
+    await page.getByRole('listitem').getByRole('checkbox').click();
+    await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
+    expect((await readEntries()).entries[0]!.content).toEqual({
+      text,
+      checked: true,
+    });
   });
 }
 
@@ -389,7 +404,7 @@ test('real API creates, edits, checks, deletes and undoes with reload persistenc
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(row.locator('input[type="checkbox"][aria-label]')).toBeChecked();
   await beginEdit(row);
-  await page.getByLabel('Entwurfstext').fill('Edited item');
+  await page.getByLabel('Text bearbeiten').fill('Edited item');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await create(page, 'Visual heading', true);

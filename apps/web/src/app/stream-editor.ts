@@ -374,7 +374,7 @@ export class StreamEditor {
       return;
     }
     if (this.selecting()) this.selectEntry(entry.entryId);
-    else if (entry.type === 'item') void this.state.toggle(entry);
+    else if (entry.type === 'item') this.beginEdit(entry);
   }
   protected press(event: PointerEvent, id: string): void {
     this.cancelPress();

@@ -1,6 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
   signal,
   viewChild,
   inject,
@@ -39,8 +42,44 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
 })
 export class App {
   protected readonly session = inject(SessionState);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
   constructor() {
     void this.session.restore();
+    afterNextRender(() => {
+      const main = this.host.nativeElement.querySelector('main');
+      const viewport = window.visualViewport;
+      if (!main || !viewport) return;
+      let frame = 0;
+      const update = () => {
+        if (window.matchMedia('(max-width: 600px)').matches) {
+          main.style.setProperty('--visual-height', `${viewport.height}px`);
+          main.style.setProperty('--visual-offset', `${viewport.offsetTop}px`);
+          // Focus precedes the keyboard animation; re-scroll after its geometry settles.
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(() => {
+            const focused = document.activeElement;
+            if (focused instanceof HTMLElement && main.contains(focused))
+              focused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          });
+        } else {
+          main.style.removeProperty('--visual-height');
+          main.style.removeProperty('--visual-offset');
+        }
+      };
+      viewport.addEventListener('resize', update);
+      viewport.addEventListener('scroll', update);
+      window.addEventListener('resize', update);
+      update();
+      this.destroyRef.onDestroy(() => {
+        viewport.removeEventListener('resize', update);
+        viewport.removeEventListener('scroll', update);
+        window.removeEventListener('resize', update);
+        cancelAnimationFrame(frame);
+        main.style.removeProperty('--visual-height');
+        main.style.removeProperty('--visual-offset');
+      });
+    });
   }
   protected profileOpen = false;
   protected username = '';

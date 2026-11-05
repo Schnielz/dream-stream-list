@@ -1,6 +1,69 @@
 import { expect, test } from '@playwright/test';
 
 for (const width of [390, 1200]) {
+  test(`item text edits without checking at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route('**/v1/auth/session', (route) =>
+      route.fulfill({
+        json: {
+          accountId: 'a',
+          defaultStreamId: 's',
+          authenticationGeneration: '1',
+          sessionExpiresAt: '2030-01-01T00:00:00Z',
+        },
+      }),
+    );
+    await page.route('**/v1/streams', (route) =>
+      route.fulfill({
+        json: {
+          streams: [
+            { streamId: 's', role: 'owner', revision: '0', orderRevision: '0' },
+          ],
+        },
+      }),
+    );
+    await page.route('**/v1/streams/s/entries', (route) =>
+      route.fulfill({
+        json: {
+          precondition: 'p1',
+          revision: '0',
+          orderRevision: '0',
+          order: ['open'],
+          entries: [
+            {
+              entryId: 'open',
+              streamId: 's',
+              type: 'item',
+              createdAt: '2026-01-01',
+              content: { text: 'Offen', checked: false },
+            },
+          ],
+        },
+      }),
+    );
+    let writes = 0;
+    await page.route('**/v1/streams/s/mutations', (route) => {
+      writes++;
+      return route.abort();
+    });
+    await page.goto('/');
+    const row = page.locator('li[data-entry-id="open"]');
+    await row.locator('.text-action').click();
+    await expect(
+      row.getByRole('textbox', { name: 'Text bearbeiten' }),
+    ).toBeFocused();
+    await expect(
+      row.getByRole('checkbox', { name: 'Offen' }),
+    ).not.toBeChecked();
+    expect(writes).toBe(0);
+    await row.getByRole('textbox', { name: 'Text bearbeiten' }).press('Escape');
+    await row.locator('.text-action').focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      row.getByRole('textbox', { name: 'Text bearbeiten' }),
+    ).toBeFocused();
+    expect(writes).toBe(0);
+  });
   test(`row actions are accessible at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.route('**/v1/auth/session', (route) =>
@@ -106,7 +169,7 @@ for (const width of [390, 1200]) {
     await expect(trigger).toBeFocused();
     await trigger.click();
     await row.getByRole('button', { name: 'Bearbeiten' }).click();
-    await expect(page.getByLabel('Entwurfstext')).toBeFocused();
+    await expect(page.getByLabel('Text bearbeiten')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     await trigger.click();

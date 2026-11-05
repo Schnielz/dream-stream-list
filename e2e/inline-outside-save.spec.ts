@@ -20,7 +20,7 @@ test('explicit keyboard save returns focus to the edited row', async ({
   const row = page.locator('li[data-entry-id="one"]');
   await row.getByRole('button', { name: 'Menü für Original' }).click();
   await row.getByRole('button', { name: 'Bearbeiten' }).click();
-  await page.getByLabel('Entwurfstext').fill('Explizit gespeichert');
+  await page.getByLabel('Text bearbeiten').fill('Explizit gespeichert');
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await save.focus();
   await page.keyboard.press('Enter');
@@ -96,7 +96,7 @@ test('outside pointer saves an inline edit once and preserves its content', asyn
   const row = page.locator('li[data-entry-id="one"]');
   await row.getByRole('button', { name: 'Menü für Original' }).click();
   await row.getByRole('button', { name: 'Bearbeiten' }).click();
-  await page.getByLabel('Entwurfstext').fill('Änderung');
+  await page.getByLabel('Text bearbeiten').fill('Änderung');
   await page.getByRole('heading', { name: 'Dream Stream' }).click();
   await expect.poll(() => commands.length).toBe(1);
   expect(commands[0]).toMatchObject({
@@ -126,7 +126,7 @@ for (const status of ['rejected', 'uncertain'] as const) {
     const row = page.locator('li[data-entry-id="one"]');
     await row.getByRole('button', { name: 'Menü für Original' }).click();
     await row.getByRole('button', { name: 'Bearbeiten' }).click();
-    const editor = page.getByLabel('Entwurfstext');
+    const editor = page.getByLabel('Text bearbeiten');
     await editor.fill('Unbestätigter Entwurf');
     await page.getByRole('heading', { name: 'Dream Stream' }).click();
     await expect.poll(() => writes).toBe(1);
@@ -161,17 +161,19 @@ test('tab within edit form does not save; focus leaving it does', async ({
   const row = page.locator('li[data-entry-id="one"]');
   await row.getByRole('button', { name: 'Menü für Original' }).click();
   await row.getByRole('button', { name: 'Bearbeiten' }).click();
-  const editor = page.getByLabel('Entwurfstext');
+  const editor = page.getByLabel('Text bearbeiten');
   await editor.fill('Tab-Änderung');
   await editor.press('Tab');
-  await expect(page.getByLabel('Erledigt im Entwurf')).toBeFocused();
+  await expect(
+    page.locator('.inline-edit').getByRole('checkbox', { name: 'Erledigt' }),
+  ).toBeFocused();
   expect(writes).toBe(0);
   await page.evaluate(() => {
     const button = document.createElement('button');
     button.textContent = 'Focus destination';
     document.querySelector('.inline-edit')!.after(button);
   });
-  await page.getByRole('button', { name: 'Entwurf verwerfen' }).focus();
+  await page.getByRole('button', { name: 'Änderung verwerfen' }).focus();
   await page.keyboard.press('Tab');
   await expect.poll(() => writes).toBe(1);
   await expect(

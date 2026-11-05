@@ -12,6 +12,43 @@ const entries: Entry[] = [
   createdAt: '2026-01-01',
   content: { text, checked: false },
 }));
+it('finds only visible heading dates and navigates date and text hits in display order', () => {
+  const rows: Entry[] = [
+    {
+      entryId: 'item',
+      streamId: 's',
+      type: 'item',
+      createdAt: '2026-04-05T12:00:00Z',
+      content: { text: '05.04.2026', checked: false },
+    },
+    {
+      entryId: 'heading',
+      streamId: 's',
+      type: 'heading',
+      createdAt: '2026-04-05T12:00:00Z',
+      content: { text: '05.04.2026' },
+    },
+    {
+      entryId: 'later',
+      streamId: 's',
+      type: 'heading',
+      createdAt: '2026-04-05T12:00:00Z',
+      content: { text: 'Weitere Überschrift' },
+    },
+  ];
+  const result = searchStream(rows, '05.04.2026');
+  expect(result.hits).toHaveLength(4);
+  expect(result.rows[0]).not.toHaveProperty('dateParts');
+  expect(result.rows[1]?.parts[0]).toEqual({ text: '05.04.2026', hit: 1 });
+  expect(result.rows[1]).toHaveProperty('dateParts', [
+    { text: '05.04.2026', hit: 2 },
+  ]);
+  expect(result.rows[2]).toHaveProperty('dateParts', [
+    { text: '05.04.2026', hit: 3 },
+  ]);
+  expect(searchStream(rows, '[').hits).toEqual([]);
+});
+
 it('moves a non-contiguous selection as a stable block without removing other IDs', () => {
   expect(
     moveEntries(['a', 'b', 'c', 'd'], new Set(['c', 'a']), 'd', true),

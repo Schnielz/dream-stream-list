@@ -84,10 +84,18 @@ test('product labels hide stream IDs while retaining selection', async ({
   await picker.selectOption('private-id-two');
   await expect(picker).toHaveValue('private-id-two');
   expect(requested).toContain('/v1/streams/private-id-two/entries');
-  await refresh.click();
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname ===
+          '/v1/streams/private-id-two/entries' && response.ok(),
+    ),
+    refresh.click(),
+  ]);
   expect(
     requested.filter((path) => path === '/v1/streams/private-id-two/entries'),
   ).toHaveLength(2);
+  await expect(page.getByText('Einträge werden geladen …')).toHaveCount(0);
   const composer = page.getByRole('region', { name: 'Composer' });
   const heading = composer.getByRole('button', {
     name: 'Überschrift hinzufügen',

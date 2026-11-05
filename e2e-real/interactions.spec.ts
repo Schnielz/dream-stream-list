@@ -154,7 +154,7 @@ test('inline edit respects composition, Shift-Enter and focus, and reload preser
     .getByRole('group', { name: 'Eintragsaktionen' })
     .getByRole('button', { name: 'Bearbeiten', exact: true })
     .click();
-  const editor = page.getByLabel('Entwurfstext');
+  const editor = page.getByLabel('Text bearbeiten');
   await expect(editor).toBeFocused();
   await editor.fill('Inline');
   await editor.dispatchEvent('keydown', {

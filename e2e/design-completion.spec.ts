@@ -65,28 +65,30 @@ for (const width of [390, 1200]) {
     await expect(headingInput).toHaveValue('');
     await headingInput.fill('Eine Überschrift');
     await expect(
-      composer.getByRole('textbox', { name: 'Überschriftentwurf' }),
+      composer.getByRole('textbox', { name: 'Neue Überschrift' }),
     ).toHaveValue('Eine Überschrift');
+    await expect(composer.locator('form')).toHaveCount(0);
+    await expect(composer.getByText('Neuer Entwurf')).toHaveCount(0);
     await composer
       .getByRole('button', { name: 'Zurück zum Listeneintrag' })
       .click();
     await expect(
-      composer.getByRole('textbox', { name: 'Entwurfstext' }),
+      composer.getByRole('textbox', { name: 'Neuer Eintrag' }),
     ).toHaveValue('Eine Überschrift');
-    await page.getByRole('button', { name: 'Entwurf verwerfen' }).click();
+    await page.getByRole('button', { name: 'Eingabe verwerfen' }).click();
     await expect(input).toHaveValue('');
     const bounds = await composer.boundingBox();
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(800);
     const height = await scroll.evaluate((el) => el.clientHeight);
     await page.setViewportSize({ width, height: 1000 });
-    expect(await scroll.evaluate((el) => el.clientHeight)).toBeGreaterThan(
-      height + 100,
-    );
-    await input.fill('Ein neuer Entwurf');
-    await expect(page.getByLabel('Entwurfstext')).toHaveValue(
-      'Ein neuer Entwurf',
-    );
-    await page.getByRole('button', { name: 'Entwurf verwerfen' }).click();
+    // visualViewport updates after window resize in some Chromium builds.
+    await expect
+      .poll(() => scroll.evaluate((el) => el.clientHeight))
+      .toBeGreaterThan(height + 100);
+    await input.fill('Ein neuer Eintrag');
+    await expect(input).toHaveValue('Ein neuer Eintrag');
+    await expect(composer.locator('textarea')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Eingabe verwerfen' }).click();
     const done = page.locator('li[data-entry-id="done"]');
     const open = page.locator('li[data-entry-id="open"]');
     const rowHeight = await open.evaluate(

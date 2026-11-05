@@ -88,7 +88,7 @@ for (const width of [320, 1440]) {
     await expect(trigger).toBeFocused();
     await open();
     await dialog.getByRole('button', { name: 'Bearbeiten' }).click();
-    await expect(page.getByLabel('Entwurfstext')).toBeFocused();
+    await expect(page.getByLabel('Text bearbeiten')).toBeFocused();
     await page.keyboard.press('Escape');
     await page.getByRole('textbox', { name: 'Neuer Eintrag' }).fill('Entwurf');
     await open();

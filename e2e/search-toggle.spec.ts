@@ -28,7 +28,7 @@ for (const width of [390, 1200]) {
           precondition: 'p1',
           revision: '0',
           orderRevision: '0',
-          order: ['one'],
+          order: ['one', 'heading'],
           entries: [
             {
               entryId: 'one',
@@ -36,6 +36,13 @@ for (const width of [390, 1200]) {
               type: 'item',
               createdAt: '2026-01-01',
               content: { text: 'Alpha Alpha', checked: false },
+            },
+            {
+              entryId: 'heading',
+              streamId: 's',
+              type: 'heading',
+              createdAt: '2026-04-05T12:00:00Z',
+              content: { text: '05.04.2026 Notiz' },
             },
           ],
         },
@@ -78,6 +85,23 @@ for (const width of [390, 1200]) {
     await expect(page.getByTestId('match-count')).toHaveText('1/2');
     await page.getByRole('button', { name: 'Nächster Treffer' }).click();
     await expect(page.getByTestId('match-count')).toHaveText('2/2');
+    await input.fill('05.04.2026');
+    await expect(page.getByTestId('match-count')).toHaveText('1/2');
+    const heading = page.locator('li[data-entry-id="heading"]');
+    await expect(heading.locator('h3 mark.active-match')).toHaveText(
+      '05.04.2026',
+    );
+    await page.getByRole('button', { name: 'Nächster Treffer' }).click();
+    await expect(page.getByTestId('match-count')).toHaveText('2/2');
+    await expect(heading.locator('time mark.active-match')).toHaveText(
+      '05.04.2026',
+    );
+    await page.getByRole('button', { name: 'Vorheriger Treffer' }).click();
+    await expect(heading.locator('h3 mark.active-match')).toHaveText(
+      '05.04.2026',
+    );
+    await input.fill('[');
+    await expect(page.getByTestId('match-count')).toHaveText('0/0');
     await close.click();
     await expect(
       page.getByRole('button', { name: 'Suche öffnen' }),

@@ -208,14 +208,17 @@
             class="created-date"
             [attr.datetime]="row.entry.createdAt"
             [attr.aria-label]="'Angelegt am ' + (row.entry.createdAt | date:'dd.MM.yyyy':'':'de')"
-            >{{ row.entry.createdAt | date:'dd.MM.yyyy':'':'de' }}</time
+            >@for (part of row.dateParts; track $index) { @if (part.hit >= 0)
+            {<mark [class.active-match]="part.hit === activeHit()"
+              >{{ part.text }}</mark
+            >} @else {<span>{{ part.text }}</span>} }</time
           >
           } @else {
           <button
             type="button"
             class="entry-text text-action"
             [disabled]="blocked()"
-            [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : row.entry.content.checked"
+            [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
             (pointerdown)="press($event, row.entry.entryId)"
             (pointermove)="movePress($event)"
             (pointerup)="cancelPress()"
@@ -353,7 +356,7 @@
   <div class="composer-input">
     <textarea
       #editor
-      [attr.aria-label]="composerType() === 'heading' ? (state.draft()?.kind === 'create' ? 'Überschriftentwurf' : 'Neue Überschrift') : (state.draft()?.kind === 'create' ? 'Entwurfstext' : 'Neuer Eintrag')"
+      [attr.aria-label]="composerType() === 'heading' ? 'Neue Überschrift' : 'Neuer Eintrag'"
       [placeholder]="composerType() === 'heading' ? 'Wie heißt die Überschrift?' : 'Was kommt als Nächstes?'"
       rows="1"
       [disabled]="state.draft() ? state.saving() || !!state.uncertain() : blocked()"
@@ -383,9 +386,16 @@
     hinzufügen' }}
   </button>
   } @if (state.draft()?.kind === 'create') {
-  <ng-container [ngTemplateOutlet]="draftForm" /> }
+  <button
+    type="button"
+    [disabled]="state.saving() || !!state.uncertain()"
+    (click)="state.discardDraft()"
+  >
+    Eingabe verwerfen
+  </button>
+  }
 </section>
-<!-- The same controlled editor is rendered inline for edits and below for creation. -->
+<!-- Inline editor preserves unconfirmed text and checkbox state on failed writes. -->
 <ng-template #draftForm>
   @if (state.draft(); as draft) {
   <form
@@ -394,12 +404,9 @@
     (focusout)="editFocusOut($event)"
     (submit)="$event.preventDefault(); state.saveDraft()"
   >
-    <h3>
-      {{ draft.kind === 'create' ? 'Neuer Entwurf' : 'Eintrag bearbeiten' }}
-    </h3>
-    @if (draft.kind === 'edit') {
+    <h3>Eintrag bearbeiten</h3>
     <label
-      >Entwurfstext
+      >Text bearbeiten
       <textarea
         #editor
         required
@@ -410,31 +417,30 @@
         (keydown)="editKey($event)"
       ></textarea>
     </label>
-    } @if (draft.type === 'item') {
+    @if (draft.type === 'item') {
     <label
       ><input
         type="checkbox"
         [disabled]="state.saving() || !!state.uncertain()"
         [checked]="draft.content.checked"
         (change)="checked($event)"
-      />Erledigt im Entwurf</label
+      />Erledigt</label
     >
     } @else {
     <p>Visuelle Überschrift, einzeilig und ohne Hierarchie.</p>
-    } @if (draft.kind === 'edit') {
+    }
     <button
       type="submit"
       [disabled]="state.saving() || !!state.uncertain() || state.needsReview() || !state.ready() || !draft.content.text.trim()"
     >
       Speichern
     </button>
-    }
     <button
       type="button"
       [disabled]="state.saving() || !!state.uncertain()"
       (click)="state.discardDraft()"
     >
-      Entwurf verwerfen
+      Änderung verwerfen
     </button>
   </form>
   }
