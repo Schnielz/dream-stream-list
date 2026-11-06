@@ -67,7 +67,7 @@
           [attr.aria-label]="profileOpen ? 'Konto schließen' : 'Konto öffnen'"
           [attr.aria-expanded]="profileOpen"
           aria-controls="account-panel"
-          (click)="profileOpen = !profileOpen"
+          (click)="profileTap()"
         >
           <span aria-hidden="true">●</span>
         </button>
@@ -86,6 +86,17 @@
       </div>
     </app-stream-editor>
   </section>
+  <dialog #roadmapDialog class="roadmap-dialog" aria-labelledby="roadmap-title">
+    <button
+      class="roadmap-close"
+      type="button"
+      aria-label="Roadmap schließen"
+      (click)="closeRoadmap()"
+    >
+      ×
+    </button>
+    <app-roadmap />
+  </dialog>
   } @if (diagnosticMode) {
   <p>Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.</p>
 

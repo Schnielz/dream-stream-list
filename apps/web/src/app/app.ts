@@ -9,6 +9,7 @@ import {
   inject,
 } from '@angular/core';
 import { SessionState } from './session-state';
+import { Roadmap } from './roadmap';
 import { StreamEditor } from './stream-editor';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { createHealthResponse } from '@dream-stream/contracts';
@@ -34,6 +35,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
   imports: [
     ScrollingModule,
     MeasuredVariableVirtualScrollDirective,
+    Roadmap,
     StreamEditor,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -82,6 +84,29 @@ export class App {
     });
   }
   protected profileOpen = false;
+  private profileTapCount = 0;
+  private lastProfileTap = 0;
+  private readonly roadmapDialog =
+    viewChild<ElementRef<HTMLDialogElement>>('roadmapDialog');
+
+  protected profileTap(): void {
+    const now = Date.now();
+    this.profileTapCount =
+      now - this.lastProfileTap <= 4_000 ? this.profileTapCount + 1 : 1;
+    this.lastProfileTap = now;
+    if (this.profileTapCount === 5) {
+      this.profileTapCount = 0;
+      this.profileOpen = false;
+      this.roadmapDialog()?.nativeElement.showModal();
+      return;
+    }
+    this.profileOpen = !this.profileOpen;
+  }
+
+  protected closeRoadmap(): void {
+    this.roadmapDialog()?.nativeElement.close();
+  }
+
   protected username = '';
   protected password = '';
   protected submit(action: 'login' | 'register'): void {

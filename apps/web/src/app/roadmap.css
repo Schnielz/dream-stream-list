@@ -1,0 +1,358 @@
+:host {
+  display: block;
+  background: #f5f7f2;
+  color: #1e332d;
+  min-height: 100%;
+}
+.roadmap-view {
+  max-width: 1120px;
+  margin: auto;
+  padding: 0 28px 36px;
+}
+.intro {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  margin: 0 -28px;
+  padding: 45px 52px 43px;
+  color: #f4f7f2;
+  background:
+    radial-gradient(circle at 88% 20%, #26766b 0, transparent 37%),
+    linear-gradient(130deg, #102f2b, #1b5549 68%, #164e46);
+  overflow: hidden;
+}
+.intro::after {
+  content: '';
+  position: absolute;
+  width: 470px;
+  height: 470px;
+  border: 1px solid #bce8d426;
+  border-radius: 50%;
+  top: -300px;
+  right: 10%;
+  pointer-events: none;
+}
+.intro-copy {
+  position: relative;
+  z-index: 1;
+}
+.eyebrow,
+.epic-index,
+.phase-number {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.eyebrow {
+  color: #a1e2ce;
+  margin: 0 0 17px;
+}
+.eyebrow span {
+  padding: 0 6px;
+  color: #d3e9df;
+}
+h2 {
+  margin: 0;
+  font-size: clamp(28px, 4.5vw, 47px);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  font-weight: 720;
+}
+.intro-lead {
+  max-width: 540px;
+  margin: 15px 0 20px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #e5f4ed;
+}
+.snapshot {
+  margin: 0;
+  font-size: 12px;
+  color: #c1e5d5;
+}
+.orbit {
+  display: grid;
+  place-items: center;
+  flex: 0 0 145px;
+  height: 145px;
+  border: 1px solid #cceddc70;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 18px #d8f5e90d,
+    0 0 0 37px #d8f5e908;
+  font:
+    600 34px ui-monospace,
+    monospace;
+  color: #d4f1e3;
+  transform: rotate(-14deg);
+}
+.orbit span {
+  transform: rotate(14deg);
+}
+.overview {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 25px 0 0;
+}
+.metric {
+  min-height: 94px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 18px;
+  border: 1px solid #dbe7de;
+  background: #fff;
+  border-radius: 12px;
+}
+.metric strong {
+  font-size: 29px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  color: #23604e;
+}
+.metric span {
+  font-size: 12px;
+  color: #52675f;
+}
+.count-note {
+  font-size: 12px;
+  color: #52675f;
+  margin: 12px 0 28px;
+}
+.phase-nav {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 0 13px;
+  scrollbar-width: thin;
+}
+.phase-nav button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  border: 1px solid #d3dfd6;
+  border-radius: 8px;
+  padding: 0 13px;
+  background: #fff;
+  color: #29443a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.phase-nav button:hover,
+.phase-nav button[aria-pressed='true'] {
+  background: #194e40;
+  color: #fff;
+  border-color: #194e40;
+}
+.phase-number {
+  opacity: 0.68;
+  margin-right: 8px;
+}
+.epic-list {
+  display: grid;
+  gap: 13px;
+}
+.epic {
+  padding: 20px 24px 17px;
+  background: white;
+  border: 1px solid #dce7df;
+  border-left: 4px solid #629f83;
+  border-radius: 11px;
+  box-shadow: 0 4px 18px #223e2b08;
+}
+.epic[data-phase='mvp'] {
+  border-left-color: #b48236;
+}
+.epic[data-phase='full'] {
+  border-left-color: #5f83a1;
+}
+.epic[data-phase='later'] {
+  border-left-color: #8b76a4;
+}
+.epic-topline,
+.epic-foot,
+.feature-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.epic-index {
+  color: #56756a;
+}
+.status {
+  display: inline-block;
+  flex: none;
+  border-radius: 100px;
+  padding: 5px 9px;
+  background: #edf4ee;
+  color: #285c44;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.status[data-status='active'] {
+  background: #fff1d8;
+  color: #765015;
+}
+.status[data-status='evidence'] {
+  background: #e9f0f9;
+  color: #335b7a;
+}
+.status[data-status='planned'] {
+  background: #f1eff6;
+  color: #665277;
+}
+.status[data-status='paused'] {
+  background: #f3eeee;
+  color: #715659;
+}
+h3 {
+  margin: 10px 0 0;
+  font-size: clamp(17px, 2.4vw, 21px);
+  letter-spacing: -0.025em;
+}
+.epic-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #203d32;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.epic-toggle:hover {
+  color: #287052;
+}
+.toggle-icon {
+  font-size: 25px;
+  font-weight: 400;
+  color: #4a8067;
+}
+.epic-description {
+  max-width: 790px;
+  margin: 6px 0 20px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #52675f;
+}
+.epic-foot {
+  border-top: 1px solid #edf0eb;
+  padding-top: 12px;
+  color: #587166;
+  font-size: 12px;
+}
+.feature-list {
+  list-style: none;
+  padding: 13px 0 0;
+  margin: 14px 0 0;
+  border-top: 1px solid #edf0eb;
+  display: grid;
+  gap: 8px;
+}
+.feature-list li {
+  background: #f6f8f5;
+  padding: 13px 16px;
+  border-radius: 8px;
+  border: 1px solid #ebf0e9;
+}
+.feature-line {
+  align-items: flex-start;
+}
+.feature-line strong {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.feature-list p {
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #50665d;
+}
+.feature-list a {
+  color: #195d47;
+  font-size: 12px;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+.reference {
+  font:
+    11px ui-monospace,
+    monospace;
+  color: #587166;
+}
+.roadmap-footer {
+  border-top: 1px solid #dbe5db;
+  color: #52675f;
+  margin-top: 30px;
+  padding-top: 19px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.roadmap-footer span {
+  color: #3d8065;
+  font-size: 18px;
+  margin-right: 5px;
+}
+@media (max-width: 640px) {
+  .roadmap-view {
+    padding: 0 16px 24px;
+  }
+  .intro {
+    margin: 0 -16px;
+    padding: 31px 23px;
+  }
+  .orbit {
+    display: none;
+  }
+  .overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 15px;
+  }
+  .metric:last-child {
+    grid-column: 1 / -1;
+  }
+  .metric {
+    min-height: 76px;
+    padding: 11px;
+  }
+  .metric strong {
+    font-size: 24px;
+  }
+  .metric span {
+    font-size: 11px;
+  }
+  .count-note {
+    margin-bottom: 20px;
+  }
+  .epic {
+    padding: 16px;
+  }
+  .feature-line {
+    gap: 8px;
+  }
+  .feature-line strong {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

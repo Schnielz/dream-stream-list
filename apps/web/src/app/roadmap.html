@@ -1,0 +1,123 @@
+<div class="roadmap-view">
+  <header class="intro">
+    <div class="intro-copy">
+      <p class="eyebrow">
+        DREAM STREAM <span aria-hidden="true">/</span> PRODUKTWEG
+      </p>
+      <h2 id="roadmap-title">Entwicklungs-Roadmap</h2>
+      <p class="intro-lead">
+        Von der privaten Online-Liste bis zur Offline-App – und was danach
+        kommt.
+      </p>
+      <p class="snapshot">Stand: {{ snapshot.asOf }} · {{ snapshot.note }}</p>
+    </div>
+    <div class="orbit" aria-hidden="true"><span>DS</span></div>
+  </header>
+
+  <section class="overview" aria-label="Statusübersicht">
+    <div class="metric">
+      <strong>{{ counts.delivered }}</strong><span>integrierte Teile</span>
+    </div>
+    <div class="metric">
+      <strong>{{ counts.active }}</strong><span>in Arbeit</span>
+    </div>
+    <div class="metric">
+      <strong>{{ counts.evidence }}</strong><span>Nachweise offen</span>
+    </div>
+    <div class="metric">
+      <strong>{{ counts.planned }}</strong><span>geplante Teile</span>
+    </div>
+    <div class="metric">
+      <strong>{{ counts.paused }}</strong><span>pausierte Teile</span>
+    </div>
+  </section>
+  <p class="count-note">
+    Karten zählen Teilfunktionen, nicht den prozentualen Projektabschluss.
+    Offene Issues bleiben offen.
+  </p>
+
+  <nav class="phase-nav" aria-label="Roadmap-Phasen">
+    <button
+      type="button"
+      [attr.aria-pressed]="selectedPhase() === 'all'"
+      (click)="selectPhase('all')"
+    >
+      Alle Phasen
+    </button>
+    @for (phase of phases; track phase.id) {
+    <button
+      type="button"
+      [attr.aria-pressed]="selectedPhase() === phase.id"
+      (click)="selectPhase(phase.id)"
+    >
+      <span class="phase-number">{{ phase.number }}</span>{{
+      phaseLabels[phase.id] }}
+    </button>
+    }
+  </nav>
+
+  <div class="epic-list">
+    @for (epic of visibleEpics(); track epic.id) {
+    <article class="epic" [attr.data-phase]="epic.phase">
+      <div class="epic-topline">
+        <span class="epic-index"
+          >EPIC {{ epic.id }} / {{ phaseLabels[epic.phase] }}</span
+        ><span class="status" [attr.data-status]="epic.status"
+          >{{ statusLabels[epic.status] }}</span
+        >
+      </div>
+      <h3>
+        <button
+          class="epic-toggle"
+          type="button"
+          [attr.aria-expanded]="expanded() === epic.id"
+          (click)="toggleEpic(epic.id)"
+        >
+          {{ epic.title }}<span class="toggle-icon" aria-hidden="true"
+            >{{ expanded() === epic.id ? '−' : '+' }}</span
+          >
+        </button>
+      </h3>
+      <p class="epic-description">{{ epic.description }}</p>
+      <div class="epic-foot">
+        <span>{{ epic.features.length }} Features</span
+        ><span
+          >Details {{ expanded() === epic.id ? 'ausblenden' : 'ansehen' }}
+          <span aria-hidden="true">↗</span></span
+        >
+      </div>
+      @if (expanded() === epic.id) {
+      <ul class="feature-list">
+        @for (feature of epic.features; track feature.name) {
+        <li>
+          <div class="feature-line">
+            <strong>{{ feature.name }}</strong
+            ><span class="status" [attr.data-status]="feature.status"
+              >{{ statusLabels[feature.status] }}</span
+            >
+          </div>
+          <p>{{ feature.detail }}</p>
+          @if (feature.issue; as issue) {
+          <a
+            [href]="issueUrl(issue)"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="GitHub-Issue in neuem Tab öffnen"
+            >#{{ issue }} <span aria-hidden="true">↗</span></a
+          >
+          } @else if (feature.reference; as reference) {
+          <span class="reference">{{ reference }} · Planreferenz</span>
+          }
+        </li>
+        }
+      </ul>
+      }
+    </article>
+    }
+  </div>
+  <footer class="roadmap-footer">
+    <span aria-hidden="true">✳</span> Diese Ansicht ist eine Momentaufnahme im
+    App-Build. Aktuelle Entscheidungen und Issue-Zustände stehen im
+    GitHub-Tracker.
+  </footer>
+</div>

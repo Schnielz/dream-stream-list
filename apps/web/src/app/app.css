@@ -103,6 +103,39 @@ main {
   color: var(--green);
   cursor: pointer;
 }
+.roadmap-dialog {
+  width: min(1080px, calc(100vw - 28px));
+  max-width: none;
+  max-height: min(92dvh, 940px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid #d6e4d8;
+  border-radius: 16px;
+  box-shadow: 0 30px 100px #0e332c68;
+}
+.roadmap-dialog::backdrop {
+  background: #10241fbd;
+}
+.roadmap-close {
+  position: sticky;
+  top: 12px;
+  float: right;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  margin: 12px 12px -56px 0;
+  border: 1px solid #c8e1d9;
+  border-radius: 50%;
+  background: #f7fcf9;
+  color: #24483b;
+  font-size: 27px;
+  line-height: 1;
+  cursor: pointer;
+}
+.roadmap-close:hover {
+  background: #def2e8;
+}
 
 main > section[aria-label='Streams und Einträge'] {
   display: flex;
