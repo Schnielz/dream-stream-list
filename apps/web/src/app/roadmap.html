@@ -56,6 +56,72 @@
     }
   </nav>
 
+  <section class="progress-panel" aria-labelledby="progress-heading">
+    <div class="progress-heading">
+      <div>
+        <p class="progress-kicker">STATUS IM VERGLEICH</p>
+        <h3 id="progress-heading">Fortschritt nach Epic</h3>
+      </div>
+      <p>Je Balken: Anteil der Teilfunktionen im Epic</p>
+    </div>
+    <div class="progress-legend" aria-label="Farblegende">
+      <span class="legend-done">Done</span>
+      <span class="legend-in-progress">In Progress / Nachweis fehlt</span>
+      <span class="legend-open">Offen</span>
+    </div>
+    <p class="progress-note">
+      Pausiert zählt als offen, nicht als gestartet. Das Diagramm folgt dem
+      Phasenfilter; die Statuszahlen oben zählen alle Phasen.
+    </p>
+    <p class="progress-swipe-hint">Balken nach rechts wischen →</p>
+    <div
+      class="progress-scroll"
+      tabindex="0"
+      aria-label="Epic-Graph horizontal scrollen"
+    >
+      <div class="progress-grid">
+        @for (row of progressRows(); track row.id) {
+        <div
+          class="progress-row"
+          role="group"
+          [attr.aria-label]="'Epic ' + row.id + ': ' + row.title + '. Done: ' + row.done + ', In Progress / Nachweis fehlt: ' + row.inProgress + ', Offen: ' + row.open + ' von ' + row.total + '. Davon ' + row.paused + ' pausiert.'"
+        >
+          <span class="progress-name"
+            ><span>EPIC {{ row.id }}</span>{{ row.title }} @if (row.paused) {
+            <small>{{ row.paused }} pausiert</small>
+            }</span
+          >
+          <div class="progress-bar">
+            @if (row.done) {
+            <span
+              data-progress="done"
+              [style.flex-grow]="row.done"
+              [attr.aria-label]="'Done: ' + row.done + ' von ' + row.total"
+              >{{ row.done }}</span
+            >
+            } @if (row.inProgress) {
+            <span
+              data-progress="in-progress"
+              [style.flex-grow]="row.inProgress"
+              [attr.aria-label]="'In Progress / Nachweis fehlt: ' + row.inProgress + ' von ' + row.total"
+              >{{ row.inProgress }}</span
+            >
+            } @if (row.open) {
+            <span
+              data-progress="open"
+              [style.flex-grow]="row.open"
+              [attr.aria-label]="'Offen: ' + row.open + ' von ' + row.total"
+              >{{ row.open }}</span
+            >
+            }
+          </div>
+          <span class="progress-total">{{ row.total }} Teile</span>
+        </div>
+        }
+      </div>
+    </div>
+  </section>
+
   <div class="epic-list">
     @for (epic of visibleEpics(); track epic.id) {
     <article class="epic" [attr.data-phase]="epic.phase">
@@ -117,7 +183,8 @@
   </div>
   <footer class="roadmap-footer">
     <span aria-hidden="true">✳</span> Diese Ansicht ist eine Momentaufnahme im
-    App-Build. Aktuelle Entscheidungen und Issue-Zustände stehen im
-    GitHub-Tracker.
+    App-Build. Wöchentlich angesetzter Quellenabgleich; neue Daten erscheinen
+    erst nach geprüftem Merge und neuem Build. Aktuelle Entscheidungen und
+    Issue-Zustände stehen im GitHub-Tracker.
   </footer>
 </div>

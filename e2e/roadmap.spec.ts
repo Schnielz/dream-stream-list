@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { roadmapSnapshot } from '../apps/web/src/app/roadmap-data.js';
 
 async function openAuthenticatedApp(page: import('@playwright/test').Page) {
   await page.route('**/v1/auth/session', (route) =>
@@ -54,7 +55,7 @@ for (const width of [320, 390, 1200]) {
     ).toBeVisible();
     await profile.click();
     await expect(roadmap).toBeVisible();
-    await expect(roadmap).toContainText('Stand: 06.11.2026');
+    await expect(roadmap).toContainText(/Stand: \d{2}\.\d{2}\.\d{4}/);
     await expect(roadmap).toContainText('kein Live-Status');
     await expect(
       roadmap.getByRole('region', { name: 'Statusübersicht' }),
@@ -126,3 +127,114 @@ test('roadmap is not available before authentication', async ({ page }) => {
     page.getByRole('dialog', { name: 'Entwicklungs-Roadmap' }),
   ).toHaveCount(0);
 });
+
+for (const width of [320, 390, 1200]) {
+  test(`progress graph groups every epic and scrolls locally at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await openAuthenticatedApp(page);
+    const profile = page.locator('button.account');
+    for (let tap = 0; tap < 5; tap++) await profile.click();
+
+    const roadmap = page.getByRole('dialog', { name: 'Entwicklungs-Roadmap' });
+    const chart = roadmap.getByRole('region', {
+      name: 'Fortschritt nach Epic',
+    });
+    const rows = chart.locator('.progress-row');
+    await expect(rows).toHaveCount(roadmapSnapshot.epics.length);
+    for (const [index, epic] of roadmapSnapshot.epics.entries()) {
+      const done = epic.features.filter(
+        (feature) => feature.status === 'delivered',
+      ).length;
+      const inProgress = epic.features.filter(
+        (feature) =>
+          feature.status === 'active' || feature.status === 'evidence',
+      ).length;
+      const open = epic.features.filter(
+        (feature) =>
+          feature.status === 'planned' || feature.status === 'paused',
+      ).length;
+      const paused = epic.features.filter(
+        (feature) => feature.status === 'paused',
+      ).length;
+      const row = rows.nth(index);
+      await expect(row).toHaveAttribute(
+        'aria-label',
+        `Epic ${epic.id}: ${epic.title}. Done: ${done}, In Progress / Nachweis fehlt: ${inProgress}, Offen: ${open} von ${epic.features.length}. Davon ${paused} pausiert.`,
+      );
+      await expect(row.locator('.progress-total')).toHaveText(
+        `${epic.features.length} Teile`,
+      );
+      if (paused) {
+        await expect(row.locator('.progress-name small')).toHaveText(
+          `${paused} pausiert`,
+        );
+      } else {
+        await expect(row.locator('.progress-name small')).toHaveCount(0);
+      }
+    }
+    await expect(chart).toContainText('Done');
+    await expect(chart).toContainText('In Progress / Nachweis fehlt');
+    await expect(chart).toContainText('Offen');
+    await expect(chart).toContainText('Pausiert zählt als offen');
+    await expect(
+      rows.first().locator('[data-progress="done"]'),
+    ).toHaveAttribute('aria-label', 'Done: 3 von 4');
+    await expect(
+      rows.first().locator('[data-progress="in-progress"]'),
+    ).toHaveAttribute('aria-label', 'In Progress / Nachweis fehlt: 1 von 4');
+    await expect(rows.nth(2).locator('[data-progress="open"]')).toHaveAttribute(
+      'aria-label',
+      'Offen: 1 von 3',
+    );
+    const firstBar = await rows
+      .first()
+      .locator('.progress-bar')
+      .evaluate((bar) => {
+        const segments = [...bar.children] as HTMLElement[];
+        return segments.map((segment) => ({
+          status: segment.dataset['progress'],
+          color: getComputedStyle(segment).backgroundColor,
+          width: segment.getBoundingClientRect().width,
+        }));
+      });
+    expect(firstBar.map((segment) => segment.color)).toEqual([
+      'rgb(39, 132, 94)',
+      'rgb(245, 195, 67)',
+    ]);
+    expect(firstBar[0]!.width).toBeGreaterThan(firstBar[1]!.width);
+    await expect(rows.nth(2).locator('[data-progress="open"]')).toHaveCSS(
+      'background-color',
+      'rgb(128, 97, 170)',
+    );
+
+    const geometry = await chart.evaluate((region) => {
+      const dialog = region.closest('dialog')!;
+      const scroller = region.querySelector('.progress-scroll') as HTMLElement;
+      const barPeek =
+        scroller.querySelector('.progress-bar')!.getBoundingClientRect().left <
+        scroller.getBoundingClientRect().right;
+      scroller.scrollLeft = scroller.scrollWidth;
+      return {
+        dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
+        scrollWidth: scroller.scrollWidth,
+        clientWidth: scroller.clientWidth,
+        scrollLeft: scroller.scrollLeft,
+        barPeek,
+      };
+    });
+    expect(geometry.dialogOverflow).toBeLessThanOrEqual(0);
+    if (width < 640) {
+      expect(geometry.barPeek).toBe(true);
+      expect(geometry.scrollWidth).toBeGreaterThan(geometry.clientWidth);
+      expect(geometry.scrollLeft).toBeGreaterThan(0);
+    }
+    await roadmap
+      .getByRole('navigation', { name: 'Roadmap-Phasen' })
+      .getByRole('button', { name: /Nach MVP/ })
+      .click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Produktideen nach MVP');
+  });
+}

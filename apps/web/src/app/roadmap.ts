@@ -36,6 +36,25 @@ export class Roadmap {
         this.selectedPhase() === 'all' || epic.phase === this.selectedPhase(),
     ),
   );
+  protected readonly progressRows = computed(() =>
+    this.visibleEpics().map((epic) => ({
+      id: epic.id,
+      title: epic.title,
+      total: epic.features.length,
+      done: epic.features.filter((feature) => feature.status === 'delivered')
+        .length,
+      inProgress: epic.features.filter(
+        (feature) =>
+          feature.status === 'active' || feature.status === 'evidence',
+      ).length,
+      open: epic.features.filter(
+        (feature) =>
+          feature.status === 'planned' || feature.status === 'paused',
+      ).length,
+      paused: epic.features.filter((feature) => feature.status === 'paused')
+        .length,
+    })),
+  );
   protected readonly counts = this.snapshot.epics
     .flatMap((epic) => epic.features)
     .reduce(
