@@ -1,13 +1,22 @@
 name: Validate and publish private application
 
 on:
+  # Feature branches are validated once through their pull request; only main
+  # pushes run again because they drive publication. This avoids duplicate
+  # push + pull_request runs for the same commit.
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# Superseded pull-request runs are cancelled; main runs are never cancelled
+# mid-flight (publication keeps its own non-cancelling queue below).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:

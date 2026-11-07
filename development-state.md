@@ -1,6 +1,13 @@
 # Entwicklungsstand
 
-**Stand:** 31. Oktober 2026 · Releasebasis `main` bei `2ac0e3c45305cfdf8b233b9a51dd50f13742a728` (PR #81). B1–B3 integriert; automatische Veröffentlichung erfolgreich, beide Container laut Betreiber healthy. **Nils hat V1 am 31. Oktober 2026 ausdrücklich angenommen**. Diese Produktannahme belegt keine noch offenen Geräte- oder Betriebsprüfungen. Exakte Release-/Deploy-/Imagenachweise, Betreiberangaben und offene Tests: [aktueller Deploymentstand](docs/DEPLOYMENT-STATUS.md).
+**Stand:** 7. November 2026 · `main` bei `5733150` (PR #132); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen; offene Geräte-/Betriebsnachweise stehen im [Deploymentstand](docs/DEPLOYMENT-STATUS.md) (dort letzter verifizierter Stand 31. Oktober). Feature-Status je Epic: [Roadmap](docs/ROADMAP.md).
+
+## Jetzt dran (Reihenfolge)
+
+1. **MVP-S1 #119 / Draft-PR #120** (mehrere private Streams): CI rot, Vertragsfrage Liste/Löschen offen; Regressionstest-PR #123 offen. Kritischer Pfad für S2.
+2. **UI-Finish #107** (P0): Teilkorrekturen integriert, Restliste im Issue klären und schließen statt weiter zu verfeinern.
+3. **B4-Nachweise** (#45 u. a.): Zielbackup, isolierter Restore, Neustartpersistenz, Telefon-Smoke – brauchen Nils/Hardware.
+4. CI-only-Flakes #113, #118, #130 (P2) und Auth-Untersuchung #104: zeitlich begrenzt, nicht vor S1.
 
 ## Aktuelle Priorität und Freigabe
 
