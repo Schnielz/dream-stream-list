@@ -1,57 +1,88 @@
 # Feature-Roadmap und Entwicklungsstand
 
-**Stand der Momentaufnahme:** 6. November 2026 · Grundlage: [aktueller Implementierungsplan](IMPLEMENTATION-PLAN.md), [Tracking-Issue #1](https://github.com/Schnielz/dream-stream-list/issues/1), [V1-Abnahme](V1-SCOPE.md), [offener MVP-S1-Vertrag #119](https://github.com/Schnielz/dream-stream-list/issues/119), [Post-MVP-Ergänzung](POST-MVP-FEATURES.md) und live gelesene GitHub-Issue-Zustände. Die [Ansicht in der Anwendung](../apps/web/src/app/roadmap.html) ist ein **versionierter Snapshot** dieses Plans, keine Live-Synchronisierung mit GitHub. Sie enthält keine persönlichen Einträge, Zugangsdaten oder internen Hostdetails. Die fünffache Profilgeste ist kein Zugriffsschutz; im gebauten Browserbundle sind die Roadmap-Daten lesbar.
+<!-- Generiert aus apps/web/src/app/roadmap-data.ts mit `node scripts/generate-roadmap.mjs`. Nicht von Hand bearbeiten. -->
 
-## Lesart
+**Stand:** 07.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
 
-- **Integriert** heißt: Funktionsblock im Code/`main` vorhanden, nicht automatisch alle historischen Issue-Abnahmekriterien erfüllt.
-- **In Arbeit** heißt: offenes Issue bzw. Draft-PR/Teilumsetzung; kein Abschluss.
-- **Nachweis offen** heißt: Teilfunktion/Release vorhanden, aber benannter Geräte-, Backup- oder Betriebsnachweis fehlt.
-- **Geplant** heißt: Backlog; keine Implementierungsaussage. **Pausiert** bleibt ausdrücklich pausiert.
-- Kein prozentualer Fortschritt aus geschlossenen Issues: Die ursprünglichen DSL-Issues enthalten teilweise zusätzliche Offline-/Vollversionsreste. Ein offenes Issue wird nicht allein wegen einer V1-Teilimplementierung als fertig gewertet.
+**Einzige Quelle:** [`roadmap-data.ts`](../apps/web/src/app/roadmap-data.ts). Die Ansicht in der App und dieses Dokument werden daraus erzeugt; `npm run check:baseline` meldet Abweichungen. Aktuelle Reihenfolge: [Entwicklungsstand](../development-state.md). Ein geschlossenes Issue allein ist kein Funktionsnachweis.
 
-## Epic 01 · Privat nutzbare Online-V1 — am 31. Oktober 2026 angenommen
+**Status:** Integriert · In Arbeit · Nachweis offen · Geplant · Pausiert.
 
-| Feature                               | Stand          | Beleg/Grenze                                                                                                                      |
-| ------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Konto und private Streamansicht       | Integriert     | B1, [V1-Plan](IMPLEMENTATION-PLAN.md); historische Restanforderungen bleiben offen.                                               |
-| Einträge, Bearbeitung, Checkbox, Undo | Integriert     | B2; Online-CAS und unklare Ergebnisse mit sichtbarer Aufklärung.                                                                  |
-| Suche, Auswahl, Drag, Details         | Integriert     | B3 und UI-Fixes; echter Zieltelefon-Smoke weiterhin offen.                                                                        |
-| Privates Release und Betriebsabnahme  | Nachweis offen | V1 angenommen und Releasepipeline vorhanden; Ziel-Neustart, Backup/Restore und vollständige Telefonprüfung nicht durch CI belegt. |
+## Epic 01 · Privat nutzbare Online-Liste
 
-## Epic 02 · Ergänzendes MVP — noch offen
+_Online-V1 · Nachweis offen_ — Online-V1 am 31.10.2026 angenommen. Offene Geräte- und Betriebsnachweise bleiben sichtbar.
 
-| Feature                                             | Stand     | Beleg/Grenze                                                                                                                                                                                                                         |
-| --------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Visuelles UI-Finish                                 | In Arbeit | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) offen; integrierte Teilkorrekturen sind kein Gesamtabschluss.                                                                                                       |
-| Mehrere private Streams: Anlegen/Umbenennen/Löschen | In Arbeit | [#119](https://github.com/Schnielz/dream-stream-list/issues/119), Draft-[PR #120](https://github.com/Schnielz/dream-stream-list/pull/120); Standardstream nie löschen, andere nur nach Bestätigung, strikten Listenvertrag erhalten. |
-| Streamauswahl und Wechsel                           | Geplant   | MVP-S2 nach S1; unklare Writes/Entwürfe beim Wechsel sicher behandeln.                                                                                                                                                               |
-| Gemeinsame MVP-Abnahme                              | Geplant   | UI/S1/S2 und echte Geräte-/Betriebsgrenzen; keine rückwirkende Aberkennung der Online-V1-Annahme.                                                                                                                                    |
+| Feature | Stand | Beleg/Grenze | Quelle |
+| --- | --- | --- | --- |
+| Konto & private Liste | Integriert | Registrierung, Anmeldung und kontogebundene Ansicht (B1). | [#1](https://github.com/Schnielz/dream-stream-list/issues/1) |
+| Einträge & Online-Undo | Integriert | Anlegen, Bearbeiten, Checkbox, Löschen und fünf Sekunden Undo (B2). | [#1](https://github.com/Schnielz/dream-stream-list/issues/1) |
+| Bedienung & Suche | Integriert | Auswahl, Drag, Treffer, Details und Fokus/Scroll (B3); Geräte-Smoke separat. | V1-B3 |
+| Privates Release | Nachweis offen | V1 angenommen; Neustartpersistenz, isolierter Restore und vollständiger Zieltelefon-Smoke nicht durch CI belegt. | V1-B4 |
 
-## Epic 03 · Konten- und Betriebszuverlässigkeit
+## Epic 02 · Mehr Streams & visuelles Finish
 
-| Feature                             | Stand          | Beleg/Grenze                                                                                                                                                                                                                                          |
-| ----------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sichere Auth-Recovery               | In Arbeit      | [#104](https://github.com/Schnielz/dream-stream-list/issues/104) ist eine Untersuchung, kein behaupteter Fix.                                                                                                                                         |
-| Backup, isolierter Restore, Betrieb | Nachweis offen | [#45](https://github.com/Schnielz/dream-stream-list/issues/45) und zugeordnete [#12](https://github.com/Schnielz/dream-stream-list/issues/12), [#42–48](https://github.com/Schnielz/dream-stream-list/issues/42) (einzelne Teilfunktionen vorhanden). |
-| Administrativer Passwortreset       | Pausiert       | [#17](https://github.com/Schnielz/dream-stream-list/issues/17) bleibt ohne stilles Wiederaufnehmen erhalten.                                                                                                                                          |
+_Ergänzendes MVP · In Arbeit_ — Ergänzendes MVP. UI kann parallel zu S1 laufen; Streamauswahl folgt nach S1.
 
-## Epic 04 · Durchgängige Offline-Bearbeitung und Synchronisierung
+| Feature | Stand | Beleg/Grenze | Quelle |
+| --- | --- | --- | --- |
+| Oberfläche abrunden | In Arbeit | Teilkorrekturen integriert, #107 als Gesamtergebnis noch offen. | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) |
+| Private Streams verwalten | In Arbeit | Anlegen, Umbenennen, bestätigtes Löschen als API in PR #135; Standardstream nie löschbar. | [#119](https://github.com/Schnielz/dream-stream-list/issues/119) |
+| Zwischen Streams wechseln | Geplant | S2 nach S1: Zustand je Stream kapseln, Drafts und unklare Writes nicht falsch zuordnen. | [#138](https://github.com/Schnielz/dream-stream-list/issues/138) |
+| Ergänzendes MVP abnehmen | Geplant | S1, S2 und UI zusammen prüfen; V1-Annahme nicht rückwirkend öffnen. | [#1](https://github.com/Schnielz/dream-stream-list/issues/1) |
 
-Führend [#29](https://github.com/Schnielz/dream-stream-list/issues/29), historische Checklisten #18–26, #28 und #30. **Geplant** für die Vollversion: dauerhafte lokale Absichten, Serverbefehle/Deltas, Multitab-/Konto-Fences, sichere Reconciliation und Undo ohne Datenverlust. Der Online-Adapter ist kein Offline-Outbox-Nachweis. Vor Start vertikale Teilresultate und das pausierte #17-Gate klären; keine neuen V1-Gates daraus ableiten.
+## Epic 03 · Konto & Betrieb absichern
 
-## Epic 05 · Große Streams, Suche und installierbare App
+_Vollversion & Nachweise · Nachweis offen_ — Sichere Wiederherstellung und überprüfbarer Betrieb statt nur grüner CI.
 
-- **Geplant:** flüssige Fensterung, Auswahl/Drag und Suche für große Datenmengen ([#31](https://github.com/Schnielz/dream-stream-list/issues/31), #32–35). Onlinefunktionen nicht doppelt bauen.
-- **Geplant:** installierbare Offline-PWA, Updates ohne Queueverlust und Epoch-Recovery ([#36](https://github.com/Schnielz/dream-stream-list/issues/36), #37–38). Abhängig von Offlinebasis und nutzbarer Backupfähigkeit; keine Zyklusbarriere auf den gesamten Backupblock.
+| Feature | Stand | Beleg/Grenze | Quelle |
+| --- | --- | --- | --- |
+| Auth-Recovery untersuchen | In Arbeit | Hängende Sitzungsanfragen sind offen; Warnung allein ist kein sicherer Fix. | [#104](https://github.com/Schnielz/dream-stream-list/issues/104) |
+| Backup & isolierter Restore | Nachweis offen | Nutzbare Teilfunktionen vorhanden, echte Ziel-/Neustart- und Restore-Nachweise offen. | [#45](https://github.com/Schnielz/dream-stream-list/issues/45) |
+| Administrativer Passwortreset | Pausiert | DSL-016 bleibt ausdrücklich pausiert. | [#17](https://github.com/Schnielz/dream-stream-list/issues/17) |
 
-## Epic 06 · Qualität, Geräte- und Vollabnahme
+## Epic 04 · Unterwegs nutzen: VPN, dann minimales Offline
 
-**Geplant/Nachweis offen:** [#49](https://github.com/Schnielz/dream-stream-list/issues/49) bündelt echte Geräte-, Leistungs-, Sicherheits- und Sync-Abnahme mit #11 und #39–41. Der bestehende V1-Gerätesmoke und die neue Vollversionsprüfung sind verschieden; ein synthetisches Chromium-Viewport ist kein Galaxy-/Vivaldi-/Gboard-Test. Die CI-Bugs [#113](https://github.com/Schnielz/dream-stream-list/issues/113) und [#118](https://github.com/Schnielz/dream-stream-list/issues/118) bleiben separat P2.
+_Ergänzendes MVP · Geplant_ — Entscheidung 07.11.2026 (ADR-23): zuerst VPN, danach kleine Offline-Hilfe; volle Sync-Engine nur bei Bedarf.
 
-## Epic 07 · Weitere Produktideen nach dem ergänzenden MVP
+| Feature | Stand | Beleg/Grenze | Quelle |
+| --- | --- | --- | --- |
+| VPN-Zugang | Geplant | Fritzbox-WireGuard aufs Telefon; gleiche private HTTPS-Origin, kein öffentlicher Zugang. Einrichtung durch Nils. | [#136](https://github.com/Schnielz/dream-stream-list/issues/136) |
+| Minimales Offline | Geplant | Installierbare App, sichtbar veralteter Lesecache, Warteschlange nur für Neuanlage und Abhaken. | [#137](https://github.com/Schnielz/dream-stream-list/issues/137) |
+| Volle Offline-Sync-Engine | Pausiert | Outbox, Deltas, Mehrtab/Konto-Fences (DSL-Backlog); zurückgestellt, nur bei nachgewiesenem Bedarf. | [#29](https://github.com/Schnielz/dream-stream-list/issues/29) |
 
-- [#125 Fälligkeitsdatum und optionale Uhrzeit](https://github.com/Schnielz/dream-stream-list/issues/125) und [#126 kompakte URLs/Webseitenvorschau](https://github.com/Schnielz/dream-stream-list/issues/126): **geplant**, Anforderungen in [POST-MVP-FEATURES](POST-MVP-FEATURES.md).
-- Historische LATER-01–05, 07–08: Bilder mit Captions, hell/dunkel, Hintergründe, KI-Vorschläge, Erinnerungen, gemeinsame Streams, VPN-Betrieb; **geplant**, jeweils ohne zusätzliche Freigabe. LATER-06 (mehrere eigene Streams) wurde inzwischen ins ergänzende MVP vorgezogen, **nicht** hier doppelt eingeplant.
+## Epic 05 · Große Streams & Upgrade-Sicherheit
 
-**Pflege und Aktualisierung (wöchentlich, montags 09:00 Europe/Berlin):** Der geplante Hermes-Job „Dream Stream – Roadmap-Snapshot prüfen“ prüft `main`, die zugeordneten Issues samt Kommentaren, PR-/CI-Ergebnisse und vorhandene Geräte-/Betriebsnachweise. Er vergleicht `apps/web/src/app/roadmap-data.ts`, diesen Text und den [Implementierungsplan](IMPLEMENTATION-PLAN.md). Ein Issue-Abschluss allein ist kein Funktionsnachweis; bei fehlenden oder widersprüchlichen Belegen bleibt der bisherige Status stehen und die offene Frage wird gemeldet. Bei begründeten Änderungen aktualisiert er Datum, Texte und Status **gemeinsam** im isolierten Worktree und stellt sie als PR mit Tests/Review zur Integration bereit. Ist ein PR offen, wird zuerst dessen Zustand geklärt, statt doppelte PRs zu eröffnen. Der Job hat ein kurzes Laufzeitfenster und garantiert keinen sofortigen Merge: Änderungen werden erst nach geprüftem Merge und neuem App-Build in der Anwendung sichtbar. Auch wenn nichts verändert wurde, wird das Prüfergebnis gemeldet; das Datum der versionierten Momentaufnahme wird nur nach tatsächlich geprüftem Abgleich verändert. Historische Hash-Baselines, einzelne DSL-Issues und ihre Abnahmekriterien bleiben unverändert.
+_Vollversion & Nachweise · Geplant_ — Performance für große Listen; Queue-sichere Upgrades erst mit einer vollen Sync-Engine.
+
+| Feature | Stand | Beleg/Grenze | Quelle |
+| --- | --- | --- | --- |
+| Flüssige große Streams | Geplant | Fensterung, Auswahl/Drag und Suche für reale Datenmengen; vorhandene Onlinefunktionen erhalten. | [#31](https://github.com/Schnielz/dream-stream-list/issues/31) |
+| Updates ohne Queueverlust | Pausiert | Installierbarkeit kommt mit dem minimalen Offline (#137); Upgrade-Garantien für eine volle Queue erst mit der Sync-Engine. | [#36](https://github.com/Schnielz/dream-stream-list/issues/36) |
+| Updates & Epoch-Recovery | Pausiert | Queue-sichere Upgrades und Restore-Recovery; nur zusammen mit der vollen Sync-Engine. | [#38](https://github.com/Schnielz/dream-stream-list/issues/38) |
+
+## Epic 06 · Geräte- & Vollabnahme
+
+_Vollversion & Nachweise · Nachweis offen_ — Echte Hardware, Sicherheit und Mehrclient-Fehlerfälle getrennt von synthetischen Browsertests.
+
+| Feature | Stand | Beleg/Grenze | Quelle |
+| --- | --- | --- | --- |
+| Vivaldi/Gboard prüfen | Nachweis offen | Echter Zieltelefon-Nachweis aus #11 fehlt; Emulation genügt nicht. | [#11](https://github.com/Schnielz/dream-stream-list/issues/11) |
+| Sicherheit & Sync-Qualität | Geplant | Isolation, Zugänglichkeit und Mehrclient-Fehlertraces in der Vollversion. | [#40](https://github.com/Schnielz/dream-stream-list/issues/40) |
+| Vollversions-Abnahme | Geplant | Historische 42 ACs nicht durch V1-Teilabnahme als erfüllt werten. | [#49](https://github.com/Schnielz/dream-stream-list/issues/49) |
+
+## Epic 07 · Produktideen nach MVP
+
+_Nach MVP · Geplant_ — Unabhängige spätere Features. Planung ist keine Implementierungsfreigabe.
+
+| Feature | Stand | Beleg/Grenze | Quelle |
+| --- | --- | --- | --- |
+| Fälligkeit & Uhrzeit | Geplant | Rechtsbündiges Badge; Icon mit Date-Time-Picker und direkte Tastatureingabe. | [#125](https://github.com/Schnielz/dream-stream-list/issues/125) |
+| Kurze Links & Vorschau | Geplant | Original-URL erhalten; sichere, datensparsame Webseitenvorschau. | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
+| Bilder mit Captions | Geplant | Bildeinträge und Bildunterschrift. | LATER-01 |
+| Darstellung & Hintergründe | Geplant | Heller/dunkler Modus und dezente Hintergrundbilder. | LATER-02/03 |
+| KI-Vorschläge & Erinnerungen | Geplant | Nur nach separaten Entscheidungen zu Schlüssel, Daten und Benachrichtigungen. | LATER-04/05 |
+| Geteilte Streams | Geplant | Sharing-Rechte sind ein späteres, separates Thema. VPN (LATER-08) ist durch ADR-23 vorgezogen, siehe Epic 04. | LATER-07 |
+
+## Pflege
+
+Der wöchentliche Hermes-Job „Dream Stream – Roadmap-Snapshot prüfen“ vergleicht `roadmap-data.ts` mit `main`, Issues, PR-/CI-Ergebnissen und Geräte-/Betriebsnachweisen. Begründete Änderungen nur in `roadmap-data.ts`, danach `node scripts/generate-roadmap.mjs` ausführen und beides gemeinsam als PR einreichen. Ohne belastbaren Beleg bleibt der Status stehen.

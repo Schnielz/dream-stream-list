@@ -16,7 +16,7 @@ Die historische Baseline bleibt in `docs/planning/work-items.json` mit SHA-256-P
 
 ## Produktgrenzen
 
-Nicht zu V1 gehören Offline-Outbox, IndexedDB-Konfliktengine, automatisches Replay oder Mehrgeräte-Mergegarantien; ebenso wenig Bilder, Sharing-/Mehrstream-UI, KI, Erinnerungen, Themes, VPN-Einrichtung oder Hintergrundsynchronisierung. Dream Stream verwendet keinen öffentlichen Cloudflare-Tunnel. Das Datenmodell soll spätere Streams, Mitgliedschaften und Eintragstypen ermöglichen, ohne diese Funktionen vorwegzunehmen.
+Nicht zu V1 gehören Offline-Outbox, IndexedDB-Konfliktengine, automatisches Replay oder Mehrgeräte-Mergegarantien; ebenso wenig Bilder, Sharing-/Mehrstream-UI, KI, Erinnerungen, Themes, VPN-Einrichtung oder Hintergrundsynchronisierung (VPN seit 7. November 2026 vorgezogen, siehe [ADR-23](docs/adr/ADR-23-vpn-first-minimal-offline.md)). Dream Stream verwendet keinen öffentlichen Cloudflare-Tunnel. Das Datenmodell soll spätere Streams, Mitgliedschaften und Eintragstypen ermöglichen, ohne diese Funktionen vorwegzunehmen.
 
 ## Reproduzierbarer Einstieg
 

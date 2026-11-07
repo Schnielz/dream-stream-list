@@ -49,3 +49,5 @@ coverage/
 playwright-report/
 test-results/
 package-lock.json
+# Generated from apps/web/src/app/roadmap-data.ts
+docs/ROADMAP.md

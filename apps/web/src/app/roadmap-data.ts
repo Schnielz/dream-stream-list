@@ -1,4 +1,5 @@
-// Reviewed snapshot, not a GitHub API client. Update together with docs/ROADMAP.md.
+// Single roadmap source, not a GitHub API client. docs/ROADMAP.md is generated
+// from this file: run `node scripts/generate-roadmap.mjs` after every change.
 export type RoadmapPhase = 'v1' | 'mvp' | 'full' | 'later';
 export type RoadmapStatus =
   'delivered' | 'active' | 'evidence' | 'planned' | 'paused';
@@ -25,7 +26,7 @@ export const roadmapSnapshot: Readonly<{
   note: string;
   epics: readonly RoadmapEpic[];
 }> = {
-  asOf: '06.11.2026',
+  asOf: '07.11.2026',
   note: 'Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage',
   epics: [
     {
@@ -83,16 +84,16 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Private Streams verwalten',
           detail:
-            'Anlegen, Umbenennen, Löschen in Draft-PR #120; Standardstream nie löschen.',
+            'Anlegen, Umbenennen, bestätigtes Löschen als API in PR #135; Standardstream nie löschbar.',
           status: 'active',
           issue: 119,
         },
         {
           name: 'Zwischen Streams wechseln',
           detail:
-            'S2 nach S1; Drafts und unklare Writes nicht verlieren oder falsch zuordnen.',
+            'S2 nach S1: Zustand je Stream kapseln, Drafts und unklare Writes nicht falsch zuordnen.',
           status: 'planned',
-          issue: 1,
+          issue: 138,
         },
         {
           name: 'Ergänzendes MVP abnehmen',
@@ -135,31 +136,31 @@ export const roadmapSnapshot: Readonly<{
     },
     {
       id: '04',
-      phase: 'full',
-      title: 'Offline bearbeiten & sicher synchronisieren',
+      phase: 'mvp',
+      title: 'Unterwegs nutzen: VPN, dann minimales Offline',
       description:
-        'Durchgängiger Pfad für dauerhafte lokale Absichten, Aufklärung und geräteübergreifenden Abgleich.',
+        'Entscheidung 07.11.2026 (ADR-23): zuerst VPN, danach kleine Offline-Hilfe; volle Sync-Engine nur bei Bedarf.',
       status: 'planned',
       features: [
         {
-          name: 'Dauerhafte lokale Absichten',
+          name: 'VPN-Zugang',
           detail:
-            'Lokaler Speicher, Queue und accountgebundene Projektion. Online-V1 hat keine Outbox.',
+            'Fritzbox-WireGuard aufs Telefon; gleiche private HTTPS-Origin, kein öffentlicher Zugang. Einrichtung durch Nils.',
           status: 'planned',
-          issue: 23,
+          issue: 136,
         },
         {
-          name: 'Serverbefehle & Deltas',
+          name: 'Minimales Offline',
           detail:
-            'Atomare Umschläge, Retryschutz, Reihenfolge und Current-State-Deltas.',
+            'Installierbare App, sichtbar veralteter Lesecache, Warteschlange nur für Neuanlage und Abhaken.',
           status: 'planned',
-          issue: 21,
+          issue: 137,
         },
         {
-          name: 'Sichere Client-Reconciliation',
+          name: 'Volle Offline-Sync-Engine',
           detail:
-            'Mehrtab, Undo, Reauth und Logout als ein nutzbarer Offlinepfad.',
-          status: 'planned',
+            'Outbox, Deltas, Mehrtab/Konto-Fences (DSL-Backlog); zurückgestellt, nur bei nachgewiesenem Bedarf.',
+          status: 'paused',
           issue: 29,
         },
       ],
@@ -167,9 +168,9 @@ export const roadmapSnapshot: Readonly<{
     {
       id: '05',
       phase: 'full',
-      title: 'Große Streams & installierbare App',
+      title: 'Große Streams & Upgrade-Sicherheit',
       description:
-        'Performance, Offline-Start und Updates ohne Verlust offener Arbeit.',
+        'Performance für große Listen; Queue-sichere Upgrades erst mit einer vollen Sync-Engine.',
       status: 'planned',
       features: [
         {
@@ -180,17 +181,17 @@ export const roadmapSnapshot: Readonly<{
           issue: 31,
         },
         {
-          name: 'Installierbare PWA',
+          name: 'Updates ohne Queueverlust',
           detail:
-            'Offline-Neustart und Bedienung nach gesicherter Offlinebasis.',
-          status: 'planned',
+            'Installierbarkeit kommt mit dem minimalen Offline (#137); Upgrade-Garantien für eine volle Queue erst mit der Sync-Engine.',
+          status: 'paused',
           issue: 36,
         },
         {
           name: 'Updates & Epoch-Recovery',
           detail:
-            'Queue-sichere Upgrades und Restore-Recovery; nutzbares Backup als Fähigkeit nötig.',
-          status: 'planned',
+            'Queue-sichere Upgrades und Restore-Recovery; nur zusammen mit der vollen Sync-Engine.',
+          status: 'paused',
           issue: 38,
         },
       ],
@@ -268,11 +269,11 @@ export const roadmapSnapshot: Readonly<{
           reference: 'LATER-04/05',
         },
         {
-          name: 'Geteilte Streams & VPN',
+          name: 'Geteilte Streams',
           detail:
-            'Sharing-Rechte und VPN-Einrichtung sind spätere, separate Themen.',
+            'Sharing-Rechte sind ein späteres, separates Thema. VPN (LATER-08) ist durch ADR-23 vorgezogen, siehe Epic 04.',
           status: 'planned',
-          reference: 'LATER-07/08',
+          reference: 'LATER-07',
         },
       ],
     },

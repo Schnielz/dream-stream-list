@@ -8,6 +8,8 @@ Quelle: Nils' direkte Antworten nach Architekturentwurf 0.1; eingearbeitet in Sp
 
 ## C2 – Heimnetz, öffentlicher Tunnel und VPN
 
+> **Überholt für VPN (7. November 2026):** VPN-Zugang ist vorgezogen, siehe [ADR-23](adr/ADR-23-vpn-first-minimal-offline.md). Der Ausschluss des öffentlichen Tunnels gilt weiter.
+
 **Vom Nutzer bestätigt:** Es gibt einen Cloudflare-Tunnel und Zugriff über eine öffentliche Domain. Dream Stream soll im MVP nur im eigenen Heimnetz/WLAN synchronisieren. **VPN ist erlaubt, wird aber nicht im MVP umgesetzt.** Das heißt: keine Einrichtung, Anpassung oder verpflichtende Abnahme eines VPN-Wegs. Eine zusätzliche gezielte VPN-Sperre ist nicht verlangt.
 
 Die Dream-Stream-API wird nicht über den öffentlichen Tunnel veröffentlicht. Außerhalb des erreichbaren privaten Netzes bleiben App und noch nicht synchronisierte Änderungen lokal/offline nutzbar. „WLAN“ bezeichnet die private Heimnetzgrenze, nicht eine Prüfung einer bestimmten SSID oder den Ausschluss kabelgebundener Desktopclients.

@@ -1,13 +1,17 @@
 # Entwicklungsstand
 
-**Stand:** 7. November 2026 · `main` bei `5733150` (PR #132); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen; offene Geräte-/Betriebsnachweise stehen im [Deploymentstand](docs/DEPLOYMENT-STATUS.md) (dort letzter verifizierter Stand 31. Oktober). Feature-Status je Epic: [Roadmap](docs/ROADMAP.md).
+**Stand:** 7. November 2026 · `main` bei `407f664` (PR #133); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen; offene Geräte-/Betriebsnachweise stehen im [Deploymentstand](docs/DEPLOYMENT-STATUS.md) (dort letzter verifizierter Stand 31. Oktober). Feature-Status je Epic: [Roadmap](docs/ROADMAP.md) (aus `roadmap-data.ts` erzeugt).
 
 ## Jetzt dran (Reihenfolge)
 
-1. **MVP-S1 #119 / Draft-PR #120** (mehrere private Streams): CI rot, Vertragsfrage Liste/Löschen offen; Regressionstest-PR #123 offen. Kritischer Pfad für S2.
-2. **UI-Finish #107** (P0): Teilkorrekturen integriert, Restliste im Issue klären und schließen statt weiter zu verfeinern.
-3. **B4-Nachweise** (#45 u. a.): Zielbackup, isolierter Restore, Neustartpersistenz, Telefon-Smoke – brauchen Nils/Hardware.
-4. CI-only-Flakes #113, #118, #130 (P2) und Auth-Untersuchung #104: zeitlich begrenzt, nicht vor S1.
+Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#entscheidungen-7-november-2026); aktuelle Issues im Meilenstein [MVP – aktuell](https://github.com/Schnielz/dream-stream-list/milestone/6).
+
+1. **MVP-S1 #119 → PR #135** (anlegen, umbenennen, bestätigt löschen; ersetzt #120/#123). Vor dem Merge SQLite-Volume sichern: Schema 3 ist vorwärts-only, und der Merge deployt automatisch.
+2. **VPN-Zugang #136** (Nils, Fritzbox-WireGuard, [Anleitung](docs/operations/VPN.md)), parallel zu allem anderen.
+3. **MVP-S2 #138:** zuerst Zustand je Stream kapseln, dann Streamverwaltung in der UI.
+4. **UI-Finish #107** (P0): Restliste festlegen und abschließen statt weiter zu verfeinern.
+5. **B4-Nachweise** (#45): Zielbackup, isolierter Restore, Neustartpersistenz, Telefon-Smoke (jetzt auch über VPN möglich).
+6. Flakes #113, #118, #130, #134 (P2) und Auth-Untersuchung #104: je höchstens 1 h, danach Quarantäne.
 
 ## Aktuelle Priorität und Freigabe
 
@@ -30,5 +34,5 @@
 ## Erhaltene Arbeit und Rechte
 
 - **DSL-016 pausiert:** Passwortreset im Worktree `dsl016` bleibt unangetastet und ist kein V1-Blocker. Fremde Bootstrapänderungen im Root und andere Worktrees bleiben erhalten.
-- Keine Erweiterung bestehender Deploymentrechte, keine neuen Infrastruktur-/DNS-/Proxy-/Hoständerungen, kein öffentlicher Cloudflare-Tunnel oder vorgezogener VPN-Scope. Externe Writes nur am konkret freigegebenen Ziel mit exaktem Read-back.
+- Keine Erweiterung bestehender Deploymentrechte, keine neuen Infrastruktur-/DNS-/Proxy-/Hoständerungen, kein öffentlicher Cloudflare-Tunnel; VPN nur gemäß [ADR-23](docs/adr/ADR-23-vpn-first-minimal-offline.md), Einrichtung durch Nils. Externe Writes nur am konkret freigegebenen Ziel mit exaktem Read-back.
 - [Historischer Stand](docs/archive/development-state-before-v1.md), [Plan 1.0](docs/archive/IMPLEMENTATION-PLAN-1.0.md) und `docs/planning/work-items.json` bleiben Backlogreferenzen; keine Vollversionsabnahme durch B1–B3. Kein bestätigter Notion-Abgleich durch dieses Repositoryupdate.

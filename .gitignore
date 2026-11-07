@@ -25,3 +25,7 @@ mockups/stream-screen-v*.html
 mockups/*.png
 docs/*.png
 docs/research/source-*.txt
+
+# Crash dumps (e.g. local Chromium)
+core
+core.*

@@ -59,7 +59,15 @@ for (const width of [320, 390, 1200]) {
     await expect(roadmap).toContainText('kein Live-Status');
     await expect(
       roadmap.getByRole('region', { name: 'Statusübersicht' }),
-    ).toContainText(/1\s*pausierte Teile/);
+    ).toContainText(
+      new RegExp(
+        `${
+          roadmapSnapshot.epics
+            .flatMap((epic) => epic.features)
+            .filter((feature) => feature.status === 'paused').length
+        }\\s*pausierte Teile`,
+      ),
+    );
     const onlineEpic = roadmap.locator('.epic').first();
     await onlineEpic
       .getByRole('button', { name: /Privat nutzbare Online-Liste/ })

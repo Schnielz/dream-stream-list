@@ -9,6 +9,7 @@ Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickle
 - [ADR-18 – Online-Mutationen](ADR-18-online-mutation-results.md): Accepted nach unabhängigem Review und gezielter Nachprüfung; CAS, fünf Sekunden Undo und atomare Aufklärungsbarriere für V1-B2. Geräte-/Betriebsgates bleiben offen.
 - [ADR-19 – Bewusste Test-Promotion](ADR-19-manual-test-promotion.md): historisch Accepted, inzwischen durch [ADR-22](ADR-22-automatic-main-promotion.md) abgelöst.
 - [ADR-22 – Automatische Main-Promotion](ADR-22-automatic-main-promotion.md): Accepted; dokumentiert Nils' neue Entscheidung und den seit PR #121 integrierten Workflow. Main-Pushes promoten nach bestandenen Gates automatisch auf den vorhandenen `deploy`-Branch; der bekannte Real-E2E-Fall #118 bleibt eng begrenzt nicht blockierend.
+- [ADR-23 – Unterwegs per VPN, danach minimales Offline](ADR-23-vpn-first-minimal-offline.md): Accepted (Nils, 7. November 2026); stellt die volle Offline-Sync-Engine (ADR-04–09) bis zum nachgewiesenen Bedarf zurück und überlagert die VPN-Zurückstellung in ADR-10, C2, Spezifikation und AGENT-WORKFLOW.
 
 ## Baseline
 
