@@ -11,7 +11,9 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  // One CI retry for the UI-only suite; Playwright reports such passes as
+  // "flaky" (#130, #134). Real-server E2E keeps retries at 0.
+  retries: process.env['CI'] ? 1 : 0,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',
