@@ -1,0 +1,112 @@
+<dialog
+  #dialog
+  aria-labelledby="stream-manager-title"
+  (close)="confirmingDelete.set(false)"
+>
+  <div class="manager-header">
+    <h2 id="stream-manager-title">Streams verwalten</h2>
+    <button
+      type="button"
+      class="close"
+      aria-label="Schließen"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </div>
+  <div class="manager-body">
+    @if (!session.streamsEditable() && !admin.pending()) {
+    <p class="hint">
+      Verwalten ist gesperrt, solange ein Entwurf, eine Speicherung oder eine
+      Prüfung offen ist. Bitte zuerst abschließen.
+    </p>
+    }
+    <form (submit)="rename($event)">
+      <label>
+        Name des aktiven Streams
+        <input
+          name="rename"
+          maxlength="80"
+          autocomplete="off"
+          [value]="renameValue()"
+          [disabled]="lockedForChange()"
+          (input)="input($event.target, 'rename')"
+        />
+      </label>
+      <button
+        type="submit"
+        [disabled]="lockedForChange() || !renameValue().trim() || renameValue().trim() === current()?.name"
+      >
+        Umbenennen
+      </button>
+    </form>
+
+    <form (submit)="create($event)">
+      <label>
+        Neuer Stream
+        <input
+          name="create"
+          maxlength="80"
+          autocomplete="off"
+          placeholder="Name"
+          [value]="createValue()"
+          [disabled]="disabled() || admin.needsRefresh()"
+          (input)="input($event.target, 'create')"
+        />
+      </label>
+      <button
+        type="submit"
+        [disabled]="disabled() || admin.needsRefresh() || !createValue().trim()"
+      >
+        Anlegen
+      </button>
+    </form>
+
+    @if (isDefault()) {
+    <p class="hint">Der Standardstream kann nicht gelöscht werden.</p>
+    } @else if (confirmingDelete()) {
+    <div class="confirm" role="alertdialog" aria-labelledby="delete-question">
+      <p id="delete-question">
+        „{{ current()?.name }}“ mit {{ session.entries().length }} Einträgen
+        wirklich löschen? Der Stream verschwindet sofort aus der Anwendung. Ein
+        Wiederherstellen ist hier nicht möglich.
+      </p>
+      <div class="row">
+        <button
+          type="button"
+          class="danger"
+          [disabled]="lockedForChange() || !session.ready()"
+          (click)="confirmDelete()"
+        >
+          Endgültig löschen
+        </button>
+        <button
+          type="button"
+          [disabled]="admin.pending()"
+          (click)="confirmingDelete.set(false)"
+        >
+          Abbrechen
+        </button>
+      </div>
+    </div>
+    } @else {
+    <button
+      type="button"
+      class="danger"
+      [disabled]="lockedForChange() || !session.ready()"
+      (click)="askDelete()"
+    >
+      Aktiven Stream löschen …
+    </button>
+    } @if (admin.needsRefresh()) {
+    <button
+      type="button"
+      [disabled]="admin.pending()"
+      (click)="admin.refresh()"
+    >
+      Streamliste neu laden
+    </button>
+    }
+    <p class="status" role="status" aria-live="polite">{{ admin.message() }}</p>
+  </div>
+</dialog>

@@ -8,7 +8,7 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 
 1. **MVP-S1 #119** erledigt: API zum Anlegen, Umbenennen und bestätigten Löschen integriert (PR #135, Schema 3).
 2. **VPN-Zugang #136** erledigt: Tailscale läuft seit 8. November 2026 (Betrieb: Notion „Raspi 5 → Tailscale“, [Anleitung](docs/operations/VPN.md)).
-3. **MVP-S2 #138:** zuerst Zustand je Stream kapseln, dann Streamverwaltung in der UI.
+3. **MVP-S2 #138:** Streamverwaltung in der UI (Anlegen, Umbenennen, bestätigtes Löschen; `StreamAdmin`, siehe [Web-README](apps/web/README.md)); Kapselung des Zustands je Stream läuft getrennt (`feat/s2-stream-state`).
 4. **UI-Finish #107** (P0): Restliste festlegen und abschließen statt weiter zu verfeinern.
 5. **B4-Nachweise** (#45): Zielbackup, isolierter Restore, Neustartpersistenz, Telefon-Smoke (jetzt auch über VPN möglich).
 6. Flakes #113, #118, #130, #134 (P2) und Auth-Untersuchung #104: je höchstens 1 h, danach Quarantäne.

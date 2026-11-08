@@ -510,6 +510,24 @@ export const streamDeleteResponseSchema = withMetadata(
   ),
 );
 export type StreamDeleteResponse = Static<typeof streamDeleteResponseSchema>;
+export function isValidStreamName(value: unknown): value is string {
+  return Value.Check(streamNameSchema, value);
+}
+export function isStreamCreateResponse(
+  value: unknown,
+): value is StreamCreateResponse {
+  return Value.Check(streamCreateResponseSchema, value);
+}
+export function isStreamRenameResponse(
+  value: unknown,
+): value is Static<typeof streamRenameResponseSchema> {
+  return Value.Check(streamRenameResponseSchema, value);
+}
+export function isStreamDeleteResponse(
+  value: unknown,
+): value is StreamDeleteResponse {
+  return Value.Check(streamDeleteResponseSchema, value);
+}
 export const streamsListResponseSchema = withMetadata(
   'streams-list-response',
   Type.Object(

@@ -19,3 +19,12 @@ Cookie-setzende Login-/Logout-Fetches dieser App werden per originweitem Web Loc
 ## Echter lokaler E2E-Test
 
 `npm run test:e2e:real` baut API und Angular und startet einen lokalen HTTPS-Testproxy auf `127.0.0.1:4174` mit einer echten Fastify-Instanz und einer isolierten temporären SQLite-Datei. Er benötigt OpenSSL und Chromium (`/usr/bin/chromium` oder `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). Zertifikat und Datenbank werden nach dem Lauf gelöscht; Playwright beendet den Server. Die B1-Kontentrennungstests bereiten weiterhin synthetische Einträge direkt in der Testdatenbank vor. Die B2-Tests erstellen und verändern Einträge über echte API/Oberfläche; sie prüfen auch ACK-Verlust nach Commit, Offline/Nicht-Commit, stale Entwurfsprüfung und Undo inklusive Frist und verlorener Antwort. Der Auth-Delay-Test hält einen echten Login im lokalen Testproxy getrennt vor der Serverausführung und vor der Weitergabe der Antwortheader an. Ein zweiter Tab wartet dabei direkt auf denselben Web Lock; geprüft werden Datenbank-Commit, ausstehendes Cookie, Lockfreigabe und anschließend eine authentifizierte Anfrage. Das ist kein Test eines zweiten UI-Logouts, eines Tab-Absturzes oder abgebrochener Fetches und beweist keine Sicherheit verspäteter Cookies nach Lockverlust. Nur der isolierte Testserver erhöht sein Registrierungslimit für die zusätzlichen Testkonten; die Produktionsgrenze bleibt unverändert. Alle API-Antworten sind echt. Port 4174 muss frei sein. Der lokale Test ist kein HTTPS-Betriebs- oder Gerätenachweis.
+
+## Streamverwaltung (MVP-S2, #138)
+
+`StreamAdmin` (`stream-admin.ts`) legt Streams an, benennt um und löscht über `POST /v1/streams`, `PATCH` und `DELETE /v1/streams/:streamId`; Liste und Auswahl bleiben in `SessionState`. Bedienung im Dialog „Streams verwalten“ (Konto-Menü, `stream-manager.*`).
+
+- Verwalten und Wechseln sind gesperrt, solange Entwurf, Speicherung, ungeklärter Write oder Prüfung offen sind (`SessionState.streamsEditable`).
+- Löschen betrifft nur den aktiven Stream, nie den Standardstream, erst nach Bestätigung und mit der zuletzt gelesenen Precondition. Bei `409` wird neu geladen und erneut bestätigt; danach wechselt die Auswahl auf den Standardstream.
+- Ein Anlegen oder Löschen mit unklarem Ausgang wird nicht wiederholt: weitere Anlage ist gesperrt, bis die Streamliste neu geladen wurde. Umbenennen ist idempotent.
+- Antworten nach Abmeldung oder Kontowechsel werden verworfen.

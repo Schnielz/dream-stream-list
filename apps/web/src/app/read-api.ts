@@ -77,13 +77,37 @@ export class ReadApi {
       { operationId },
     );
   }
+  createStream(name: string): Promise<unknown> {
+    return this.csrfRequest('POST', '/v1/streams', { name });
+  }
+  renameStream(streamId: string, name: string): Promise<unknown> {
+    return this.csrfRequest(
+      'PATCH',
+      `/v1/streams/${encodeURIComponent(streamId)}`,
+      { name },
+    );
+  }
+  deleteStream(streamId: string, precondition: string): Promise<unknown> {
+    return this.csrfRequest(
+      'DELETE',
+      `/v1/streams/${encodeURIComponent(streamId)}`,
+      { precondition },
+    );
+  }
   private mutationPost<T>(path: string, body: unknown): Promise<T> {
+    return this.csrfRequest('POST', path, body);
+  }
+  private csrfRequest<T>(
+    method: 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    body: unknown,
+  ): Promise<T> {
     const csrf = document.cookie
       .split('; ')
       .find((part) => part.startsWith('dream_stream_csrf='))
       ?.slice('dream_stream_csrf='.length);
     return this.request(path, {
-      method: 'POST',
+      method,
       headers: {
         'Content-Type': 'application/json',
         'x-dream-stream-csrf': csrf ? decodeURIComponent(csrf) : '',

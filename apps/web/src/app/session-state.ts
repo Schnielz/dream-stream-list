@@ -1,4 +1,10 @@
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import type {
   AuthResponse,
   Entry,
@@ -576,6 +582,28 @@ export class SessionState {
     this.resetUndo();
     await this.loadEntries(id);
   }
+  /** Changes whenever the session is cleared (logout, 401, login, account switch). */
+  sessionGeneration(): number {
+    return this.generation;
+  }
+  /** Precondition of the entries the user currently sees, if fully loaded. */
+  selectedPrecondition(): string | null {
+    return this.ready() ? this.precondition : null;
+  }
+  /**
+   * Stream management and switching only while nothing is unsaved, pending
+   * or awaiting review, so no draft or unclear write can change stream.
+   */
+  readonly streamsEditable = computed(
+    () =>
+      !!this.account() &&
+      !this.busy() &&
+      !this.saving() &&
+      !this.uncertain() &&
+      !this.draft() &&
+      !this.actionDraft() &&
+      !this.needsReview(),
+  );
   async reloadEntries(): Promise<void> {
     if (!this.saving() && !this.uncertain())
       await this.loadEntries(this.selected());

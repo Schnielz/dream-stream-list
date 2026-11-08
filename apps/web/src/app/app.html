@@ -56,7 +56,12 @@
         >
           @for (stream of session.streams(); track stream.streamId; let index =
           $index) {
-          <option [value]="stream.streamId">Stream {{ index + 1 }}</option>
+          <option
+            [value]="stream.streamId"
+            [selected]="stream.streamId === session.selected()"
+          >
+            {{ stream.name || 'Stream ' + (index + 1) }}
+          </option>
           }
         </select>
       </div>
@@ -77,6 +82,13 @@
           <button
             type="button"
             [disabled]="session.busy()"
+            (click)="streamManager.open(); profileOpen = false"
+          >
+            Streams verwalten
+          </button>
+          <button
+            type="button"
+            [disabled]="session.busy()"
             (click)="session.logout(); profileOpen = false"
           >
             Abmelden
@@ -86,6 +98,7 @@
       </div>
     </app-stream-editor>
   </section>
+  <app-stream-manager #streamManager />
   <dialog #roadmapDialog class="roadmap-dialog" aria-labelledby="roadmap-title">
     <button
       class="roadmap-close"

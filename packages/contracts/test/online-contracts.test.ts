@@ -3,7 +3,11 @@ import { expect, it } from 'vitest';
 import {
   contractExamples,
   isOnlineResult,
+  isStreamCreateResponse,
+  isStreamDeleteResponse,
   isStreamEntriesResponse,
+  isStreamRenameResponse,
+  isValidStreamName,
   onlineCommandSchema,
   type OnlineCommand,
 } from '@dream-stream/contracts';
@@ -98,4 +102,28 @@ it('uses the wire schema itself for browser runtime guards', () => {
       entries: [],
     }),
   ).toBe(false);
+});
+
+it('validates stream management responses and names for clients', () => {
+  const stream = {
+    streamId: 's1',
+    name: 'Filme',
+    createdAt: '2030-01-01T00:00:00Z',
+    role: 'owner',
+    revision: '0',
+    orderRevision: '0',
+  };
+  expect(isStreamCreateResponse({ stream })).toBe(true);
+  expect(isStreamCreateResponse({ stream: { ...stream, name: '' } })).toBe(
+    false,
+  );
+  expect(isStreamRenameResponse({ stream })).toBe(true);
+  expect(isStreamDeleteResponse({ deleted: true, streamId: 's1' })).toBe(true);
+  expect(isStreamDeleteResponse({ deleted: false, streamId: 's1' })).toBe(
+    false,
+  );
+  expect(isValidStreamName('Filme & Serien')).toBe(true);
+  expect(isValidStreamName(' Filme')).toBe(false);
+  expect(isValidStreamName('a\nb')).toBe(false);
+  expect(isValidStreamName('x'.repeat(81))).toBe(false);
 });

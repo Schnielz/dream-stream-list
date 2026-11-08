@@ -11,6 +11,7 @@ import {
 import { SessionState } from './session-state';
 import { Roadmap } from './roadmap';
 import { StreamEditor } from './stream-editor';
+import { StreamManager } from './stream-manager';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { createHealthResponse } from '@dream-stream/contracts';
 import {
@@ -37,6 +38,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     MeasuredVariableVirtualScrollDirective,
     Roadmap,
     StreamEditor,
+    StreamManager,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
