@@ -7,11 +7,11 @@
 
 ## Kontext
 
-Die Online-V1 synchronisiert nur im Heimnetz. Eine Einkaufs- und Aufgabenliste wird aber vor allem unterwegs gebraucht. Bisher sollte die vollständige Offline-Sync-Engine diese Lücke schließen: dauerhafte Outbox, Serverbefehle/Deltas, Mehrtab- und Konto-Fences, Epoch-Recovery (Epic 04, etwa 15 historische Issues). Das ist der teuerste und riskanteste Teil des Projekts. Die vorhandene Fritzbox kann WireGuard ohne zusätzliche Software auf dem Pi bereitstellen.
+Die Online-V1 synchronisiert nur im Heimnetz. Eine Einkaufs- und Aufgabenliste wird aber vor allem unterwegs gebraucht. Bisher sollte die vollständige Offline-Sync-Engine diese Lücke schließen: dauerhafte Outbox, Serverbefehle/Deltas, Mehrtab- und Konto-Fences, Epoch-Recovery (Epic 04, etwa 15 historische Issues). Das ist der teuerste und riskanteste Teil des Projekts. Der Anschluss läuft über DS-Lite (keine eigene öffentliche IPv4); ein eingehendes Fritzbox-VPN ist deshalb nicht zuverlässig erreichbar.
 
 ## Entscheidung
 
-1. **VPN zuerst ([#136](https://github.com/Schnielz/dream-stream-list/issues/136)):** Unterwegs wird die unveränderte Online-App über einen WireGuard-Zugang ins Heimnetz genutzt. Gleiche private HTTPS-Origin, Pi-hole-DNS und Cookies; kein öffentlicher Port, kein Cloudflare-Tunnel. Die Einrichtung am Router und Telefon erfolgt durch Nils ([Anleitung](../operations/VPN.md)); der Agent erhält dadurch keine Host- oder Routerrechte.
+1. **VPN zuerst ([#136](https://github.com/Schnielz/dream-stream-list/issues/136)):** Unterwegs wird die unveränderte Online-App über Tailscale (WireGuard-basiert, ausgehender Verbindungsaufbau, funktioniert hinter DS-Lite) genutzt. Ein Tailscale-Container auf dem Pi tritt dem privaten Tailnet bei. Der Hostname erhält einen öffentlichen „DNS only“-Eintrag auf die Tailscale-Adresse des Pi (`100.x`), weil Pi-hole (macvlan) vom Pi-Host nicht erreichbar ist. Zu Hause löst Pi-hole weiter lokal auf. Gleiche HTTPS-Origin und Cookies; kein öffentlicher Port, keine Tunnel-Route. Die Einrichtung am Pi, in Tailscale, bei Cloudflare-DNS und am Telefon erfolgt durch Nils ([Anleitung](../operations/VPN.md)); der Agent erhält dadurch keine Host- oder Routerrechte.
 2. **Danach minimales Offline ([#137](https://github.com/Schnielz/dream-stream-list/issues/137)):** installierbare PWA, sichtbar veralteter Lesecache und eine einfache dauerhafte Warteschlange nur für Neuanlage und Abhaken. Bei Konflikt gewinnt sichtbar der Serverstand, die betroffene Änderung bleibt als Hinweis erhalten. Kein Offline-Bearbeiten, -Löschen oder -Sortieren, kein Mehrgeräte-Merge.
 3. **Volle Offline-Sync-Engine nur bei nachgewiesenem Bedarf:** Die DSL-Pakete bleiben unverändert im Meilenstein „Vollversion – Backlog“ und werden nicht ohne neue Entscheidung gestartet.
 
@@ -19,10 +19,12 @@ Die Online-V1 synchronisiert nur im Heimnetz. Eine Einkaufs- und Aufgabenliste w
 
 - **Volle Offline-Engine zuerst:** löst auch Funklöcher, kostet aber Wochen und verschiebt die mobile Nutzung. Zurückgestellt.
 - **Öffentlicher Zugang per Cloudflare-Tunnel:** keine App auf dem Telefon nötig, vergrößert aber die Angriffsfläche eines privaten Dienstes erheblich. Verworfen.
-- **WireGuard oder Tailscale auf dem Pi:** möglich, braucht aber einen zusätzlichen Dienst und Hostrechte. Nur falls die Fritzbox nicht genügt.
+- **Fritzbox-WireGuard:** keine Zusatzsoftware, aber hinter DS-Lite ohne öffentliche IPv4 nicht zuverlässig erreichbar. Verworfen.
+- **Cloudflare-Tunnel mit Cloudflare Access:** keine App am Telefon, aber öffentlich erreichbar, TLS bei Cloudflare und Access-Redirects brechen API-Requests. Verworfen.
 
 ## Konsequenzen
 
+- Auf dem Pi läuft ein zusätzlicher privilegierter Dienst (Host-Netz, `NET_ADMIN`, `/dev/net/tun`). Der Zugang hängt am Tailscale-Konto von Nils; der Node-Key-Ablauf wird für den Pi deaktiviert.
 - Ohne Netz (Funkloch, Keller) bleibt die App bis #137 nur lesend mit geladenen Daten nutzbar. Das ist bewusst akzeptiert.
 - Kein App-Code für #136. Secure-Cookies, Origin- und CSRF-Prüfung bleiben unverändert, weil die Origin gleich bleibt.
 - Die VPN-Nutzung ist ab jetzt ein unterstützter Zugangsweg. Echte Geräteprüfungen (V1-AC-09) dürfen über VPN laufen.

@@ -46,7 +46,7 @@ _Ergänzendes MVP · Geplant_ — Entscheidung 07.11.2026 (ADR-23): zuerst VPN, 
 
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
-| VPN-Zugang | Geplant | Fritzbox-WireGuard aufs Telefon; gleiche private HTTPS-Origin, kein öffentlicher Zugang. Einrichtung durch Nils. | [#136](https://github.com/Schnielz/dream-stream-list/issues/136) |
+| VPN-Zugang | Geplant | Tailscale auf Pi und Telefon (DS-Lite); gleiche HTTPS-Origin, kein öffentlicher Zugang. Einrichtung durch Nils. | [#136](https://github.com/Schnielz/dream-stream-list/issues/136) |
 | Minimales Offline | Geplant | Installierbare App, sichtbar veralteter Lesecache, Warteschlange nur für Neuanlage und Abhaken. | [#137](https://github.com/Schnielz/dream-stream-list/issues/137) |
 | Volle Offline-Sync-Engine | Pausiert | Outbox, Deltas, Mehrtab/Konto-Fences (DSL-Backlog); zurückgestellt, nur bei nachgewiesenem Bedarf. | [#29](https://github.com/Schnielz/dream-stream-list/issues/29) |
 

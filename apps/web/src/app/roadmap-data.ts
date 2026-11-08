@@ -145,7 +145,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'VPN-Zugang',
           detail:
-            'Fritzbox-WireGuard aufs Telefon; gleiche private HTTPS-Origin, kein öffentlicher Zugang. Einrichtung durch Nils.',
+            'Tailscale auf Pi und Telefon (DS-Lite); gleiche HTTPS-Origin, kein öffentlicher Zugang. Einrichtung durch Nils.',
           status: 'planned',
           issue: 136,
         },

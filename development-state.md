@@ -1,13 +1,13 @@
 # Entwicklungsstand
 
-**Stand:** 7. November 2026 · `main` bei `407f664` (PR #133); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen; offene Geräte-/Betriebsnachweise stehen im [Deploymentstand](docs/DEPLOYMENT-STATUS.md) (dort letzter verifizierter Stand 31. Oktober). Feature-Status je Epic: [Roadmap](docs/ROADMAP.md) (aus `roadmap-data.ts` erzeugt).
+**Stand:** 7. November 2026 · `main` bei `7b97eb2` (PR #135); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen; offene Geräte-/Betriebsnachweise stehen im [Deploymentstand](docs/DEPLOYMENT-STATUS.md) (dort letzter verifizierter Stand 31. Oktober). Feature-Status je Epic: [Roadmap](docs/ROADMAP.md) (aus `roadmap-data.ts` erzeugt).
 
 ## Jetzt dran (Reihenfolge)
 
 Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#entscheidungen-7-november-2026); aktuelle Issues im Meilenstein [MVP – aktuell](https://github.com/Schnielz/dream-stream-list/milestone/6).
 
-1. **MVP-S1 #119 → PR #135** (anlegen, umbenennen, bestätigt löschen; ersetzt #120/#123). Vor dem Merge SQLite-Volume sichern: Schema 3 ist vorwärts-only, und der Merge deployt automatisch.
-2. **VPN-Zugang #136** (Nils, Fritzbox-WireGuard, [Anleitung](docs/operations/VPN.md)), parallel zu allem anderen.
+1. **MVP-S1 #119** erledigt: API zum Anlegen, Umbenennen und bestätigten Löschen integriert (PR #135, Schema 3).
+2. **VPN-Zugang #136** (Nils, Tailscale auf dem Pi wegen DS-Lite, [Anleitung](docs/operations/VPN.md)), parallel zu allem anderen.
 3. **MVP-S2 #138:** zuerst Zustand je Stream kapseln, dann Streamverwaltung in der UI.
 4. **UI-Finish #107** (P0): Restliste festlegen und abschließen statt weiter zu verfeinern.
 5. **B4-Nachweise** (#45): Zielbackup, isolierter Restore, Neustartpersistenz, Telefon-Smoke (jetzt auch über VPN möglich).
