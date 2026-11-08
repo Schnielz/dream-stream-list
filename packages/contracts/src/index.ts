@@ -14,6 +14,7 @@ export const CONTRACT_LIMITS = {
   password: { minLength: 1, maxLength: 128 },
   itemText: { maxLength: 2_000 },
   headingText: { maxLength: 200 },
+  streamName: { maxLength: 80 },
   identifier: { maxLength: 128 },
   batch: { maxItems: 10_000 },
 } as const;
@@ -438,25 +439,82 @@ const passwordResetResponseSchema = withMetadata(
     { additionalProperties: false },
   ),
 );
+/** Names are stored exactly as supplied; reject surrounding whitespace and controls. */
+export const streamNameSchema = Type.String({
+  minLength: 1,
+  maxLength: CONTRACT_LIMITS.streamName.maxLength,
+  pattern:
+    '^(?!\\s)[^\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]*(?![\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029])\\S$',
+});
+export const streamCreateRequestSchema = withMetadata(
+  'stream-create-request',
+  Type.Object({ name: streamNameSchema }, { additionalProperties: false }),
+);
+export type StreamCreateRequest = Static<typeof streamCreateRequestSchema>;
+export const streamSummarySchema = Type.Object(
+  {
+    streamId: identifierSchema,
+    name: streamNameSchema,
+    createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+    role: Type.Union([
+      Type.Literal('owner'),
+      Type.Literal('editor'),
+      Type.Literal('viewer'),
+    ]),
+    revision: decimalCounterSchema,
+    orderRevision: decimalCounterSchema,
+  },
+  { additionalProperties: false },
+);
+export type StreamSummary = Static<typeof streamSummarySchema>;
+export const streamCreateResponseSchema = withMetadata(
+  'stream-create-response',
+  Type.Object({ stream: streamSummarySchema }, { additionalProperties: false }),
+);
+export type StreamCreateResponse = Static<typeof streamCreateResponseSchema>;
+/** HTTP bodies; the route path supplies `streamId`. */
+export const streamRenameBodySchema = Type.Object(
+  { name: streamNameSchema },
+  { additionalProperties: false },
+);
+export const streamDeleteBodySchema = Type.Object(
+  { precondition: identifierSchema },
+  { additionalProperties: false },
+);
+export const streamRenameRequestSchema = withMetadata(
+  'stream-rename-request',
+  Type.Object(
+    { streamId: identifierSchema, name: streamNameSchema },
+    { additionalProperties: false },
+  ),
+);
+export type StreamRenameRequest = Static<typeof streamRenameRequestSchema>;
+export const streamRenameResponseSchema = withMetadata(
+  'stream-rename-response',
+  Type.Object({ stream: streamSummarySchema }, { additionalProperties: false }),
+);
+/** Deletion is confirmed against the precondition the client last displayed. */
+export const streamDeleteRequestSchema = withMetadata(
+  'stream-delete-request',
+  Type.Object(
+    { streamId: identifierSchema, precondition: identifierSchema },
+    { additionalProperties: false },
+  ),
+);
+export type StreamDeleteRequest = Static<typeof streamDeleteRequestSchema>;
+export const streamDeleteResponseSchema = withMetadata(
+  'stream-delete-response',
+  Type.Object(
+    { deleted: Type.Literal(true), streamId: identifierSchema },
+    { additionalProperties: false },
+  ),
+);
+export type StreamDeleteResponse = Static<typeof streamDeleteResponseSchema>;
 export const streamsListResponseSchema = withMetadata(
   'streams-list-response',
   Type.Object(
     {
-      streams: Type.Array(
-        Type.Object(
-          {
-            streamId: identifierSchema,
-            role: Type.Union([
-              Type.Literal('owner'),
-              Type.Literal('editor'),
-              Type.Literal('viewer'),
-            ]),
-            revision: decimalCounterSchema,
-            orderRevision: decimalCounterSchema,
-          },
-          { additionalProperties: false },
-        ),
-      ),
+      streams: Type.Array(streamSummarySchema),
     },
     { additionalProperties: false },
   ),
@@ -666,6 +724,9 @@ export type RouteId =
   | 'auth.logout'
   | 'auth.password-reset'
   | 'streams.list'
+  | 'streams.create'
+  | 'streams.rename'
+  | 'streams.delete'
   | 'streams.entries'
   | 'streams.mutate'
   | 'streams.resolve'
@@ -675,7 +736,7 @@ export type RouteId =
 export interface RouteContract<Id extends RouteId = RouteId> {
   readonly id: Id;
   readonly implementationStatus: 'implemented' | 'contract-only';
-  readonly method: 'GET' | 'POST';
+  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly requestSchema: TSchema;
   readonly responseSchema: TSchema;
@@ -772,6 +833,33 @@ export const routeContracts = [
     path: '/v1/streams',
     requestSchema: withMetadata('streams-list-request', emptyObjectSchema),
     responseSchema: streamsListResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'streams.create',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams',
+    requestSchema: streamCreateRequestSchema,
+    responseSchema: streamCreateResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'streams.rename',
+    implementationStatus: 'implemented',
+    method: 'PATCH',
+    path: '/v1/streams/:streamId',
+    requestSchema: streamRenameRequestSchema,
+    responseSchema: streamRenameResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'streams.delete',
+    implementationStatus: 'implemented',
+    method: 'DELETE',
+    path: '/v1/streams/:streamId',
+    requestSchema: streamDeleteRequestSchema,
+    responseSchema: streamDeleteResponseSchema,
     errorResponseSchema: apiErrorSchema,
   },
   {
@@ -902,12 +990,47 @@ export const contractExamples = {
       streams: [
         {
           streamId: 'stream-1',
+          name: 'Standardstream',
+          createdAt: '2030-01-01T00:00:00Z',
           role: 'owner',
           revision: '0',
           orderRevision: '0',
         },
       ],
     },
+  },
+  'streams.create': {
+    validRequest: { name: 'Filme & Serien' },
+    invalidRequest: { name: ' ' },
+    validResponse: {
+      stream: {
+        streamId: 'stream-2',
+        name: 'Filme & Serien',
+        createdAt: '2030-01-01T00:00:00Z',
+        role: 'owner',
+        revision: '0',
+        orderRevision: '0',
+      },
+    },
+  },
+  'streams.rename': {
+    validRequest: { streamId: 'stream-2', name: 'Einkauf' },
+    invalidRequest: { streamId: 'stream-2', name: 'Einkauf ' },
+    validResponse: {
+      stream: {
+        streamId: 'stream-2',
+        name: 'Einkauf',
+        createdAt: '2030-01-01T00:00:00Z',
+        role: 'owner',
+        revision: '0',
+        orderRevision: '0',
+      },
+    },
+  },
+  'streams.delete': {
+    validRequest: { streamId: 'stream-2', precondition: 'version-1' },
+    invalidRequest: { streamId: 'stream-2' },
+    validResponse: { deleted: true, streamId: 'stream-2' },
   },
   'streams.entries': {
     validRequest: { streamId: 'stream-1' },

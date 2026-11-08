@@ -1,5 +1,7 @@
 # V1 Onlinevertrag
 
+Für die nachträgliche private Mehrstream-Anlage und Namensmigration siehe [MVP-S1-Vertrag](MVP-S1-STREAMS.md); die hier beschriebenen Eintrags-/Ergebnisoperationen bleiben streamgebunden.
+
 Normativ sind die gemeinsamen Schemata/Typen/Beispiele in `packages/contracts/src/index.ts`, umgesetzt in Fastify und SQLite. [ADR-18](adr/ADR-18-online-mutation-results.md) ist nach unabhängigem Review und gezielter Nachprüfung Accepted. Die historischen `/v1/sync/*`-Routen bleiben contract-only.
 
 ## Lesen und Precondition

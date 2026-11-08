@@ -1,7 +1,15 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { mutateOnline, resolveOnline } from './online.js';
-import type { OnlineMutationRequest } from '@dream-stream/contracts';
+import {
+  OnlineAccessError,
+  OnlineConflict,
+  mutateOnline,
+  resolveOnline,
+} from './online.js';
+import type {
+  OnlineMutationRequest,
+  StreamSummary,
+} from '@dream-stream/contracts';
 
 export type DatabaseConnection = Database.Database;
 
@@ -76,6 +84,13 @@ export class StorageSchemaError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'StorageSchemaError';
+  }
+}
+
+export class StandardStreamProtectedError extends Error {
+  constructor() {
+    super('The standard stream cannot be deleted.');
+    this.name = 'StandardStreamProtectedError';
   }
 }
 
@@ -217,9 +232,21 @@ const migrationTwo: Migration = {
       );`);
   },
 };
+const migrationThree: Migration = {
+  version: 3,
+  name: 'private-stream-names',
+  apply(database) {
+    // SQLite fills existing rows with the default without rewriting identities,
+    // entries, membership, revisions, or operation receipts.
+    database.exec(`ALTER TABLE streams ADD COLUMN name TEXT NOT NULL DEFAULT 'Standardstream'
+      CHECK (length(name) BETWEEN 1 AND 80 AND name = trim(name));
+      ALTER TABLE streams ADD COLUMN deleted_at TEXT;`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
+  migrationThree,
 ];
 
 export class Storage {
@@ -323,21 +350,27 @@ export class Storage {
     const rows = this.database
       .prepare(
         `
-      SELECT streams.id, CAST(streams.revision AS TEXT) AS revision,
+      SELECT streams.id, streams.name, streams.created_at,
+        CAST(streams.revision AS TEXT) AS revision,
         CAST(streams.order_revision AS TEXT) AS order_revision, stream_members.role
       FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
       WHERE stream_members.user_id = ?
+        AND streams.deleted_at IS NULL
       ORDER BY streams.created_at, streams.id
     `,
       )
       .all(session.user_id) as {
       id: string;
+      name: string;
+      created_at: string;
       revision: string;
       order_revision: string;
       role: 'owner' | 'editor' | 'viewer';
     }[];
     return rows.map((row) => ({
       streamId: row.id,
+      name: row.name,
+      createdAt: row.created_at,
       role: row.role,
       revision: row.revision,
       orderRevision: row.order_revision,
@@ -364,7 +397,7 @@ export class Storage {
           `SELECT CAST(streams.revision AS TEXT) AS revision,
         CAST(streams.order_revision AS TEXT) AS order_revision, streams.active_order_json, streams.precondition
         FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
-        WHERE streams.id = ? AND stream_members.user_id = ?`,
+        WHERE streams.id = ? AND stream_members.user_id = ? AND streams.deleted_at IS NULL`,
         )
         .get(streamId, session.user_id) as
         | {
@@ -433,7 +466,9 @@ export class Storage {
       this.database
         .prepare(
           `SELECT 1 FROM stream_members
-           WHERE user_id = ? AND stream_id = ? LIMIT 1`,
+           INNER JOIN streams ON streams.id = stream_members.stream_id
+           WHERE stream_members.user_id = ? AND stream_members.stream_id = ?
+             AND streams.deleted_at IS NULL LIMIT 1`,
         )
         .get(userId, streamId) !== undefined
     );
@@ -445,7 +480,9 @@ export class Storage {
         .prepare(
           `SELECT 1 FROM entries
            INNER JOIN stream_members ON stream_members.stream_id = entries.stream_id
-           WHERE stream_members.user_id = ? AND entries.id = ? LIMIT 1`,
+           INNER JOIN streams ON streams.id = entries.stream_id
+           WHERE stream_members.user_id = ? AND entries.id = ?
+             AND streams.deleted_at IS NULL LIMIT 1`,
         )
         .get(userId, entryId) !== undefined
     );
@@ -501,6 +538,134 @@ export class Storage {
         input.createdAt,
       );
     })();
+  }
+
+  /** Authentication and owner membership insertion share one SQLite write lock. */
+  createStreamForSession(
+    sessionTokenHash: string,
+    now: string,
+    name: string,
+  ): StreamSummary {
+    const streamId = `stream-${randomUUID()}`;
+    return this.database
+      .transaction(() => {
+        const session = this.database
+          .prepare(
+            `SELECT sessions.user_id FROM sessions JOIN users ON users.id = sessions.user_id
+         WHERE sessions.session_token_hash = ? AND sessions.revoked_at IS NULL
+           AND sessions.expires_at > ? AND sessions.auth_generation = users.auth_generation`,
+          )
+          .get(sessionTokenHash, now) as { user_id: string } | undefined;
+        if (!session) throw new OnlineAccessError(401);
+        this.insertOwnedStream(streamId, session.user_id, now, name);
+        return {
+          streamId,
+          name,
+          createdAt: now,
+          role: 'owner' as const,
+          revision: '0',
+          orderRevision: '0',
+        };
+      })
+      .immediate();
+  }
+
+  /** Owner-only rename; names do not affect entry revisions or preconditions. */
+  renameStreamForSession(
+    sessionTokenHash: string,
+    now: string,
+    streamId: string,
+    name: string,
+  ): StreamSummary {
+    return this.database
+      .transaction(() => {
+        this.requireOwnedLiveStream(sessionTokenHash, now, streamId);
+        this.database
+          .prepare('UPDATE streams SET name = ? WHERE id = ?')
+          .run(name, streamId);
+        const row = this.database
+          .prepare(
+            `SELECT streams.name, streams.created_at, CAST(streams.revision AS TEXT) AS revision,
+          CAST(streams.order_revision AS TEXT) AS order_revision
+          FROM streams WHERE streams.id = ?`,
+          )
+          .get(streamId) as {
+          name: string;
+          created_at: string;
+          revision: string;
+          order_revision: string;
+        };
+        return {
+          streamId,
+          name: row.name,
+          createdAt: row.created_at,
+          role: 'owner' as const,
+          revision: row.revision,
+          orderRevision: row.order_revision,
+        };
+      })
+      .immediate();
+  }
+
+  /**
+   * Soft-deletes a confirmed owned stream. The standard stream is protected;
+   * the confirmed precondition must still be current, and rotating it makes
+   * every in-flight entry write against the stream fail.
+   */
+  deleteStreamForSession(
+    sessionTokenHash: string,
+    now: string,
+    streamId: string,
+    precondition: string,
+  ): { deleted: true; streamId: string } {
+    return this.database
+      .transaction(() => {
+        this.requireOwnedLiveStream(sessionTokenHash, now, streamId);
+        const row = this.database
+          .prepare(
+            `SELECT streams.precondition,
+            EXISTS (SELECT 1 FROM users WHERE users.standard_stream_id = streams.id) AS is_standard
+          FROM streams WHERE streams.id = ?`,
+          )
+          .get(streamId) as {
+          precondition: string;
+          is_standard: number;
+        };
+        // Protect every account's standard stream, not only the caller's.
+        if (row.is_standard === 1) throw new StandardStreamProtectedError();
+        if (row.precondition !== precondition)
+          throw new OnlineConflict('Stale precondition');
+        this.database
+          .prepare(
+            'UPDATE streams SET deleted_at = ?, precondition = ? WHERE id = ?',
+          )
+          .run(now, randomUUID(), streamId);
+        return { deleted: true as const, streamId };
+      })
+      .immediate();
+  }
+
+  private requireOwnedLiveStream(
+    sessionTokenHash: string,
+    now: string,
+    streamId: string,
+  ): string {
+    const session = this.database
+      .prepare(
+        `SELECT sessions.user_id FROM sessions JOIN users ON users.id = sessions.user_id
+         WHERE sessions.session_token_hash = ? AND sessions.revoked_at IS NULL
+           AND sessions.expires_at > ? AND sessions.auth_generation = users.auth_generation`,
+      )
+      .get(sessionTokenHash, now) as { user_id: string } | undefined;
+    if (!session) throw new OnlineAccessError(401);
+    const member = this.database
+      .prepare(
+        `SELECT stream_members.role FROM streams JOIN stream_members ON stream_members.stream_id = streams.id
+         WHERE streams.id = ? AND stream_members.user_id = ? AND streams.deleted_at IS NULL`,
+      )
+      .get(streamId, session.user_id) as { role: string } | undefined;
+    if (member?.role !== 'owner') throw new OnlineAccessError(403);
+    return session.user_id;
   }
 
   readUserPasswordHashByNormalizedUsername(
@@ -646,6 +811,7 @@ export class Storage {
     streamId: string,
     ownerUserId: string,
     createdAt: string,
+    name = 'Standardstream',
   ): void {
     this.database
       .prepare(
@@ -655,10 +821,11 @@ export class Storage {
           revision,
           order_revision,
           active_order_json,
-          created_at
-        ) VALUES (?, ?, ?, ?, ?, ?)`,
+          created_at,
+          name
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(streamId, ownerUserId, 0, 0, '[]', createdAt);
+      .run(streamId, ownerUserId, 0, 0, '[]', createdAt, name);
     this.database
       .prepare('UPDATE streams SET precondition = ? WHERE id = ?')
       .run(randomUUID(), streamId);

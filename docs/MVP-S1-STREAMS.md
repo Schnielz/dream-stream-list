@@ -1,0 +1,22 @@
+# MVP-S1 – Private Streams: API und Migration
+
+[ADR-20](adr/ADR-20-private-multiple-streams.md) ist **Accepted**. Maßgeblich sind die ausführbaren draft-07-Schemata und Beispiele in `packages/contracts/src/index.ts`. Die UI-Anbindung folgt in MVP-S2; diese API ändert die bisherige Standardstream-Ansicht nicht.
+
+## Liste und Anlage
+
+- `GET /v1/streams` (gültige Cookie-Sitzung) → `200 {"streams":[{"streamId":"stream-…","name":"Standardstream","createdAt":"…","role":"owner","revision":"0","orderRevision":"0"}]}`. Bestehende Editor-/Viewer-Mitgliedschaften bleiben lesbar; die API bietet kein Sharing. `401 UNAUTHENTICATED` bei fehlender, abgelaufener, widerrufener oder generation-inkonsistenter Sitzung. Antwort `Cache-Control: no-store`. Sortiert nach Erstellzeit, dann Stream-ID. Die ID des Standards steht weiterhin in `defaultStreamId` der Auth-/Sessionantwort.
+- `POST /v1/streams` mit gültiger Cookie-Sitzung, gleicher HTTPS-Origin, CSRF-Cookie und passendem `x-dream-stream-csrf`; Body `{ "name": "Filme & Serien" }` → `201 {"stream":{"streamId":"stream-…","name":"Filme & Serien","createdAt":"…","role":"owner","revision":"0","orderRevision":"0"}}`, `Cache-Control: no-store`. Die ID und Precondition entstehen serverseitig; `GET /v1/streams/:streamId/entries` liefert den Token für spätere Eintragsmutationen. Name 1–80 Zeichen ohne Rand-Whitespace, Steuerzeichen oder Zeilentrenner; keine zusätzliche Owner-ID oder Client-ID. Gleiche Namen sind erlaubt.
+- `400 INVALID_REQUEST` (Schema, unbekannte Felder), `413 INVALID_REQUEST` (Body zu groß), `401 UNAUTHENTICATED` (fehlende/ungültige Sitzung **bei gültigem CSRF**), `403 FORBIDDEN` (Origin/CSRF), `500 INTERNAL_ERROR` (unerwarteter Storagefehler; keinen Commit aus dem Status ableiten). Die vorhandenen Auth-/CSRF-Fehlergrenzen bleiben unverändert. POST wird in einer atomaren Schreibtransaktion nur für den angemeldeten Nutzer angelegt; Listen-, Entry- und Mutationsergebnisse werden nie kontoübergreifend geliefert. Die streamgebundenen Precondition-/Operation-IDs folgen weiter [ADR-18](adr/ADR-18-online-mutation-results.md).
+
+**Unklarer Create-Ausgang:** kein blindes Wiederholen und kein neuer Receipt-/Resolve-Endpunkt in S1. Die Liste kann den serverseitigen Stand zeigen, aber bei gleichen Namen einen unbekannten Create-Commit nicht eindeutig belegen; S2 muss den Zustand sichtbar halten und eine bewusste Entscheidung verlangen. Dies ist eine offene Integrationsgrenze, keine versprochene Aufklärung.
+
+## Umbenennen und Löschen
+
+- `PATCH /v1/streams/:streamId` mit `{ "name": "…" }` (gleiche Namensregeln, Cookie-Sitzung, Origin, CSRF) → `200 {"stream":{…}}`. Nur der Owner eines nicht gelöschten Streams; auch der Standardstream darf umbenannt werden. Der Name ändert weder Revision noch Eintrags-Precondition, laufende Eintragswrites bleiben gültig. Sonst `403 FORBIDDEN`.
+- `DELETE /v1/streams/:streamId` mit `{ "precondition": "…" }` → `200 {"deleted":true,"streamId":"…"}`. Die UI fragt vorher nach Bestätigung und sendet die Precondition des Stands, den der Nutzer bestätigt hat (aus `GET …/entries`). Autorisierung (nur Owner), Standardstreamschutz, Preconditionvergleich und Löschung laufen in **einer** `BEGIN IMMEDIATE`-Transaktion. Standardstream → `409 CONFLICT`; geänderter Stand seit der Bestätigung → `409 CONFLICT` (neu laden, erneut bestätigen); Fremd-/Nichtowner/bereits gelöscht → `403 FORBIDDEN`.
+- Löschen ist ein **Soft-Delete** (`streams.deleted_at`): Der Stream verschwindet aus Liste, Lesen und allen Writes; Daten bleiben für Backup/Restore in der Datenbank. Die Precondition rotiert, ein nach dem Löschen eintreffender Eintragswrite ändert nichts (`403`). Kein Undo und kein Wiederherstellen-Endpunkt im MVP; Wiederherstellung nur betrieblich aus der Datenbank.
+- Rename/Delete haben keinen Receipt-/Resolve-Vertrag. Nach verlorener Antwort Liste neu laden: Rename ist idempotent, ein gelöschter Stream fehlt in der Liste.
+
+## Persistenz und Nicht-Ziele
+
+Migration 3 ergänzt den Namen mit `Standardstream` für bestehende Zeilen sowie die leere Spalte `deleted_at`; der bisherige Default samt Einträgen/Ordnung/Revision/Receipts bleibt unverändert. Neue Streams beginnen leer mit eigener Revision 0 und zufälliger Precondition. Jeder Writerneustart rotiert Tokens wie zuvor. Keine Downmigration; alte Binaries nicht auf Schema 3 starten. Keine UI (folgt in S2), kein Sharing; der Standardstream bleibt immer erhalten, daher gibt es keinen „letzten Stream“-Sonderfall. Operatives Backup/Restore und Deployment erfordern separate Freigabe.

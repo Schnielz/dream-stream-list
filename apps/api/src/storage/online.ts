@@ -238,7 +238,7 @@ function authorize(
   if (!session) throw new OnlineAccessError(401);
   const stream = db
     .prepare(
-      `SELECT streams.precondition, streams.active_order_json, stream_members.role FROM streams JOIN stream_members ON streams.id = stream_members.stream_id WHERE streams.id = ? AND stream_members.user_id = ?`,
+      `SELECT streams.precondition, streams.active_order_json, stream_members.role FROM streams JOIN stream_members ON streams.id = stream_members.stream_id WHERE streams.id = ? AND stream_members.user_id = ? AND streams.deleted_at IS NULL`,
     )
     .get(streamId, session.user_id) as
     | { precondition: string; active_order_json: string; role: string }

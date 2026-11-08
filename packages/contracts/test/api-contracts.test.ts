@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   API_SCHEMA_DIALECT,
   API_VERSION,
+  CONTRACT_LIMITS,
   apiErrorSchema,
   contractExamples,
   errorExamples,
@@ -14,6 +15,46 @@ import {
 
 describe('versioned API contract schemas', () => {
   const ajv = new Ajv({ allErrors: true, strict: true });
+
+  it('contracts owner-only stream creation with bounded one-line names', () => {
+    const create = routeContracts.find(
+      (route) => route.id === 'streams.create',
+    );
+    expect(create?.implementationStatus).toBe('implemented');
+    expect(create?.method).toBe('POST');
+    expect(create?.path).toBe('/v1/streams');
+    const validate = ajv.compile(create!.requestSchema);
+    expect(validate({ name: 'Filme & Serien' })).toBe(true);
+    expect(validate({ name: 'a\u00a0b' })).toBe(true);
+    expect(
+      validate({ name: 'x'.repeat(CONTRACT_LIMITS.streamName.maxLength) }),
+    ).toBe(true);
+    for (const name of [
+      '',
+      '  ',
+      ' leading',
+      'trailing ',
+      'a\nb',
+      'a\rb',
+      'a\u2028b',
+      'a\u2029b',
+      'a\u0000b',
+      'a\u007fb',
+      'a\u0080b',
+      'a\u009fb',
+      'a\u0080',
+      '\u009f',
+      'x'.repeat(81),
+    ]) {
+      expect(validate({ name })).toBe(false);
+    }
+    expect(validate({ name: 'Privat', ownerUserId: 'another' })).toBe(false);
+    expect(
+      ajv.compile(create!.responseSchema)(
+        contractExamples['streams.create'].validResponse,
+      ),
+    ).toBe(true);
+  });
 
   it('uses the chosen JSON Schema dialect and accepts only the documented valid route examples', () => {
     expect(API_SCHEMA_DIALECT).toBe('http://json-schema.org/draft-07/schema#');

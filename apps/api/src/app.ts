@@ -7,6 +7,9 @@ import {
   healthResponseSchema,
   routeContracts,
   type OnlineMutationRequest,
+  type StreamCreateRequest,
+  streamDeleteBodySchema,
+  streamRenameBodySchema,
   type LoginRequest,
   type RegisterRequest,
 } from '@dream-stream/contracts';
@@ -41,7 +44,7 @@ import {
   createCsrfToken,
   normalizeApplicationOrigin,
 } from './auth/security.js';
-import type { Storage } from './storage/index.js';
+import { StandardStreamProtectedError, type Storage } from './storage/index.js';
 
 export interface BuildAppOptions {
   readonly storage: Storage;
@@ -123,6 +126,10 @@ export function buildApp(options: BuildAppOptions) {
           code: 'CONFLICT',
           message: 'State changed or operation unavailable. Reload required.',
         },
+      });
+    if (error instanceof StandardStreamProtectedError)
+      return reply.code(409).send({
+        error: { code: 'CONFLICT', message: error.message },
       });
     if (error instanceof OnlineAccessError)
       return reply.code(error.status).send({
@@ -298,6 +305,91 @@ export function buildApp(options: BuildAppOptions) {
   );
 
   const entriesRoute = getRoute('streams.entries');
+  const createStreamRoute = getRoute('streams.create');
+  app.post<{ Body: StreamCreateRequest }>(
+    createStreamRoute.path,
+    {
+      schema: {
+        body: createStreamRoute.requestSchema,
+        response: {
+          201: createStreamRoute.responseSchema,
+          400: apiErrorSchema,
+          401: apiErrorSchema,
+          403: apiErrorSchema,
+        },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      assertCsrfToken(
+        request.cookies[CSRF_COOKIE_NAME],
+        request.headers['x-dream-stream-csrf'],
+      );
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      if (!token) throw new OnlineAccessError(401);
+      const stream = options.storage.createStreamForSession(
+        hashSessionToken(token),
+        sessionClock.now().toISOString(),
+        request.body.name,
+      );
+      return reply.code(201).send({ stream });
+    },
+  );
+  const renameStreamRoute = getRoute('streams.rename');
+  app.patch<{ Params: { streamId: string }; Body: { name: string } }>(
+    renameStreamRoute.path,
+    {
+      schema: {
+        params: entriesRoute.requestSchema,
+        body: streamRenameBodySchema,
+        response: { 200: renameStreamRoute.responseSchema },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      assertCsrfToken(
+        request.cookies[CSRF_COOKIE_NAME],
+        request.headers['x-dream-stream-csrf'],
+      );
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      if (!token) throw new OnlineAccessError(401);
+      const stream = options.storage.renameStreamForSession(
+        hashSessionToken(token),
+        sessionClock.now().toISOString(),
+        request.params.streamId,
+        request.body.name,
+      );
+      return reply.send({ stream });
+    },
+  );
+  const deleteStreamRoute = getRoute('streams.delete');
+  app.delete<{ Params: { streamId: string }; Body: { precondition: string } }>(
+    deleteStreamRoute.path,
+    {
+      schema: {
+        params: entriesRoute.requestSchema,
+        body: streamDeleteBodySchema,
+        response: { 200: deleteStreamRoute.responseSchema },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      assertCsrfToken(
+        request.cookies[CSRF_COOKIE_NAME],
+        request.headers['x-dream-stream-csrf'],
+      );
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      if (!token) throw new OnlineAccessError(401);
+      return reply.send(
+        options.storage.deleteStreamForSession(
+          hashSessionToken(token),
+          sessionClock.now().toISOString(),
+          request.params.streamId,
+          request.body.precondition,
+        ),
+      );
+    },
+  );
   app.get<{ Params: { streamId: string } }>(
     entriesRoute.path,
     {

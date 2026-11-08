@@ -18,17 +18,30 @@ SCRIPT = pathlib.Path(__file__).with_name('backup_snapshot.py')
 STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
 
 
-def app_schema(db):
+def app_schema(db, version=2):
     source = STORAGE.read_text()
-    for name in ('One', 'Two'):
+    for name in ('One', 'Two', 'Three')[:version]:
         sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
         db.executescript(sql)
-    db.execute('UPDATE schema_meta SET schema_version = 2')
+    db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
     db.commit()
 
 
 
 class BackupSnapshotTest(unittest.TestCase):
+    def test_snapshot_accepts_real_version_three_name_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db, version=3)
+                db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01')")
+                db.execute("INSERT INTO streams (id, creator_user_id, created_at, name) VALUES ('stream', 'owner', '2026-01-01', 'Films')")
+                db.commit()
+            backup_snapshot.snapshot(source, target)
+            with closing(sqlite3.connect(target)) as copy:
+                self.assertEqual(copy.execute('SELECT name FROM streams').fetchone(), ('Films',))
+
     def test_lock_deadline_is_per_contiguous_contention_period(self):
         with mock.patch.object(backup_snapshot.time, 'monotonic') as clock:
             check = backup_snapshot.lock_progress_callback()

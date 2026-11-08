@@ -26,7 +26,7 @@ _Ergänzendes MVP · In Arbeit_ — Ergänzendes MVP. UI kann parallel zu S1 lau
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
 | Oberfläche abrunden | In Arbeit | Teilkorrekturen integriert, #107 als Gesamtergebnis noch offen. | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) |
-| Private Streams verwalten | In Arbeit | Anlegen, Umbenennen, bestätigtes Löschen als API in PR #135; Standardstream nie löschbar. | [#119](https://github.com/Schnielz/dream-stream-list/issues/119) |
+| Private Streams verwalten | In Arbeit | API für Anlegen, Umbenennen und bestätigtes Löschen integriert (PR #135); Oberfläche folgt mit S2 (#138). | [#119](https://github.com/Schnielz/dream-stream-list/issues/119) |
 | Zwischen Streams wechseln | Geplant | S2 nach S1: Zustand je Stream kapseln, Drafts und unklare Writes nicht falsch zuordnen. | [#138](https://github.com/Schnielz/dream-stream-list/issues/138) |
 | Ergänzendes MVP abnehmen | Geplant | S1, S2 und UI zusammen prüfen; V1-Annahme nicht rückwirkend öffnen. | [#1](https://github.com/Schnielz/dream-stream-list/issues/1) |
 

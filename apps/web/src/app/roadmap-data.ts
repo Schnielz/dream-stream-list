@@ -84,7 +84,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Private Streams verwalten',
           detail:
-            'Anlegen, Umbenennen, bestätigtes Löschen als API in PR #135; Standardstream nie löschbar.',
+            'API für Anlegen, Umbenennen und bestätigtes Löschen integriert (PR #135); Oberfläche folgt mit S2 (#138).',
           status: 'active',
           issue: 119,
         },
