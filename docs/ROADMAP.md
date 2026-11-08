@@ -2,7 +2,7 @@
 
 <!-- Generiert aus apps/web/src/app/roadmap-data.ts mit `node scripts/generate-roadmap.mjs`. Nicht von Hand bearbeiten. -->
 
-**Stand:** 07.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
+**Stand:** 08.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
 
 **Einzige Quelle:** [`roadmap-data.ts`](../apps/web/src/app/roadmap-data.ts). Die Ansicht in der App und dieses Dokument werden daraus erzeugt; `npm run check:baseline` meldet Abweichungen. Aktuelle Reihenfolge: [Entwicklungsstand](../development-state.md). Ein geschlossenes Issue allein ist kein Funktionsnachweis.
 
@@ -42,11 +42,11 @@ _Vollversion & Nachweise · Nachweis offen_ — Sichere Wiederherstellung und ü
 
 ## Epic 04 · Unterwegs nutzen: VPN, dann minimales Offline
 
-_Ergänzendes MVP · Geplant_ — Entscheidung 07.11.2026 (ADR-23): zuerst VPN, danach kleine Offline-Hilfe; volle Sync-Engine nur bei Bedarf.
+_Ergänzendes MVP · In Arbeit_ — Entscheidung 07.11.2026 (ADR-23): zuerst VPN, danach kleine Offline-Hilfe; volle Sync-Engine nur bei Bedarf.
 
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
-| VPN-Zugang | Geplant | Tailscale auf Pi und Telefon (DS-Lite); gleiche HTTPS-Origin, kein öffentlicher Zugang. Einrichtung durch Nils. | [#136](https://github.com/Schnielz/dream-stream-list/issues/136) |
+| VPN-Zugang | Integriert | Tailscale auf Pi und Telefon eingerichtet (08.11.2026, von Nils bestätigt); kein öffentlicher Zugang. | [#136](https://github.com/Schnielz/dream-stream-list/issues/136) |
 | Minimales Offline | Geplant | Installierbare App, sichtbar veralteter Lesecache, Warteschlange nur für Neuanlage und Abhaken. | [#137](https://github.com/Schnielz/dream-stream-list/issues/137) |
 | Volle Offline-Sync-Engine | Pausiert | Outbox, Deltas, Mehrtab/Konto-Fences (DSL-Backlog); zurückgestellt, nur bei nachgewiesenem Bedarf. | [#29](https://github.com/Schnielz/dream-stream-list/issues/29) |
 

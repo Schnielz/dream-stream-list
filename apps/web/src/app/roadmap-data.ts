@@ -26,7 +26,7 @@ export const roadmapSnapshot: Readonly<{
   note: string;
   epics: readonly RoadmapEpic[];
 }> = {
-  asOf: '07.11.2026',
+  asOf: '08.11.2026',
   note: 'Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage',
   epics: [
     {
@@ -140,13 +140,13 @@ export const roadmapSnapshot: Readonly<{
       title: 'Unterwegs nutzen: VPN, dann minimales Offline',
       description:
         'Entscheidung 07.11.2026 (ADR-23): zuerst VPN, danach kleine Offline-Hilfe; volle Sync-Engine nur bei Bedarf.',
-      status: 'planned',
+      status: 'active',
       features: [
         {
           name: 'VPN-Zugang',
           detail:
-            'Tailscale auf Pi und Telefon (DS-Lite); gleiche HTTPS-Origin, kein öffentlicher Zugang. Einrichtung durch Nils.',
-          status: 'planned',
+            'Tailscale auf Pi und Telefon eingerichtet (08.11.2026, von Nils bestätigt); kein öffentlicher Zugang.',
+          status: 'delivered',
           issue: 136,
         },
         {

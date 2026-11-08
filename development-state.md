@@ -7,7 +7,7 @@
 Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#entscheidungen-7-november-2026); aktuelle Issues im Meilenstein [MVP – aktuell](https://github.com/Schnielz/dream-stream-list/milestone/6).
 
 1. **MVP-S1 #119** erledigt: API zum Anlegen, Umbenennen und bestätigten Löschen integriert (PR #135, Schema 3).
-2. **VPN-Zugang #136** (Nils, Tailscale auf dem Pi wegen DS-Lite, [Anleitung](docs/operations/VPN.md)), parallel zu allem anderen.
+2. **VPN-Zugang #136** erledigt: Tailscale läuft seit 8. November 2026 (Betrieb: Notion „Raspi 5 → Tailscale“, [Anleitung](docs/operations/VPN.md)).
 3. **MVP-S2 #138:** zuerst Zustand je Stream kapseln, dann Streamverwaltung in der UI.
 4. **UI-Finish #107** (P0): Restliste festlegen und abschließen statt weiter zu verfeinern.
 5. **B4-Nachweise** (#45): Zielbackup, isolierter Restore, Neustartpersistenz, Telefon-Smoke (jetzt auch über VPN möglich).

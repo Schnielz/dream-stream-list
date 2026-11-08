@@ -77,7 +77,7 @@ Der eigene Projektabschnitt enthält Projektübersicht, Spezifikation v1.3 sowie
 
 ## Verbleibend
 
-- C1/C2: fachlich erledigt; VPN bleibt erlaubt und bewusst außerhalb des MVP. Keine zusätzliche VPN-Sperre verlangt. _Seit 7. November 2026 überholt: VPN vorgezogen ([ADR-23](adr/ADR-23-vpn-first-minimal-offline.md)); Notion-Abgleich steht aus._
+- C1/C2: fachlich erledigt; VPN bleibt erlaubt und bewusst außerhalb des MVP. Keine zusätzliche VPN-Sperre verlangt. _Seit 7. November 2026 überholt: VPN vorgezogen ([ADR-23](adr/ADR-23-vpn-first-minimal-offline.md)). Am 8. November 2026 in Notion abgeglichen: Statusabsatz der Dream-Stream-Seite aktualisiert, Betriebsseite „Raspi 5 → Tailscale“ (`4127c7f1-3c37-81f8-b0c2-d5e338ef0615`) angelegt, beides zurückgelesen._
 - Private HTTPS-Bereitstellung: konkreten Domain-/DNS-/Proxyweg prüfen; Standardentwurf lokaler Proxy mit ACME-DNS-01. Vor tatsächlicher Einrichtung gegebenenfalls eng begrenzte Berechtigungen mit Nils freigeben. Keine Infrastruktur-/Rechteänderung vorgenommen.
 - Technische Bootstrap-, Host-/Volume- und praktische Abnahmegates bleiben bestehen; diese sind keine erneut offenen C1/C2-Scopefragen.
 - Reale Geräteprüfung für Gboard, Android-Installation und Suche sowie die späteren Offline-/Sync-/Betriebsnachweise.
