@@ -51,7 +51,7 @@
         <select
           id="active-stream"
           [value]="session.selected()"
-          [disabled]="session.busy() || session.saving() || !!session.uncertain() || !!session.draft() || !!session.actionDraft() || session.needsReview()"
+          [disabled]="!session.canSwitch()"
           (change)="session.select($any($event.target).value)"
         >
           @for (stream of session.streams(); track stream.streamId; let index =

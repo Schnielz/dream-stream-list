@@ -577,8 +577,9 @@ export class SessionState {
     }
   }
   async select(id: string): Promise<void> {
-    if (this.saving() || this.uncertain() || this.draft() || this.actionDraft())
-      return;
+    // Same gate as the picker: never leave a draft, a pending or unclear
+    // write or an unreviewed rejection behind by switching streams.
+    if (!this.canSwitch()) return;
     this.resetUndo();
     await this.loadEntries(id);
   }
@@ -604,6 +605,8 @@ export class SessionState {
       !this.actionDraft() &&
       !this.needsReview(),
   );
+  /** Switching streams is allowed under the same conditions as managing them. */
+  readonly canSwitch = this.streamsEditable;
   async reloadEntries(): Promise<void> {
     if (!this.saving() && !this.uncertain())
       await this.loadEntries(this.selected());
