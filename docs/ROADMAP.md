@@ -2,7 +2,7 @@
 
 <!-- Generiert aus apps/web/src/app/roadmap-data.ts mit `node scripts/generate-roadmap.mjs`. Nicht von Hand bearbeiten. -->
 
-**Stand:** 08.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
+**Stand:** 09.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
 
 **Einzige Quelle:** [`roadmap-data.ts`](../apps/web/src/app/roadmap-data.ts). Die Ansicht in der App und dieses Dokument werden daraus erzeugt; `npm run check:baseline` meldet Abweichungen. Aktuelle Reihenfolge: [Entwicklungsstand](../development-state.md). Ein geschlossenes Issue allein ist kein Funktionsnachweis.
 
@@ -25,9 +25,9 @@ _Ergänzendes MVP · In Arbeit_ — Ergänzendes MVP. UI kann parallel zu S1 lau
 
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
-| Oberfläche abrunden | In Arbeit | Teilkorrekturen integriert, #107 als Gesamtergebnis noch offen. | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) |
-| Private Streams verwalten | In Arbeit | API für Anlegen, Umbenennen und bestätigtes Löschen integriert (PR #135); Oberfläche folgt mit S2 (#138). | [#119](https://github.com/Schnielz/dream-stream-list/issues/119) |
-| Zwischen Streams wechseln | Geplant | S2 nach S1: Zustand je Stream kapseln, Drafts und unklare Writes nicht falsch zuordnen. | [#138](https://github.com/Schnielz/dream-stream-list/issues/138) |
+| Oberfläche abrunden | In Arbeit | Teilkorrekturen und Restliste (PR #146) integriert; offen sind Geschmacksfragen zu Überschriften und Profil (Kommentar in #107). | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) |
+| Private Streams verwalten | In Arbeit | Anlegen, Umbenennen und bestätigtes Löschen in API (PR #135) und Oberfläche (PR #144) integriert; Bedienprüfung auf dem Telefon steht aus. | [#119](https://github.com/Schnielz/dream-stream-list/issues/119) |
+| Zwischen Streams wechseln | In Arbeit | Picker zeigt Namen; Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Telefonprüfung steht aus. | [#138](https://github.com/Schnielz/dream-stream-list/issues/138) |
 | Ergänzendes MVP abnehmen | Geplant | S1, S2 und UI zusammen prüfen; V1-Annahme nicht rückwirkend öffnen. | [#1](https://github.com/Schnielz/dream-stream-list/issues/1) |
 
 ## Epic 03 · Konto & Betrieb absichern

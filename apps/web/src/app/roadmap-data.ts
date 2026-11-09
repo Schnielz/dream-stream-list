@@ -26,7 +26,7 @@ export const roadmapSnapshot: Readonly<{
   note: string;
   epics: readonly RoadmapEpic[];
 }> = {
-  asOf: '08.11.2026',
+  asOf: '09.11.2026',
   note: 'Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage',
   epics: [
     {
@@ -77,22 +77,22 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Oberfläche abrunden',
           detail:
-            'Teilkorrekturen integriert, #107 als Gesamtergebnis noch offen.',
+            'Teilkorrekturen und Restliste (PR #146) integriert; offen sind Geschmacksfragen zu Überschriften und Profil (Kommentar in #107).',
           status: 'active',
           issue: 107,
         },
         {
           name: 'Private Streams verwalten',
           detail:
-            'API für Anlegen, Umbenennen und bestätigtes Löschen integriert (PR #135); Oberfläche folgt mit S2 (#138).',
+            'Anlegen, Umbenennen und bestätigtes Löschen in API (PR #135) und Oberfläche (PR #144) integriert; Bedienprüfung auf dem Telefon steht aus.',
           status: 'active',
           issue: 119,
         },
         {
           name: 'Zwischen Streams wechseln',
           detail:
-            'S2 nach S1: Zustand je Stream kapseln, Drafts und unklare Writes nicht falsch zuordnen.',
-          status: 'planned',
+            'Picker zeigt Namen; Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Telefonprüfung steht aus.',
+          status: 'active',
           issue: 138,
         },
         {

@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-**Stand:** 7. November 2026 · `main` bei `7b97eb2` (PR #135); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen; offene Geräte-/Betriebsnachweise stehen im [Deploymentstand](docs/DEPLOYMENT-STATUS.md) (dort letzter verifizierter Stand 31. Oktober). Feature-Status je Epic: [Roadmap](docs/ROADMAP.md) (aus `roadmap-data.ts` erzeugt).
+**Stand:** 9. November 2026 · `main` bei `51a1e15` (PR #146); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen; offene Geräte-/Betriebsnachweise stehen im [Deploymentstand](docs/DEPLOYMENT-STATUS.md) (dort letzter verifizierter Stand 31. Oktober). Feature-Status je Epic: [Roadmap](docs/ROADMAP.md) (aus `roadmap-data.ts` erzeugt).
 
 ## Jetzt dran (Reihenfolge)
 
@@ -9,7 +9,7 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 1. **MVP-S1 #119** erledigt: API zum Anlegen, Umbenennen und bestätigten Löschen integriert (PR #135, Schema 3).
 2. **VPN-Zugang #136** erledigt: Tailscale läuft seit 8. November 2026 (Betrieb: Notion „Raspi 5 → Tailscale“, [Anleitung](docs/operations/VPN.md)).
 3. **MVP-S2 #138:** Streamverwaltung in der UI (Anlegen, Umbenennen, bestätigtes Löschen; `StreamAdmin`, siehe [Web-README](apps/web/README.md)); Wechsel und Verwaltung teilen eine Sperre (`SessionState.canSwitch`/`streamsEditable`, auch in `select()` erzwungen, Test `stream-switch.spec.ts`). Das Aufteilen von `session-state.ts` in Zustand je Stream ist zurückgestellt: Solange der Wechsel bei Entwurf, laufender oder ungeklärter Speicherung und offener Prüfung gesperrt ist, kann nichts im falschen Stream landen. Neu bewerten, falls Mehrstream-Entwürfe gewünscht werden.
-4. **UI-Finish #107** (P0): Restliste festlegen und abschließen statt weiter zu verfeinern.
+4. **UI-Finish #107** (P0): Restliste in PR #146 integriert; offen nur Entscheidung zu Überschriften-Optik, Profil-Initiale, Abschnittsabstand (Kommentar in #107).
 5. **B4-Nachweise** (#45): Zielbackup, isolierter Restore, Neustartpersistenz, Telefon-Smoke (jetzt auch über VPN möglich).
 6. Flakes #113, #118, #130, #134 (P2) und Auth-Untersuchung #104: je höchstens 1 h, danach Quarantäne.
 
