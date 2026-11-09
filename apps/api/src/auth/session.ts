@@ -89,6 +89,7 @@ export function createLoginService(
           defaultStreamId: user.defaultStreamId,
           authenticationGeneration: String(user.authenticationGeneration),
           sessionExpiresAt: expiresAt.toISOString(),
+          username: user.username,
         },
       };
     },

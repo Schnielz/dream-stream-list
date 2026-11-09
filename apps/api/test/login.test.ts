@@ -140,6 +140,7 @@ describe('login and opaque cookie sessions', () => {
         defaultStreamId: account.streamId,
         authenticationGeneration: '1',
         sessionExpiresAt: '2027-01-24T00:00:00.000Z',
+        username: account.username,
       });
       const cookies = asCookieList(response.headers['set-cookie']);
       const sessionCookie = cookies.find((value) =>

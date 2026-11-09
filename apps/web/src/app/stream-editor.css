@@ -77,7 +77,23 @@ li.drop-after {
   align-items: center;
   gap: 0.375rem;
 }
+.heading-content::before {
+  content: '#' / '';
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  color: #839281;
+  font-size: 17px;
+  font-weight: 400;
+}
 .heading-content .entry-text {
+  /* Mock V3: small bold heading label, 44px tall single line. */
+  padding: 0 3px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 44px;
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;

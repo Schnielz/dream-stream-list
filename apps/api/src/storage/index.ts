@@ -47,6 +47,7 @@ export interface CreatedUserWithStandardStream {
 export interface LoginUser {
   readonly userId: string;
   readonly passwordHash: string;
+  readonly username: string;
   readonly authenticationGeneration: number;
   readonly defaultStreamId: string;
 }
@@ -312,7 +313,7 @@ export class Storage {
   readSessionIdentity(sessionTokenHash: string, now: string) {
     const row = this.database
       .prepare(
-        `SELECT users.id, users.standard_stream_id, sessions.auth_generation, sessions.expires_at
+        `SELECT users.id, users.username, users.standard_stream_id, sessions.auth_generation, sessions.expires_at
       FROM sessions JOIN users ON users.id = sessions.user_id
       WHERE sessions.session_token_hash = ? AND sessions.revoked_at IS NULL
         AND sessions.expires_at > ? AND sessions.auth_generation = users.auth_generation`,
@@ -320,6 +321,7 @@ export class Storage {
       .get(sessionTokenHash, now) as
       | {
           id: string;
+          username: string;
           standard_stream_id: string;
           auth_generation: number;
           expires_at: string;
@@ -331,6 +333,7 @@ export class Storage {
         defaultStreamId: row.standard_stream_id,
         authenticationGeneration: String(row.auth_generation),
         sessionExpiresAt: row.expires_at,
+        username: row.username,
       }
     );
   }
@@ -682,13 +685,14 @@ export class Storage {
   ): LoginUser | undefined {
     const row = this.database
       .prepare(
-        `SELECT id, password_hash, auth_generation, standard_stream_id
+        `SELECT id, username, password_hash, auth_generation, standard_stream_id
          FROM users
          WHERE username_normalized = ?`,
       )
       .get(usernameNormalized) as
       | {
           id: string;
+          username: string;
           password_hash: string;
           auth_generation: number;
           standard_stream_id: string | null;
@@ -700,6 +704,7 @@ export class Storage {
     return {
       userId: row.id,
       passwordHash: row.password_hash,
+      username: row.username,
       authenticationGeneration: row.auth_generation,
       defaultStreamId: row.standard_stream_id,
     };

@@ -413,6 +413,8 @@ export const authResponseSchema = withMetadata(
       defaultStreamId: identifierSchema,
       authenticationGeneration: decimalCounterSchema,
       sessionExpiresAt: Type.String({ minLength: 1, maxLength: 64 }),
+      /** Display name for the profile button; optional so older clients/mocks stay valid. */
+      username: Type.Optional(usernameSchema),
     },
     { additionalProperties: false },
   ),

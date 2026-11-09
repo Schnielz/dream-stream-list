@@ -74,7 +74,7 @@
           aria-controls="account-panel"
           (click)="profileTap()"
         >
-          <span aria-hidden="true">●</span>
+          <span aria-hidden="true">{{ initials() }}</span>
         </button>
         @if (profileOpen) {
         <div id="account-panel" class="account-panel">

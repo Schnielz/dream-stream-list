@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  computed,
   signal,
   viewChild,
   inject,
@@ -85,6 +86,19 @@ export class App {
       });
     });
   }
+  /** First two letters of the user name for the profile button. */
+  protected readonly initials = computed(() => {
+    const letters = Array.from(this.session.account()?.username ?? '').filter(
+      (character) => /[\p{L}\p{N}]/u.test(character),
+    );
+    return letters.length
+      ? letters
+          .slice(0, 2)
+          .map((c) => c.toLocaleUpperCase('de'))
+          .join('')
+          .slice(0, 2)
+      : '●';
+  });
   protected profileOpen = false;
   private profileTapCount = 0;
   private lastProfileTap = 0;
