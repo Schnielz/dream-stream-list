@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { SessionState } from './session-state';
 import { StreamAdmin } from './stream-admin';
+import { StreamNav } from './stream-nav';
 
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
@@ -21,6 +22,7 @@ import { StreamAdmin } from './stream-admin';
 export class StreamManager {
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(StreamAdmin);
+  protected readonly nav = inject(StreamNav);
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly confirmingDelete = signal(false);
@@ -74,6 +76,7 @@ export class StreamManager {
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
     if (await this.admin.create(this.createValue())) {
+      this.nav.show();
       this.createValue.set('');
       this.renameValue.set(this.current()?.name ?? '');
     }
@@ -90,6 +93,9 @@ export class StreamManager {
     // Success or not, a new attempt needs a fresh confirmation.
     this.confirmingDelete.set(false);
     this.confirmedPrecondition = null;
-    if (deleted) this.renameValue.set(this.current()?.name ?? '');
+    if (deleted) {
+      this.nav.toList();
+      this.close();
+    }
   }
 }

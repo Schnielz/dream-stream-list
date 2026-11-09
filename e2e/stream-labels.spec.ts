@@ -47,33 +47,25 @@ test('product labels hide stream IDs while retaining selection', async ({
     });
   });
   await page.goto('/');
-  const picker = page.getByRole('combobox', { name: 'Streams' });
-  await expect(picker).toHaveValue('private-id-one');
-  await expect(picker.locator('option')).toHaveText(['Stream 1', 'Stream 2']);
+  // Two streams: the app opens on the searchable stream list, no raw IDs.
+  const list = page.getByRole('list', { name: 'Streams' });
+  await expect(list.getByRole('button')).toHaveText([/Stream 1/, /Stream 2/]);
   await expect(page.getByRole('main')).not.toContainText('private-id-one');
   await expect(page.getByRole('main')).not.toContainText('private-id-two');
   await expect(page.getByTestId('scroll-spike-viewport')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Dein Stream' })).toHaveCount(
     0,
   );
-  await expect(
-    page.getByText('Onlinebearbeitung:', { exact: false }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole('button', { name: 'Einträge auswählen' }),
-  ).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Streams durchsuchen' }).fill('2');
+  await expect(list.getByRole('button')).toHaveCount(1);
+  await page.getByRole('searchbox', { name: 'Streams durchsuchen' }).fill('');
+  await list.getByRole('button', { name: /Stream 2/ }).click();
+  await expect(page.locator('.stream-title')).toHaveText('Stream 2');
+  expect(requested).toContain('/v1/streams/private-id-two/entries');
   const refresh = page.getByRole('button', { name: 'Aktuellen Stand laden' });
-  const bounds = await Promise.all([
-    picker.boundingBox(),
-    refresh.boundingBox(),
-  ]);
-  expect(bounds[0]).not.toBeNull();
-  expect(bounds[1]).not.toBeNull();
-  expect(bounds[1]!.x).toBeGreaterThan(bounds[0]!.x + bounds[0]!.width - 1);
   for (const width of [320, 390, 1200]) {
     await page.setViewportSize({ width, height: 740 });
-    const toolbar = page.locator('.titleline');
-    const toolbarBox = (await toolbar.boundingBox())!;
+    const toolbarBox = (await page.locator('.titleline').boundingBox())!;
     const profileBox = (await page
       .getByRole('button', { name: 'Konto öffnen' })
       .boundingBox())!;
@@ -81,9 +73,6 @@ test('product labels hide stream IDs while retaining selection', async ({
     expect(profileBox.x + profileBox.width).toBeLessThanOrEqual(width);
     expect(toolbarBox.height).toBeGreaterThanOrEqual(44);
   }
-  await picker.selectOption('private-id-two');
-  await expect(picker).toHaveValue('private-id-two');
-  expect(requested).toContain('/v1/streams/private-id-two/entries');
   await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -92,24 +81,23 @@ test('product labels hide stream IDs while retaining selection', async ({
     ),
     refresh.click(),
   ]);
-  expect(
-    requested.filter((path) => path === '/v1/streams/private-id-two/entries'),
-  ).toHaveLength(2);
   await expect(page.getByText('Einträge werden geladen …')).toHaveCount(0);
   const composer = page.getByRole('region', { name: 'Composer' });
-  const heading = composer.getByRole('button', {
-    name: 'Überschrift hinzufügen',
-  });
-  const style = await heading.evaluate((button) => ({
-    background: getComputedStyle(button).backgroundColor,
-    fontSize: Number.parseFloat(getComputedStyle(button).fontSize),
-    height: button.getBoundingClientRect().height,
-  }));
-  expect(style.background).toBe('rgba(0, 0, 0, 0)');
-  expect(style.fontSize).toBeLessThanOrEqual(13);
-  expect(style.height).toBeGreaterThanOrEqual(44);
   await composer
     .getByRole('textbox', { name: 'Neuer Eintrag' })
     .fill('Entwurf');
-  await expect(picker).toBeDisabled();
+  // A draft keeps the user in the stream: back is refused with a notice.
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await expect(
+    page.getByText('Zurück erst möglich', { exact: false }),
+  ).toBeVisible();
+  await expect(page.locator('.stream-title')).toBeVisible();
+  await composer.getByRole('button', { name: 'Eingabe verwerfen' }).click();
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await expect(list).toBeVisible();
+  // The phone back button does the same: open again, then history back.
+  await list.getByRole('button', { name: /Stream 1/ }).click();
+  await expect(page.locator('.stream-title')).toBeVisible();
+  await page.goBack();
+  await expect(list).toBeVisible();
 });

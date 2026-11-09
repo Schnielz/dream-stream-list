@@ -28,3 +28,11 @@ Cookie-setzende Login-/Logout-Fetches dieser App werden per originweitem Web Loc
 - Löschen betrifft nur den aktiven Stream, nie den Standardstream, erst nach Bestätigung und mit der zuletzt gelesenen Precondition. Bei `409` wird neu geladen und erneut bestätigt; danach wechselt die Auswahl auf den Standardstream.
 - Ein Anlegen oder Löschen mit unklarem Ausgang wird nicht wiederholt: weitere Anlage ist gesperrt, bis die Streamliste neu geladen wurde. Umbenennen ist idempotent.
 - Antworten nach Abmeldung oder Kontowechsel werden verworfen.
+
+## Streamliste und Zurück (Entscheidung Nils, 9. November 2026)
+
+Nach der Anmeldung zeigt die App eine durchsuchbare **Streamliste** (`stream-list.*`, wie eine Chatliste). Ein Tipp öffnet den Stream (`StreamNav.open`); der Zurück-Pfeil im Kopf und die Zurück-Taste des Geräts führen zurück zur Liste (History-API). Bei genau einem Stream öffnet die App diesen direkt.
+
+- Zurück und Öffnen nutzen dieselbe Sperre wie Streamwechsel und -verwaltung (`SessionState.canSwitch`): bei Entwurf, laufender oder ungeklärter Speicherung und offener Prüfung bleibt man im Stream und sieht einen Hinweis; der Entwurf geht nicht verloren.
+- Nach einem Neuladen startet die Ansicht wieder auf der Liste. Der Seitentitel „Dein Stream“ entfällt bewusst.
+- Umbenennen/Löschen im Dialog „Streams verwalten“ nur in der Streamansicht, „Neuer Stream“ auch aus der Liste.

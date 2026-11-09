@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,6 +14,8 @@ import { SessionState } from './session-state';
 import { Roadmap } from './roadmap';
 import { StreamEditor } from './stream-editor';
 import { StreamManager } from './stream-manager';
+import { StreamList } from './stream-list';
+import { StreamNav } from './stream-nav';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { createHealthResponse } from '@dream-stream/contracts';
 import {
@@ -40,6 +43,8 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     Roadmap,
     StreamEditor,
     StreamManager,
+    StreamList,
+    NgTemplateOutlet,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
@@ -47,6 +52,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
 })
 export class App {
   protected readonly session = inject(SessionState);
+  protected readonly nav = inject(StreamNav);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
   constructor() {
@@ -98,6 +104,15 @@ export class App {
           .join('')
           .slice(0, 2)
       : '●';
+  });
+  protected readonly currentStreamName = computed(() => {
+    const streams = this.session.streams();
+    const index = streams.findIndex(
+      (item) => item.streamId === this.session.selected(),
+    );
+    return (
+      streams[index]?.name || (index >= 0 ? `Stream ${index + 1}` : 'Stream')
+    );
   });
   protected profileOpen = false;
   private profileTapCount = 0;

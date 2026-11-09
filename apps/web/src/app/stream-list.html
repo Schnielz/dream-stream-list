@@ -1,0 +1,45 @@
+<div class="list-head">
+  <h2>Streams</h2>
+  <div class="head-actions">
+    <button type="button" class="new" (click)="create.emit()">
+      + Neuer Stream
+    </button>
+    <ng-content />
+  </div>
+</div>
+<label class="search">
+  <span class="sr-only">Streams durchsuchen</span>
+  <input
+    type="search"
+    placeholder="Streams durchsuchen"
+    autocomplete="off"
+    [value]="query()"
+    (input)="input($event)"
+  />
+</label>
+@if (nav.notice()) {
+<p class="notice" role="status">{{ nav.notice() }}</p>
+}
+<ul aria-label="Streams">
+  @for (item of items(); track item.stream.streamId) {
+  <li>
+    <button
+      type="button"
+      class="row"
+      [attr.aria-current]="item.stream.streamId === session.selected() ? 'true' : null"
+      [disabled]="!session.canSwitch()"
+      (click)="open(item.stream.streamId)"
+    >
+      <span class="avatar" aria-hidden="true"
+        >{{ item.label.slice(0, 1).toLocaleUpperCase('de') }}</span
+      >
+      <span class="name">{{ item.label }}</span>
+      @if (item.isDefault) {
+      <span class="tag">Standard</span>
+      }
+    </button>
+  </li>
+  } @empty {
+  <li class="empty">Kein Stream gefunden.</li>
+  }
+</ul>

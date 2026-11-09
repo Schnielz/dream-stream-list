@@ -189,7 +189,7 @@ for (const width of [390, 1200]) {
     ).toBeGreaterThanOrEqual(44);
     await page.getByRole('button', { name: 'Auswahl beenden' }).click();
     await trigger.click();
-    await page.locator('.stream-picker label').click();
+    await page.locator('.stream-title').click();
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await page.getByRole('textbox', { name: 'Neuer Eintrag' }).fill('Entwurf');
     await trigger.click();

@@ -157,32 +157,44 @@ main > section[aria-label='Konto'] p:empty {
   align-items: center;
   gap: 8px;
 }
-.stream-picker label {
-  flex: none;
-  font-weight: 600;
-  color: var(--ink);
+
+.notice {
+  margin: 4px 0;
+  color: #842029;
+  font-size: 14px;
 }
-.stream-picker select {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 220px;
+.back-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
   height: 44px;
-  border: 1px solid #dde3db;
+  padding: 0;
+  border: 0;
   border-radius: 8px;
-  padding: 0 6px;
-  background: #fafbf8;
-  color: var(--ink);
+  background: transparent;
+  color: #526352;
   cursor: pointer;
 }
-.stream-picker select:disabled {
-  opacity: 0.55;
-  cursor: default;
+.back-button:hover {
+  background: var(--green-soft);
 }
-@media (max-width: 600px) {
-  .stream-picker {
-    gap: 4px;
-  }
-  .stream-picker label {
-    font-size: 13px;
-  }
+.back-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stream-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
 }

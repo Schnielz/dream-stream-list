@@ -45,27 +45,8 @@
   </section>
   @if (session.account() && !diagnosticMode) {
   <section aria-label="Streams und Einträge">
-    <app-stream-editor>
-      <div streams class="stream-picker">
-        <label for="active-stream">Streams</label>
-        <select
-          id="active-stream"
-          [value]="session.selected()"
-          [disabled]="!session.canSwitch()"
-          (change)="session.select($any($event.target).value)"
-        >
-          @for (stream of session.streams(); track stream.streamId; let index =
-          $index) {
-          <option
-            [value]="stream.streamId"
-            [selected]="stream.streamId === session.selected()"
-          >
-            {{ stream.name || 'Stream ' + (index + 1) }}
-          </option>
-          }
-        </select>
-      </div>
-      <div profile class="profile">
+    <ng-template #profileTemplate>
+      <div class="profile">
         <button
           type="button"
           class="account"
@@ -96,7 +77,34 @@
         </div>
         }
       </div>
+    </ng-template>
+    @if (nav.view() === 'stream') {
+    <app-stream-editor>
+      <div streams class="stream-picker">
+        <button
+          type="button"
+          class="back-button"
+          aria-label="Zurück zur Streamliste"
+          title="Zurück zur Streamliste"
+          (click)="nav.toList()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </button>
+        <span class="stream-title">{{ currentStreamName() }}</span>
+      </div>
+      <div profile>
+        <ng-container *ngTemplateOutlet="profileTemplate" />
+      </div>
     </app-stream-editor>
+    @if (nav.notice()) {
+    <p class="notice" role="status">{{ nav.notice() }}</p>
+    } } @else {
+    <app-stream-list (create)="streamManager.open()">
+      <ng-container *ngTemplateOutlet="profileTemplate" />
+    </app-stream-list>
+    }
   </section>
   <app-stream-manager #streamManager />
   <dialog #roadmapDialog class="roadmap-dialog" aria-labelledby="roadmap-title">

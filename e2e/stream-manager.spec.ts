@@ -67,8 +67,10 @@ test('streams can be created, renamed and deleted after confirmation', async ({
   });
 
   await page.goto('/');
-  const picker = page.getByRole('combobox', { name: 'Streams' });
-  await expect(picker).toHaveValue('home');
+  const list = page.getByRole('list', { name: 'Streams' });
+  // A single stream opens directly.
+  await expect(page.locator('.stream-title')).toHaveText('Standardstream');
+  const title = page.locator('.stream-title');
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Streams verwalten' }).click();
   const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
@@ -79,20 +81,13 @@ test('streams can be created, renamed and deleted after confirmation', async ({
 
   await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill('Filme');
   await dialog.getByRole('button', { name: 'Anlegen' }).click();
-  await expect(picker).toHaveValue('fresh');
-  await expect(picker.locator('option')).toHaveText([
-    'Standardstream',
-    'Filme',
-  ]);
+  await expect(title).toHaveText('Filme');
 
   await dialog
     .getByRole('textbox', { name: 'Name des aktiven Streams' })
     .fill('Serien');
   await dialog.getByRole('button', { name: 'Umbenennen' }).click();
-  await expect(picker.locator('option')).toHaveText([
-    'Standardstream',
-    'Serien',
-  ]);
+  await expect(title).toHaveText('Serien');
 
   await dialog
     .getByRole('button', { name: 'Aktiven Stream löschen …' })
@@ -102,7 +97,6 @@ test('streams can be created, renamed and deleted after confirmation', async ({
   ).toBeVisible();
   expect(deletes).toHaveLength(0);
   await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();
-  await expect(picker).toHaveValue('home');
-  await expect(picker.locator('option')).toHaveText(['Standardstream']);
+  await expect(list.getByRole('button')).toHaveText([/Standardstream/]);
   expect(deletes).toEqual([{ precondition: 'p-fresh' }]);
 });
