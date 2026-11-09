@@ -97,11 +97,40 @@ jobs:
   build-arm64:
     needs: validate
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # Billing: the emulated ARM64 build is the most expensive step. A pull
+      # request only needs it when image-relevant files changed; every push to
+      # main (which drives publication) always builds. If the file list cannot
+      # be read, the build runs (fail safe).
+      - name: Decide whether the images must be rebuilt
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          build=true
+          if [ "$EVENT" = pull_request ]; then
+            if files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')" && [ -n "$files" ]; then
+              if printf '%s\n' "$files" | grep -Eq '^(Dockerfile|\.dockerignore|ops/|scripts/|\.github/|apps/api/|package(-lock)?\.json$|(apps|packages)/[^/]+/package\.json$)'; then
+                build=true
+              else
+                build=false
+              fi
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "ARM64 image build: $build"
+      - if: steps.scope.outputs.build == 'true'
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - if: steps.scope.outputs.build == 'true'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Build web ARM64 image without publishing
+        if: steps.scope.outputs.build == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
@@ -110,7 +139,10 @@ jobs:
           platforms: linux/arm64
           load: true
           tags: dsl-web:test-arm64
+          cache-from: type=gha,scope=web-arm64
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=web-arm64' || '' }}
       - name: Build API ARM64 image without publishing
+        if: steps.scope.outputs.build == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
@@ -119,7 +151,10 @@ jobs:
           platforms: linux/arm64
           load: true
           tags: dsl-api:test-arm64
+          cache-from: type=gha,scope=api-arm64
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=api-arm64' || '' }}
       - name: Validate Compose model and hardened image runtime
+        if: steps.scope.outputs.build == 'true'
         run: |
           python3 scripts/update-deployment-compose.py ops/compose.production.yaml /tmp/compose.ci.yaml \
             "sha256:$(printf 'a%.0s' {1..64})" "sha256:$(printf 'b%.0s' {1..64})"
@@ -172,6 +207,7 @@ jobs:
           tags: |
             ghcr.io/schnielz/dream-stream-list:sha-${{ github.sha }}
             ghcr.io/schnielz/dream-stream-list:stable
+          cache-from: type=gha,scope=web-arm64
       - name: Recheck current main before API publication
         run: bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
       - name: Publish API tags
@@ -186,6 +222,7 @@ jobs:
           tags: |
             ghcr.io/schnielz/dream-stream-list-api:sha-${{ github.sha }}
             ghcr.io/schnielz/dream-stream-list-api:stable
+          cache-from: type=gha,scope=api-arm64
       - name: Update deployment branch
         env:
           WEB_IMAGE_DIGEST: ${{ steps.publish_web.outputs.digest }}

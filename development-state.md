@@ -37,3 +37,7 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 - **DSL-016 pausiert:** Passwortreset im Worktree `dsl016` bleibt unangetastet und ist kein V1-Blocker. Fremde Bootstrapänderungen im Root und andere Worktrees bleiben erhalten.
 - Keine Erweiterung bestehender Deploymentrechte, keine neuen Infrastruktur-/DNS-/Proxy-/Hoständerungen, kein öffentlicher Cloudflare-Tunnel; VPN nur gemäß [ADR-23](docs/adr/ADR-23-vpn-first-minimal-offline.md), Einrichtung durch Nils. Externe Writes nur am konkret freigegebenen Ziel mit exaktem Read-back.
 - [Historischer Stand](docs/archive/development-state-before-v1.md), [Plan 1.0](docs/archive/IMPLEMENTATION-PLAN-1.0.md) und `docs/planning/work-items.json` bleiben Backlogreferenzen; keine Vollversionsabnahme durch B1–B3. Kein bestätigter Notion-Abgleich durch dieses Repositoryupdate.
+
+## CI-Minuten (Stand 9. November 2026)
+
+Free-Plan, privates Repo: 2.000 gehostete Minuten pro Monat. Ein Merge kostete ca. 35–40 Minuten (PR-Lauf ca. 14: `validate` 6 + `build-arm64` 8; main-Lauf ca. 22: `validate` 6 + `build-arm64` 10 + `publish` 6). Maßnahmen: `build-arm64` läuft in Pull Requests nur bei image-relevanten Änderungen (Dockerfile, `ops/`, `scripts/`, `.github/`, `apps/api/`, Paketdateien), auf `main` immer; Layer-Cache (`type=gha`) von `build-arm64` auf `main` an `publish` und spätere PRs. Dauerhaft: Self-hosted Runner oder GitHub Pro, siehe Issue #150 (nicht ohne Entscheidung von Nils). Budget in den GitHub-Billing-Einstellungen setzt Nils.
