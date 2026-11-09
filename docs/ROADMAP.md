@@ -25,9 +25,9 @@ _Ergänzendes MVP · In Arbeit_ — Ergänzendes MVP. UI kann parallel zu S1 lau
 
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
-| Oberfläche abrunden | In Arbeit | Teilkorrekturen und Restliste (PR #146) integriert; offen sind Geschmacksfragen zu Überschriften und Profil (Kommentar in #107). | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) |
+| Oberfläche abrunden | In Arbeit | Restliste (PR #146), Überschriften und Profil-Initialen wie Mock V3 (PR #148) integriert; Abnahme am Gerät steht aus (#107). | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) |
 | Private Streams verwalten | In Arbeit | Anlegen, Umbenennen und bestätigtes Löschen in API (PR #135) und Oberfläche (PR #144) integriert; Bedienprüfung auf dem Telefon steht aus. | [#119](https://github.com/Schnielz/dream-stream-list/issues/119) |
-| Zwischen Streams wechseln | In Arbeit | Picker zeigt Namen; Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Telefonprüfung steht aus. | [#138](https://github.com/Schnielz/dream-stream-list/issues/138) |
+| Zwischen Streams wechseln | In Arbeit | Durchsuchbare Streamliste mit Zurück statt Picker (PR #149); Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Telefonprüfung steht aus. | [#138](https://github.com/Schnielz/dream-stream-list/issues/138) |
 | Ergänzendes MVP abnehmen | Geplant | S1, S2 und UI zusammen prüfen; V1-Annahme nicht rückwirkend öffnen. | [#1](https://github.com/Schnielz/dream-stream-list/issues/1) |
 
 ## Epic 03 · Konto & Betrieb absichern

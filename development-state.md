@@ -9,8 +9,8 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 1. **MVP-S1 #119** erledigt: API zum Anlegen, Umbenennen und bestätigten Löschen integriert (PR #135, Schema 3).
 2. **VPN-Zugang #136** erledigt: Tailscale läuft seit 8. November 2026 (Betrieb: Notion „Raspi 5 → Tailscale“, [Anleitung](docs/operations/VPN.md)).
 3. **MVP-S2 #138:** Streamverwaltung in der UI (Anlegen, Umbenennen, bestätigtes Löschen; `StreamAdmin`, siehe [Web-README](apps/web/README.md)); Wechsel und Verwaltung teilen eine Sperre (`SessionState.canSwitch`/`streamsEditable`, auch in `select()` erzwungen, Test `stream-switch.spec.ts`). Das Aufteilen von `session-state.ts` in Zustand je Stream ist zurückgestellt: Solange der Wechsel bei Entwurf, laufender oder ungeklärter Speicherung und offener Prüfung gesperrt ist, kann nichts im falschen Stream landen. Neu bewerten, falls Mehrstream-Entwürfe gewünscht werden.
-   3a. **Streamliste statt Picker** (Entscheidung Nils 9.11.): durchsuchbare Liste, Zurück-Pfeil und Geräte-Zurück führen zur Liste (siehe [Web-README](apps/web/README.md)).
-4. **UI-Finish #107** (P0): Restliste in PR #146 integriert; offen nur Entscheidung zu Überschriften-Optik, Profil-Initiale, Abschnittsabstand (Kommentar in #107).
+   3a. **Streamliste statt Picker** (Entscheidung Nils 9.11.): durchsuchbare Liste, Zurück-Pfeil und Geräte-Zurück führen zur Liste (siehe [Web-README](apps/web/README.md)); in PR #149 integriert, Telefonprüfung steht aus.
+4. **UI-Finish #107** (P0): Restliste in PR #146 integriert; Überschriften-Optik und Profil-Initialen wie Mock V3 in PR #148; offen nur noch Abnahme durch Nils am Gerät (Kommentar in #107).
 5. **B4-Nachweise** (#45): Zielbackup, isolierter Restore, Neustartpersistenz, Telefon-Smoke (jetzt auch über VPN möglich).
 6. Flakes #113, #118, #130, #134 (P2) und Auth-Untersuchung #104: je höchstens 1 h, danach Quarantäne.
 

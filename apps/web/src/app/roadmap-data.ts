@@ -77,7 +77,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Oberfläche abrunden',
           detail:
-            'Teilkorrekturen und Restliste (PR #146) integriert; offen sind Geschmacksfragen zu Überschriften und Profil (Kommentar in #107).',
+            'Restliste (PR #146), Überschriften und Profil-Initialen wie Mock V3 (PR #148) integriert; Abnahme am Gerät steht aus (#107).',
           status: 'active',
           issue: 107,
         },
@@ -91,7 +91,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Zwischen Streams wechseln',
           detail:
-            'Picker zeigt Namen; Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Telefonprüfung steht aus.',
+            'Durchsuchbare Streamliste mit Zurück statt Picker (PR #149); Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Telefonprüfung steht aus.',
           status: 'active',
           issue: 138,
         },
