@@ -375,16 +375,21 @@
       ↑
     </button>
   </div>
-  <button
-    type="button"
-    class="heading-toggle"
-    [attr.aria-pressed]="composerType() === 'heading'"
-    [disabled]="state.draft() ? state.saving() || !!state.uncertain() || state.needsReview() : blocked()"
-    (click)="toggleComposerMode()"
-  >
-    {{ composerType() === 'heading' ? 'Zurück zum Listeneintrag' : 'Überschrift
-    hinzufügen' }}
-  </button>
+  <div class="composer-meta">
+    <button
+      type="button"
+      class="heading-toggle"
+      [attr.aria-pressed]="composerType() === 'heading'"
+      [disabled]="state.draft() ? state.saving() || !!state.uncertain() || state.needsReview() : blocked()"
+      (click)="toggleComposerMode()"
+    >
+      {{ composerType() === 'heading' ? 'Zurück zum Listeneintrag' :
+      'Überschrift hinzufügen' }}
+    </button>
+    <span class="input-hint"
+      ><kbd>Enter</kbd> hinzufügen · <kbd>⇧ Enter</kbd> neue Zeile</span
+    >
+  </div>
   } @if (state.draft()?.kind === 'create') {
   <button
     type="button"

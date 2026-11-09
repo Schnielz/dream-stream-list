@@ -92,6 +92,9 @@ li.drop-after {
 }
 .entry-text {
   margin: 0;
+  /* Breathing room for wrapped text; stays below the 44px row for one line. */
+  padding-block: 0.25rem;
+  line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-align: left;
@@ -99,7 +102,7 @@ li.drop-after {
 .text-action {
   background: none;
   border: 0;
-  padding: 0;
+  padding: 0.25rem 0;
   font: inherit;
   color: inherit;
   width: 100%;
@@ -475,8 +478,11 @@ dialog::backdrop {
 .composer-input textarea {
   flex: 1;
   min-width: 0;
-  min-height: 52px;
-  resize: vertical;
+  min-height: 44px;
+  max-height: 112px;
+  /* Grows with the text instead of showing a resize grip (Mock V3). */
+  field-sizing: content;
+  resize: none;
   padding: 12px 0;
   border: 0;
 }
@@ -486,6 +492,26 @@ dialog::backdrop {
   border-radius: 8px;
   background: var(--green);
   color: white;
+}
+.composer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+}
+.input-hint {
+  font-size: 10px;
+  color: #5f685c;
+  text-align: right;
+}
+@media (hover: none) {
+  .input-hint {
+    display: none;
+  }
+}
+.input-hint kbd {
+  font: inherit;
 }
 .heading-toggle {
   background: transparent;
