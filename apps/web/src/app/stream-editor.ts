@@ -151,6 +151,21 @@ export class StreamEditor {
       !!this.state.actionDraft() ||
       this.state.needsReview(),
   );
+  /**
+   * Composer states that really forbid typing. Saving and reloading are
+   * transient: the field turns read-only instead of disabled so it keeps
+   * focus and the phone keyboard stays open when an entry is sent.
+   */
+  protected readonly composerDisabled = computed(() =>
+    this.state.draft()
+      ? !!this.state.uncertain()
+      : !!this.state.uncertain() ||
+        !!this.state.actionDraft() ||
+        this.state.needsReview(),
+  );
+  protected readonly composerBusy = computed(
+    () => this.state.saving() || !this.state.ready(),
+  );
   protected readonly dragging = signal<Set<string>>(new Set());
   protected readonly drop = signal<{ id: string; after: boolean } | null>(null);
   protected readonly overTrash = signal(false);
@@ -180,6 +195,16 @@ export class StreamEditor {
         this.closeMenu(false);
     };
     document.addEventListener('scroll', onMainScroll, true);
+    // The phone keyboard opening or closing resizes the visible area; keep the
+    // newest entry in view when the user was following the end of the stream.
+    const onViewportResize = (): void => {
+      const viewport = this.scroll()?.nativeElement;
+      if (viewport && this.follow) viewport.scrollTop = viewport.scrollHeight;
+    };
+    window.visualViewport?.addEventListener('resize', onViewportResize);
+    inject(DestroyRef).onDestroy(() =>
+      window.visualViewport?.removeEventListener('resize', onViewportResize),
+    );
     inject(DestroyRef).onDestroy(() =>
       document.removeEventListener('scroll', onMainScroll, true),
     );
@@ -218,8 +243,14 @@ export class StreamEditor {
           );
           const viewport = this.scroll()?.nativeElement;
           if (viewport) {
-            if (this.follow) viewport.scrollTop = viewport.scrollHeight;
-            else if (this.anchor) {
+            if (this.follow) {
+              viewport.scrollTop = viewport.scrollHeight;
+              // Layout can still change after this render (composer shrinks
+              // after sending); settle on the real bottom one frame later.
+              requestAnimationFrame(() => {
+                if (this.follow) viewport.scrollTop = viewport.scrollHeight;
+              });
+            } else if (this.anchor) {
               const row = this.row(this.anchor.id);
               if (row)
                 viewport.scrollTop +=
