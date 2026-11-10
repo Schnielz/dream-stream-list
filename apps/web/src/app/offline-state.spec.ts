@@ -77,6 +77,15 @@ class FakeCache {
     this.entries.clear();
     return Promise.resolve();
   });
+  outboxList = vi.fn(() => Promise.resolve([]));
+  noticeList = vi.fn(() => Promise.resolve([]));
+  foreignQueued = vi.fn(() => Promise.resolve(0));
+  outboxPut = vi.fn(() => Promise.resolve(true));
+  outboxDelete = vi.fn(() => Promise.resolve(true));
+  outboxReject = vi.fn(() => Promise.resolve(true));
+  noticeDelete = vi.fn(() => Promise.resolve(true));
+  outboxSwap = vi.fn(() => Promise.resolve(true));
+  queuedCount = vi.fn(() => Promise.resolve(0));
   seed(): this {
     this.ownerValue = account;
     this.streams.set('a', {

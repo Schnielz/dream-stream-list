@@ -46,7 +46,9 @@ async function deleteRow(rowLocator: Locator) {
     .getByRole('button', { name: 'Löschen', exact: true })
     .click();
 }
-test('lost commit ACK stays unconfirmed until identity resolution, including undo', async ({
+// ADR-24 phase 2: an unclear create or tick moves into the queue with its
+// operation id and is resolved there; it must exist exactly once afterwards.
+test('lost commit ACK is resolved by the queue exactly once; undo stays explicit', async ({
   page,
 }) => {
   await enter(page, 'B2LostAck');
@@ -56,37 +58,37 @@ test('lost commit ACK stays unconfirmed until identity resolution, including und
   });
   const composer = page.getByRole('region', { name: 'Composer' });
   const input = composer.locator('textarea');
+  const confirmed = page.getByRole('list', { name: 'Bestätigte Einträge' });
+  const waiting = page.getByRole('list', { name: 'Wartende Einträge' });
   await input.fill('ACK example');
   await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText(
-    'Ausgang unklar',
+    'Verbindung unterbrochen',
   );
-  await expect(input).toHaveValue('ACK example');
-  await expect(composer.locator('.composer-add')).toBeDisabled();
-  await page.unroute('**/mutations');
-  await page.getByRole('button', { name: 'Ergebnis aufklären' }).click();
-  await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
-  const row = page.getByRole('listitem').filter({ hasText: 'ACK example' });
+  // The stream is not locked: the composer is free again.
+  await expect(input).toHaveValue('');
+  // Resolve (not matched by the route) proves "applied": no second POST.
+  const row = confirmed
+    .getByRole('listitem')
+    .filter({ hasText: 'ACK example' });
   await expect(row).toHaveCount(1);
-  await page.route('**/mutations', async (route) => {
-    await route.fetch();
-    await route.abort('failed');
-  });
+  await expect(waiting).toHaveCount(0);
+  // A lost ACK on a tick: queued, resolved, checked once.
   await row.locator('input[type="checkbox"][aria-label]').click();
-  await expect(page.getByTestId('write-status')).toContainText(
-    'Ausgang unklar',
-  );
-  await expect(
-    row.locator('input[type="checkbox"][aria-label]'),
-  ).not.toBeChecked();
-  await expect(
-    page.locator('.inline-edit').getByRole('checkbox', { name: 'Erledigt' }),
-  ).toBeChecked();
-  await page.unroute('**/mutations');
-  await page.getByRole('button', { name: 'Ergebnis aufklären' }).click();
-  await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(row.locator('input[type="checkbox"][aria-label]')).toBeChecked();
-  await deleteRow(row);
+  await expect(row.getByText('wartet')).toHaveCount(0);
+  await page.unroute('**/mutations');
+  await page.reload();
+  const reloaded = page
+    .getByRole('list', { name: 'Bestätigte Einträge' })
+    .getByRole('listitem')
+    .filter({ hasText: 'ACK example' });
+  await expect(reloaded).toHaveCount(1);
+  await expect(
+    reloaded.locator('input[type="checkbox"][aria-label]'),
+  ).toBeChecked();
+  // Undo is not queued: an unclear undo still needs explicit resolution.
+  await deleteRow(reloaded);
   await expect(page.getByRole('button', { name: /^Rückgängig/ })).toBeVisible();
   await page.route('**/mutations', async (route) => {
     await route.fetch();
@@ -99,39 +101,54 @@ test('lost commit ACK stays unconfirmed until identity resolution, including und
   await page.unroute('**/mutations');
   await page.getByRole('button', { name: 'Ergebnis aufklären' }).click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
-  await expect(row).toHaveCount(1);
+  await expect(reloaded).toHaveCount(1);
 });
-test('loss before commit cancels safely, keeps draft, and never replays on reconnection', async ({
+test('offline entries and a loss before commit are sent exactly once after reconnection', async ({
   page,
   context,
 }) => {
   await enter(page, 'B2BeforeCommit');
   const composer = page.getByRole('region', { name: 'Composer' });
   const input = composer.locator('textarea');
-  await input.fill('Preserved draft');
+  const confirmed = page.getByRole('list', { name: 'Bestätigte Einträge' });
+  const waiting = page.getByRole('list', { name: 'Wartende Einträge' });
   await context.setOffline(true);
+  await input.fill('Offline entry');
   await composer.locator('.composer-add').click();
-  await expect(page.getByTestId('write-status')).toContainText('Offline');
+  await expect(
+    waiting.getByText('Offline entry', { exact: true }),
+  ).toBeVisible();
   await context.setOffline(false);
-  await expect(input).toHaveValue('Preserved draft');
+  await expect(
+    confirmed.getByRole('listitem').filter({ hasText: 'Offline entry' }),
+  ).toHaveCount(1);
+  await expect(waiting).toHaveCount(0);
+  // Lost before commit: queued with its id, resolve says "cancelled", the
+  // retry fails too and waits; the manual retry then sends exactly once.
   await page.route('**/mutations', (route) => route.abort('failed'));
+  await input.fill('Lost before commit');
   await composer.locator('.composer-add').click();
-  await expect(page.getByTestId('write-status')).toContainText(
-    'Ausgang unklar',
-  );
+  await expect(
+    waiting.getByText('Lost before commit', { exact: true }),
+  ).toBeVisible();
+  // The sender has stopped (still failing) before the route is lifted.
+  const retry = page.getByRole('button', { name: 'Erneut verbinden' });
+  await expect(retry).toBeEnabled();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'wartet' }),
+  ).toBeVisible();
   await page.unroute('**/mutations');
-  await page.getByRole('button', { name: 'Ergebnis aufklären' }).click();
-  await expect(page.getByTestId('write-status')).toContainText(
-    'nicht ausgeführt',
-  );
-  await expect(page.getByRole('listitem')).toHaveCount(0);
-  await expect(input).toHaveValue('Preserved draft');
-  await page
-    .getByRole('button', { name: 'Aktuellen Stand geprüft', exact: false })
-    .click();
-  await composer.locator('.composer-add').click();
-  await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
-  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await retry.click();
+  await expect(
+    confirmed.getByRole('listitem').filter({ hasText: 'Lost before commit' }),
+  ).toHaveCount(1);
+  await expect(waiting).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page
+      .getByRole('list', { name: 'Bestätigte Einträge' })
+      .getByRole('listitem'),
+  ).toHaveCount(2);
 });
 
 for (const recovery of ['stale rejection', 'manual reload'] as const) {

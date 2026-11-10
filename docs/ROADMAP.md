@@ -47,7 +47,7 @@ _Ergänzendes MVP · In Arbeit_ — Entscheidung 07.11.2026 (ADR-23): zuerst VPN
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
 | VPN-Zugang | Integriert | Tailscale auf Pi und Telefon eingerichtet (08.11.2026, von Nils bestätigt); kein öffentlicher Zugang. | [#136](https://github.com/Schnielz/dream-stream-list/issues/136) |
-| Minimales Offline | In Arbeit | ADR-24 entschieden (10.11.2026). Phase 1 (installierbare App, Lesecache, PR #157) integriert und von Nils am 10.11.2026 auf dem Telefon bestätigt; Phase 2 (Warteschlange nur für Neuanlage und Abhaken) folgt. | [#137](https://github.com/Schnielz/dream-stream-list/issues/137) |
+| Minimales Offline | In Arbeit | ADR-24 entschieden (10.11.2026). Phase 1 (installierbare App, Lesecache, PR #157) integriert und von Nils am 10.11.2026 auf dem Telefon bestätigt; Phase 2 (Warteschlange nur für Neuanlage und Abhaken) mit PR #159 umgesetzt, Gerätetest durch Nils steht aus. | [#137](https://github.com/Schnielz/dream-stream-list/issues/137) |
 | Volle Offline-Sync-Engine | Pausiert | Outbox, Deltas, Mehrtab/Konto-Fences (DSL-Backlog); zurückgestellt, nur bei nachgewiesenem Bedarf. | [#29](https://github.com/Schnielz/dream-stream-list/issues/29) |
 
 ## Epic 05 · Große Streams & Upgrade-Sicherheit

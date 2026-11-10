@@ -26,11 +26,18 @@ const entries = (streamId: string, texts: string[]) => ({
 });
 
 /** Mock API; `network.down` makes it behave like an unreachable server. */
-async function mockServer(
-  page: Page,
-): Promise<{ requested: string[]; network: { down: boolean } }> {
+async function mockServer(page: Page): Promise<{
+  requested: string[];
+  network: { down: boolean };
+  posted: Array<{ command: { kind: string; content?: { text: string } } }>;
+}> {
   const requested: string[] = [];
   const network = { down: false };
+  const posted: Array<{
+    operationId: string;
+    command: { kind: string; content?: { text: string } };
+  }> = [];
+  const home = ['Milch', 'Brot'];
   await page.route('**/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     requested.push(path);
@@ -53,12 +60,25 @@ async function mockServer(
         },
       });
     if (path === '/v1/streams/home/entries')
-      return route.fulfill({ json: entries('home', ['Milch', 'Brot']) });
+      return route.fulfill({ json: entries('home', home) });
+    if (path === '/v1/streams/home/mutations') {
+      const body = route.request().postDataJSON() as (typeof posted)[number];
+      posted.push(body);
+      if (body.command.content) home.push(body.command.content.text);
+      return route.fulfill({
+        json: {
+          operationId: body.operationId,
+          outcome: 'applied',
+          precondition: 'p-home-next',
+          undo: null,
+        },
+      });
+    }
     if (path === '/v1/streams/work/entries')
       return route.fulfill({ json: entries('work', ['Bericht']) });
     return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
   });
-  return { requested, network };
+  return { requested, network, posted };
 }
 
 test('installable shell starts offline and shows the cached streams as stale', async ({
@@ -66,7 +86,7 @@ test('installable shell starts offline and shows the cached streams as stale', a
   context,
 }) => {
   test.setTimeout(90_000);
-  const { requested, network } = await mockServer(page);
+  const { requested, network, posted } = await mockServer(page);
   await page.goto('/');
   const list = page.getByRole('list', { name: 'Streams' });
   await expect(list.getByRole('button', { name: /Einkauf/ })).toBeVisible();
@@ -109,11 +129,19 @@ test('installable shell starts offline and shows the cached streams as stale', a
   await list.getByRole('button', { name: /Einkauf/ }).click();
   await expect(page.getByText('Milch', { exact: true })).toBeVisible();
   await expect(page.getByText('Brot', { exact: true })).toBeVisible();
-  // Writes are impossible offline: the composer is read-only.
+  // Phase 2: a new entry is queued offline and marked as waiting.
   const composer = page
     .getByRole('region', { name: 'Composer' })
     .getByRole('textbox', { name: 'Neuer Eintrag' });
-  await expect(composer).toHaveJSProperty('readOnly', true);
+  await expect(composer).toHaveJSProperty('readOnly', false);
+  await composer.fill('Eier');
+  await composer.press('Enter');
+  const waiting = page.getByRole('list', { name: 'Wartende Einträge' });
+  await expect(waiting.getByText('Eier', { exact: true })).toBeVisible();
+  await expect(waiting.getByText('wartet')).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Offline' }),
+  ).toContainText('1 Änderung wartet');
   // Switching to the prefetched stream works without the network.
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await list.getByRole('button', { name: /Arbeit/ }).click();
@@ -134,6 +162,17 @@ test('installable shell starts offline and shows the cached streams as stale', a
   expect(requested.filter((p) => p === '/v1/auth/session').length).toBe(
     sessionChecks + 1,
   );
+  // The queued entry is sent exactly once, after a fresh read.
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]?.command).toMatchObject({
+    kind: 'create',
+    content: { text: 'Eier' },
+  });
+  const back = page.getByRole('button', { name: 'Zurück zur Streamliste' });
+  if (await back.isVisible()) await back.click();
+  await list.getByRole('button', { name: /Einkauf/ }).click();
+  await expect(page.getByText('Eier', { exact: true })).toBeVisible();
+  await expect(waiting).toHaveCount(0);
 });
 
 test('logout removes the offline copy', async ({ page, context }) => {

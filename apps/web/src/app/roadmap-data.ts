@@ -152,7 +152,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Minimales Offline',
           detail:
-            'ADR-24 entschieden (10.11.2026). Phase 1 (installierbare App, Lesecache, PR #157) integriert und von Nils am 10.11.2026 auf dem Telefon bestätigt; Phase 2 (Warteschlange nur für Neuanlage und Abhaken) folgt.',
+            'ADR-24 entschieden (10.11.2026). Phase 1 (installierbare App, Lesecache, PR #157) integriert und von Nils am 10.11.2026 auf dem Telefon bestätigt; Phase 2 (Warteschlange nur für Neuanlage und Abhaken) mit PR #159 umgesetzt, Gerätetest durch Nils steht aus.',
           status: 'active',
           issue: 137,
         },

@@ -39,11 +39,7 @@
     </form>
     } @if ((!session.account() && (session.locked() || session.restoring())) ||
     (session.account() && diagnosticMode)) {
-    <button
-      type="button"
-      [disabled]="session.busy()"
-      (click)="session.logout()"
-    >
+    <button type="button" [disabled]="session.busy()" (click)="logout()">
       Abmelden
     </button>
     }
@@ -54,13 +50,14 @@
     @if (offlineLabel()) {
     <p class="offline-banner" role="status">
       <span>{{ offlineLabel() }}</span>
-      @if (session.offlineSince()) {
+      @if (canRetry()) {
       <button
         type="button"
         class="reconnect"
         aria-label="Erneut verbinden"
         title="Erneut verbinden"
-        (click)="session.reconnect()"
+        [disabled]="session.outbox.sending()"
+        (click)="retry()"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 12a8 8 0 1 1-2.34-5.66" />
@@ -95,7 +92,7 @@
           <button
             type="button"
             [disabled]="session.busy()"
-            (click)="session.logout(); profileOpen = false"
+            (click)="logout(); profileOpen = false"
           >
             Abmelden
           </button>

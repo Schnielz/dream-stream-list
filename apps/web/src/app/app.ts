@@ -11,6 +11,7 @@ import {
   inject,
 } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
+import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
 import { Roadmap } from './roadmap';
 import { StreamEditor } from './stream-editor';
@@ -53,6 +54,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
 })
 export class App {
   protected readonly session = inject(SessionState);
+  private readonly cache = inject(OfflineCache);
   protected readonly nav = inject(StreamNav);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
@@ -61,12 +63,51 @@ export class App {
   protected readonly updateReady = signal(false);
   /** Banner text while the visible data comes from the offline cache. */
   protected readonly offlineLabel = computed(() => {
+    const connection = this.connectionLabel();
+    const waiting = this.session.outbox.count();
+    const reason = this.session.outbox.stopReason();
+    const queue = !waiting
+      ? ''
+      : reason === 'auth'
+        ? `Anmelden, um ${waiting} ${waiting === 1 ? 'Änderung' : 'Änderungen'} zu senden`
+        : `${waiting} ${waiting === 1 ? 'Änderung wartet' : 'Änderungen warten'}${
+            reason === 'forbidden' ||
+            reason === 'unclear' ||
+            reason === 'format'
+              ? ' – Senden angehalten'
+              : ''
+          }`;
+    return [connection, queue].filter(Boolean).join(' · ');
+  });
+  /** The banner offers the reconnect/send icon. */
+  protected readonly canRetry = computed(
+    () => !!this.session.offlineSince() || this.session.outbox.count() > 0,
+  );
+  protected retry(): void {
+    void this.session.reconnect();
+  }
+  /** Logout drops unsent changes: ask first (ADR-24 §4). */
+  protected async logout(): Promise<void> {
+    // The stored queue counts, not the signal: it may be detached (restore).
+    const waiting = await this.cache.queuedCount();
+    if (
+      waiting &&
+      !window.confirm(
+        `${waiting} ${waiting === 1 ? 'Änderung ist' : 'Änderungen sind'} noch nicht gesendet und ${waiting === 1 ? 'geht' : 'gehen'} beim Abmelden verloren.`,
+      )
+    )
+      return;
+    void this.session.logout();
+  }
+  private readonly connectionLabel = computed(() => {
     const since = this.session.offlineSince();
     // One place for every connection problem (Nils, 10.11.2026).
     if (!since)
       return this.session.online()
         ? ''
-        : 'Offline – Änderungen werden nicht gesendet';
+        : this.session.queueMode()
+          ? 'Offline'
+          : 'Offline – Änderungen werden nicht gesendet';
     const time = new Date(since);
     const today = new Date().toDateString() === time.toDateString();
     const stamp = time.toLocaleString('de-DE', {

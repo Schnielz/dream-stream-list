@@ -20,6 +20,7 @@ import {
 } from '@dream-stream/contracts';
 import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
 import { OfflineCache } from './offline-cache';
+import { Outbox } from './outbox';
 
 /** Transport-level failure: no reachable server answer (offline, VPN off, timeout, 5xx). */
 export function isUnreachable(error: unknown): boolean {
@@ -47,6 +48,7 @@ export class SessionState {
   }
   private readonly api = inject(ReadApi);
   private readonly cache = inject(OfflineCache);
+  readonly outbox = inject(Outbox);
   private epoch = localStorage.getItem('dream-stream-session-change');
   constructor() {
     const onStorage = (event: StorageEvent) => {
@@ -75,6 +77,7 @@ export class SessionState {
     const onNetwork = () => {
       this.online.set(navigator.onLine);
       if (navigator.onLine && this.offlineSince()) void this.reconnect();
+      else if (navigator.onLine) void this.flushOutbox();
     };
     window.addEventListener('online', onNetwork);
     window.addEventListener('offline', onNetwork);
@@ -337,9 +340,32 @@ export class SessionState {
   }
   async toggle(entry: Entry): Promise<void> {
     if (entry.type !== 'item' || this.draft() || this.actionDraft()) return;
-    this.beginEdit(entry);
-    this.setDraftChecked(!entry.content.checked);
-    await this.saveDraft();
+    if (this.queueMode()) {
+      if (!this.canQueue()) return;
+      const generation = this.generation;
+      const waiting = this.outbox.pendingCheck(entry.entryId);
+      const ok = await this.outbox.enqueueCheck(
+        this.selected(),
+        entry,
+        undefined,
+        waiting ? !waiting.to : !entry.content.checked,
+      );
+      if (!this.current(generation)) return;
+      if (ok) void this.flushOutbox();
+      else
+        this.writeMessage.set(
+          'Haken konnte nicht auf dem Gerät gespeichert werden.',
+        );
+      return;
+    }
+    this.toggling = { entryId: entry.entryId, to: !entry.content.checked };
+    try {
+      this.beginEdit(entry);
+      this.setDraftChecked(!entry.content.checked);
+      await this.saveDraft();
+    } finally {
+      this.toggling = null;
+    }
   }
   async deleteEntry(entry: Entry): Promise<void> {
     if (!this.draft() && !this.actionDraft())
@@ -354,6 +380,10 @@ export class SessionState {
       });
   }
   private async write(command: OnlineCommand): Promise<void> {
+    if (command.kind === 'create' && this.queueMode()) {
+      await this.queueCreate(command);
+      return;
+    }
     if (
       !this.current(this.generation) ||
       !this.account() ||
@@ -400,6 +430,8 @@ export class SessionState {
           this.writeMessage.set(
             'Änderung abgelehnt. Aktuellen Stand und erhaltenen Entwurf prüfen; kein automatischer Merge.',
           );
+      } else if (await this.queueUnclear(command, input, stream, generation)) {
+        // Resolved later by the queue (ADR-24 §3); the stream stays usable.
       } else {
         this.uncertain.set(input);
         this.writeMessage.set(
@@ -434,6 +466,45 @@ export class SessionState {
           ? SAVED_MESSAGE
           : 'Sicher nicht ausgeführt. Entwurf prüfen und bewusst erneut speichern.',
       );
+  }
+  /**
+   * An unclear create or checkbox change moves into the queue with its
+   * operation id; the queue resolves it before anything is sent again.
+   */
+  private async queueUnclear(
+    command: OnlineCommand,
+    input: OnlineMutationRequest,
+    stream: string,
+    generation: number,
+  ): Promise<boolean> {
+    let stored = false;
+    if (command.kind === 'create')
+      stored = await this.outbox.enqueueCreate(
+        stream,
+        command,
+        input.operationId,
+      );
+    else if (
+      command.kind === 'edit' &&
+      command.type === 'item' &&
+      this.toggling?.entryId === command.entryId
+    ) {
+      const entry = this.entries().find((e) => e.entryId === command.entryId);
+      if (entry?.type === 'item')
+        stored = await this.outbox.enqueueCheck(
+          stream,
+          entry,
+          input.operationId,
+          this.toggling.to,
+        );
+    }
+    if (!stored || !this.current(generation)) return false;
+    this.draft.set(null);
+    this.writeMessage.set(
+      'Verbindung unterbrochen – die Änderung wartet und wird automatisch geklärt.',
+    );
+    void this.flushOutbox();
+    return true;
   }
   async resolveMutation(): Promise<void> {
     const input = this.uncertain();
@@ -478,6 +549,8 @@ export class SessionState {
     this.offlineSince.set(null);
     this.offlineUnconfirmed.set(false);
     this.streamsFromCache = false;
+    this.toggling = null;
+    void this.outbox.attach(null);
   }
   /**
    * Offline start: show the last confirmed account's cached streams, marked as
@@ -490,6 +563,7 @@ export class SessionState {
       return false;
     this.offlineUnconfirmed.set(true);
     this.account.set(owner);
+    await this.attachOutbox(owner.accountId, generation);
     this.streams.set([...cached.streams]);
     this.streamsFromCache = true;
     this.offlineSince.set(cached.savedAt);
@@ -522,9 +596,107 @@ export class SessionState {
    * Makes a server-confirmed account the cache owner before anything else is
    * read, so another account's copy can never be shown to it (ADR-24 §2).
    */
-  private async claimCache(account: AuthResponse): Promise<void> {
+  private async claimCache(
+    account: AuthResponse,
+    generation: number,
+  ): Promise<boolean> {
+    const foreign = await this.cache.foreignQueued(account.accountId);
+    if (!this.current(generation)) return false;
+    if (foreign > 0 && !this.confirmDiscardForeign(foreign)) {
+      // Keep the other account's unsent changes; end this session instead.
+      await this.logout(true);
+      return false;
+    }
     await this.cache.claim(account);
+    if (!this.current(generation)) return false;
     void navigator.storage?.persist?.().catch(() => false);
+    await this.attachOutbox(account.accountId, generation);
+    return this.current(generation);
+  }
+  /** Asks before another account's unsent changes are dropped (ADR-24 §4). */
+  private confirmDiscardForeign(count: number): boolean {
+    return typeof window.confirm === 'function'
+      ? window.confirm(
+          `Auf diesem Gerät warten ${count} Änderungen eines anderen Kontos. Verwerfen und fortfahren?`,
+        )
+      : false;
+  }
+  private async attachOutbox(
+    accountId: string,
+    generation: number,
+  ): Promise<void> {
+    await this.outbox.attach({
+      accountId,
+      isCurrent: () =>
+        this.current(generation) && this.account()?.accountId === accountId,
+      // Expired session: back to the login form, the queue stays stored and
+      // is sent after the next login with the same account.
+      onUnauthorized: () => {
+        if (!this.current(generation)) return;
+        this.clear();
+        this.message.set(
+          'Sitzung abgelaufen. Bitte neu anmelden – wartende Änderungen bleiben erhalten.',
+        );
+      },
+    });
+  }
+  /**
+   * Sends queued changes once the session is confirmed online, then shows the
+   * server state of the open stream if nothing is being edited.
+   */
+  async flushOutbox(): Promise<void> {
+    if (!this.account() || this.offlineUnconfirmed()) return;
+    const generation = this.generation;
+    const applied = await this.outbox.flush();
+    if (!applied || !this.current(generation)) return;
+    if (
+      this.outbox.changedStreams().has(this.selected()) &&
+      !this.draft() &&
+      !this.actionDraft() &&
+      !this.saving() &&
+      !this.uncertain()
+    )
+      await this.loadEntries(this.selected());
+  }
+  /**
+   * Queue mode (ADR-24): offline, showing a cached copy, or while changes
+   * wait, new entries and checkbox changes go through the queue.
+   */
+  readonly queueMode = computed(
+    () =>
+      !!this.account() &&
+      (this.offlineSince() !== null ||
+        !this.online() ||
+        this.outbox.count() > 0),
+  );
+  /** A change can be queued for the selected stream right now. */
+  readonly canQueue = computed(
+    () =>
+      !!this.account() &&
+      !!this.selected() &&
+      !this.busy() &&
+      !this.saving() &&
+      !this.uncertain() &&
+      !this.needsReview() &&
+      (this.ready() || this.offlineSince() !== null),
+  );
+  private toggling: { entryId: string; to: boolean } | null = null;
+  private async queueCreate(
+    command: Extract<OnlineCommand, { kind: 'create' }>,
+  ): Promise<void> {
+    if (!this.canQueue()) return;
+    const generation = this.generation;
+    const stored = await this.outbox.enqueueCreate(this.selected(), command);
+    if (!this.current(generation)) return;
+    if (!stored) {
+      this.writeMessage.set(
+        'Konnte nicht auf dem Gerät gespeichert werden. Entwurf bleibt erhalten.',
+      );
+      return;
+    }
+    this.draft.set(null);
+    this.writeMessage.set('');
+    void this.flushOutbox();
   }
   /** Adopts a fresh stream list from the server and stores it for offline use. */
   setConfirmedStreams(streams: Stream[]): void {
@@ -583,6 +755,7 @@ export class SessionState {
       // A successful entries read also refreshes a cached stream list.
       await this.reloadEntries();
     }
+    await this.flushOutbox();
   }
   async restore(): Promise<void> {
     if (this.busy() || this.locked() || this.account() || this.restoring())
@@ -605,8 +778,8 @@ export class SessionState {
       )
         throw new Error('Invalid session identity');
       this.account.set(account);
-      await this.claimCache(account);
-      if (!this.current(generation) || this.locked()) return;
+      if (!(await this.claimCache(account, generation)) || this.locked())
+        return;
       const result = await this.api.streams();
       if (!this.current(generation) || this.locked()) return;
       if (Date.parse(account.sessionExpiresAt) <= Date.now()) {
@@ -622,6 +795,7 @@ export class SessionState {
       if (stream) await this.select(stream.streamId);
       else this.message.set('');
       void this.prefetch(generation);
+      void this.flushOutbox();
     } catch (error) {
       if (!this.current(generation)) return;
       const account = this.account();
@@ -703,8 +877,7 @@ export class SessionState {
       this.announce();
       this.account.set(account);
       this.busy.set(false);
-      await this.claimCache(account);
-      if (!this.current(generation)) return;
+      if (!(await this.claimCache(account, generation))) return;
       const result = await this.api.streams();
       if (!this.current(generation)) return;
       this.setConfirmedStreams(result.streams);
@@ -713,6 +886,7 @@ export class SessionState {
         result.streams[0];
       if (stream) await this.select(stream.streamId);
       void this.prefetch(generation);
+      void this.flushOutbox();
     } catch (error) {
       if (!this.current(generation)) return;
       stopWarning();
@@ -835,6 +1009,7 @@ export class SessionState {
       this.ready.set(true);
       this.message.set('');
       if (account) void this.cache.saveEntries(account.accountId, id, entries);
+      this.outbox.streamRead(id);
     } catch (error) {
       if (!this.current(generation) || selection !== this.selection) return;
       if (error instanceof ApiFailure && error.status === 401) {
@@ -859,7 +1034,7 @@ export class SessionState {
       this.message.set('Einträge konnten nicht geladen werden.');
     }
   }
-  async logout(): Promise<void> {
+  async logout(keepLocal = false): Promise<void> {
     if (this.busy()) return;
     if (this.saving() || this.uncertain()) {
       this.writeMessage.set(
@@ -869,7 +1044,7 @@ export class SessionState {
     }
     this.clear();
     // ADR-24: local data goes immediately, whatever the server answers.
-    void this.cache.wipe();
+    if (!keepLocal) void this.cache.wipe();
     this.persistLock(true);
     this.announce();
     const generation = this.generation;

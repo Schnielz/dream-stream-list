@@ -1,5 +1,9 @@
 import { Injectable } from '@angular/core';
-import type { AuthResponse, Entry } from '@dream-stream/contracts';
+import type {
+  AuthResponse,
+  Entry,
+  OnlineCommand,
+} from '@dream-stream/contracts';
 import type { Stream } from './read-api';
 
 /** Read-only copy of a stream as last confirmed by the server (ADR-24 §2). */
@@ -12,16 +16,57 @@ export interface CachedStreams {
   readonly savedAt: string;
 }
 
+/** Format version of queued items; items of another version are never sent. */
+export const OUTBOX_FORMAT = 1;
+
+/** A queued change (ADR-24 §3). Only create and check are ever queued. */
+export type OutboxItem = {
+  readonly seq?: number;
+  readonly v: number;
+  readonly accountId: string;
+  readonly streamId: string;
+  readonly createdAt: string;
+  /** `pending`: never sent. `inflight`: operationId stored, outcome open. */
+  readonly phase: 'pending' | 'inflight';
+  readonly operationId?: string;
+} & (
+  | {
+      readonly kind: 'create';
+      readonly command: Extract<OnlineCommand, { kind: 'create' }>;
+    }
+  | {
+      readonly kind: 'check';
+      readonly entryId: string;
+      /** Text when it was ticked; a different server text means conflict. */
+      readonly text: string;
+      readonly from: boolean;
+      readonly to: boolean;
+    }
+);
+
+/** A queued change the server state did not allow; shown until dismissed. */
+export interface OutboxNotice {
+  readonly id?: number;
+  readonly accountId: string;
+  readonly streamId: string;
+  readonly text: string;
+  readonly reason: string;
+  /** Present for rejected creations, so the user can add them again. */
+  readonly command?: Extract<OnlineCommand, { kind: 'create' }>;
+}
+
 /**
  * Per-account read cache. Never stores passwords, cookies, CSRF values or
  * precondition tokens; the cache is never the base of a write. Exactly one
  * account owns the cache at a time: claiming it for another account wipes it.
  * Every method degrades to a no-op when IndexedDB is unavailable.
  */
+const ALL_STORES = ['meta', 'streams', 'entries', 'outbox', 'notices'];
+
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 1;
+  private static readonly version = 2;
   private opening: Promise<IDBDatabase | null> | null = null;
 
   private open(): Promise<IDBDatabase | null> {
@@ -43,6 +88,15 @@ export class OfflineCache {
         const db = request.result;
         for (const store of ['meta', 'streams', 'entries'])
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+        // Version 2 (ADR-24 phase 2): the small queue and its notices.
+        for (const store of ['outbox', 'notices'])
+          if (!db.objectStoreNames.contains(store))
+            db.createObjectStore(
+              store,
+              store === 'outbox'
+                ? { keyPath: 'seq', autoIncrement: true }
+                : { keyPath: 'id', autoIncrement: true },
+            );
       };
       request.onsuccess = () => {
         const db = request.result;
@@ -103,14 +157,14 @@ export class OfflineCache {
    * written, so it can never be shown to this account.
    */
   async claim(account: AuthResponse): Promise<void> {
-    await this.run(['meta', 'streams', 'entries'], 'readwrite', (tx) => {
+    await this.run(ALL_STORES, 'readwrite', (tx) => {
       const meta = tx.objectStore('meta');
       const read = meta.get('owner');
       read.onsuccess = () => {
         const previous = read.result as AuthResponse | undefined;
         if (previous && previous.accountId !== account.accountId) {
-          tx.objectStore('streams').clear();
-          tx.objectStore('entries').clear();
+          for (const store of ['streams', 'entries', 'outbox', 'notices'])
+            tx.objectStore(store).clear();
         }
         meta.put(account, 'owner');
       };
@@ -204,9 +258,142 @@ export class OfflineCache {
 
   /** Removes everything (logout). */
   async wipe(): Promise<void> {
-    await this.run(['meta', 'streams', 'entries'], 'readwrite', (tx) => {
-      for (const store of ['meta', 'streams', 'entries'])
-        tx.objectStore(store).clear();
+    await this.run(ALL_STORES, 'readwrite', (tx) => {
+      for (const store of ALL_STORES) tx.objectStore(store).clear();
     });
+  }
+
+  /**
+   * Runs `work` in one transaction that first checks the owner. Resolves true
+   * only when the transaction committed with `accountId` as owner; queue
+   * writes must know this before anything is sent.
+   */
+  private async owned(
+    accountId: string,
+    stores: string[],
+    work: (tx: IDBTransaction) => void,
+  ): Promise<boolean> {
+    const db = await this.open();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction(['meta', ...stores], 'readwrite');
+        const read = tx.objectStore('meta').get('owner');
+        read.onsuccess = () => {
+          const owner = read.result as AuthResponse | undefined;
+          if (owner?.accountId !== accountId) {
+            tx.abort();
+            return;
+          }
+          try {
+            work(tx);
+          } catch {
+            tx.abort();
+          }
+        };
+      } catch {
+        resolve(false);
+        return;
+      }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    });
+  }
+
+  /** Queued items of one account in capture order. */
+  async outboxList(accountId: string): Promise<OutboxItem[]> {
+    const all = await this.run<OutboxItem[]>(['outbox'], 'readonly', (tx) =>
+      tx.objectStore('outbox').getAll(),
+    );
+    return (all ?? [])
+      .filter((item) => item.accountId === accountId)
+      .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+  }
+
+  /** Adds or replaces (same `seq`) a queued item; false if not stored. */
+  outboxPut(item: OutboxItem): Promise<boolean> {
+    return this.owned(item.accountId, ['outbox'], (tx) => {
+      tx.objectStore('outbox').put(item);
+    });
+  }
+
+  /**
+   * Compare-and-swap on one queued item: `check` sees the stored value in the
+   * same transaction; only if it agrees is `next` written (null deletes) and
+   * the optional notice added. Resolves false when nothing was written.
+   */
+  outboxSwap(
+    accountId: string,
+    seq: number,
+    check: (current: OutboxItem | undefined) => boolean,
+    next: OutboxItem | null,
+    notice?: OutboxNotice,
+  ): Promise<boolean> {
+    return this.owned(
+      accountId,
+      notice ? ['outbox', 'notices'] : ['outbox'],
+      (tx) => {
+        const store = tx.objectStore('outbox');
+        const read = store.get(seq);
+        read.onsuccess = () => {
+          try {
+            if (!check(read.result as OutboxItem | undefined)) {
+              tx.abort();
+              return;
+            }
+            if (next) store.put(next);
+            else store.delete(seq);
+            if (notice) tx.objectStore('notices').add(notice);
+          } catch {
+            tx.abort();
+          }
+        };
+      },
+    );
+  }
+
+  /** Queued items of all accounts (logout must not drop them unasked). */
+  async queuedCount(): Promise<number> {
+    const all = await this.run<OutboxItem[]>(['outbox'], 'readonly', (tx) =>
+      tx.objectStore('outbox').getAll(),
+    );
+    return all?.length ?? 0;
+  }
+
+  outboxDelete(accountId: string, seq: number): Promise<boolean> {
+    return this.owned(accountId, ['outbox'], (tx) => {
+      tx.objectStore('outbox').delete(seq);
+    });
+  }
+
+  /** Replaces a queued item by a notice in one transaction. */
+  outboxReject(item: OutboxItem, notice: OutboxNotice): Promise<boolean> {
+    return this.owned(item.accountId, ['outbox', 'notices'], (tx) => {
+      if (item.seq !== undefined) tx.objectStore('outbox').delete(item.seq);
+      tx.objectStore('notices').add(notice);
+    });
+  }
+
+  async noticeList(accountId: string): Promise<OutboxNotice[]> {
+    const all = await this.run<OutboxNotice[]>(['notices'], 'readonly', (tx) =>
+      tx.objectStore('notices').getAll(),
+    );
+    return (all ?? []).filter((notice) => notice.accountId === accountId);
+  }
+
+  noticeDelete(accountId: string, id: number): Promise<boolean> {
+    return this.owned(accountId, ['notices'], (tx) => {
+      tx.objectStore('notices').delete(id);
+    });
+  }
+
+  /** Number of queued items that belong to another account than `accountId`. */
+  async foreignQueued(accountId: string): Promise<number> {
+    const all = await this.run<OutboxItem[]>(['outbox'], 'readonly', (tx) =>
+      tx.objectStore('outbox').getAll(),
+    );
+    return (all ?? []).filter((item) => item.accountId !== accountId).length;
   }
 }

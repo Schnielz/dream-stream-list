@@ -160,7 +160,8 @@
     <li
       [attr.data-entry-id]="row.entry.entryId"
       [class.selected]="selection().has(row.entry.entryId)"
-      [class.done]="row.entry.type === 'item' && row.entry.content.checked"
+      [class.done]="row.entry.type === 'item' && checkedOf(row.entry)"
+      [class.pending]="isPending(row.entry.entryId)"
       [class.dragging]="dragging().has(row.entry.entryId)"
       [class.drop-before]="drop()?.id === row.entry.entryId && !drop()?.after"
       [class.drop-after]="drop()?.id === row.entry.entryId && drop()?.after"
@@ -183,8 +184,8 @@
           <input
             type="checkbox"
             [attr.aria-label]="row.entry.content.text"
-            [checked]="row.entry.content.checked"
-            [disabled]="blocked()"
+            [checked]="checkedOf(row.entry)"
+            [disabled]="checkDisabled(row.entry)"
             (change)="toggle($event, row.entry)"
           />
         </label>
@@ -223,7 +224,7 @@
           <button
             type="button"
             class="entry-text text-action"
-            [disabled]="blocked()"
+            [disabled]="blocked() || isPending(row.entry.entryId)"
             [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
             (pointerdown)="press($event, row.entry.entryId)"
             (pointermove)="movePress($event)"
@@ -238,7 +239,9 @@
               >{{ part.text }}</mark
             >} @else {<span>{{ part.text }}</span>} }
           </button>
-          }
+          @if (isPending(row.entry.entryId)) {
+          <span class="pending-tag">wartet</span>
+          } }
         </div>
         <button
           type="button"
@@ -253,7 +256,7 @@
         <button
           class="drag-handle"
           type="button"
-          [disabled]="blocked()"
+          [disabled]="blocked() || isPending(row.entry.entryId)"
           [attr.aria-label]="row.entry.content.text + ' verschieben'"
           aria-describedby="drag-help"
           (pointerdown)="startDrag($event, row.entry.entryId)"
@@ -276,7 +279,7 @@
       >
         <button
           type="button"
-          [disabled]="blocked()"
+          [disabled]="blocked() || isPending(row.entry.entryId)"
           (click)="closeMenu(false); beginEdit(row.entry)"
         >
           Bearbeiten
@@ -286,7 +289,7 @@
         </button>
         <button
           type="button"
-          [disabled]="blocked()"
+          [disabled]="blocked() || isPending(row.entry.entryId)"
           (click)="closeMenu(true); selectEntry(row.entry.entryId)"
         >
           Auswählen
@@ -294,7 +297,7 @@
         <button
           class="danger"
           type="button"
-          [disabled]="blocked()"
+          [disabled]="blocked() || isPending(row.entry.entryId)"
           (click)="closeMenu(true); state.deleteEntry(row.entry)"
         >
           Löschen
@@ -304,8 +307,73 @@
     </li>
     }
   </ul>
+  @if (waitingCreates().length) {
+  <ul class="waiting-list" aria-label="Wartende Einträge">
+    @for (row of waitingCreates(); track row.item.seq) {
+    <li
+      class="pending"
+      [class.done]="row.item.kind === 'create' && row.item.command.type === 'item' && row.item.command.content.checked"
+    >
+      @if (row.item.kind === 'create') {
+      <div class="entry-line">
+        @if (row.item.command.type === 'item') {
+        <label class="check-target">
+          <input
+            type="checkbox"
+            [attr.aria-label]="row.item.command.content.text"
+            [checked]="row.item.command.content.checked"
+            [disabled]="row.sent || row.item.phase !== 'pending'"
+            (change)="setQueuedChecked($event, row.item)"
+          />
+        </label>
+        }
+        <div
+          class="entry-content"
+          [class.heading-content]="row.item.command.type === 'heading'"
+        >
+          <span class="entry-text">{{ row.item.command.content.text }}</span>
+          <span class="pending-tag"
+            >{{ row.sent ? 'gesendet' : row.item.phase === 'inflight' ? 'wird
+            geklärt' : 'wartet' }}</span
+          >
+        </div>
+        @if (!row.sent && row.item.phase === 'pending') {
+        <button
+          type="button"
+          class="discard-waiting"
+          [attr.aria-label]="row.item.command.content.text + ' verwerfen'"
+          (click)="state.outbox.discard(row.item)"
+        >
+          ×
+        </button>
+        }
+      </div>
+      }
+    </li>
+    }
+  </ul>
+  }
 </div>
-@if (awayFromBottom()) {
+@if (streamNotices().length) {
+<section class="notice rejected" aria-label="Nicht übernommen">
+  <h3>Nicht übernommen</h3>
+  <ul>
+    @for (notice of streamNotices(); track notice.id) {
+    <li>
+      <span>{{ notice.text }} – {{ notice.reason }}</span>
+      @if (notice.command) {
+      <button type="button" (click)="state.outbox.readdNotice(notice)">
+        Erneut hinzufügen
+      </button>
+      }
+      <button type="button" (click)="state.outbox.dismissNotice(notice)">
+        Verwerfen
+      </button>
+    </li>
+    }
+  </ul>
+</section>
+} @if (awayFromBottom()) {
 <button class="jump-bottom" type="button" (click)="bottom()">
   Zum neuesten Eintrag
 </button>
@@ -377,7 +445,7 @@
       type="button"
       class="composer-add"
       [attr.aria-label]="composerType() === 'heading' ? 'Überschrift hinzufügen' : 'Eintrag hinzufügen'"
-      [disabled]="!state.draft() || state.saving() || !!state.uncertain() || state.needsReview() || !state.ready() || !state.draft()?.content?.text?.trim() || (composerType() === 'heading' && (state.draft()?.content?.text?.length ?? 0) > 200)"
+      [disabled]="!state.draft() || state.saving() || !!state.uncertain() || state.needsReview() || !composerReady() || !state.draft()?.content?.text?.trim() || (composerType() === 'heading' && (state.draft()?.content?.text?.length ?? 0) > 200)"
       (click)="state.saveDraft()"
     >
       ↑
@@ -388,7 +456,7 @@
       type="button"
       class="heading-toggle"
       [attr.aria-pressed]="composerType() === 'heading'"
-      [disabled]="state.draft() ? state.saving() || !!state.uncertain() || state.needsReview() : blocked()"
+      [disabled]="state.draft() ? state.saving() || !!state.uncertain() || state.needsReview() : composerBlocked()"
       (click)="toggleComposerMode()"
     >
       {{ composerType() === 'heading' ? 'Zurück zum Listeneintrag' :

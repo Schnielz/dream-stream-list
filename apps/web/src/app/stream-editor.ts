@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
+import type { OutboxItem } from './offline-cache';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { moveEntries, searchStream } from './stream-interaction';
 
@@ -164,9 +165,70 @@ export class StreamEditor {
         !!this.state.actionDraft() ||
         this.state.needsReview(),
   );
-  protected readonly composerBusy = computed(
-    () => this.state.saving() || !this.state.ready(),
+  /** The composer can take a new entry: live data or the offline queue. */
+  protected readonly composerReady = computed(
+    () =>
+      this.state.ready() || (this.state.queueMode() && this.state.canQueue()),
   );
+  protected readonly composerBusy = computed(
+    () => this.state.saving() || !this.composerReady(),
+  );
+  /** Like `blocked()`, but a queueable offline view still accepts input. */
+  protected readonly composerBlocked = computed(
+    () =>
+      !this.composerReady() ||
+      this.state.saving() ||
+      !!this.state.uncertain() ||
+      !!this.state.draft() ||
+      !!this.state.actionDraft() ||
+      this.state.needsReview(),
+  );
+  /** Queued creations of the open stream, plus sent ones not yet re-read. */
+  protected readonly waitingCreates = computed(() => {
+    const stream = this.state.selected();
+    return [
+      ...this.state.outbox
+        .items()
+        .filter((item) => item.streamId === stream && item.kind === 'create')
+        .map((item) => ({ item, sent: false })),
+      ...this.state.outbox
+        .sentAwaitingRead()
+        .filter((item) => item.streamId === stream && item.kind === 'create')
+        .map((item) => ({ item, sent: true })),
+    ];
+  });
+  protected readonly streamNotices = computed(() =>
+    this.state.outbox
+      .notices()
+      .filter((notice) => notice.streamId === this.state.selected()),
+  );
+  protected setQueuedChecked(event: Event, item: OutboxItem): void {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    void this.state.outbox.setQueuedChecked(item, input.checked).then((ok) => {
+      // Already being sent: the stored state wins, show it again.
+      if (!ok) input.checked = !input.checked;
+    });
+  }
+  protected isPending(entryId: string): boolean {
+    return !!this.state.outbox.pendingCheck(entryId);
+  }
+  protected checkedOf(entry: Entry): boolean {
+    if (entry.type !== 'item') return false;
+    return (
+      this.state.outbox.pendingCheck(entry.entryId)?.to ?? entry.content.checked
+    );
+  }
+  protected checkDisabled(entry: Entry): boolean {
+    if (!this.state.queueMode()) return this.blocked();
+    const waiting = this.state.outbox.pendingCheck(entry.entryId);
+    return (
+      !this.state.canQueue() ||
+      waiting?.phase === 'inflight' ||
+      !!this.state.draft() ||
+      !!this.state.actionDraft()
+    );
+  }
   protected readonly dragging = signal<Set<string>>(new Set());
   protected readonly drop = signal<{ id: string; after: boolean } | null>(null);
   protected readonly overTrash = signal(false);
@@ -338,7 +400,7 @@ export class StreamEditor {
   protected composerInput(event: Event): void {
     if (!(event.target instanceof HTMLTextAreaElement)) return;
     if (!this.state.draft()) {
-      if (this.blocked()) return;
+      if (this.composerBlocked()) return;
       this.state.beginCreate(this.emptyComposerType());
       this.emptyComposerType.set('item');
     }
@@ -346,7 +408,7 @@ export class StreamEditor {
   }
   protected toggleComposerMode(): void {
     if (!this.state.draft()) {
-      if (this.blocked()) return;
+      if (this.composerBlocked()) return;
       this.emptyComposerType.update((type) =>
         type === 'item' ? 'heading' : 'item',
       );
@@ -363,7 +425,7 @@ export class StreamEditor {
   }
   protected toggle(event: Event, entry: Entry): void {
     if (event.target instanceof HTMLInputElement && entry.type === 'item')
-      event.target.checked = entry.content.checked;
+      event.target.checked = this.checkedOf(entry);
     void this.state.toggle(entry);
   }
   protected beginEdit(entry: Entry): void {
@@ -411,7 +473,7 @@ export class StreamEditor {
   protected press(event: PointerEvent, id: string): void {
     this.cancelPress();
     this.suppressClick = false;
-    if (event.button !== 0 || this.blocked()) return;
+    if (event.button !== 0 || this.blocked() || this.isPending(id)) return;
     this.pressStart = { x: event.clientX, y: event.clientY };
     this.pressTimer = setTimeout(() => {
       this.suppressClick = true;
