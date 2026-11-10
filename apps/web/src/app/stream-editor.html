@@ -434,7 +434,7 @@
       [placeholder]="composerType() === 'heading' ? 'Wie heißt die Überschrift?' : 'Was kommt als Nächstes?'"
       rows="1"
       [disabled]="composerDisabled()"
-      [readOnly]="composerBusy()"
+      [readOnly]="composerBusy() || (!state.draft() && composerBlocked())"
       [attr.aria-busy]="composerBusy() ? 'true' : null"
       [maxLength]="composerType() === 'heading' ? 200 : 2000"
       [value]="state.draft()?.content?.text ?? ''"

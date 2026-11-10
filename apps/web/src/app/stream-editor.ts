@@ -328,6 +328,9 @@ export class StreamEditor {
         if (key !== previousDraft) {
           if (key) {
             this.outsideEditSave = false;
+            // A new draft owns the focus; a return target left over from the
+            // previous draft must not steal it on a later render (#130).
+            pendingReturnFocus = null;
             this.editor()?.nativeElement.focus({ preventScroll: true });
           } else if (previousDraft && !this.outsideEditSave)
             pendingReturnFocus = previousDraft;
@@ -335,14 +338,20 @@ export class StreamEditor {
         }
         // A confirmed result clears the draft before reload/finally reenables
         // controls. Defer focus rather than attempting a disabled button once.
-        if (pendingReturnFocus && canReturnFocus) {
+        if (pendingReturnFocus && canReturnFocus && !key) {
           const target =
             pendingReturnFocus === 'create'
               ? this.editor()?.nativeElement
               : this.row(pendingReturnFocus)?.querySelector<HTMLElement>(
                   '[data-edit]',
                 );
-          if (target && !target.matches(':disabled')) {
+          // Only restore focus that was lost with the editor; never steal it
+          // from an element the user (or a test) focused meanwhile (#130).
+          const active = document.activeElement;
+          const focusLost =
+            !active || active === document.body || !active.isConnected;
+          if (!focusLost) pendingReturnFocus = null;
+          else if (target && !target.matches(':disabled')) {
             target.focus({ preventScroll: true });
             pendingReturnFocus = null;
           }
@@ -400,7 +409,11 @@ export class StreamEditor {
   protected composerInput(event: Event): void {
     if (!(event.target instanceof HTMLTextAreaElement)) return;
     if (!this.state.draft()) {
-      if (this.composerBlocked()) return;
+      if (this.composerBlocked()) {
+        // Never keep text the app did not take as a draft (#134).
+        event.target.value = '';
+        return;
+      }
       this.state.beginCreate(this.emptyComposerType());
       this.emptyComposerType.set('item');
     }
