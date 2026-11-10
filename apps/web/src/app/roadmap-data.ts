@@ -152,8 +152,8 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Minimales Offline',
           detail:
-            'Installierbare App, sichtbar veralteter Lesecache, Warteschlange nur für Neuanlage und Abhaken.',
-          status: 'planned',
+            'ADR-24 entschieden (10.11.2026): installierbare App und Lesecache (Phase 1), dann Warteschlange nur für Neuanlage und Abhaken (Phase 2).',
+          status: 'active',
           issue: 137,
         },
         {
