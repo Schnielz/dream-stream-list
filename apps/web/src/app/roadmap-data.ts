@@ -26,7 +26,7 @@ export const roadmapSnapshot: Readonly<{
   note: string;
   epics: readonly RoadmapEpic[];
 }> = {
-  asOf: '09.11.2026',
+  asOf: '10.11.2026',
   note: 'Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage',
   epics: [
     {
@@ -77,22 +77,22 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Oberfläche abrunden',
           detail:
-            'Restliste (PR #146), Überschriften und Profil-Initialen wie Mock V3 (PR #148) integriert; Abnahme am Gerät steht aus (#107).',
-          status: 'active',
+            'Restliste (PR #146), Überschriften und Profil-Initialen wie Mock V3 (PR #148); von Nils am 09.11.2026 auf dem Telefon abgenommen.',
+          status: 'delivered',
           issue: 107,
         },
         {
           name: 'Private Streams verwalten',
           detail:
-            'Anlegen, Umbenennen und bestätigtes Löschen in API (PR #135) und Oberfläche (PR #144) integriert; Bedienprüfung auf dem Telefon steht aus.',
-          status: 'active',
+            'Anlegen, Umbenennen und bestätigtes Löschen in API (PR #135) und Oberfläche (PR #144); von Nils am 09.11.2026 auf dem Telefon über Tailscale abgenommen.',
+          status: 'delivered',
           issue: 119,
         },
         {
           name: 'Zwischen Streams wechseln',
           detail:
-            'Durchsuchbare Streamliste mit Zurück statt Picker (PR #149); Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Telefonprüfung steht aus.',
-          status: 'active',
+            'Durchsuchbare Streamliste mit Zurück statt Picker (PR #149); Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Von Nils am 09.11.2026 auf dem Telefon abgenommen.',
+          status: 'delivered',
           issue: 138,
         },
         {
@@ -152,7 +152,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Minimales Offline',
           detail:
-            'ADR-24 entschieden (10.11.2026). Phase 1 (installierbare App, Lesecache) integriert; Phase 2 (Warteschlange nur für Neuanlage und Abhaken) folgt.',
+            'ADR-24 entschieden (10.11.2026). Phase 1 (installierbare App, Lesecache, PR #157) integriert und von Nils am 10.11.2026 auf dem Telefon bestätigt; Phase 2 (Warteschlange nur für Neuanlage und Abhaken) folgt.',
           status: 'active',
           issue: 137,
         },

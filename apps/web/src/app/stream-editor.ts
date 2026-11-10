@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
-import { SessionState } from './session-state';
+import { SAVED_MESSAGE, SessionState } from './session-state';
 import { moveEntries, searchStream } from './stream-interaction';
 
 @Component({
@@ -30,6 +30,7 @@ import { moveEntries, searchStream } from './stream-interaction';
 })
 export class StreamEditor {
   protected readonly state = inject(SessionState);
+  protected readonly savedMessage = SAVED_MESSAGE;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly scroll = viewChild<ElementRef<HTMLElement>>('scroll');
   private readonly editor =

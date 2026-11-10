@@ -2,7 +2,7 @@
 
 <!-- Generiert aus apps/web/src/app/roadmap-data.ts mit `node scripts/generate-roadmap.mjs`. Nicht von Hand bearbeiten. -->
 
-**Stand:** 09.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
+**Stand:** 10.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
 
 **Einzige Quelle:** [`roadmap-data.ts`](../apps/web/src/app/roadmap-data.ts). Die Ansicht in der App und dieses Dokument werden daraus erzeugt; `npm run check:baseline` meldet Abweichungen. Aktuelle Reihenfolge: [Entwicklungsstand](../development-state.md). Ein geschlossenes Issue allein ist kein Funktionsnachweis.
 
@@ -25,9 +25,9 @@ _Ergänzendes MVP · In Arbeit_ — Ergänzendes MVP. UI kann parallel zu S1 lau
 
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
-| Oberfläche abrunden | In Arbeit | Restliste (PR #146), Überschriften und Profil-Initialen wie Mock V3 (PR #148) integriert; Abnahme am Gerät steht aus (#107). | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) |
-| Private Streams verwalten | In Arbeit | Anlegen, Umbenennen und bestätigtes Löschen in API (PR #135) und Oberfläche (PR #144) integriert; Bedienprüfung auf dem Telefon steht aus. | [#119](https://github.com/Schnielz/dream-stream-list/issues/119) |
-| Zwischen Streams wechseln | In Arbeit | Durchsuchbare Streamliste mit Zurück statt Picker (PR #149); Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Telefonprüfung steht aus. | [#138](https://github.com/Schnielz/dream-stream-list/issues/138) |
+| Oberfläche abrunden | Integriert | Restliste (PR #146), Überschriften und Profil-Initialen wie Mock V3 (PR #148); von Nils am 09.11.2026 auf dem Telefon abgenommen. | [#107](https://github.com/Schnielz/dream-stream-list/issues/107) |
+| Private Streams verwalten | Integriert | Anlegen, Umbenennen und bestätigtes Löschen in API (PR #135) und Oberfläche (PR #144); von Nils am 09.11.2026 auf dem Telefon über Tailscale abgenommen. | [#119](https://github.com/Schnielz/dream-stream-list/issues/119) |
+| Zwischen Streams wechseln | Integriert | Durchsuchbare Streamliste mit Zurück statt Picker (PR #149); Wechsel bei Entwurf, laufender oder ungeklärter Speicherung gesperrt (PR #144, #145). Von Nils am 09.11.2026 auf dem Telefon abgenommen. | [#138](https://github.com/Schnielz/dream-stream-list/issues/138) |
 | Ergänzendes MVP abnehmen | Geplant | S1, S2 und UI zusammen prüfen; V1-Annahme nicht rückwirkend öffnen. | [#1](https://github.com/Schnielz/dream-stream-list/issues/1) |
 
 ## Epic 03 · Konto & Betrieb absichern
@@ -47,7 +47,7 @@ _Ergänzendes MVP · In Arbeit_ — Entscheidung 07.11.2026 (ADR-23): zuerst VPN
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
 | VPN-Zugang | Integriert | Tailscale auf Pi und Telefon eingerichtet (08.11.2026, von Nils bestätigt); kein öffentlicher Zugang. | [#136](https://github.com/Schnielz/dream-stream-list/issues/136) |
-| Minimales Offline | In Arbeit | ADR-24 entschieden (10.11.2026). Phase 1 (installierbare App, Lesecache) integriert; Phase 2 (Warteschlange nur für Neuanlage und Abhaken) folgt. | [#137](https://github.com/Schnielz/dream-stream-list/issues/137) |
+| Minimales Offline | In Arbeit | ADR-24 entschieden (10.11.2026). Phase 1 (installierbare App, Lesecache, PR #157) integriert und von Nils am 10.11.2026 auf dem Telefon bestätigt; Phase 2 (Warteschlange nur für Neuanlage und Abhaken) folgt. | [#137](https://github.com/Schnielz/dream-stream-list/issues/137) |
 | Volle Offline-Sync-Engine | Pausiert | Outbox, Deltas, Mehrtab/Konto-Fences (DSL-Backlog); zurückgestellt, nur bei nachgewiesenem Bedarf. | [#29](https://github.com/Schnielz/dream-stream-list/issues/29) |
 
 ## Epic 05 · Große Streams & Upgrade-Sicherheit

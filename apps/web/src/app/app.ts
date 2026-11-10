@@ -62,7 +62,11 @@ export class App {
   /** Banner text while the visible data comes from the offline cache. */
   protected readonly offlineLabel = computed(() => {
     const since = this.session.offlineSince();
-    if (!since) return '';
+    // One place for every connection problem (Nils, 10.11.2026).
+    if (!since)
+      return this.session.online()
+        ? ''
+        : 'Offline – Änderungen werden nicht gesendet';
     const time = new Date(since);
     const today = new Date().toDateString() === time.toDateString();
     const stamp = time.toLocaleString('de-DE', {

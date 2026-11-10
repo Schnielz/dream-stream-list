@@ -84,9 +84,9 @@ for (const width of [390, 1200]) {
       type: 'heading',
       content: { text: 'Mein Entwurf' },
     });
-    await expect(
-      page.getByText('Gespeichert – vom Server bestätigt.'),
-    ).toBeVisible();
+    await expect(page.getByTestId('write-status')).toHaveText(
+      'Gespeichert – vom Server bestätigt.',
+    );
     await expect(input).toHaveValue('');
     await expect(input).toBeFocused();
     await expect(

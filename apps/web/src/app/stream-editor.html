@@ -67,10 +67,16 @@
     Nächster Treffer
   </button>
 </div>
-} @if (!state.online()) {
-<p class="notice">Offline. Änderungen werden nicht automatisch gesendet.</p>
 }
-<p aria-live="polite" data-testid="write-status">{{ state.writeMessage() }}</p>
+<!-- Connection problems are shown once, in the app banner. Routine save
+     confirmations are only announced to screen readers. -->
+<p
+  aria-live="polite"
+  data-testid="write-status"
+  [class.sr-only]="!state.writeMessage() || state.writeMessage() === savedMessage"
+>
+  {{ state.writeMessage() }}
+</p>
 <p class="sr-only" aria-live="polite">{{ announcement() }}</p>
 @if (state.uncertain()) {
 <p class="notice">

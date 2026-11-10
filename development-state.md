@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-**Stand:** 9. November 2026 · `main` bei `51a1e15` (PR #146); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen; offene Geräte-/Betriebsnachweise stehen im [Deploymentstand](docs/DEPLOYMENT-STATUS.md) (dort letzter verifizierter Stand 31. Oktober). Feature-Status je Epic: [Roadmap](docs/ROADMAP.md) (aus `roadmap-data.ts` erzeugt).
+**Stand:** 10. November 2026 · `main` bei `917ba7a` (PR #157); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen. Was Nils noch tun muss, steht ausschließlich unter „Offen bei Nils“; alles andere ist bestätigt oder Agentenarbeit.
 
 ## Jetzt dran (Reihenfolge)
 
@@ -8,18 +8,25 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 
 1. **MVP-S1 #119** erledigt: API zum Anlegen, Umbenennen und bestätigten Löschen integriert (PR #135, Schema 3).
 2. **VPN-Zugang #136** erledigt: Tailscale läuft seit 8. November 2026 (Betrieb: Notion „Raspi 5 → Tailscale“, [Anleitung](docs/operations/VPN.md)).
-3. **MVP-S2 #138:** Streamverwaltung in der UI (Anlegen, Umbenennen, bestätigtes Löschen; `StreamAdmin`, siehe [Web-README](apps/web/README.md)); Wechsel und Verwaltung teilen eine Sperre (`SessionState.canSwitch`/`streamsEditable`, auch in `select()` erzwungen, Test `stream-switch.spec.ts`). Das Aufteilen von `session-state.ts` in Zustand je Stream ist zurückgestellt: Solange der Wechsel bei Entwurf, laufender oder ungeklärter Speicherung und offener Prüfung gesperrt ist, kann nichts im falschen Stream landen. Neu bewerten, falls Mehrstream-Entwürfe gewünscht werden.
-   3a. **Streamliste statt Picker** (Entscheidung Nils 9.11.): durchsuchbare Liste, Zurück-Pfeil und Geräte-Zurück führen zur Liste (siehe [Web-README](apps/web/README.md)); in PR #149 integriert, Telefonprüfung steht aus.
-4. **UI-Finish #107** (P0): Restliste in PR #146 integriert; Überschriften-Optik und Profil-Initialen wie Mock V3 in PR #148; offen nur noch Abnahme durch Nils am Gerät (Kommentar in #107).
-5. **B4-Nachweise** (#45): Reload, Neustartpersistenz und Telefon-Smoke von Nils am 9.11. bestanden. Backup: Skript `scripts/backup-to-nas.sh` und [Anleitung](docs/operations/BACKUP.md) (Ziel `/mnt/immich_nas/backups/hermes/dream-stream`, 7 Tage); Einrichtung und erster Lauf auf dem Pi stehen bei Nils aus, danach isolierter Restore-Test.
-6. Flakes #113, #118, #130, #134 (P2) und Auth-Untersuchung #104: je höchstens 1 h, danach Quarantäne.
+3. **MVP-S2 #138** erledigt (von Nils am 9.11. auf dem Telefon abgenommen): Streamverwaltung in der UI (`StreamAdmin`, siehe [Web-README](apps/web/README.md)); Wechsel und Verwaltung teilen eine Sperre (`SessionState.canSwitch`/`streamsEditable`). Zustand je Stream bleibt zurückgestellt.
+   3a. **Streamliste statt Picker** erledigt (PR #149, von Nils am 9.11. auf dem Telefon abgenommen).
+4. **UI-Finish #107** erledigt (PR #146, #148; Issue am 9.11. nach Abnahme durch Nils geschlossen).
+5. **B4-Nachweise** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45)): Reload, Neustartpersistenz und Telefon-Smoke von Nils am 9.11. bestanden. Backup-Skript und [Anleitung](docs/operations/BACKUP.md) gemergt (PR #155); offen siehe unten.
+6. **Minimales Offline** ([#137](https://github.com/Schnielz/dream-stream-list/issues/137), [ADR-24](docs/adr/ADR-24-minimal-offline-outbox.md)): Phase 1 (PR #157) von Nils am 10.11. auf dem Telefon bestätigt; als Nächstes Phase 2 (Warteschlange).
+7. Flakes #113, #118, #130, #134 (P2) und Auth-Untersuchung #104: je höchstens 1 h, danach Quarantäne.
+
+## Offen bei Nils
+
+Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
+
+- **Backup auf dem Pi einrichten** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md)): Skript einmal von Hand ausführen, Cron 03:15 eintragen, ersten nächtlichen Lauf melden; danach gemeinsam isolierter Restore-Test.
 
 ## Aktuelle Priorität und Freigabe
 
 - Freigegeben ist **Online-V1 vor vollständiger Offline-/Mehrgerätebearbeitung**. Einstieg: [V1-Plan](docs/IMPLEMENTATION-PLAN.md), [V1-Scope/Abnahme](docs/V1-SCOPE.md), [Workflow](docs/WORKTREE-REVIEW-CONVENTIONS.md).
 - B1/B2 und **B3 (PR #73)** sind integriert. Compose/GHCR/Portainer ersetzt den verworfenen Kubernetesansatz; PR #71 wurde ohne Merge geschlossen. PR #81 aktiviert die geprüfte automatische Main-Veröffentlichung; Releaseworkflow `41179221698` ist erfolgreich. Die frühere Deaktivierung ist historisch, kein aktueller Blocker.
 - Nils akzeptierte am 31. Oktober 2026 vor PR #81 die dokumentierten kleinen Restrisiken für fortlaufende/autonome Releases. Tag-/Ref-Races, getrennte Imagepublikationen und Smoke/Publish-Neubau bleiben technische Grenzen; [Recovery](docs/release-recovery.md). Keine daraus abgeleiteten zusätzlichen Host-/DNS-/Proxyrechte.
-- **Offene B4-Nachweise:** Reload-/Sitzungstest nach dem Update, Ziel-Neustartpersistenz, WAL-konsistentes Backup/isolierter Restore und vollständiger echter Telefon-/V1-Smoke bleiben trotz V1-Annahme offen. Betreiberbericht `healthy` und einzelne bisherige Gerätetests ersetzen diese Nachweise nicht.
+- **B4-Nachweise:** Reload-/Sitzungstest, Ziel-Neustartpersistenz und Telefon-Smoke von Nils am 9. November 2026 bestanden. Offen ist nur Backup/isolierter Restore (siehe „Offen bei Nils“).
 - ADR-17 ist **Accepted**; [ADR-18](docs/adr/ADR-18-online-mutation-results.md) ebenfalls, jeweils nach unabhängigem Review und gezielter Nachprüfung. Entscheidungen und lokale Tests ersetzen keine offenen Betriebs-/Gerätenachweise. Trackeränderungen schließen keine historischen Issues allein durch V1-Teilumfänge.
 - Die frühere DSL-001–048-Freigabe bleibt Vollversionsbacklog. [Paketzuordnung](docs/planning/V1-DSL-MAPPING.md) trennt reuse/partial/defer; kein historisches Issue wird allein durch einen V1-Teilumfang geschlossen.
 

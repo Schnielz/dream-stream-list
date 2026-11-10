@@ -24,9 +24,9 @@ test('explicit keyboard save returns focus to the edited row', async ({
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await save.focus();
   await page.keyboard.press('Enter');
-  await expect(
-    page.getByText('Gespeichert – vom Server bestätigt.'),
-  ).toBeVisible();
+  await expect(page.getByTestId('write-status')).toHaveText(
+    'Gespeichert – vom Server bestätigt.',
+  );
   await expect(row.locator('[data-edit]')).toBeFocused();
 });
 
@@ -104,9 +104,9 @@ test('outside pointer saves an inline edit once and preserves its content', asyn
     entryId: 'one',
     content: { text: 'Änderung', checked: true },
   });
-  await expect(
-    page.getByText('Gespeichert – vom Server bestätigt.'),
-  ).toBeVisible();
+  await expect(page.getByTestId('write-status')).toHaveText(
+    'Gespeichert – vom Server bestätigt.',
+  );
   expect(commands).toHaveLength(1);
 });
 
@@ -176,9 +176,9 @@ test('tab within edit form does not save; focus leaving it does', async ({
   await page.getByRole('button', { name: 'Änderung verwerfen' }).focus();
   await page.keyboard.press('Tab');
   await expect.poll(() => writes).toBe(1);
-  await expect(
-    page.getByText('Gespeichert – vom Server bestätigt.'),
-  ).toBeVisible();
+  await expect(page.getByTestId('write-status')).toHaveText(
+    'Gespeichert – vom Server bestätigt.',
+  );
   await expect(
     page.getByRole('button', { name: 'Focus destination' }),
   ).toBeFocused();

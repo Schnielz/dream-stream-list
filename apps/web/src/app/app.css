@@ -229,3 +229,20 @@ main > section[aria-label='Konto'] p:empty {
   font: inherit;
   cursor: pointer;
 }
+.offline-banner .reconnect {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+.offline-banner .reconnect svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

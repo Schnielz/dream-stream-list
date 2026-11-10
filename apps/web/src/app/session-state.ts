@@ -31,6 +31,9 @@ export function isUnreachable(error: unknown): boolean {
   );
 }
 
+/** Confirmation after a server-applied write; announced, not shown (Nils, 10.11.2026). */
+export const SAVED_MESSAGE = 'Gespeichert – vom Server bestätigt.';
+
 /** At most this many streams are prefetched for offline reading (ADR-24). */
 const PREFETCH_LIMIT = 20;
 
@@ -428,7 +431,7 @@ export class SessionState {
     if (this.current(generation))
       this.writeMessage.set(
         result.outcome === 'applied'
-          ? 'Gespeichert – vom Server bestätigt.'
+          ? SAVED_MESSAGE
           : 'Sicher nicht ausgeführt. Entwurf prüfen und bewusst erneut speichern.',
       );
   }
