@@ -168,8 +168,9 @@ test('installable shell starts offline and shows the cached streams as stale', a
     kind: 'create',
     content: { text: 'Eier' },
   });
-  const back = page.getByRole('button', { name: 'Zurück zur Streamliste' });
-  if (await back.isVisible()) await back.click();
+  // The reconnect keeps the stream that was open offline.
+  await expect(page.getByText('Bericht', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await list.getByRole('button', { name: /Einkauf/ }).click();
   await expect(page.getByText('Eier', { exact: true })).toBeVisible();
   await expect(waiting).toHaveCount(0);

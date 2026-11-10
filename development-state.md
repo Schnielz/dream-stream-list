@@ -12,13 +12,14 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
    3a. **Streamliste statt Picker** erledigt (PR #149, von Nils am 9.11. auf dem Telefon abgenommen).
 4. **UI-Finish #107** erledigt (PR #146, #148; Issue am 9.11. nach Abnahme durch Nils geschlossen).
 5. **B4-Nachweise** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45)): Reload, Neustartpersistenz und Telefon-Smoke von Nils am 9.11. bestanden. Backup-Skript und [Anleitung](docs/operations/BACKUP.md) gemergt (PR #155); offen siehe unten.
-6. **Minimales Offline** ([#137](https://github.com/Schnielz/dream-stream-list/issues/137), [ADR-24](docs/adr/ADR-24-minimal-offline-outbox.md)): Phase 1 (PR #157) von Nils am 10.11. auf dem Telefon bestätigt; Phase 2 (Warteschlange, `apps/web/src/app/outbox.ts`) in Umsetzung, danach Gerätetest durch Nils.
+6. **Minimales Offline** ([#137](https://github.com/Schnielz/dream-stream-list/issues/137), [ADR-24](docs/adr/ADR-24-minimal-offline-outbox.md)): Phase 1 (PR #157) von Nils am 10.11. auf dem Telefon bestätigt; Phase 2 (Warteschlange, `apps/web/src/app/outbox.ts`) mit PR #159 am 10.11. gemergt; Gerätetest durch Nils offen (siehe unten). Danach #137 schließen.
 7. Flakes #113, #118, #130, #134 (P2) und Auth-Untersuchung #104: je höchstens 1 h, danach Quarantäne.
 
 ## Offen bei Nils
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
 
+- **Gerätetest Offline-Warteschlange** ([#137](https://github.com/Schnielz/dream-stream-list/issues/137), [PR #159](https://github.com/Schnielz/dream-stream-list/pull/159)): im Flugmodus einen Eintrag anlegen und einen abhaken (beide „wartet“), App schließen und wieder öffnen, online gehen → beides genau einmal da, Banner verschwindet.
 - **Backup auf dem Pi einrichten** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md)): Skript einmal von Hand ausführen, Cron 03:15 eintragen, ersten nächtlichen Lauf melden; danach gemeinsam isolierter Restore-Test.
 
 ## Aktuelle Priorität und Freigabe

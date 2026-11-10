@@ -157,6 +157,8 @@ export class SessionState {
   private streamsFromCache = false;
   readonly busy = signal(false);
   readonly restoring = signal(false);
+  /** Reconnecting after an offline start: the open view is kept. */
+  readonly reconnecting = signal(false);
   readonly message = signal(
     localStorage.getItem(this.lockKey) !== null
       ? 'Sitzung nicht bestätigt. Lokal gesperrt; bitte Abmeldung erneut versuchen.'
@@ -749,8 +751,22 @@ export class SessionState {
   /** Leaves the offline view and tries the server again. */
   async reconnect(): Promise<void> {
     if (this.offlineUnconfirmed()) {
-      this.clear();
-      await this.restore();
+      const previous = this.selected();
+      this.reconnecting.set(true);
+      try {
+        this.clear();
+        await this.restore();
+        // Stay in the stream that was open offline, if it is still ours.
+        if (
+          this.account() &&
+          previous &&
+          previous !== this.selected() &&
+          this.streams().some((stream) => stream.streamId === previous)
+        )
+          await this.select(previous);
+      } finally {
+        this.reconnecting.set(false);
+      }
     } else if (this.offlineSince()) {
       // A successful entries read also refreshes a cached stream list.
       await this.reloadEntries();

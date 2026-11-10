@@ -44,6 +44,8 @@ export class StreamNav {
       const account = this.session.account();
       const streams = this.session.streams();
       if (!account) {
+        // A reconnect re-checks the session; keep the open stream view.
+        if (this.session.reconnecting()) return;
         this.decided = false;
         this.pushed = false;
         this.view.set('list');
