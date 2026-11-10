@@ -1,3 +1,4 @@
+import os
 import pathlib
 import re
 import select
@@ -26,6 +27,68 @@ def app_schema(db, version=2):
     db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
     db.commit()
 
+
+
+WRAPPER = SCRIPT.with_name('backup-to-nas.sh')
+
+
+class BackupToNasTest(unittest.TestCase):
+    """Run the host wrapper with stubbed host tools against a real-schema database."""
+
+    def run_wrapper(self, mounted=True, keep='7'):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name)
+        volume, bin_dir, nas = root / 'volume', root / 'bin', root / 'nas'
+        for directory in (volume, bin_dir, nas):
+            directory.mkdir()
+        with closing(sqlite3.connect(volume / 'dream-stream.sqlite')) as db:
+            app_schema(db, version=3)
+            db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01')")
+            db.execute("INSERT INTO streams (id, creator_user_id, created_at, name) VALUES ('stream', 'owner', '2026-01-01', 'Films')")
+            db.commit()
+        (bin_dir / 'docker').write_text('#!/bin/sh\necho "' + str(volume) + '"\n')
+        (bin_dir / 'mountpoint').write_text('#!/bin/sh\nexit ' + ('0' if mounted else '1') + '\n')
+        for stub in bin_dir.iterdir():
+            stub.chmod(0o755)
+        target = nas / 'dream-stream'
+        target.mkdir()
+        old = target / 'dream-stream-20200101T000000Z.sqlite'
+        edge = target / 'dream-stream-20200102T000000Z.sqlite'
+        recent = target / 'dream-stream-20200103T000000Z.sqlite'
+        edge.write_text('older than 7 days')
+        recent.write_text('younger than 7 days')
+        os.utime(edge, (time.time() - 7.5 * 86400,) * 2)
+        os.utime(recent, (time.time() - 6.5 * 86400,) * 2)
+        unrelated = target / 'notes.sqlite'
+        old.write_text('old')
+        unrelated.write_text('keep')
+        long_ago = time.time() - 30 * 86400
+        for path in (old, unrelated):
+            os.utime(path, (long_ago, long_ago))
+        env = {'PATH': str(bin_dir) + ':/usr/bin:/bin', 'DREAM_STREAM_SQLITE_VOLUME': 'v', 'BACKUP_ROOT': str(nas), 'KEEP_DAYS': keep}
+        result = subprocess.run(['bash', str(WRAPPER)], env=env, capture_output=True, text=True)
+        return result, target, old, unrelated
+
+    def test_writes_verified_snapshot_and_prunes_only_old_named_backups(self):
+        result, target, old, unrelated = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fresh = [p for p in target.glob('dream-stream-*.sqlite') if not p.name.startswith('dream-stream-2020')]
+        self.assertEqual(len(fresh), 1)
+        with closing(sqlite3.connect(fresh[0])) as copy:
+            self.assertEqual(copy.execute('SELECT name FROM streams').fetchone(), ('Films',))
+        self.assertFalse(old.exists())
+        self.assertFalse(target.joinpath('dream-stream-20200102T000000Z.sqlite').exists())
+        self.assertTrue(target.joinpath('dream-stream-20200103T000000Z.sqlite').exists())
+        self.assertTrue(unrelated.exists())
+
+    def test_refuses_unmounted_nas_and_bad_retention(self):
+        result, target, old, _ = self.run_wrapper(mounted=False)
+        self.assertEqual(result.returncode, 3)
+        self.assertTrue(old.exists())
+        self.assertTrue(old.exists())
+        result, *_ = self.run_wrapper(keep='0')
+        self.assertEqual(result.returncode, 2)
 
 
 class BackupSnapshotTest(unittest.TestCase):
