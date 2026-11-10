@@ -1,5 +1,11 @@
 <main [attr.data-toolchain-health]="bootstrapStatus">
   <h1 class="brand">Dream Stream</h1>
+  @if (updateReady()) {
+  <p class="update-banner" role="status">
+    <span>Neue Version verfügbar</span>
+    <button type="button" (click)="reloadApp()">Neu laden</button>
+  </p>
+  }
   <section aria-label="Konto">
     @if (!session.account() && !session.locked() && !session.restoring()) {
     <form (submit)="$event.preventDefault(); submit('login')">
@@ -45,6 +51,14 @@
   </section>
   @if (session.account() && !diagnosticMode) {
   <section aria-label="Streams und Einträge">
+    @if (offlineLabel()) {
+    <p class="offline-banner" role="status">
+      <span>{{ offlineLabel() }}</span>
+      <button type="button" (click)="session.reconnect()">
+        Erneut verbinden
+      </button>
+    </p>
+    }
     <ng-template #profileTemplate>
       <div class="profile">
         <button

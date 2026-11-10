@@ -78,7 +78,7 @@ Bei Netzwerkfehler, Timeout, verlorenem ACK, 5xx oder nicht eindeutig validierba
 
 Die UI validiert Result-Schema und Operation-ID, erhält unbestätigte Texte/Checkboxwerte als sichtbaren Entwurf und lädt nach bestätigtem Ergebnis neu. Ein stale/abgelehnter Entwurf wird nicht automatisch gemergt oder erneut gesendet; aktueller Inhalt und Entwurf müssen ausdrücklich geprüft werden. Ist der Read nicht möglich, bleiben weitere Writes bis zu einem erfolgreichen Read gesperrt.
 
-Entwürfe und unklare Schreiboperationen liegen **nur im Tab-Speicher**, nicht in einer Offlinequeue. `beforeunload` warnt vor Verlassen mit Entwurf/ausstehendem/unklarem Write; bewusstes Verlassen, Browserabsturz oder Logout kann diesen lokalen Entwurf entfernen. Logout/Kontowechsel entfernt private Entwürfe absichtlich. Keine Crash-/Offline-Durabilitygarantie und keine Speicherung privater Eintragstexte in localStorage/IndexedDB.
+Entwürfe und unklare Schreiboperationen liegen **nur im Tab-Speicher**, nicht in einer Offlinequeue. `beforeunload` warnt vor Verlassen mit Entwurf/ausstehendem/unklarem Write; bewusstes Verlassen, Browserabsturz oder Logout kann diesen lokalen Entwurf entfernen. Logout/Kontowechsel entfernt private Entwürfe absichtlich. Keine Crash-/Offline-Durabilitygarantie für Entwürfe. Seit [ADR-24](adr/ADR-24-minimal-offline-outbox.md) Phase 1 speichert ein Lesecache bestätigte Streams und Einträge je Konto in IndexedDB (keine Tokens, keine Precondition); er ist nie Grundlage eines Writes und wird beim Logout gelöscht.
 
 ## Fehlervertrag
 

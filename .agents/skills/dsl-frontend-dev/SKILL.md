@@ -12,7 +12,7 @@ Use for Angular/UI, focus, touch, search, account lifecycle and visible save sta
 ## Procedure
 
 1. Read the task brief and affected [V1 criteria](../../../docs/V1-SCOPE.md), not the complete historical specification. Keep standalone components, display and API/state logic separate; consume shared contracts.
-2. V1 saves only after server confirmation. Show pending/offline/unknown/rejected states; preserve unconfirmed input visibly. No IndexedDB/Dexie outbox, automatic replay or conflict engine in V1. Never store passwords/session tokens in browser storage.
+2. V1 saves only after server confirmation. Show pending/offline/unknown/rejected states; preserve unconfirmed input visibly. No IndexedDB/Dexie outbox, automatic replay or conflict engine in V1, except what [ADR-24](../../../docs/adr/ADR-24-minimal-offline-outbox.md) allows: per-account read cache (phase 1) and the small create/check queue (phase 2). Never store passwords/session tokens in browser storage.
 3. Reconcile unknown outcomes safely before another colliding mutation; reject stale writes + reload, no merge. Fence stale account/session responses. Offline local lock is not confirmed server logout.
 4. Preserve Mock V3 basic controls: composer/edit/details, checkbox/headings, selection/long-press, single/multi drag, trash, five-second online Undo, scroll/focus and search navigation. No filtered-list substitute or HTML injection. Do not silently cut functions to simplify architecture.
 5. Run focused component/browser tests for changed behavior; risk-based RED first for lifecycle/races, no forced RED for trivial wiring. Use the real `npm run test:web`, `npm run test:e2e`, `npm run build:web` commands as applicable; final `npm run check` once per final code block.

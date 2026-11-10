@@ -12,6 +12,8 @@ export default defineConfig({
     baseURL: origin,
     ignoreHTTPSErrors: true,
     browserName: 'chromium',
+    // Same app behaviour as before ADR-24; the shell is covered in e2e/offline.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     launchOptions: {
       executablePath:

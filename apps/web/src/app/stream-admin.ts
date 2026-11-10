@@ -213,7 +213,7 @@ export class StreamAdmin {
     try {
       const result = await this.api.streams();
       if (this.identity() !== identity) return;
-      this.session.streams.set(result.streams);
+      this.session.setConfirmedStreams(result.streams);
       this.needsRefresh.set(false);
       const account = this.session.account();
       const selected = this.session.selected();

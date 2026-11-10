@@ -18,6 +18,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
     browserName: 'chromium',
+    // The production build registers a service worker (ADR-24). Requests it
+    // forwards would bypass page.route mocks; only the offline spec allows it.
+    serviceWorkers: 'block',
     launchOptions: {
       executablePath:
         process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'] ??

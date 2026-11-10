@@ -10,6 +10,12 @@ import type {
 
 export type Stream = StreamsListResponse['streams'][number];
 export type EntryPage = StreamEntriesResponse;
+/** fetch() itself failed: no HTTP answer reached the app (offline, DNS, TLS). */
+export class NetworkFailure extends Error {
+  constructor(cause: unknown) {
+    super('Network unreachable', { cause });
+  }
+}
 export class ApiFailure extends Error {
   constructor(readonly status: number) {
     super(`HTTP ${status}`);
@@ -19,11 +25,24 @@ export class ApiFailure extends Error {
 @Injectable({ providedIn: 'root' })
 export class ReadApi {
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await fetch(path, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      ...init,
-    });
+    // The service worker must never answer or store API traffic (ADR-24):
+    // ngsw lets requests with this header go straight to the network.
+    const headers = new Headers(init?.headers);
+    headers.set('ngsw-bypass', 'true');
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        ...init,
+        headers,
+      });
+    } catch (error) {
+      // Timeouts and aborts keep their DOMException; real transport errors
+      // become NetworkFailure so programming errors are never read as offline.
+      if (error instanceof DOMException) throw error;
+      throw new NetworkFailure(error);
+    }
     if (!response.ok) throw new ApiFailure(response.status);
     return (await response.json()) as T;
   }

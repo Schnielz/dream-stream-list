@@ -1,0 +1,181 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// ADR-24 phase 1: installable shell and visibly stale read cache.
+test.use({ serviceWorkers: 'allow' });
+
+const stream = (streamId: string, name: string) => ({
+  streamId,
+  name,
+  createdAt: '2030-01-01T00:00:00Z',
+  role: 'owner',
+  revision: '0',
+  orderRevision: '0',
+});
+const entries = (streamId: string, texts: string[]) => ({
+  precondition: `p-${streamId}`,
+  revision: '1',
+  orderRevision: '1',
+  order: texts.map((_, index) => `${streamId}-${index}`),
+  entries: texts.map((text, index) => ({
+    entryId: `${streamId}-${index}`,
+    streamId,
+    type: 'item',
+    createdAt: '2030-01-01T00:00:00Z',
+    content: { text, checked: false },
+  })),
+});
+
+/** Mock API; `network.down` makes it behave like an unreachable server. */
+async function mockServer(
+  page: Page,
+): Promise<{ requested: string[]; network: { down: boolean } }> {
+  const requested: string[] = [];
+  const network = { down: false };
+  await page.route('**/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    requested.push(path);
+    // Routed requests bypass Chromium's offline emulation; fail them here.
+    if (network.down) return route.abort('internetdisconnected');
+    if (path === '/v1/auth/session')
+      return route.fulfill({
+        json: {
+          accountId: 'a',
+          username: 'nils',
+          defaultStreamId: 'home',
+          authenticationGeneration: '1',
+          sessionExpiresAt: '2030-01-01T00:00:00Z',
+        },
+      });
+    if (path === '/v1/streams')
+      return route.fulfill({
+        json: {
+          streams: [stream('home', 'Einkauf'), stream('work', 'Arbeit')],
+        },
+      });
+    if (path === '/v1/streams/home/entries')
+      return route.fulfill({ json: entries('home', ['Milch', 'Brot']) });
+    if (path === '/v1/streams/work/entries')
+      return route.fulfill({ json: entries('work', ['Bericht']) });
+    return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
+  });
+  return { requested, network };
+}
+
+test('installable shell starts offline and shows the cached streams as stale', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const { requested, network } = await mockServer(page);
+  await page.goto('/');
+  const list = page.getByRole('list', { name: 'Streams' });
+  await expect(list.getByRole('button', { name: /Einkauf/ })).toBeVisible();
+  // Manifest is linked and served with the expected type.
+  const manifest = await page.request.get('/manifest.webmanifest');
+  expect(manifest.ok()).toBe(true);
+  expect((await manifest.json()) as { display: string }).toMatchObject({
+    display: 'standalone',
+  });
+  // The prefetch also cached the stream that was never opened.
+  await expect
+    .poll(() => requested.includes('/v1/streams/work/entries'))
+    .toBe(true);
+  // Wait until the service worker controls the page (shell cached).
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), {
+      timeout: 40_000,
+    })
+    .toBe(true);
+  // Let the second online page load finish (session, list, entries and the
+  // prefetch) so none of its requests is counted as an offline request.
+  await expect
+    .poll(
+      () => requested.filter((p) => p === '/v1/streams/work/entries').length,
+    )
+    .toBe(2);
+  await page.waitForLoadState('networkidle');
+
+  await context.setOffline(true);
+  network.down = true;
+  const before = requested.length;
+  await page.reload();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Offline' }),
+  ).toContainText('Offline – Anmeldung nicht geprüft – Stand von');
+  await list.getByRole('button', { name: /Einkauf/ }).click();
+  await expect(page.getByText('Milch', { exact: true })).toBeVisible();
+  await expect(page.getByText('Brot', { exact: true })).toBeVisible();
+  // Writes are impossible offline: the composer is read-only.
+  const composer = page
+    .getByRole('region', { name: 'Composer' })
+    .getByRole('textbox', { name: 'Neuer Eintrag' });
+  await expect(composer).toHaveJSProperty('readOnly', true);
+  // Switching to the prefetched stream works without the network.
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await list.getByRole('button', { name: /Arbeit/ }).click();
+  await expect(page.getByText('Bericht', { exact: true })).toBeVisible();
+  // Offline start reads only the cache: the app sent no API request at all.
+  expect(requested.length).toBe(before);
+
+  // Back online: the "online" event confirms the session and leaves the
+  // offline view without a click ("Erneut verbinden" is the manual fallback).
+  const sessionChecks = requested.filter(
+    (p) => p === '/v1/auth/session',
+  ).length;
+  network.down = false;
+  await context.setOffline(false);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Offline' }),
+  ).toHaveCount(0);
+  expect(requested.filter((p) => p === '/v1/auth/session').length).toBe(
+    sessionChecks + 1,
+  );
+});
+
+test('logout removes the offline copy', async ({ page, context }) => {
+  const { network } = await mockServer(page);
+  await page.route('**/v1/auth/logout', (route) =>
+    route.fulfill({ json: { loggedOut: true } }),
+  );
+  await page.goto('/');
+  await expect(
+    page.getByRole('list', { name: 'Streams' }).getByRole('button', {
+      name: /Einkauf/,
+    }),
+  ).toBeVisible();
+  const countStored = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const open = indexedDB.open('dream-stream-offline');
+          open.onsuccess = () => {
+            const tx = open.result.transaction(
+              ['meta', 'streams', 'entries'],
+              'readonly',
+            );
+            let count = 0;
+            for (const name of ['meta', 'streams', 'entries']) {
+              const request = tx.objectStore(name).count();
+              request.onsuccess = () => (count += request.result);
+            }
+            tx.oncomplete = () => resolve(count);
+          };
+        }),
+    );
+  // The copy exists before logout (owner, list and entries).
+  await expect.poll(countStored).toBeGreaterThanOrEqual(3);
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await expect(
+    page.getByText('Abmeldung bestätigt', { exact: false }),
+  ).toBeVisible();
+  await expect.poll(countStored).toBe(0);
+  await context.setOffline(true);
+  network.down = true;
+  await page.reload().catch(() => undefined);
+  await expect(page.getByText('Einkauf')).toHaveCount(0);
+});

@@ -198,3 +198,34 @@ main > section[aria-label='Konto'] p:empty {
   font-weight: 600;
   color: var(--ink);
 }
+
+.offline-banner,
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.offline-banner {
+  background: #fdf3dc;
+  color: #6b4e00;
+}
+.update-banner {
+  background: #e6f0ed;
+  color: #2f4a3a;
+}
+.offline-banner button,
+.update-banner button {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

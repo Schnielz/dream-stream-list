@@ -36,3 +36,13 @@ Nach der Anmeldung zeigt die App eine durchsuchbare **Streamliste** (`stream-lis
 - Zurück und Öffnen nutzen dieselbe Sperre wie Streamwechsel und -verwaltung (`SessionState.canSwitch`): bei Entwurf, laufender oder ungeklärter Speicherung und offener Prüfung bleibt man im Stream und sieht einen Hinweis; der Entwurf geht nicht verloren.
 - Nach einem Neuladen startet die Ansicht wieder auf der Liste. Der Seitentitel „Dein Stream“ entfällt bewusst.
 - Umbenennen/Löschen im Dialog „Streams verwalten“ nur in der Streamansicht, „Neuer Stream“ auch aus der Liste.
+
+## Offline-Lesecache und installierbare App (ADR-24 Phase 1, #137)
+
+- `@angular/service-worker` cached nur die App-Hülle (`ngsw-config.json`); API-Requests tragen `ngsw-bypass` und gehen nie durch den Service Worker. nginx liefert `ngsw-worker.js`, `ngsw.json` und `manifest.webmanifest` mit `no-cache`.
+- `OfflineCache` (IndexedDB `dream-stream-offline`) speichert bestätigte Streamliste und Einträge je Konto, ohne Tokens. Genau ein Konto besitzt den Cache; Schreiben prüft den Besitzer in derselben Transaktion, damit späte Antworten nach Logout nichts zurückschreiben. Nach dem Login werden bis zu 20 Streams vorgeladen.
+- Schlägt ein Read fehl (offline, Timeout, 5xx), zeigt die App die Kopie mit „Offline – Stand von …“; ohne bestätigte Sitzung zusätzlich „Anmeldung nicht geprüft“. Schreiben ist dann nicht möglich (keine Precondition), Streamverwaltung gesperrt, Wechsel zwischen gespeicherten Streams erlaubt. Das `online`-Ereignis oder „Erneut verbinden“ lädt neu.
+- Ein bestätigtes Konto übernimmt den Cache, bevor irgendetwas gelesen wird (fremde Kopie wird dabei gelöscht). Eine Streamliste aus dem Cache bleibt als „Offline“ markiert, bis sie frisch geladen ist; Streamverwaltung schreibt ihre neue Liste in den Cache.
+- Logout löscht den Cache sofort lokal; 401 löscht ihn nicht; 403 entfernt den Stream aus Cache und Anzeige. Nur echte Transportfehler (`NetworkFailure`), Timeouts und 5xx gelten als „offline“.
+- `navigator.storage.persist()` wird nach dem Login angefragt (ohne Garantie).
+- Tests: `offline-state.spec.ts`, `e2e/offline.spec.ts` (Service Worker aktiv). Die übrigen Playwright-Suiten blockieren Service Worker, damit `page.route` greift.

@@ -18,7 +18,21 @@ import {
   isOnlineResult,
   isStreamEntriesResponse,
 } from '@dream-stream/contracts';
-import { ApiFailure, ReadApi, type Stream } from './read-api';
+import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
+import { OfflineCache } from './offline-cache';
+
+/** Transport-level failure: no reachable server answer (offline, VPN off, timeout, 5xx). */
+export function isUnreachable(error: unknown): boolean {
+  if (error instanceof ApiFailure) return error.status >= 500;
+  return (
+    error instanceof NetworkFailure ||
+    (error instanceof DOMException &&
+      (error.name === 'AbortError' || error.name === 'TimeoutError'))
+  );
+}
+
+/** At most this many streams are prefetched for offline reading (ADR-24). */
+const PREFETCH_LIMIT = 20;
 
 @Injectable({ providedIn: 'root' })
 export class SessionState {
@@ -29,6 +43,7 @@ export class SessionState {
     this.locked.set(value);
   }
   private readonly api = inject(ReadApi);
+  private readonly cache = inject(OfflineCache);
   private epoch = localStorage.getItem('dream-stream-session-change');
   constructor() {
     const onStorage = (event: StorageEvent) => {
@@ -54,7 +69,10 @@ export class SessionState {
       )
         event.preventDefault();
     };
-    const onNetwork = () => this.online.set(navigator.onLine);
+    const onNetwork = () => {
+      this.online.set(navigator.onLine);
+      if (navigator.onLine && this.offlineSince()) void this.reconnect();
+    };
     window.addEventListener('online', onNetwork);
     window.addEventListener('offline', onNetwork);
     window.addEventListener('beforeunload', beforeUnload);
@@ -122,6 +140,15 @@ export class SessionState {
   readonly streams = signal<Stream[]>([]);
   readonly entries = signal<Entry[]>([]);
   readonly selected = signal('');
+  /**
+   * Set while the visible entries come from the offline read cache: ISO time
+   * of that copy. Writes stay impossible (no precondition) until a fresh read.
+   */
+  readonly offlineSince = signal<string | null>(null);
+  /** The shown account comes from the cache; the session is not yet confirmed. */
+  readonly offlineUnconfirmed = signal(false);
+  /** The stream list on screen is the cached copy, not a fresh read. */
+  private streamsFromCache = false;
   readonly busy = signal(false);
   readonly restoring = signal(false);
   readonly message = signal(
@@ -445,6 +472,114 @@ export class SessionState {
     this.streams.set([]);
     this.entries.set([]);
     this.selected.set('');
+    this.offlineSince.set(null);
+    this.offlineUnconfirmed.set(false);
+    this.streamsFromCache = false;
+  }
+  /**
+   * Offline start: show the last confirmed account's cached streams, marked as
+   * unconfirmed and stale. Returns false when there is nothing to show.
+   */
+  private async showCachedAccount(generation: number): Promise<boolean> {
+    const owner = await this.cache.owner();
+    const cached = owner ? await this.cache.readStreams(owner.accountId) : null;
+    if (!owner || !cached || !this.current(generation) || this.account())
+      return false;
+    this.offlineUnconfirmed.set(true);
+    this.account.set(owner);
+    this.streams.set([...cached.streams]);
+    this.streamsFromCache = true;
+    this.offlineSince.set(cached.savedAt);
+    this.message.set('');
+    const stream =
+      cached.streams.find((item) => item.streamId === owner.defaultStreamId) ??
+      cached.streams[0];
+    if (stream) await this.loadEntries(stream.streamId);
+    return true;
+  }
+  /** Confirmed account, but the stream list is unreachable: use its cache. */
+  private async showCachedStreams(
+    generation: number,
+    account: AuthResponse,
+  ): Promise<boolean> {
+    const cached = await this.cache.readStreams(account.accountId);
+    if (!cached || !this.current(generation)) return false;
+    this.streams.set([...cached.streams]);
+    this.streamsFromCache = true;
+    this.offlineSince.set(cached.savedAt);
+    this.message.set('');
+    const stream =
+      cached.streams.find(
+        (item) => item.streamId === account.defaultStreamId,
+      ) ?? cached.streams[0];
+    if (stream) await this.loadEntries(stream.streamId);
+    return true;
+  }
+  /**
+   * Makes a server-confirmed account the cache owner before anything else is
+   * read, so another account's copy can never be shown to it (ADR-24 §2).
+   */
+  private async claimCache(account: AuthResponse): Promise<void> {
+    await this.cache.claim(account);
+    void navigator.storage?.persist?.().catch(() => false);
+  }
+  /** Adopts a fresh stream list from the server and stores it for offline use. */
+  setConfirmedStreams(streams: Stream[]): void {
+    this.streams.set(streams);
+    this.streamsFromCache = false;
+    const account = this.account();
+    if (account && !this.offlineUnconfirmed())
+      void this.cache.saveStreams(account.accountId, streams);
+  }
+  /** Replaces a cached stream list with a fresh one after reconnecting. */
+  private async refreshStreams(generation: number): Promise<void> {
+    try {
+      const result = await this.api.streams();
+      if (!this.current(generation)) return;
+      this.setConfirmedStreams(result.streams);
+      if (this.ready()) this.offlineSince.set(null);
+      const account = this.account();
+      if (
+        account &&
+        !result.streams.some((s) => s.streamId === this.selected())
+      ) {
+        const next =
+          result.streams.find((s) => s.streamId === account.defaultStreamId) ??
+          result.streams[0];
+        if (next) await this.select(next.streamId);
+      }
+    } catch {
+      // Stays marked as offline copy; the next reconnect tries again.
+    }
+  }
+  private async prefetch(generation: number): Promise<void> {
+    const account = this.account();
+    if (!account) return;
+    const others = this.streams()
+      .map((stream) => stream.streamId)
+      .filter((id) => id !== this.selected())
+      .slice(0, PREFETCH_LIMIT - 1);
+    for (const id of others) {
+      if (!this.current(generation) || navigator.onLine === false) return;
+      try {
+        const page = await this.api.entries(id);
+        const entries = this.validEntries(page, id);
+        if (!this.current(generation)) return;
+        await this.cache.saveEntries(account.accountId, id, entries);
+      } catch {
+        // Prefetch is best effort; a missing stream simply is not cached.
+      }
+    }
+  }
+  /** Leaves the offline view and tries the server again. */
+  async reconnect(): Promise<void> {
+    if (this.offlineUnconfirmed()) {
+      this.clear();
+      await this.restore();
+    } else if (this.offlineSince()) {
+      // A successful entries read also refreshes a cached stream list.
+      await this.reloadEntries();
+    }
   }
   async restore(): Promise<void> {
     if (this.busy() || this.locked() || this.account() || this.restoring())
@@ -453,6 +588,11 @@ export class SessionState {
     this.restoring.set(true);
     this.message.set('Sitzung wird geprüft …');
     try {
+      if (
+        navigator.onLine === false &&
+        (await this.showCachedAccount(generation))
+      )
+        return;
       const account = await this.api.session();
       if (!this.current(generation) || this.locked()) return;
       if (
@@ -462,6 +602,8 @@ export class SessionState {
       )
         throw new Error('Invalid session identity');
       this.account.set(account);
+      await this.claimCache(account);
+      if (!this.current(generation) || this.locked()) return;
       const result = await this.api.streams();
       if (!this.current(generation) || this.locked()) return;
       if (Date.parse(account.sessionExpiresAt) <= Date.now()) {
@@ -469,20 +611,33 @@ export class SessionState {
         this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
         return;
       }
-      this.streams.set(result.streams);
+      this.setConfirmedStreams(result.streams);
       const stream =
         result.streams.find(
           (item) => item.streamId === account.defaultStreamId,
         ) ?? result.streams[0];
       if (stream) await this.select(stream.streamId);
       else this.message.set('');
+      void this.prefetch(generation);
     } catch (error) {
       if (!this.current(generation)) return;
+      const account = this.account();
       if (error instanceof ApiFailure && error.status === 401) {
         this.clear();
         this.message.set('');
-      } else if (this.account()) {
+      } else if (
+        account &&
+        isUnreachable(error) &&
+        (await this.showCachedStreams(generation, account))
+      ) {
+        return;
+      } else if (account) {
         this.message.set('Streams konnten nicht geladen werden.');
+      } else if (
+        isUnreachable(error) &&
+        (await this.showCachedAccount(generation))
+      ) {
+        return;
       } else {
         this.persistLock(true);
         this.message.set(
@@ -545,13 +700,16 @@ export class SessionState {
       this.announce();
       this.account.set(account);
       this.busy.set(false);
+      await this.claimCache(account);
+      if (!this.current(generation)) return;
       const result = await this.api.streams();
       if (!this.current(generation)) return;
-      this.streams.set(result.streams);
+      this.setConfirmedStreams(result.streams);
       const stream =
         result.streams.find((s) => s.streamId === account.defaultStreamId) ??
         result.streams[0];
       if (stream) await this.select(stream.streamId);
+      void this.prefetch(generation);
     } catch (error) {
       if (!this.current(generation)) return;
       stopWarning();
@@ -595,7 +753,7 @@ export class SessionState {
    * Stream management and switching only while nothing is unsaved, pending
    * or awaiting review, so no draft or unclear write can change stream.
    */
-  readonly streamsEditable = computed(
+  private readonly idle = computed(
     () =>
       !!this.account() &&
       !this.busy() &&
@@ -605,11 +763,46 @@ export class SessionState {
       !this.actionDraft() &&
       !this.needsReview(),
   );
-  /** Switching streams is allowed under the same conditions as managing them. */
-  readonly canSwitch = this.streamsEditable;
+  /** Managing streams additionally needs live server data (not offline). */
+  readonly streamsEditable = computed(
+    () => this.idle() && !this.offlineSince() && !this.offlineUnconfirmed(),
+  );
+  /** Switching streams uses the same gate; offline it shows cached streams. */
+  readonly canSwitch = this.idle;
   async reloadEntries(): Promise<void> {
-    if (!this.saving() && !this.uncertain())
+    if (this.offlineUnconfirmed()) await this.reconnect();
+    else if (!this.saving() && !this.uncertain())
       await this.loadEntries(this.selected());
+  }
+  /** Validates an entry page and returns its entries in server order. */
+  private validEntries(page: unknown, id: string): Entry[] {
+    if (!isStreamEntriesResponse(page)) throw new Error('Invalid entry page');
+    const byId = new Map(page.entries.map((entry) => [entry.entryId, entry]));
+    if (
+      page.order.length !== page.entries.length ||
+      new Set(page.order).size !== page.order.length ||
+      page.order.some((entryId) => !byId.has(entryId)) ||
+      page.entries.some((entry) => entry.streamId !== id)
+    )
+      throw new Error('Invalid entry page');
+    return page.order.map((entryId) => byId.get(entryId)!);
+  }
+  /** Shows the cached copy of a stream after a failed read; false if none. */
+  private async showCachedEntries(
+    generation: number,
+    selection: number,
+    id: string,
+  ): Promise<boolean> {
+    const account = this.account();
+    const cached = account
+      ? await this.cache.readEntries(account.accountId, id)
+      : null;
+    if (!cached || !this.current(generation) || selection !== this.selection)
+      return false;
+    this.entries.set([...cached.entries]);
+    this.offlineSince.set(cached.savedAt);
+    this.message.set('');
+    return true;
   }
   private async loadEntries(id: string): Promise<void> {
     if (!this.account()) return;
@@ -623,28 +816,44 @@ export class SessionState {
     if (this.selected() !== id) this.entries.set([]);
     this.selected.set(id);
     this.message.set('Einträge werden geladen …');
+    const account = this.account();
     try {
+      // Unconfirmed offline view or no network at all: read the cache only.
+      if (this.offlineUnconfirmed() || navigator.onLine === false)
+        throw new NetworkFailure('offline');
       const page = await this.api.entries(id);
       if (!this.current(generation) || selection !== this.selection) return;
-      if (!isStreamEntriesResponse(page)) throw new Error('Invalid entry page');
-      const byId = new Map(page.entries.map((entry) => [entry.entryId, entry]));
-      if (
-        page.order.length !== page.entries.length ||
-        new Set(page.order).size !== page.order.length ||
-        page.order.some((entryId) => !byId.has(entryId)) ||
-        page.entries.some((entry) => entry.streamId !== id)
-      )
-        throw new Error('Invalid entry page');
-      this.entries.set(page.order.map((entryId) => byId.get(entryId)!));
+      const entries = this.validEntries(page, id);
+      this.entries.set(entries);
       this.precondition = page.precondition;
+      // Fresh entries alone are not enough while the list is the cached copy.
+      if (!this.streamsFromCache) this.offlineSince.set(null);
+      else void this.refreshStreams(generation);
       this.ready.set(true);
       this.message.set('');
+      if (account) void this.cache.saveEntries(account.accountId, id, entries);
     } catch (error) {
       if (!this.current(generation) || selection !== this.selection) return;
       if (error instanceof ApiFailure && error.status === 401) {
         this.clear();
         this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
-      } else this.message.set('Einträge konnten nicht geladen werden.');
+        return;
+      }
+      if (error instanceof ApiFailure && error.status === 403) {
+        // No access any more: never keep showing its (cached) entries.
+        if (account) void this.cache.removeStream(account.accountId, id);
+        this.entries.set([]);
+        // A cached list stays marked until a fresh list replaces it.
+        if (this.streamsFromCache) void this.refreshStreams(generation);
+        else this.offlineSince.set(null);
+      }
+      if (
+        isUnreachable(error) &&
+        (await this.showCachedEntries(generation, selection, id))
+      )
+        return;
+      if (!this.current(generation) || selection !== this.selection) return;
+      this.message.set('Einträge konnten nicht geladen werden.');
     }
   }
   async logout(): Promise<void> {
@@ -656,6 +865,8 @@ export class SessionState {
       return;
     }
     this.clear();
+    // ADR-24: local data goes immediately, whatever the server answers.
+    void this.cache.wipe();
     this.persistLock(true);
     this.announce();
     const generation = this.generation;
