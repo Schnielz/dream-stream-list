@@ -97,6 +97,8 @@ export class SessionState {
   private invalidateOtherTab(): void {
     this.epoch = localStorage.getItem('dream-stream-session-change');
     this.clear();
+    // Logout or another login elsewhere: a kept entry must not come back.
+    this.stashedDraft = null;
     this.busy.set(false);
     this.locked.set(localStorage.getItem(this.lockKey) !== null);
     this.message.set(
@@ -422,8 +424,7 @@ export class SessionState {
         [400, 401, 403, 409, 413].includes(error.status)
       ) {
         if (error.status === 401) {
-          this.clear();
-          this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
+          this.expireSession();
           return;
         }
         this.needsReview.set(true);
@@ -529,6 +530,52 @@ export class SessionState {
     }
   }
 
+  /**
+   * A new entry typed before the session expired; offered again after the
+   * next login with the same account in the same stream (not across logout).
+   */
+  private stashedDraft: {
+    accountId: string;
+    streamId: string;
+    draft: Extract<OnlineCommand, { kind: 'create' }>;
+  } | null = null;
+  /** 401: back to the login form without losing the typed new entry. */
+  private expireSession(): void {
+    const account = this.account();
+    const draft = this.draft();
+    const stream = this.selected();
+    const waiting = this.outbox.count() > 0;
+    this.clear();
+    if (
+      account &&
+      stream &&
+      draft?.kind === 'create' &&
+      draft.content.text.trim()
+    )
+      this.stashedDraft = {
+        accountId: account.accountId,
+        streamId: stream,
+        draft,
+      };
+    this.message.set(
+      waiting || this.stashedDraft
+        ? 'Sitzung abgelaufen. Bitte neu anmelden – Entwurf und wartende Änderungen bleiben erhalten.'
+        : 'Sitzung abgelaufen. Bitte erneut anmelden.',
+    );
+  }
+  /** Puts a stashed new entry back once its stream is shown again. */
+  private restoreStashedDraft(streamId: string): void {
+    const stash = this.stashedDraft;
+    if (!stash) return;
+    if (this.account()?.accountId !== stash.accountId) {
+      this.stashedDraft = null;
+      return;
+    }
+    if (stash.streamId !== streamId || this.draft() || this.actionDraft())
+      return;
+    this.stashedDraft = null;
+    this.draft.set(stash.draft);
+  }
   private clear(): void {
     this.stopAuthWarning();
     this.generation++;
@@ -635,10 +682,7 @@ export class SessionState {
       // is sent after the next login with the same account.
       onUnauthorized: () => {
         if (!this.current(generation)) return;
-        this.clear();
-        this.message.set(
-          'Sitzung abgelaufen. Bitte neu anmelden – wartende Änderungen bleiben erhalten.',
-        );
+        this.expireSession();
       },
     });
   }
@@ -799,8 +843,7 @@ export class SessionState {
       const result = await this.api.streams();
       if (!this.current(generation) || this.locked()) return;
       if (Date.parse(account.sessionExpiresAt) <= Date.now()) {
-        this.clear();
-        this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
+        this.expireSession();
         return;
       }
       this.setConfirmedStreams(result.streams);
@@ -1026,11 +1069,11 @@ export class SessionState {
       this.message.set('');
       if (account) void this.cache.saveEntries(account.accountId, id, entries);
       this.outbox.streamRead(id);
+      this.restoreStashedDraft(id);
     } catch (error) {
       if (!this.current(generation) || selection !== this.selection) return;
       if (error instanceof ApiFailure && error.status === 401) {
-        this.clear();
-        this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
+        this.expireSession();
         return;
       }
       if (error instanceof ApiFailure && error.status === 403) {
@@ -1059,6 +1102,7 @@ export class SessionState {
       return;
     }
     this.clear();
+    this.stashedDraft = null;
     // ADR-24: local data goes immediately, whatever the server answers.
     if (!keepLocal) void this.cache.wipe();
     this.persistLock(true);

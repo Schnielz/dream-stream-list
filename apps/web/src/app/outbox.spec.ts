@@ -615,7 +615,8 @@ describe('outbox sender (ADR-24 phase 2)', () => {
   });
 });
 
-describe('session with queue (ADR-24 phase 2)', () => {
+// The first SessionState test of a cold run also pays for lazy imports.
+describe('session with queue (ADR-24 phase 2)', { timeout: 20_000 }, () => {
   async function session(server = new FakeServer()) {
     const cache = new FakeQueueCache();
     TestBed.resetTestingModule();
@@ -722,6 +723,47 @@ describe('session with queue (ADR-24 phase 2)', () => {
       text: 'Milch',
       checked: true,
     });
+  });
+
+  it('keeps a typed new entry across an expired session (401) for the same account', async () => {
+    const server = new FakeServer();
+    const { state } = await session(server);
+    server.failNextPost = new ApiFailure(401);
+    state.beginCreate('item');
+    state.setDraftText('Nicht verlieren');
+    await state.saveDraft();
+    expect(state.account()).toBeNull();
+    expect(state.message()).toContain('Entwurf');
+    await state.restore();
+    await vi.waitFor(() => expect(state.ready()).toBe(true));
+    expect(state.draft()).toMatchObject({
+      kind: 'create',
+      content: { text: 'Nicht verlieren' },
+    });
+    expect(server.entries).toHaveLength(0);
+  });
+
+  it('never shows a kept entry to another account', async () => {
+    const server = new FakeServer();
+    const { state } = await session(server);
+    server.failNextPost = new ApiFailure(401);
+    state.beginCreate('item');
+    state.setDraftText('Privat');
+    await state.saveDraft();
+    expect(state.account()).toBeNull();
+    const api = TestBed.inject(ReadApi) as unknown as {
+      session: ReturnType<typeof vi.fn>;
+    };
+    api.session.mockResolvedValueOnce({
+      accountId: 'b',
+      defaultStreamId: 's',
+      authenticationGeneration: '1',
+      sessionExpiresAt: '2999-01-01T00:00:00Z',
+    });
+    await state.restore();
+    await vi.waitFor(() => expect(state.account()?.accountId).toBe('b'));
+    await vi.waitFor(() => expect(state.ready()).toBe(true));
+    expect(state.draft()).toBeNull();
   });
 
   it('queues a checkbox change offline and applies it on reconnect', async () => {

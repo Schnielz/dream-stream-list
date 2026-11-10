@@ -410,8 +410,11 @@ export class StreamEditor {
     if (!(event.target instanceof HTMLTextAreaElement)) return;
     if (!this.state.draft()) {
       if (this.composerBlocked()) {
-        // Never keep text the app did not take as a draft (#134).
-        event.target.value = '';
+        // Never keep text the app did not take as a draft (#134). Not during
+        // an IME composition (Gboard): clearing would break it; the field is
+        // read-only in this state, so a composition cannot start anyway.
+        if (!(event instanceof InputEvent && event.isComposing))
+          event.target.value = '';
         return;
       }
       this.state.beginCreate(this.emptyComposerType());
