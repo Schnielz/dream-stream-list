@@ -472,6 +472,7 @@
     <button
       type="button"
       class="composer-add"
+      (mousedown)="$event.preventDefault()"
       [attr.aria-label]="composerType() === 'heading' ? 'Überschrift hinzufügen' : 'Eintrag hinzufügen'"
       [disabled]="!state.draft() || state.saving() || !!state.uncertain() || state.needsReview() || !composerReady() || !state.draft()?.content?.text?.trim() || (composerType() === 'heading' && (state.draft()?.content?.text?.length ?? 0) > 200)"
       (click)="state.saveDraft()"

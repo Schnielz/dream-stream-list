@@ -97,7 +97,7 @@ test('search hit navigation uses compact arrow buttons', async ({ page }) => {
   for (const name of ['Vorheriger Treffer', 'Nächster Treffer']) {
     const button = page.getByRole('button', { name });
     await expect(button.locator('svg')).toBeVisible();
-    expect((await button.boundingBox())!.width).toBeLessThanOrEqual(40);
+    expect((await button.boundingBox())!.width).toBeLessThanOrEqual(30);
   }
 });
 

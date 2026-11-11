@@ -467,9 +467,10 @@ dialog::backdrop {
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  min-width: 36px;
+  width: 28px;
+  min-width: 28px;
   min-height: 36px;
+  border-radius: 8px;
   padding: 0;
   color: var(--muted);
 }
