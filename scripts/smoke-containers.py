@@ -21,7 +21,10 @@ def docker(*args):
 
 
 def wait_healthy(container):
-    for _ in range(60):
+    # HEALTHCHECK runs every 30 s without a start period. A slow first probe on
+    # the shared Pi runner (ADR-26) must not exhaust the wait before the
+    # second and third probes; unhealthy still fails immediately.
+    for _ in range(100):
         status = docker("inspect", "-f", "{{.State.Health.Status}}", container)
         if status == "healthy":
             return

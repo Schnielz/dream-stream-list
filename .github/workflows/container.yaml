@@ -20,8 +20,16 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: ubuntu-24.04
+    # ADR-26: the repository variable DSL_RUNNER (JSON label list) moves the job
+    # to the self-hosted Pi runner; unset means GitHub-hosted. Fork pull
+    # requests never reach the self-hosted runner.
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.DSL_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
     steps:
+      # Chromium's singleton socket must stay below the 108-byte Unix socket
+      # limit; the repository-local ./.t fallback is too deep on the Pi runner.
+      - name: Use the short runner temp directory
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -32,7 +40,13 @@ jobs:
           npm install --global npm@11.20.0
           npm ci --ignore-scripts
           npm rebuild better-sqlite3 argon2 --ignore-scripts=false
-          npx playwright install --with-deps chromium
+          # Self-hosted runners get the system libraries once at installation
+          # (ops/runner/install-pi-runner.sh) and run without sudo.
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install chromium
+          fi
           echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
       - run: npm run check
       # The real-E2E failure capture needs Angular's development debug API.
@@ -93,10 +107,12 @@ jobs:
       - run: python3 -m unittest discover -s scripts -p test_bootstrap.py
       - run: python3 -m unittest discover -s scripts -p test_release_guard.py
       - run: python3 -m unittest discover -s scripts -p test_shadow_guard.py
+      - run: python3 -m unittest discover -s scripts -p test_runner.py
 
   build-arm64:
     needs: validate
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.DSL_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
     permissions:
       contents: read
       pull-requests: read
@@ -125,7 +141,8 @@ jobs:
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "ARM64 image build: $build"
-      - if: steps.scope.outputs.build == 'true'
+      # Emulation only on x86 runners; the Pi builds ARM64 natively.
+      - if: steps.scope.outputs.build == 'true' && runner.arch != 'ARM64'
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - if: steps.scope.outputs.build == 'true'
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -156,12 +173,12 @@ jobs:
       - name: Validate Compose model and hardened image runtime
         if: steps.scope.outputs.build == 'true'
         run: |
-          python3 scripts/update-deployment-compose.py ops/compose.production.yaml /tmp/compose.ci.yaml \
+          python3 scripts/update-deployment-compose.py ops/compose.production.yaml "$RUNNER_TEMP/compose.ci.yaml" \
             "sha256:$(printf 'a%.0s' {1..64})" "sha256:$(printf 'b%.0s' {1..64})"
           # Synthetic CI inputs, never target discovery or deployed digests.
           DREAM_STREAM_HTTPS_UPSTREAM_BIND=127.0.0.1 DREAM_STREAM_HTTPS_UPSTREAM_PORT=18080 \
             DREAM_STREAM_APPLICATION_ORIGIN=https://ci.invalid DREAM_STREAM_SQLITE_VOLUME=dsl-ci-data \
-            docker compose -f /tmp/compose.ci.yaml config --quiet
+            docker compose -f "$RUNNER_TEMP/compose.ci.yaml" config --quiet
           python3 scripts/smoke-containers.py
 
   publish:
@@ -169,7 +186,8 @@ jobs:
     # digest pair to Portainer's existing deploy branch.
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Schnielz/dream-stream-list' && github.ref == 'refs/heads/main'
     needs: [validate, build-arm64]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.DSL_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 60
     permissions:
       contents: write
       packages: write
@@ -182,7 +200,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Release preflight
         run: bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - if: runner.arch != 'ARM64'
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
