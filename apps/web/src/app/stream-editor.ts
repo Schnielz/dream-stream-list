@@ -23,7 +23,7 @@ import { entryLinks, type EntryLink } from './links';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, NgTemplateOutlet, LinkPreviewCard],
   templateUrl: './stream-editor.html',
-  styleUrl: './stream-editor.css',
+  styleUrls: ['./stream-editor.css', './stream-editor-form.css'],
   host: {
     '(document:keydown)': 'shortcut($event)',
     '(document:pointerdown)': 'outsideMenu($event)',
@@ -178,8 +178,8 @@ export class StreamEditor {
   );
   /**
    * Composer states that really forbid typing. Saving and reloading are
-   * transient: the field turns read-only instead of disabled so it keeps
-   * focus and the phone keyboard stays open when an entry is sent.
+   * transient: the field stays enabled (typing is refused in
+   * composerBeforeInput) so it keeps focus and the phone keyboard stays open.
    */
   protected readonly composerDisabled = computed(() =>
     this.state.draft()
@@ -435,7 +435,7 @@ export class StreamEditor {
       if (this.composerBlocked()) {
         // Never keep text the app did not take as a draft (#134). Not during
         // an IME composition (Gboard): clearing would break it; the field is
-        // read-only in this state, so a composition cannot start anyway.
+        // reset when the composition ends (composerCompositionEnd).
         if (!(event instanceof InputEvent && event.isComposing))
           event.target.value = '';
         return;
@@ -461,6 +461,29 @@ export class StreamEditor {
         () => this.composerPreviewHref.set(first),
         2_000,
       );
+  }
+  /**
+   * Refuses typing while a save runs instead of making the field read-only:
+   * toggling readOnly on a focused field closes the phone keyboard, which
+   * made the view jump after every new entry (Nils, 11.11.2026).
+   */
+  protected composerBeforeInput(event: InputEvent): void {
+    const refused = this.state.draft()
+      ? this.state.saving() || !!this.state.uncertain()
+      : this.composerBlocked();
+    if (refused && event.cancelable) event.preventDefault();
+  }
+  /**
+   * IME text (Gboard) cannot be refused in beforeinput. When a composition
+   * ends while input is refused, put the field back to what the app holds.
+   */
+  protected composerCompositionEnd(event: CompositionEvent): void {
+    if (!(event.target instanceof HTMLTextAreaElement)) return;
+    const draft = this.state.draft();
+    const refused = draft
+      ? this.state.saving() || !!this.state.uncertain()
+      : this.composerBlocked();
+    if (refused) event.target.value = draft?.content.text ?? '';
   }
   protected toggleComposerMode(): void {
     if (!this.state.draft()) {
@@ -523,8 +546,11 @@ export class StreamEditor {
       this.suppressClick = false;
       return;
     }
+    // Selecting text (desktop) must not open the editor.
+    if (!this.selecting() && document.getSelection()?.toString()) return;
     if (this.selecting()) this.selectEntry(entry.entryId);
-    else if (entry.type === 'item') this.beginEdit(entry);
+    // Tapping a heading edits it too (Nils, 11.11.2026).
+    else this.beginEdit(entry);
   }
   protected press(event: PointerEvent, id: string): void {
     this.cancelPress();

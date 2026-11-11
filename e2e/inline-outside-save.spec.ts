@@ -173,7 +173,8 @@ test('tab within edit form does not save; focus leaving it does', async ({
     button.textContent = 'Focus destination';
     document.querySelector('.inline-edit')!.after(button);
   });
-  await page.getByRole('button', { name: 'Änderung verwerfen' }).focus();
+  // Save is the last control in the form (right-aligned since 11.11.).
+  await page.getByRole('button', { name: 'Speichern', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect.poll(() => writes).toBe(1);
   await expect(page.getByTestId('write-status')).toHaveText(

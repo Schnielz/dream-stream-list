@@ -54,17 +54,23 @@
   >
   <button
     type="button"
+    class="hit-nav"
+    aria-label="Vorheriger Treffer"
+    title="Vorheriger Treffer"
     [disabled]="!results().hits.length"
     (click)="navigateHit(-1)"
   >
-    Vorheriger Treffer
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
   </button>
   <button
     type="button"
+    class="hit-nav"
+    aria-label="Nächster Treffer"
+    title="Nächster Treffer"
     [disabled]="!results().hits.length"
     (click)="navigateHit(1)"
   >
-    Nächster Treffer
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
   </button>
 </div>
 }
@@ -98,7 +104,10 @@
 >
   Aktuellen Stand geprüft – Entwurf erneut bearbeiten
 </button>
-} @if (state.actionDraft(); as action) {
+} @if (state.actionDraft(); as action) { @if (!state.saving()) {
+<!-- Hidden while the reorder/delete is being saved, so a normal drop does
+     not flash it (Nils, 11.11.2026); shown when it stays unconfirmed
+     (failed, unclear, offline) so it can be saved or discarded. -->
 <section class="notice" aria-label="Unbestätigte Aktion">
   <h3>
     {{ action.kind === 'reorder' ? 'Gewünschte Reihenfolge (unbestätigt)' : 'Zum
@@ -123,7 +132,7 @@
     Aktion verwerfen
   </button>
 </section>
-} @if (selecting()) {
+} } @if (selecting()) {
 <div class="selection-bar" aria-label="Auswahl">
   <strong>{{ selection().size }} ausgewählt</strong>
   <button type="button" (click)="exitSelection()">Auswahl beenden</button>
@@ -452,11 +461,12 @@
       [placeholder]="composerType() === 'heading' ? 'Wie heißt die Überschrift?' : 'Was kommt als Nächstes?'"
       rows="1"
       [disabled]="composerDisabled()"
-      [readOnly]="composerBusy() || (!state.draft() && composerBlocked())"
       [attr.aria-busy]="composerBusy() ? 'true' : null"
       [maxLength]="composerType() === 'heading' ? 200 : 2000"
       [value]="state.draft()?.content?.text ?? ''"
+      (beforeinput)="composerBeforeInput($event)"
       (input)="composerInput($event)"
+      (compositionend)="composerCompositionEnd($event)"
       (keydown)="editKey($event)"
     ></textarea>
     <button
@@ -511,8 +521,11 @@
     (focusout)="editFocusOut($event)"
     (submit)="$event.preventDefault(); state.saveDraft()"
   >
-    <h3>Eintrag bearbeiten</h3>
-    <label
+    <h3>
+      {{ draft.type === 'heading' ? 'Überschrift bearbeiten' : 'Eintrag
+      bearbeiten' }}
+    </h3>
+    <label class="edit-text"
       >Text bearbeiten
       <textarea
         #editor
@@ -525,7 +538,7 @@
       ></textarea>
     </label>
     @if (draft.type === 'item') {
-    <label
+    <label class="edit-check"
       ><input
         type="checkbox"
         [disabled]="state.saving() || !!state.uncertain()"
@@ -534,21 +547,26 @@
       />Erledigt</label
     >
     } @else {
-    <p>Visuelle Überschrift, einzeilig und ohne Hierarchie.</p>
+    <p class="edit-hint">
+      Visuelle Überschrift, einzeilig und ohne Hierarchie.
+    </p>
     }
-    <button
-      type="submit"
-      [disabled]="state.saving() || !!state.uncertain() || state.needsReview() || !state.ready() || !draft.content.text.trim()"
-    >
-      Speichern
-    </button>
-    <button
-      type="button"
-      [disabled]="state.saving() || !!state.uncertain()"
-      (click)="state.discardDraft()"
-    >
-      Änderung verwerfen
-    </button>
+    <div class="edit-actions">
+      <button
+        type="button"
+        [disabled]="state.saving() || !!state.uncertain()"
+        (click)="state.discardDraft()"
+      >
+        Änderung verwerfen
+      </button>
+      <button
+        type="submit"
+        class="primary"
+        [disabled]="state.saving() || !!state.uncertain() || state.needsReview() || !state.ready() || !draft.content.text.trim()"
+      >
+        Speichern
+      </button>
+    </div>
   </form>
   }
 </ng-template>

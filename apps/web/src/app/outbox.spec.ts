@@ -255,6 +255,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Session tests share the CPU with the API suite in `npm run check`. */
+const LOADED = { timeout: 10_000 };
+
 describe('outbox sender (ADR-24 phase 2)', () => {
   it('rebases every queued creation on a fresh token, in capture order', async () => {
     const { outbox, server, cache } = await attached();
@@ -470,7 +473,7 @@ describe('outbox sender (ADR-24 phase 2)', () => {
     expect(outbox.stopReason()).toBe('offline');
     server.entriesFail = null;
     await vi.advanceTimersByTimeAsync(30_000);
-    await vi.waitFor(() => expect(server.entries).toHaveLength(1));
+    await vi.waitFor(() => expect(server.entries).toHaveLength(1), LOADED);
   });
 
   it('does not send an item that was discarded right before sending', async () => {
@@ -556,7 +559,7 @@ describe('outbox sender (ADR-24 phase 2)', () => {
       },
     });
     await vi.advanceTimersByTimeAsync(5_000);
-    await vi.waitFor(() => expect(server.entries).toHaveLength(1));
+    await vi.waitFor(() => expect(server.entries).toHaveLength(1), LOADED);
   });
 
   it('reports 401 once and does not retry on its own', async () => {
@@ -647,9 +650,7 @@ describe('session with queue (ADR-24 phase 2)', { timeout: 20_000 }, () => {
     const state = TestBed.inject(SessionState);
     await state.restore();
     // Under load the first stream read can finish after restore() returns.
-    await vi.waitFor(() => expect(state.ready()).toBe(true), {
-      timeout: 5_000,
-    });
+    await vi.waitFor(() => expect(state.ready()).toBe(true), LOADED);
     return { state, cache, server };
   }
   const goOffline = (state: SessionState) => {
@@ -698,7 +699,7 @@ describe('session with queue (ADR-24 phase 2)', { timeout: 20_000 }, () => {
     await state.saveDraft();
     expect(state.uncertain()).toBeNull();
     expect(state.draft()).toBeNull();
-    await vi.waitFor(() => expect(state.outbox.count()).toBe(0));
+    await vi.waitFor(() => expect(state.outbox.count()).toBe(0), LOADED);
     expect(server.api.resolveMutation).toHaveBeenCalled();
     expect(
       server.entries.filter((e) => e.content.text === 'Brot'),
@@ -716,7 +717,7 @@ describe('session with queue (ADR-24 phase 2)', { timeout: 20_000 }, () => {
     });
     await state.toggle(state.entries()[0]!);
     expect(state.uncertain()).toBeNull();
-    await vi.waitFor(() => expect(state.outbox.count()).toBe(0));
+    await vi.waitFor(() => expect(state.outbox.count()).toBe(0), LOADED);
     expect(server.api.resolveMutation).toHaveBeenCalled();
     expect(server.posts).toHaveLength(1);
     expect(server.entries[0]?.content).toEqual({
@@ -735,7 +736,7 @@ describe('session with queue (ADR-24 phase 2)', { timeout: 20_000 }, () => {
     expect(state.account()).toBeNull();
     expect(state.message()).toContain('Entwurf');
     await state.restore();
-    await vi.waitFor(() => expect(state.ready()).toBe(true));
+    await vi.waitFor(() => expect(state.ready()).toBe(true), LOADED);
     expect(state.draft()).toMatchObject({
       kind: 'create',
       content: { text: 'Nicht verlieren' },
@@ -761,8 +762,11 @@ describe('session with queue (ADR-24 phase 2)', { timeout: 20_000 }, () => {
       sessionExpiresAt: '2999-01-01T00:00:00Z',
     });
     await state.restore();
-    await vi.waitFor(() => expect(state.account()?.accountId).toBe('b'));
-    await vi.waitFor(() => expect(state.ready()).toBe(true));
+    await vi.waitFor(
+      () => expect(state.account()?.accountId).toBe('b'),
+      LOADED,
+    );
+    await vi.waitFor(() => expect(state.ready()).toBe(true), LOADED);
     expect(state.draft()).toBeNull();
   });
 

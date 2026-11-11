@@ -6,8 +6,9 @@
   min-height: 0;
 }
 .notice {
-  border-left: 0.25rem solid currentColor;
   padding: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--surface);
   margin-block: 0.75rem;
 }
 .stream-scroll {
@@ -462,9 +463,24 @@ dialog::backdrop {
   font-size: 13px;
   color: var(--ink);
 }
-.search-bar button {
-  font-size: 12px;
-  padding: 0 4px;
+.search-bar .hit-nav {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  color: var(--muted);
+}
+.hit-nav svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .search-bar:focus-within {
   border-color: var(--accent);
@@ -504,7 +520,8 @@ dialog::backdrop {
   /* Grows with the text instead of showing a resize grip (Mock V3). */
   field-sizing: content;
   resize: none;
-  padding: 12px 0;
+  /* Placeholder/text sit optically centred (2 px lower, Nils 11.11.). */
+  padding: 14px 0 10px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -648,30 +665,6 @@ dialog::backdrop {
   align-items: center;
   gap: 6px;
   margin-bottom: 4px;
-}
-/* #126: URLs read short in the text; the full target sits in a link chip. */
-.link-text {
-  color: var(--accent);
-  /* A compact URL breaks as a whole, never in the middle of an id. */
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-}
-li.done .link-text {
-  color: inherit;
-}
-.entry-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  padding-bottom: 6px;
-}
-.heading-content .entry-links {
-  padding-bottom: 0;
-  margin-left: 8px;
 }
 .entry-preview {
   margin: -2px 0 8px;

@@ -1,0 +1,42 @@
+/* Inline edit form (Nils, 11.11.2026): framed, label above field, actions right. */
+form.inline-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 2px 0 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+form.inline-edit h3 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.edit-text {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.edit-text textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  font-size: 15px;
+}
+.edit-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.edit-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}

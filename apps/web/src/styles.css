@@ -176,3 +176,28 @@ input[type='checkbox'] {
 .entry-link-arrow {
   margin-left: 4px;
 }
+
+/* #126: URLs read short in the text; the full target sits in a link chip. */
+.link-text {
+  color: var(--accent);
+  /* A compact URL breaks as a whole, never in the middle of an id. */
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+li.done .link-text {
+  color: inherit;
+}
+.entry-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-bottom: 6px;
+}
+.heading-content .entry-links {
+  padding-bottom: 0;
+  margin-left: 8px;
+}
