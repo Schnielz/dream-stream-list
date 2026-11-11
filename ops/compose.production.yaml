@@ -30,7 +30,8 @@ services:
   # One Fastify writer. Never scale this service or share the volume with
   # another running stack/writer; SQLite WAL requires local filesystem semantics.
   api:
-    image: ghcr.io/schnielz/dream-stream-list-api@__API_IMAGE_DIGEST__
+    # Anchor: the preview service runs the same reviewed image (ADR-25).
+    image: &api-image ghcr.io/schnielz/dream-stream-list-api@__API_IMAGE_DIGEST__
     platform: linux/arm64
     user: '1000:1000'
     environment:
@@ -38,6 +39,7 @@ services:
       DREAM_STREAM_HOST: 0.0.0.0
       DREAM_STREAM_PORT: '3000'
       DREAM_STREAM_DATABASE_PATH: /data/dream-stream.sqlite
+      DREAM_STREAM_LINK_PREVIEW_ORIGIN: http://preview:3001
     volumes:
       - type: volume
         source: sqlite-data
@@ -57,11 +59,45 @@ services:
       driver: json-file
       options: { max-size: '10m', max-file: '3' }
 
+  # ADR-25 link previews: the only service with internet egress. No volume,
+  # no database, no secrets; reachable only by the API on the internal net.
+  # Private, Docker, Tailscale and LAN targets are refused in code.
+  preview:
+    image: *api-image
+    platform: linux/arm64
+    user: '1000:1000'
+    command: ['node', 'apps/api/dist/preview-server.js']
+    environment:
+      DREAM_STREAM_PREVIEW_PORT: '3001'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+    networks: [application, egress]
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m,uid=1000,gid=1000,mode=1777
+    restart: unless-stopped
+    cpus: 0.50
+    mem_limit: 160m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '3' }
+
 networks:
   application:
     internal: true
   # Only nginx joins this bridge so Docker can publish its private host port.
   edge: {}
+  # Outbound internet for the preview service only.
+  egress: {}
 
 volumes:
   sqlite-data:

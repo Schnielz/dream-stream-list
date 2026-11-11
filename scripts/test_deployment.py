@@ -25,10 +25,11 @@ class DeploymentTests(unittest.TestCase):
 
     def test_missing_duplicate_lookalike_and_mutable_tags_fail_closed(self):
         for service, image in updater.IMAGES.items():
-            line = next(line for line in self.source.splitlines() if "image: " + image + "@" in line)
+            line = next(line for line in self.source.splitlines() if image + "@" in line and "image: " in line)
             for invalid in (self.source.replace(line, ""), self.source + "\n" + line,
                             self.source.replace(image + "@", image.replace("ghcr.io", "ghcrXio") + "@"),
-                            self.source.replace(line, "    image: " + image + ":stable")):
+                            self.source.replace(line, "    image: " + image + ":stable"),
+                            self.source.replace(image + "@", "&bad anchor " + image + "@")):
                 with self.subTest(service=service, invalid=invalid):
                     with self.assertRaises(ValueError):
                         updater.replace_image_digests(invalid, WEB, API)
@@ -124,6 +125,7 @@ class DeploymentTests(unittest.TestCase):
         # An internal-only endpoint does not exercise the intended host-port path.
         web, api = self.source.split('\n  api:\n', 1)
         api, networks = api.split('\nnetworks:\n', 1)
+        api, preview = api.split('\n  preview:\n', 1)
         self.assertIn('networks: [application, edge]', web)
         self.assertIn('networks: [application]', api)
         self.assertNotIn('ports:', api)
@@ -131,6 +133,22 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('  edge:', networks)
         edge = networks.split('  edge:', 1)[1].split('\nvolumes:', 1)[0]
         self.assertNotIn('internal: true', edge)
+
+    def test_only_preview_has_internet_egress_and_no_data(self):
+        # ADR-25: the API stays internal; only the stateless preview service
+        # joins the egress bridge, without ports, volumes or secrets.
+        body = self.source.split('\n  preview:\n', 1)[1].split('\nnetworks:\n', 1)[0]
+        networks = self.source.split('\nnetworks:\n', 1)[1]
+        self.assertIn('networks: [application, egress]', body)
+        for forbidden in ('ports:', 'volumes:', 'DATABASE', 'ORIGIN', 'edge'):
+            self.assertNotIn(forbidden, body)
+        self.assertIn('image: *api-image', body)
+        self.assertIn('read_only: true', body)
+        self.assertIn('cap_drop: [ALL]', body)
+        egress = networks.split('  egress:', 1)[1].split('\nvolumes:', 1)[0]
+        self.assertNotIn('internal: true', egress)
+        self.assertEqual(self.source.count('egress'), 3)
+        self.assertIn('DREAM_STREAM_LINK_PREVIEW_ORIGIN: http://preview:3001', self.source)
 
     def test_publish_queue_preserves_latest_when_builds_finish_out_of_order(self):
         workflow = (ROOT / ".github/workflows/container.yaml").read_text()

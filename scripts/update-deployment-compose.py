@@ -20,7 +20,9 @@ def replace_image_digests(compose, web_digest, api_digest):
     for service, digest in zip(IMAGES, (web_digest, api_digest)):
         # Anchored exact repository (dots escaped), digest or one source token.
         pattern = re.compile(
-            r"^([ \t]+image:[ \t]+" + re.escape(IMAGES[service])
+            # Optional YAML anchor: the preview service reuses the API image
+            # by alias (ADR-25), so each repository still appears exactly once.
+            r"^([ \t]+image:[ \t]+(?:&[a-z][a-z0-9-]*[ \t]+)?" + re.escape(IMAGES[service])
             + r"@)(?:sha256:[0-9a-f]{64}|__" + service.upper()
             + r"_IMAGE_DIGEST__)([ \t]*(?:#.*)?)$", re.MULTILINE
         )
