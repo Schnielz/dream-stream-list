@@ -45,6 +45,10 @@ import {
   normalizeApplicationOrigin,
 } from './auth/security.js';
 import { StandardStreamProtectedError, type Storage } from './storage/index.js';
+import {
+  PreviewUnavailable,
+  type LinkPreviewBackend,
+} from './link-preview/backend.js';
 
 export interface BuildAppOptions {
   readonly storage: Storage;
@@ -57,7 +61,12 @@ export interface BuildAppOptions {
   readonly loginAttemptWindowMilliseconds?: number;
   readonly loginAttemptClock?: LoginAttemptClock;
   readonly trustedProxyAddresses?: readonly string[];
+  /** ADR-25 preview container; without it previews answer 503. */
+  readonly linkPreview?: LinkPreviewBackend;
 }
+
+/** Previews per account and minute; a stream full of links stays well below. */
+const PREVIEW_LIMIT = 120;
 
 const registerRoute = getRoute('auth.register');
 const loginRoute = getRoute('auth.login');
@@ -482,6 +491,99 @@ export function buildApp(options: BuildAppOptions) {
         request.params.streamId,
         request.body.operationId,
       );
+    },
+  );
+
+  const previewRoute = getRoute('links.preview');
+  const previewUse = new Map<string, { window: number; count: number }>();
+  const previewAccount = (token: string | undefined): string => {
+    const identity = token
+      ? options.storage.readSessionIdentity(
+          hashSessionToken(token),
+          sessionClock.now().toISOString(),
+        )
+      : undefined;
+    if (!identity) throw new OnlineAccessError(401);
+    return identity.accountId;
+  };
+  const unavailable = {
+    error: { code: 'UNAVAILABLE', message: 'Link preview is unavailable.' },
+  };
+  app.post<{ Body: { url: string } }>(
+    previewRoute.path,
+    {
+      schema: {
+        body: previewRoute.requestSchema,
+        response: { 200: previewRoute.responseSchema },
+      },
+    },
+    async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      assertCsrfToken(
+        request.cookies[CSRF_COOKIE_NAME],
+        request.headers['x-dream-stream-csrf'],
+      );
+      const accountId = previewAccount(request.cookies[SESSION_COOKIE_NAME]);
+      const minute = Math.floor(sessionClock.now().getTime() / 60_000);
+      const use = previewUse.get(accountId);
+      const count = use?.window === minute ? use.count + 1 : 1;
+      previewUse.set(accountId, { window: minute, count });
+      if (count > PREVIEW_LIMIT) throw new RateLimitedError();
+      if (!options.linkPreview) return reply.code(503).send(unavailable);
+      try {
+        const preview = await options.linkPreview.preview(request.body.url);
+        if (!preview)
+          return reply.code(422).send({
+            error: { code: 'INVALID_REQUEST', message: 'Not previewable.' },
+          });
+        return reply.send(preview);
+      } catch (error) {
+        if (error instanceof PreviewUnavailable)
+          return reply.code(503).send(unavailable);
+        throw error;
+      }
+    },
+  );
+
+  app.get<{ Params: { imageId: string } }>(
+    '/v1/link-preview/images/:imageId',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          properties: {
+            imageId: { type: 'string', pattern: '^[0-9a-f]{32}$' },
+          },
+          required: ['imageId'],
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      previewAccount(request.cookies[SESSION_COOKIE_NAME]);
+      if (!options.linkPreview) return reply.code(503).send(unavailable);
+      let image;
+      try {
+        image = await options.linkPreview.image(request.params.imageId);
+      } catch (error) {
+        if (error instanceof PreviewUnavailable)
+          return reply.code(503).send(unavailable);
+        throw error;
+      }
+      if (
+        !image ||
+        !/^image\/(png|jpeg|gif|webp|avif|x-icon)$/u.test(image.contentType)
+      )
+        return reply.code(404).send({
+          error: { code: 'NOT_FOUND', message: 'Image not found.' },
+        });
+      // Foreign bytes: never sniffed, never scripted, cached only privately.
+      return reply
+        .header('Content-Type', image.contentType)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Security-Policy', "default-src 'none'; sandbox")
+        .header('Cache-Control', 'private, max-age=604800, immutable')
+        .send(image.body);
     },
   );
 

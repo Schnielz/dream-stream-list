@@ -750,6 +750,7 @@ export type RouteId =
   | 'streams.entries'
   | 'streams.mutate'
   | 'streams.resolve'
+  | 'links.preview'
   | 'sync.push'
   | 'sync.pull';
 
@@ -762,6 +763,49 @@ export interface RouteContract<Id extends RouteId = RouteId> {
   readonly responseSchema: TSchema;
   readonly errorResponseSchema: typeof apiErrorSchema;
 }
+
+/** ADR-25: preview metadata for one http(s) URL, fetched by the Pi. */
+export const linkPreviewRequestSchema = withMetadata(
+  'link-preview-request',
+  Type.Object(
+    {
+      url: Type.String({
+        minLength: 8,
+        maxLength: 2048,
+        pattern: '^https?://',
+      }),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type LinkPreviewRequest = Static<typeof linkPreviewRequestSchema>;
+const nullableText = (maxLength: number) =>
+  Type.Union([Type.String({ maxLength }), Type.Null()]);
+export const linkPreviewResponseSchema = withMetadata(
+  'link-preview-response',
+  Type.Object(
+    {
+      url: Type.String({ maxLength: 2048 }),
+      title: nullableText(200),
+      description: nullableText(300),
+      siteName: nullableText(80),
+      image: Type.Union([
+        Type.Object(
+          {
+            id: Type.String({ pattern: '^[0-9a-f]{32}$' }),
+            kind: Type.Union([Type.Literal('photo'), Type.Literal('icon')]),
+            width: Type.Integer({ minimum: 0 }),
+            height: Type.Integer({ minimum: 0 }),
+          },
+          { additionalProperties: false },
+        ),
+        Type.Null(),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type LinkPreviewResponse = Static<typeof linkPreviewResponseSchema>;
 
 /**
  * This registry is a schema catalogue, not route registration. Each entry
@@ -895,6 +939,15 @@ export const routeContracts = [
       ),
     ),
     responseSchema: streamEntriesResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'links.preview',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/link-preview',
+    requestSchema: linkPreviewRequestSchema,
+    responseSchema: linkPreviewResponseSchema,
     errorResponseSchema: apiErrorSchema,
   },
   {
@@ -1061,6 +1114,22 @@ export const contractExamples = {
       orderRevision: '0',
       order: [],
       entries: [],
+    },
+  },
+  'links.preview': {
+    validRequest: { url: 'https://example.com/article' },
+    invalidRequest: { url: 'javascript:alert(1)' },
+    validResponse: {
+      url: 'https://example.com/article',
+      title: 'Example',
+      description: null,
+      siteName: 'Example',
+      image: {
+        id: '0123456789abcdef0123456789abcdef',
+        kind: 'photo',
+        width: 1200,
+        height: 630,
+      },
     },
   },
   'sync.push': {

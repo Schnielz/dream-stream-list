@@ -20,6 +20,7 @@ import {
 } from '@dream-stream/contracts';
 import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
 import { OfflineCache } from './offline-cache';
+import { LinkPreviews } from './link-previews';
 import { Outbox } from './outbox';
 
 /** Transport-level failure: no reachable server answer (offline, VPN off, timeout, 5xx). */
@@ -49,6 +50,7 @@ export class SessionState {
   private readonly api = inject(ReadApi);
   private readonly cache = inject(OfflineCache);
   readonly outbox = inject(Outbox);
+  private readonly linkPreviews = inject(LinkPreviews);
   private epoch = localStorage.getItem('dream-stream-session-change');
   constructor() {
     const onStorage = (event: StorageEvent) => {
@@ -577,6 +579,8 @@ export class SessionState {
     this.draft.set(stash.draft);
   }
   private clear(): void {
+    // Previews belong to the signed-in account's entries (ADR-25).
+    this.linkPreviews.clear();
     this.stopAuthWarning();
     this.generation++;
     this.restoring.set(false);

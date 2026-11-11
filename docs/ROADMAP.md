@@ -77,9 +77,9 @@ _Nach MVP · Geplant_ — Unabhängige spätere Features. Planung ist keine Impl
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
 | Fälligkeit & Uhrzeit | Geplant | Rechtsbündiges Badge; Icon mit Date-Time-Picker und direkte Tastatureingabe. | [#125](https://github.com/Schnielz/dream-stream-list/issues/125) |
-| Kurze Links & Vorschau | In Arbeit | Kurze Links umgesetzt (ADR-25 Teil 1); Webseitenvorschau wartet auf Nils’ Entscheidung. | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
+| Kurze Links & Vorschau | In Arbeit | Kurze Links ausgeliefert; Vorschau mit Bild im Code fertig, Betrieb wartet auf Freigabe des Vorschau-Containers. | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
 | Bilder mit Captions | Geplant | Bildeinträge und Bildunterschrift. | LATER-01 |
-| Darstellung & Hintergründe | Geplant | Heller/dunkler Modus und dezente Hintergrundbilder. | LATER-02/03 |
+| Darstellung & Hintergründe | Geplant | Dark Mode (von Nils gewünscht, #164) und dezente Hintergrundbilder. | [#164](https://github.com/Schnielz/dream-stream-list/issues/164) |
 | KI-Vorschläge & Erinnerungen | Geplant | Nur nach separaten Entscheidungen zu Schlüssel, Daten und Benachrichtigungen. | LATER-04/05 |
 | Geteilte Streams | Geplant | Sharing-Rechte sind ein späteres, separates Thema. VPN (LATER-08) ist durch ADR-23 vorgezogen, siehe Epic 04. | LATER-07 |
 

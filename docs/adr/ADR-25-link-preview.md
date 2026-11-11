@@ -1,6 +1,6 @@
 # ADR-25 – Kurze Links und Webseitenvorschau
 
-**Status:** Proposed (Teil 1 umgesetzt, Teil 2 wartet auf Nils' Entscheidung)  
+**Status:** Accepted (Nils, 11.11.2026); Teil 1 ausgeliefert (PR #163), Teil 2 Code fertig, Betrieb wartet auf die Compose-Freigabe (siehe Konsequenzen)  
 **Datum:** 2026-11-11  
 **Entscheidungsgrundlage:** Nils' Freigabe vom 11.11.2026 („Nächstes Feature: Links mit Vorschau“), [#126](https://github.com/Schnielz/dream-stream-list/issues/126), `docs/POST-MVP-FEATURES.md` LATER-10  
 **Supersedes / Superseded by:** –
@@ -19,16 +19,18 @@ LATER-10 verlangt kurze, lesbare URLs im Eintragstext und eine Vorschau ähnlich
 - Jeder Link einmal als Chip `host ↗` unter dem Text: echtes `<a>` mit `target="_blank"`, `rel="noopener noreferrer"`, `referrerpolicy="no-referrer"`, Accessible Name „Link öffnen: <volle URL>“. Der Chip öffnet nie den Editor.
 - Kein Netzabruf, keine Schemaänderung, offline unverändert nutzbar.
 
-### Teil 2 – Vorschau (Vorschlag, nicht umgesetzt)
+### Teil 2 – Vorschau (Entscheidung Nils, 11.11.2026)
 
-Empfehlung:
+Nils' Vorgaben: Der Pi ruft die verlinkte Seite auf. Die Vorschau erscheint sofort; beim Tippen (nicht beim Einfügen) erst nach 2 s Pause. Bilder nicht weglassen, sondern ein möglichst sinnvolles Vorschaubild zeigen.
 
-1. **Abruf nur durch die eigene API auf dem Pi**, nie durch einen externen Dienst. Der Browser schickt nur die URL (nicht den Eintragstext) an `POST /v1/link-preview`.
-2. **SSRF-Schutz:** nur `http/https`, Ports 80/443; DNS auflösen und private, Loopback-, Link-Local-, CGNAT-/Tailscale- (`100.64.0.0/10`), Multicast- und IPv6-ULA-Ziele ablehnen; Verbindung an die geprüfte IP binden; höchstens 3 Redirects, jeder neu geprüft; 5 s Timeout; höchstens 512 KB gelesen; nur `text/html`.
-3. **Nur Metadaten**, kein HTML ausgeführt oder gerendert: `og:title`/`<title>`, `og:description`, `og:site_name`; Text gekürzt und als Text angezeigt.
-4. **Bilder zuerst nicht.** Später optional über die API geladen, größenbegrenzt, als eigenes Bild ausgeliefert (kein Hotlink, also kein Tracking des Telefons).
-5. **Cache** in SQLite je URL für 7 Tage, auch Fehlschläge (1 Tag); mehrere Konten teilen ihn (enthält nur öffentliche Metadaten).
-6. **Anzeige:** Vorschaukarte nur für den ersten Link eines Eintrags, automatisch beim Anzeigen; ohne Netz oder bei Fehler bleibt der Chip aus Teil 1.
+1. **Eigener Vorschau-Container** (`preview`, gleiches API-Image, Befehl `node apps/api/dist/preview-server.js`). Nur er bekommt ausgehenden Internetzugang; er hat keine Datenbank, keine Secrets, keine Kontodaten. Die API (weiter nur im internen Netz) fragt ihn über `DREAM_STREAM_LINK_PREVIEW_ORIGIN` (z. B. `http://preview:3001`). Ohne diese Variable antwortet die API 503 und die App zeigt nur den Link-Chip.
+2. **Nur die URL** geht an den Pi (`POST /v1/link-preview`, Sitzung + CSRF, 120 Abrufe/Minute je Konto), nie der Eintragstext.
+3. **SSRF-Schutz** (`address-policy.ts`, `safe-fetch.ts`): nur `http/https`, Ports 80/443, keine Zugangsdaten; jede aufgelöste Adresse muss öffentlich sein (privat, Loopback, Link-Local, CGNAT/Tailscale `100.64/10`, Docker `172.16/12`, Multicast, IPv6 außer globalem Unicast werden abgelehnt), der Socket verbindet genau mit der geprüften Adresse (kein DNS-Rebinding), kein Keep-Alive-Pool; höchstens 3 Redirects, jeder neu geprüft; 6 s Gesamtzeit; HTML höchstens 2 MB (YouTube-Köpfe sind ~800 KB), Bilder höchstens 3 MB.
+4. **Nur Metadaten als Text:** `og:`/`twitter:`-Titel, Beschreibung, Seitenname, sonst `<title>`/`description`; Entities dekodiert, Markup, Steuer- und Bidi-Zeichen entfernt, Länge begrenzt. Zeichensatz aus Header oder `<meta charset>`.
+5. **Vorschaubild:** Kandidaten in dieser Reihenfolge: `og:image(:secure_url)`, `twitter:image`, `image`/`thumbnailUrl`, `link rel=image_src`; das erste echte Rasterbild (Format an den Bytes erkannt: PNG, JPEG, GIF, WebP, AVIF, ICO; nie SVG) mit mindestens 120 px kurzer Seite und Seitenverhältnis zwischen 1:4 und 4:1 gewinnt. Sonst das größte `apple-touch-icon`/`icon` bzw. `/favicon.ico` (≥ 32 px) als kleines Symbol. Ein direkter Bildlink zeigt sich selbst.
+6. **Bilder kommen nur über den Pi** (`GET /v1/link-preview/images/:id`, Sitzung nötig, nur vorher ausgelieferte IDs), mit `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` und privatem Browsercache. Das Telefon kontaktiert die fremde Seite also nie.
+7. **Cache** im Vorschau-Container im Speicher: 500 Vorschauen 7 Tage (Fehlschläge 1 Tag), Bilder insgesamt höchstens 32 MB. Neustart leert ihn. Keine Schemaänderung.
+8. **Anzeige:** In der Liste ersetzt eine Karte (Bild, Titel, Beschreibung, Seite ↗) den Chip des ersten Links eines Eintrags; weitere Links bleiben Chips; Überschriften zeigen nur Chips. Im Composer erscheint die Karte zum ersten Link sofort nach Einfügen oder nach 2 s Tipppause. Ohne bestätigte Verbindung wird nichts abgefragt (nur Chips). Vorschauen liegen im Browser nur im Speicher und werden beim Abmelden verworfen.
 
 ## Alternativen
 
@@ -39,13 +41,11 @@ Empfehlung:
 ## Konsequenzen
 
 - Teil 1: reine Darstellung, rückgängig durch Revert, keine Daten- oder Vertragsänderung.
-- Teil 2: Der Pi ruft fremde Webseiten von Nils' Heimanschluss ab (Zielseiten sehen die Heim-IP und die URL). Neuer API-Endpunkt mit Rate-Limit, neue Tabelle (Schema 4). Der Container braucht ausgehenden Internetzugang (heute vorhanden).
+- Teil 2: Zielseiten sehen die Heim-IP des Pi und die abgerufene URL (von Nils akzeptiert). Neuer API-Vertrag `links.preview`, neue Bildroute, kein Schemawechsel.
+- **Betrieb:** Die API hängt bewusst nur am internen Netz `application` (kein Internet). Die Vorschau braucht deshalb einen zusätzlichen Compose-Dienst `preview` mit einem eigenen ausgehenden Netz. Das ändert `ops/compose.production.yaml`; der Releaseworkflow verweigert bisher jede Vorlagenänderung gegenüber dem ausgerollten Manifest („manual review required“). Diese Netz-/Release-Änderung ist ein eigener Schritt und braucht Nils' Freigabe; bis dahin bleibt die Vorschau im Betrieb aus (Chips wie in Teil 1).
 
 ## Verifikation
 
 - Teil 1, ausgeführt: Unit `links.spec.ts` (Erkennung, Satzzeichen, Klammern, Schemata, Kurzform, mehrere Links, Text bleibt erhalten); Playwright `e2e/compact-links.spec.ts` bei 390/1200 px (Kurzform, `href`/`target`/`rel`, Editor zeigt Originaltext, Chip öffnet Tab statt Editor, Suche zeigt volle URL, kein Abruf der Zielseite).
-- Teil 2, offen: SSRF-Tests gegen private Ziele, Redirect auf private IP, DNS-Rebinding, Größen-/Zeitlimits, HTML-Injection in Titel; Gerätetest durch Nils.
-
-## Referenzen
-
-[#126](https://github.com/Schnielz/dream-stream-list/issues/126), `docs/POST-MVP-FEATURES.md` LATER-10, ADR-23 (Tailscale, kein öffentlicher Zugang), ADR-24 (Offline-Lesecache), `apps/web/src/app/links.ts`.
+- Teil 2, ausgeführt: API-Tests `apps/api/test/link-preview.test.ts` (Adressregeln inkl. Tailscale/Docker/IPv6-gemappt, Zielprüfung, kein Verbindungsaufbau zu privat auflösenden Namen, Metadaten/Entities/Markup, Bilderkennung ohne SVG, Bildauswahl inkl. Pixel-/Banner-Ausschluss und Icon-Fallback, Cache, Zeichensatz, Routen mit Sitzung/CSRF/422/503 und Bild-Headern); Live-Probe aus der Entwicklungsumgebung gegen Wikipedia, Chefkoch, YouTube, Amazon, Spiegel, GitHub, IKEA (alle mit Titel und Bild) und eine private Adresse (abgelehnt); Playwright `e2e/link-preview.spec.ts` (Karte in der Liste bei 390/1200 px, nur erster Link, Composer sofort bei Einfügen und erst nach 2 s beim Tippen, offline nur Chips).
+- Teil 2, offen: Compose-Dienst `preview` + Releaseweg (Freigabe Nils), danach Gerätetest durch Nils.

@@ -245,7 +245,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Kurze Links & Vorschau',
           detail:
-            'Kurze Links umgesetzt (ADR-25 Teil 1); Webseitenvorschau wartet auf Nils’ Entscheidung.',
+            'Kurze Links ausgeliefert; Vorschau mit Bild im Code fertig, Betrieb wartet auf Freigabe des Vorschau-Containers.',
           status: 'active',
           issue: 126,
         },
@@ -257,9 +257,10 @@ export const roadmapSnapshot: Readonly<{
         },
         {
           name: 'Darstellung & Hintergründe',
-          detail: 'Heller/dunkler Modus und dezente Hintergrundbilder.',
+          detail:
+            'Dark Mode (von Nils gewünscht, #164) und dezente Hintergrundbilder.',
           status: 'planned',
-          reference: 'LATER-02/03',
+          issue: 164,
         },
         {
           name: 'KI-Vorschläge & Erinnerungen',

@@ -243,9 +243,16 @@
           </button>
           @if (isPending(row.entry.entryId)) {
           <span class="pending-tag">wartet</span>
-          } } @if (row.links.length) {
+          } } @if (row.links.length) { @if (row.entry.type === 'item') {
+          <app-link-preview-card
+            class="entry-preview"
+            [link]="row.links[0]!"
+            [offline]="previewsOffline()"
+          />
+          } @if (row.entry.type === 'heading' || row.links.length > 1) {
           <span class="entry-links">
-            @for (link of row.links; track link.href) {
+            @for (link of row.entry.type === 'item' ? row.links.slice(1) :
+            row.links; track link.href) {
             <a
               class="entry-link"
               [href]="link.href"
@@ -260,7 +267,7 @@
             >
             }
           </span>
-          }
+          } }
         </div>
         <button
           type="button"
@@ -470,6 +477,14 @@
       ↑
     </button>
   </div>
+  @if (composerPreview(); as link) {
+  <app-link-preview-card
+    class="composer-preview"
+    [link]="link"
+    [showLoading]="true"
+    [offline]="previewsOffline()"
+  />
+  }
   <div class="composer-meta">
     <button
       type="button"

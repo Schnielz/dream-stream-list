@@ -15,11 +15,13 @@ import type { Entry } from '@dream-stream/contracts';
 import type { OutboxItem } from './offline-cache';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { moveEntries, searchStream } from './stream-interaction';
+import { LinkPreviewCard } from './link-preview-card';
+import { entryLinks, type EntryLink } from './links';
 
 @Component({
   selector: 'app-stream-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, NgTemplateOutlet],
+  imports: [DatePipe, NgTemplateOutlet, LinkPreviewCard],
   templateUrl: './stream-editor.html',
   styleUrl: './stream-editor.css',
   host: {
@@ -33,6 +35,27 @@ export class StreamEditor {
   protected readonly state = inject(SessionState);
   protected readonly savedMessage = SAVED_MESSAGE;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** ADR-25: without a confirmed connection only the link chips show. */
+  protected readonly previewsOffline = computed(
+    () =>
+      !this.state.online() ||
+      this.state.offlineUnconfirmed() ||
+      !!this.state.offlineSince(),
+  );
+  /**
+   * Link whose preview the composer shows: at once after paste or drop,
+   * after 2 s of no typing otherwise (Nils, 11.11.2026).
+   */
+  private readonly composerPreviewHref = signal<string | null>(null);
+  private composerPreviewTimer: ReturnType<typeof setTimeout> | undefined;
+  protected readonly composerPreview = computed<EntryLink | null>(() => {
+    const draft = this.state.draft();
+    const href = this.composerPreviewHref();
+    if (!href || draft?.kind !== 'create' || draft.type !== 'item') return null;
+    return (
+      entryLinks(draft.content.text).find((link) => link.href === href) ?? null
+    );
+  });
   private readonly scroll = viewChild<ElementRef<HTMLElement>>('scroll');
   private readonly editor =
     viewChild<ElementRef<HTMLTextAreaElement>>('editor');
@@ -421,6 +444,23 @@ export class StreamEditor {
       this.emptyComposerType.set('item');
     }
     this.state.setDraftText(event.target.value);
+    this.schedulePreview(event);
+  }
+  private schedulePreview(event: Event): void {
+    clearTimeout(this.composerPreviewTimer);
+    const text = this.state.draft()?.content.text ?? '';
+    const first = entryLinks(text)[0]?.href ?? null;
+    if (first === this.composerPreviewHref()) return;
+    const pasted =
+      event instanceof InputEvent &&
+      (event.inputType === 'insertFromPaste' ||
+        event.inputType === 'insertFromDrop');
+    if (pasted || !first) this.composerPreviewHref.set(first);
+    else
+      this.composerPreviewTimer = setTimeout(
+        () => this.composerPreviewHref.set(first),
+        2_000,
+      );
   }
   protected toggleComposerMode(): void {
     if (!this.state.draft()) {

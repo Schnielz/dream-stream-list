@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildApp } from './app.js';
+import { httpPreviewBackend } from './link-preview/backend.js';
 import { formatSafeErrorForConsole } from './safe-error.js';
 import { readRuntimeSecurityConfig } from './runtime-config.js';
 import { openStorage } from './storage/index.js';
@@ -54,9 +55,13 @@ export async function startServer(
     dependencies.mkdirSync(dependencies.dirname(databasePath), {
       recursive: true,
     });
+    const previewOrigin = environment['DREAM_STREAM_LINK_PREVIEW_ORIGIN'];
     app = dependencies.buildApp({
       storage: dependencies.openStorage({ databasePath }),
       ...runtimeSecurityConfig,
+      ...(previewOrigin
+        ? { linkPreview: httpPreviewBackend(previewOrigin) }
+        : {}),
     });
 
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {

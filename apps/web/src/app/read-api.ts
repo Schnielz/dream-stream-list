@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import type {
   AuthResponse,
+  LinkPreviewResponse,
   StreamEntriesResponse,
   StreamsListResponse,
   OnlineMutationRequest,
@@ -134,6 +135,10 @@ export class ReadApi {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10000),
     });
+  }
+  /** ADR-25: preview data for one link, fetched by the Pi. */
+  linkPreview(url: string): Promise<LinkPreviewResponse> {
+    return this.csrfRequest('POST', '/v1/link-preview', { url });
   }
   streams(): Promise<{ streams: Stream[] }> {
     return this.request('/v1/streams', { signal: AbortSignal.timeout(10000) });
