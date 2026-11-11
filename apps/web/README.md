@@ -46,3 +46,9 @@ Nach der Anmeldung zeigt die App eine durchsuchbare **Streamliste** (`stream-lis
 - Logout löscht den Cache sofort lokal; 401 löscht ihn nicht; 403 entfernt den Stream aus Cache und Anzeige. Nur echte Transportfehler (`NetworkFailure`), Timeouts und 5xx gelten als „offline“.
 - `navigator.storage.persist()` wird nach dem Login angefragt (ohne Garantie).
 - Tests: `offline-state.spec.ts`, `e2e/offline.spec.ts` (Service Worker aktiv). Die übrigen Playwright-Suiten blockieren Service Worker, damit `page.route` greift.
+
+## Theme und Meldungen
+
+- **Akzentfarbe:** zentral in `src/styles.css`. `--accent-hue` (0–360, Standard 292 = Lila) färbt die ganze App um, `--accent-chroma` regelt die Sättigung; alle Komponenten nutzen nur die Tokens (`--accent`, `--accent-soft`, `--surface`, `--border`, …). `theme-color` in `index.html` und `manifest.webmanifest` bei einem Farbwechsel mit anpassen.
+- **Buttons:** ein flacher Stil global in `styles.css` (Textbutton ohne Rahmen/Schatten; `.primary` gefüllt, `.danger` rot).
+- **Snackbar** (`snackbar.ts`): alle vorübergehenden Meldungen (Rückgängig, Speicher-/Ladefehler, Streamwechsel-Hinweise, Streamverwaltung) erscheinen unten in einer Leiste; fertige Meldungen verschwinden nach 5 s, laufende („… ausstehend …“) bleiben bis zur Änderung. Bleibende Zustände mit Entscheidung (Ausgang unklar, Prüfen, nicht übernommen, Verbindungsbanner) bleiben an ihrem Ort. Screenreader hören die Meldungen weiter über die bestehenden Live-Regionen.

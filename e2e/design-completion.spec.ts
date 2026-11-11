@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { tokenColor } from './theme.js';
 
 for (const width of [390, 1200]) {
   test(`completion and selection remain distinct at ${width}px`, async ({
@@ -113,7 +114,7 @@ for (const width of [390, 1200]) {
     await expect(done).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(done.locator('.entry-text')).toHaveCSS(
       'color',
-      'rgb(105, 117, 109)',
+      await tokenColor(page, '--muted'),
     );
     await expect(done.locator('.entry-text')).toHaveCSS('opacity', '1');
     await expect(done.locator('.entry-text')).toHaveCSS(
@@ -127,12 +128,19 @@ for (const width of [390, 1200]) {
     await expect(
       done.getByRole('button', { name: 'Erledigt auswählen' }),
     ).toHaveAttribute('aria-pressed', 'true');
-    await expect(done).toHaveCSS('background-color', 'rgb(230, 240, 237)');
+    await expect(done).toHaveCSS(
+      'background-color',
+      await tokenColor(page, '--accent-soft'),
+    );
     const contrast = await done.locator('.entry-text').evaluate((text) => {
       const luminance = (color: string) => {
-        const channels = color.match(/\d+/g)?.slice(0, 3).map(Number);
-        if (!channels || channels.length !== 3)
-          throw new Error(`Invalid color: ${color}`);
+        // Any CSS colour (rgb, oklch …) to sRGB channels via a 1×1 canvas.
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        const channels = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
         const linear = channels.map((channel) => {
           const value = channel / 255;
           return value <= 0.04045
@@ -153,7 +161,7 @@ for (const width of [390, 1200]) {
     expect(contrast).toBeGreaterThanOrEqual(4.5);
     await expect(done).toHaveCSS(
       'box-shadow',
-      'rgb(156, 190, 176) 0px 0px 0px 1px inset',
+      `${await tokenColor(page, '--accent-line')} 0px 0px 0px 1px inset`,
     );
     await expect(done.locator('.entry-text')).toHaveCSS(
       'text-decoration-line',

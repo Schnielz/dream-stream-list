@@ -91,19 +91,17 @@ import type { EntryLink } from './links';
       align-items: center;
       box-sizing: border-box;
       width: 100%;
-      max-width: 420px;
       margin: 2px 0 6px;
       padding: 6px;
       border: 1px solid var(--line);
-      border-left: 3px solid var(--green);
-      border-radius: 10px;
-      background: var(--green-soft);
+      border-radius: 12px;
+      background: var(--accent-soft);
       color: var(--ink);
       text-decoration: none;
       overflow: hidden;
     }
     .preview-card:focus-visible {
-      outline: 2px solid var(--green);
+      outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
     img {
@@ -155,14 +153,13 @@ import type { EntryLink } from './links';
       overflow-wrap: anywhere;
     }
     .preview-site {
-      color: var(--green);
+      color: var(--accent);
       font-size: 11px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .preview-arrow,
-    .entry-link-arrow {
+    .preview-arrow {
       margin-left: 4px;
     }
     .preview-loading {
@@ -170,26 +167,6 @@ import type { EntryLink } from './links';
       margin: 2px 0 6px;
       color: var(--muted);
       font-size: 12px;
-    }
-    .entry-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 24px;
-      max-width: 100%;
-      margin-bottom: 6px;
-      padding: 0 8px;
-      border-radius: 12px;
-      background: var(--green-soft);
-      color: var(--green);
-      font-size: 12px;
-      text-decoration: none;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
-    .entry-link:focus-visible {
-      outline: 2px solid currentColor;
-      outline-offset: 2px;
     }
   `,
 })

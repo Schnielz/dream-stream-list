@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { tokenColor } from './theme.js';
 
 for (const width of [390, 1200]) {
   test(`item text edits without checking at ${width}px`, async ({ page }) => {
@@ -178,7 +179,10 @@ for (const width of [390, 1200]) {
       row.getByRole('button', { name: 'Offen auswählen' }),
     ).toHaveAttribute('aria-pressed', 'true');
     const selection = page.locator('.selection-bar');
-    await expect(selection).toHaveCSS('background-color', 'rgb(237, 244, 239)');
+    await expect(selection).toHaveCSS(
+      'background-color',
+      await tokenColor(page, '--accent-soft'),
+    );
     await expect(selection.getByText('1 ausgewählt')).toBeVisible();
     const deleteSelection = selection.getByRole('button', {
       name: 'Auswahl löschen',

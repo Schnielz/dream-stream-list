@@ -11,9 +11,9 @@ main {
   margin: 24px auto;
   padding: 14px 28px 20px;
   background: var(--paper);
-  border: 1px solid #dedfd8;
+  border: 1px solid var(--border);
   border-radius: 18px;
-  box-shadow: 0 10px 50px #333b3010;
+  box-shadow: 0 10px 50px oklch(20% 0.03 var(--accent-hue) / 0.06);
 }
 
 @media (min-width: 1000px) {
@@ -47,14 +47,14 @@ main {
 .scroll-spike-viewport {
   display: block;
   height: 24rem;
-  border: 1px solid #c7c7c7;
+  border: 1px solid var(--border);
 }
 
 .scroll-spike-row {
   box-sizing: border-box;
   min-height: 2.75rem;
   padding: 0.625rem 0.75rem;
-  border-bottom: 1px solid #e4e4e4;
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -65,21 +65,21 @@ main {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   margin: 0 0 6px;
-  color: var(--green);
+  color: var(--accent);
 }
 .profile {
   position: relative;
 }
 .account {
+  padding: 0;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
   width: 44px;
   height: 44px;
-  border: 1px solid #dde3db;
   border-radius: 50%;
-  background: #f6f7f2;
-  color: #4e6256;
+  background: var(--accent-soft-2);
+  color: var(--accent-strong);
   cursor: pointer;
 }
 .account-panel {
@@ -90,21 +90,17 @@ main {
   width: 200px;
   padding: 15px;
   background: white;
-  border: 1px solid #dfe5da;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 12px 40px #1d38251c;
+  box-shadow: var(--shadow-overlay);
 }
 .account-panel button {
   display: block;
   text-align: left;
   min-height: 44px;
   width: 100%;
-  margin-top: 8px;
-  border: 0;
-  border-top: 1px solid var(--line);
-  background: transparent;
-  color: var(--green);
-  cursor: pointer;
+  margin-top: 4px;
+  padding: 0 10px;
 }
 .roadmap-dialog {
   width: min(1080px, calc(100vw - 28px));
@@ -113,12 +109,12 @@ main {
   margin: auto;
   padding: 0;
   overflow-y: auto;
-  border: 1px solid #d6e4d8;
+  border: 1px solid var(--border);
   border-radius: 16px;
-  box-shadow: 0 30px 100px #0e332c68;
+  box-shadow: var(--shadow-overlay);
 }
 .roadmap-dialog::backdrop {
-  background: #10241fbd;
+  background: oklch(18% 0.03 var(--accent-hue) / 0.72);
 }
 .roadmap-close {
   position: sticky;
@@ -128,16 +124,16 @@ main {
   width: 44px;
   height: 44px;
   margin: 12px 12px -56px 0;
-  border: 1px solid #c8e1d9;
+  border: 1px solid var(--accent-line);
   border-radius: 50%;
-  background: #f7fcf9;
-  color: #24483b;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   font-size: 27px;
   line-height: 1;
   cursor: pointer;
 }
 .roadmap-close:hover {
-  background: #def2e8;
+  background: var(--accent-soft-2);
 }
 
 main > section[aria-label='Streams und Einträge'] {
@@ -160,7 +156,7 @@ main > section[aria-label='Konto'] p:empty {
 
 .notice {
   margin: 4px 0;
-  color: #842029;
+  color: var(--danger);
   font-size: 14px;
 }
 .back-button {
@@ -173,11 +169,11 @@ main > section[aria-label='Konto'] p:empty {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #526352;
+  color: var(--muted);
   cursor: pointer;
 }
 .back-button:hover {
-  background: var(--green-soft);
+  background: var(--accent-soft);
 }
 .back-button svg {
   width: 22px;
@@ -211,19 +207,19 @@ main > section[aria-label='Konto'] p:empty {
   font-size: 13px;
 }
 .offline-banner {
-  background: #fdf3dc;
-  color: #6b4e00;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
 }
 .update-banner {
-  background: #e6f0ed;
-  color: #2f4a3a;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 .offline-banner button,
 .update-banner button {
   min-height: 36px;
   padding: 0 10px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;

@@ -1,13 +1,47 @@
 :root {
   color-scheme: light;
+  /*
+   * Theme: change --accent-hue (0–360) to re-colour the whole app, e.g.
+   * 290 violet (default), 265 indigo, 200 teal, 150 green, 20 coral.
+   * --accent-chroma sets how vivid it is (0.10 muted … 0.20 bright).
+   */
+  --accent-hue: 292;
+  --accent-chroma: 0.17;
+  --accent: oklch(52% var(--accent-chroma) var(--accent-hue));
+  --accent-strong: oklch(43% var(--accent-chroma) var(--accent-hue));
+  --accent-soft: oklch(96.5% 0.022 var(--accent-hue));
+  --accent-soft-2: oklch(92.5% 0.045 var(--accent-hue));
+  --accent-line: oklch(82% 0.07 var(--accent-hue));
+  --on-accent: #fff;
+
+  /* Neutrals with a faint accent tint. */
   --paper: #fff;
-  --canvas: #f4f3ef;
-  --ink: #242b29;
-  --muted: #6c7470;
-  --line: #e9ece8;
-  --green: #286657;
-  --green-soft: #edf4ee;
-  --danger: #a63835;
+  --canvas: oklch(97% 0.006 var(--accent-hue));
+  --surface: oklch(97.5% 0.005 var(--accent-hue));
+  --surface-2: oklch(94.5% 0.01 var(--accent-hue));
+  --ink: oklch(24% 0.015 var(--accent-hue));
+  --ink-2: oklch(38% 0.02 var(--accent-hue));
+  --muted: oklch(52% 0.015 var(--accent-hue));
+  --line: oklch(92.5% 0.008 var(--accent-hue));
+  --border: oklch(88% 0.012 var(--accent-hue));
+
+  --danger: oklch(50% 0.17 25);
+  --danger-soft: oklch(96% 0.025 25);
+  --danger-line: oklch(84% 0.07 25);
+  --warn-soft: oklch(96% 0.05 85);
+  --warn-ink: oklch(42% 0.09 70);
+  --mark: oklch(92% 0.12 95);
+  --mark-strong: oklch(86% 0.16 90);
+
+  --snackbar-bg: oklch(26% 0.02 var(--accent-hue));
+  --snackbar-ink: #fff;
+  --snackbar-action: oklch(82% 0.1 var(--accent-hue));
+  --snackbar-error: oklch(68% 0.17 25);
+  --shadow-overlay: 0 18px 60px oklch(20% 0.03 var(--accent-hue) / 0.18);
+
+  /* Compatibility names used before the theme tokens. */
+  --green: var(--accent);
+  --green-soft: var(--accent-soft);
   --radius: 12px;
 }
 
@@ -34,13 +68,111 @@ textarea {
 }
 
 button:focus-visible,
+a:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
+}
+
+/*
+ * One flat button style (Nils, 11.11.2026): no grey boxes, no shadows.
+ * Plain buttons are quiet text buttons; .primary is the filled action.
+ * Component styles refine sizes, never the basic look.
+ */
+button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-strong);
+  font-weight: 600;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+button:active:not(:disabled) {
+  background: var(--accent-soft-2);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+button.danger {
+  color: var(--danger);
+}
+button.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+/* Text fields: flat, accent border on focus instead of a black ring. */
+input:not([type='checkbox']):not([type='radio']),
+textarea {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+}
+input:not([type='checkbox']):not([type='radio']):focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft-2);
+}
+
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (max-width: 600px) {
   body {
     background: var(--paper);
   }
+}
+
+/* Link chips (#126): used in list rows and by the preview card fallback. */
+.entry-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.entry-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.entry-link-arrow {
+  margin-left: 4px;
 }

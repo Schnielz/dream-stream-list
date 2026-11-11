@@ -405,9 +405,9 @@ test('delete undo expires visibly after five seconds', async ({ page }) => {
     0,
     { timeout: 7000 },
   );
-  await expect(
-    page.getByText('Rückgängig-Frist abgelaufen.', { exact: true }),
-  ).toBeVisible();
+  await expect(page.locator('app-snackbar .snackbar')).toHaveText(
+    /Rückgängig-Frist abgelaufen\./,
+  );
   await expect(page.getByRole('listitem')).toHaveCount(0);
 });
 

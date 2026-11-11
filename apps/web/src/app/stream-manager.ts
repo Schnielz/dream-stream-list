@@ -1,3 +1,4 @@
+import { Snackbar } from './snackbar';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,6 +16,7 @@ import { StreamNav } from './stream-nav';
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
   selector: 'app-stream-manager',
+  imports: [Snackbar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-manager.html',
   styleUrl: './stream-manager.css',

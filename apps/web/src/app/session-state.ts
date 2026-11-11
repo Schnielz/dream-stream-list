@@ -278,7 +278,9 @@ export class SessionState {
   readonly online = signal(navigator.onLine);
   private undoTimer: ReturnType<typeof setInterval> | undefined;
   private resetUndo(): void {
+    // Interval (countdown) or timeout (expiry hint); both ids share a pool.
     clearInterval(this.undoTimer);
+    clearTimeout(this.undoTimer);
     this.undo.set(null);
     this.undoSeconds.set(0);
     this.undoExpired.set(false);
@@ -295,6 +297,8 @@ export class SessionState {
       if (!remaining) {
         this.resetUndo();
         this.undoExpired.set(true);
+        // The hint is temporary (snackbar): gone after a few seconds.
+        this.undoTimer = setTimeout(() => this.undoExpired.set(false), 5_000);
       }
     };
     this.undo.set(undo);

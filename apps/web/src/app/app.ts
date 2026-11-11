@@ -14,6 +14,7 @@ import { SwUpdate } from '@angular/service-worker';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
 import { Roadmap } from './roadmap';
+import { Snackbar } from './snackbar';
 import { StreamEditor } from './stream-editor';
 import { StreamManager } from './stream-manager';
 import { StreamList } from './stream-list';
@@ -47,6 +48,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     StreamManager,
     StreamList,
     NgTemplateOutlet,
+    Snackbar,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',

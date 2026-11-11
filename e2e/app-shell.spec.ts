@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { tokenColor } from './theme.js';
 
 for (const viewport of [
   { width: 1440, height: 900 },
@@ -19,7 +20,10 @@ for (const viewport of [
       page.getByRole('button', { name: 'Anmelden', exact: true }),
     ).toBeVisible();
     await expect(shell).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(page.locator('body')).toHaveCSS('color', 'rgb(36, 43, 41)');
+    await expect(page.locator('body')).toHaveCSS(
+      'color',
+      await tokenColor(page, '--ink'),
+    );
     const bounds = await shell.boundingBox();
     expect(bounds).not.toBeNull();
     if (viewport.width > 600) {

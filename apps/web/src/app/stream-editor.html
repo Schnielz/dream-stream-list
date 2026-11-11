@@ -68,13 +68,9 @@
   </button>
 </div>
 }
-<!-- Connection problems are shown once, in the app banner. Routine save
-     confirmations are only announced to screen readers. -->
-<p
-  aria-live="polite"
-  data-testid="write-status"
-  [class.sr-only]="!state.writeMessage() || state.writeMessage() === savedMessage"
->
+<!-- Screen readers hear save results here; sighted users see the same
+     text in the snackbar (app-snackbar), routine confirmations only here. -->
+<p aria-live="polite" data-testid="write-status" class="sr-only">
   {{ state.writeMessage() }}
 </p>
 <p class="sr-only" aria-live="polite">{{ announcement() }}</p>
@@ -243,13 +239,7 @@
           </button>
           @if (isPending(row.entry.entryId)) {
           <span class="pending-tag">wartet</span>
-          } } @if (row.links.length) { @if (row.entry.type === 'item') {
-          <app-link-preview-card
-            class="entry-preview"
-            [link]="row.links[0]!"
-            [offline]="previewsOffline()"
-          />
-          } @if (row.entry.type === 'heading' || row.links.length > 1) {
+          } } @if (row.entry.type === 'heading' || row.links.length > 1) {
           <span class="entry-links">
             @for (link of row.entry.type === 'item' ? row.links.slice(1) :
             row.links; track link.href) {
@@ -267,7 +257,7 @@
             >
             }
           </span>
-          } }
+          }
         </div>
         <button
           type="button"
@@ -293,7 +283,15 @@
           </svg>
         </button>
       </div>
-      @if (state.draft()?.kind === 'edit' && draftKey() === row.entry.entryId) {
+      @if (row.entry.type === 'item' && row.links.length) {
+      <!-- Full row width, below text, checkbox and buttons (Nils, 11.11.). -->
+      <app-link-preview-card
+        class="entry-preview"
+        [link]="row.links[0]!"
+        [offline]="previewsOffline()"
+      />
+      } @if (state.draft()?.kind === 'edit' && draftKey() === row.entry.entryId)
+      {
       <ng-container [ngTemplateOutlet]="draftForm" />
       } @if (menuId() === row.entry.entryId) {
       <div
@@ -412,12 +410,6 @@
 >
   Papierkorb – {{ dragging().size }} Einträge löschen
 </div>
-} @if (state.undo()) {
-<button type="button" [disabled]="blocked()" (click)="state.undoDelete()">
-  Rückgängig ({{ state.undoSeconds() }} s)
-</button>
-} @if (state.undoExpired()) {
-<p>Rückgängig-Frist abgelaufen.</p>
 } @if (orphanedDraft(); as draft) {
 <section class="notice" aria-label="Entwurf für gelöschten Eintrag">
   <h3>Entwurf für gelöschten Eintrag</h3>

@@ -17,9 +17,6 @@
     (input)="input($event)"
   />
 </label>
-@if (nav.notice()) {
-<p class="notice" role="status">{{ nav.notice() }}</p>
-}
 <ul aria-label="Streams">
   @for (item of items(); track item.stream.streamId) {
   <li>

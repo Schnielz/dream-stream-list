@@ -88,9 +88,9 @@ test('product labels hide stream IDs while retaining selection', async ({
     .fill('Entwurf');
   // A draft keeps the user in the stream: back is refused with a notice.
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
-  await expect(
-    page.getByText('Zurück erst möglich', { exact: false }),
-  ).toBeVisible();
+  await expect(page.locator('app-snackbar .snackbar')).toContainText(
+    'Zurück erst möglich',
+  );
   await expect(page.locator('.stream-title')).toBeVisible();
   await composer.getByRole('button', { name: 'Eingabe verwerfen' }).click();
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();

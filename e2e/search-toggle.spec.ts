@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { tokenColor } from './theme.js';
 
 for (const width of [390, 1200]) {
   test(`search toggle stays accessible at ${width}px`, async ({ page }) => {
@@ -76,7 +77,10 @@ for (const width of [390, 1200]) {
     await page.keyboard.press('Enter');
     const close = page.getByRole('button', { name: 'Suche schließen' });
     await expect(close).toHaveAttribute('aria-expanded', 'true');
-    await expect(close).toHaveCSS('background-color', 'rgb(237, 244, 238)');
+    await expect(close).toHaveCSS(
+      'background-color',
+      await tokenColor(page, '--accent-soft'),
+    );
     const input = page.getByRole('searchbox', {
       name: 'Einträge und Überschriften suchen',
     });

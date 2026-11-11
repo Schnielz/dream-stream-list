@@ -28,7 +28,9 @@
           [value]="password"
           (input)="password = $any($event.target).value"
       /></label>
-      <button type="submit" [disabled]="session.busy()">Anmelden</button>
+      <button type="submit" class="primary" [disabled]="session.busy()">
+        Anmelden
+      </button>
       <button
         type="button"
         [disabled]="session.busy() || !username || !password"
@@ -42,8 +44,11 @@
     <button type="button" [disabled]="session.busy()" (click)="logout()">
       Abmelden
     </button>
-    }
+    } @if (!session.account()) {
     <p role="status">{{ session.message() }}</p>
+    } @else {
+    <p class="sr-only" aria-live="polite">{{ session.message() }}</p>
+    }
   </section>
   @if (session.account() && !diagnosticMode) {
   <section aria-label="Streams und Einträge">
@@ -120,9 +125,7 @@
         <ng-container *ngTemplateOutlet="profileTemplate" />
       </div>
     </app-stream-editor>
-    @if (nav.notice()) {
-    <p class="notice" role="status">{{ nav.notice() }}</p>
-    } } @else {
+    } @else {
     <app-stream-list (create)="streamManager.open()">
       <ng-container *ngTemplateOutlet="profileTemplate" />
     </app-stream-list>
@@ -176,4 +179,7 @@
     </cdk-virtual-scroll-viewport>
   </section>
   }
+  <app-snackbar
+    [undoBlocked]="session.saving() || !!session.uncertain() || !!session.draft() || !!session.actionDraft() || session.needsReview() || !session.ready()"
+  />
 </main>
