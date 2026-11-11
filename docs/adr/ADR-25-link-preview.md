@@ -1,6 +1,6 @@
 # ADR-25 – Kurze Links und Webseitenvorschau
 
-**Status:** Accepted (Nils, 11.11.2026); Teil 1 ausgeliefert (PR #163), Teil 2 Code fertig, Betrieb wartet auf die Compose-Freigabe (siehe Konsequenzen)  
+**Status:** Accepted (Nils, 11.11.2026); Teil 1 ausgeliefert (PR #163), Teil 2 ausgeliefert (PR #165 Code, PR #166 Container; Containerfreigabe Nils 11.11.2026)  
 **Datum:** 2026-11-11  
 **Entscheidungsgrundlage:** Nils' Freigabe vom 11.11.2026 („Nächstes Feature: Links mit Vorschau“), [#126](https://github.com/Schnielz/dream-stream-list/issues/126), `docs/POST-MVP-FEATURES.md` LATER-10  
 **Supersedes / Superseded by:** –
@@ -42,10 +42,10 @@ Nils' Vorgaben: Der Pi ruft die verlinkte Seite auf. Die Vorschau erscheint sofo
 
 - Teil 1: reine Darstellung, rückgängig durch Revert, keine Daten- oder Vertragsänderung.
 - Teil 2: Zielseiten sehen die Heim-IP des Pi und die abgerufene URL (von Nils akzeptiert). Neuer API-Vertrag `links.preview`, neue Bildroute, kein Schemawechsel.
-- **Betrieb:** Die API hängt bewusst nur am internen Netz `application` (kein Internet). Die Vorschau braucht deshalb einen zusätzlichen Compose-Dienst `preview` mit einem eigenen ausgehenden Netz. Das ändert `ops/compose.production.yaml`; der Releaseworkflow verweigert bisher jede Vorlagenänderung gegenüber dem ausgerollten Manifest („manual review required“). Diese Netz-/Release-Änderung ist ein eigener Schritt und braucht Nils' Freigabe; bis dahin bleibt die Vorschau im Betrieb aus (Chips wie in Teil 1).
+- **Betrieb:** Die API hängt bewusst nur am internen Netz `application` (kein Internet). Die Vorschau braucht deshalb einen zusätzlichen Compose-Dienst `preview` mit einem eigenen ausgehenden Netz. Das ändert `ops/compose.production.yaml`; der Releaseworkflow verweigert bisher jede Vorlagenänderung gegenüber dem ausgerollten Manifest („manual review required“). Nils hat diese Netz-/Release-Änderung am 11.11.2026 freigegeben. Übergang: `deploy` wurde vor dem Merge von #166 einmal manuell auf die neue Vorlage mit unveränderten Digests gebracht (Commit „Deploy template: preview service“), danach hat der Publish-Job wie gewohnt nur die Digests aktualisiert.
 
 ## Verifikation
 
 - Teil 1, ausgeführt: Unit `links.spec.ts` (Erkennung, Satzzeichen, Klammern, Schemata, Kurzform, mehrere Links, Text bleibt erhalten); Playwright `e2e/compact-links.spec.ts` bei 390/1200 px (Kurzform, `href`/`target`/`rel`, Editor zeigt Originaltext, Chip öffnet Tab statt Editor, Suche zeigt volle URL, kein Abruf der Zielseite).
 - Teil 2, ausgeführt: API-Tests `apps/api/test/link-preview.test.ts` (Adressregeln inkl. Tailscale/Docker/IPv6-gemappt, Zielprüfung, kein Verbindungsaufbau zu privat auflösenden Namen, Metadaten/Entities/Markup, Bilderkennung ohne SVG, Bildauswahl inkl. Pixel-/Banner-Ausschluss und Icon-Fallback, Cache, Zeichensatz, Routen mit Sitzung/CSRF/422/503 und Bild-Headern); Live-Probe aus der Entwicklungsumgebung gegen Wikipedia, Chefkoch, YouTube, Amazon, Spiegel, GitHub, IKEA (alle mit Titel und Bild) und eine private Adresse (abgelehnt); Playwright `e2e/link-preview.spec.ts` (Karte in der Liste bei 390/1200 px, nur erster Link, Composer sofort bei Einfügen und erst nach 2 s beim Tippen, offline nur Chips).
-- Teil 2, offen: Compose-Dienst `preview` + Releaseweg (Freigabe Nils), danach Gerätetest durch Nils.
+- Teil 2, offen: Gerätetest durch Nils (Dienst `preview` healthy, Karte mit Bild in Liste und Composer).

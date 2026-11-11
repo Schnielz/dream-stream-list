@@ -77,7 +77,7 @@ _Nach MVP · Geplant_ — Unabhängige spätere Features. Planung ist keine Impl
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
 | Fälligkeit & Uhrzeit | Geplant | Rechtsbündiges Badge; Icon mit Date-Time-Picker und direkte Tastatureingabe. | [#125](https://github.com/Schnielz/dream-stream-list/issues/125) |
-| Kurze Links & Vorschau | In Arbeit | Kurze Links ausgeliefert; Vorschau mit Bild im Code fertig, Betrieb wartet auf Freigabe des Vorschau-Containers. | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
+| Kurze Links & Vorschau | In Arbeit | Kurze Links und Vorschau mit Bild ausgeliefert (eigener Vorschau-Container); Gerätetest durch Nils offen. | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
 | Bilder mit Captions | Geplant | Bildeinträge und Bildunterschrift. | LATER-01 |
 | Darstellung & Hintergründe | Geplant | Dark Mode (von Nils gewünscht, #164) und dezente Hintergrundbilder. | [#164](https://github.com/Schnielz/dream-stream-list/issues/164) |
 | KI-Vorschläge & Erinnerungen | Geplant | Nur nach separaten Entscheidungen zu Schlüssel, Daten und Benachrichtigungen. | LATER-04/05 |
