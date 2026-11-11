@@ -636,3 +636,49 @@ dialog::backdrop {
   gap: 6px;
   margin-bottom: 4px;
 }
+/* #126: URLs read short in the text; the full target sits in a link chip. */
+.link-text {
+  color: var(--green);
+  /* A compact URL breaks as a whole, never in the middle of an id. */
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.entry-link-arrow {
+  margin-left: 4px;
+}
+li.done .link-text {
+  color: inherit;
+}
+.entry-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-bottom: 6px;
+}
+.heading-content .entry-links {
+  padding-bottom: 0;
+  margin-left: 8px;
+}
+.entry-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 12px;
+  text-decoration: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.entry-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

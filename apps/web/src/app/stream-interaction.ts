@@ -1,6 +1,7 @@
 import { formatDate } from '@angular/common';
 import '@angular/common/locales/global/de';
 import type { Entry } from '@dream-stream/contracts';
+import { entryLinks, linkSegments, type EntryLink } from './links';
 
 /** The moved block always retains stream order, not selection-click order. */
 export function moveEntries(
@@ -22,12 +23,19 @@ export function moveEntries(
 export interface SearchPart {
   text: string;
   hit: number;
+  /** A URL shown in compact form (only without a search query). */
+  link?: boolean;
 }
 export function searchStream(
   entries: Entry[],
   query: string,
 ): {
-  rows: { entry: Entry; parts: SearchPart[]; dateParts?: SearchPart[] }[];
+  rows: {
+    entry: Entry;
+    parts: SearchPart[];
+    dateParts?: SearchPart[];
+    links: EntryLink[];
+  }[];
   hits: { entryId: string; part: number }[];
 } {
   const hits: { entryId: string; part: number }[] = [];
@@ -50,14 +58,24 @@ export function searchStream(
         parts.push({ text: text.slice(at), hit: -1 });
       return parts;
     };
-    const parts = split(entry.content.text);
+    // A search shows the full text so every hit stays visible; otherwise
+    // URLs are shown in compact form (display only, #126).
+    const parts = pattern
+      ? split(entry.content.text)
+      : linkSegments(entry.content.text).map((segment) =>
+          segment.link
+            ? { text: segment.text, hit: -1, link: true }
+            : { text: segment.text, hit: -1 },
+        );
+    const links = entryLinks(entry.content.text);
     return entry.type === 'heading'
       ? {
           entry,
           parts,
+          links,
           dateParts: split(formatDate(entry.createdAt, 'dd.MM.yyyy', 'de')),
         }
-      : { entry, parts };
+      : { entry, parts, links };
   });
   return { rows, hits };
 }

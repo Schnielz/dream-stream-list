@@ -245,8 +245,8 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Kurze Links & Vorschau',
           detail:
-            'Original-URL erhalten; sichere, datensparsame Webseitenvorschau.',
-          status: 'planned',
+            'Kurze Links umgesetzt (ADR-25 Teil 1); Webseitenvorschau wartet auf Nils’ Entscheidung.',
+          status: 'active',
           issue: 126,
         },
         {

@@ -77,7 +77,7 @@ _Nach MVP · Geplant_ — Unabhängige spätere Features. Planung ist keine Impl
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
 | Fälligkeit & Uhrzeit | Geplant | Rechtsbündiges Badge; Icon mit Date-Time-Picker und direkte Tastatureingabe. | [#125](https://github.com/Schnielz/dream-stream-list/issues/125) |
-| Kurze Links & Vorschau | Geplant | Original-URL erhalten; sichere, datensparsame Webseitenvorschau. | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
+| Kurze Links & Vorschau | In Arbeit | Kurze Links umgesetzt (ADR-25 Teil 1); Webseitenvorschau wartet auf Nils’ Entscheidung. | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
 | Bilder mit Captions | Geplant | Bildeinträge und Bildunterschrift. | LATER-01 |
 | Darstellung & Hintergründe | Geplant | Heller/dunkler Modus und dezente Hintergrundbilder. | LATER-02/03 |
 | KI-Vorschläge & Erinnerungen | Geplant | Nur nach separaten Entscheidungen zu Schlüssel, Daten und Benachrichtigungen. | LATER-04/05 |

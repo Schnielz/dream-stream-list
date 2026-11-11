@@ -16,6 +16,7 @@
 - URLs im Text eines Listeneintrags werden automatisch kurz und lesbar **angezeigt**. Gespeicherter Originaltext und vollständiges Linkziel bleiben unverändert; die URL ist weiterhin erreichbar und für Tastatur/Screenreader nachvollziehbar.
 - Für referenzierte Webseiten erscheint eine Vorschau ähnlich einer Messenger-Linkvorschau, soweit Metadaten verfügbar sind. Fehlen Metadaten oder ein Bild, bleibt der Eintrag trotzdem lesbar und benutzbar.
 - **Vor Umsetzung entscheiden:** Erkennung und Darstellung bei mehreren URLs, Text mit Interpunktion und sehr langen Links, Umfang/Cache/Verfallszeit der Vorschau und Verhalten ohne Netzwerk. Abrufe müssen private Inhalte schützen: keine unkontrollierten Zielhosts oder Redirects (SSRF), keine Ausführung fremden HTMLs, kein ungefragtes Tracking durch eingebettete Remote-Bilder und keine stillschweigende Weitergabe des Eintragstextes an einen externen Vorschaudienst.
+- **Stand 11.11.2026:** Teil 1 (kurze Links, nur Anzeige) umgesetzt, Entscheidungen zur Vorschau als Vorschlag in [ADR-25](adr/ADR-25-link-preview.md).
 - **Spätere Abnahme:** unveränderter Originaltext und korrektes Linkziel; kompakte, zugängliche Anzeige; funktionierende Vorschau bei sicheren Metadaten und brauchbarer Fehl-/Offlinezustand ohne Datenverlust.
 
 Beide Themen sind unabhängig planbar; keines setzt die Fertigstellung des anderen voraus. Die konkreten technischen Verträge und verbleibenden UX-Details werden vor ihrer Umsetzung festgelegt, nicht als neue MVP-Gates vorausgesetzt.

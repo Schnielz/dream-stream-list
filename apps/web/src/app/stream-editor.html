@@ -209,7 +209,8 @@
             @for (part of row.parts; track $index) { @if (part.hit >= 0) {<mark
               [class.active-match]="part.hit === activeHit()"
               >{{ part.text }}</mark
-            >} @else {<span>{{ part.text }}</span>} }
+            >} @else {<span [class.link-text]="part.link">{{ part.text }}</span
+            >} }
           </h3>
           <time
             class="created-date"
@@ -237,11 +238,29 @@
             @for (part of row.parts; track $index) { @if (part.hit >= 0) {<mark
               [class.active-match]="part.hit === activeHit()"
               >{{ part.text }}</mark
-            >} @else {<span>{{ part.text }}</span>} }
+            >} @else {<span [class.link-text]="part.link">{{ part.text }}</span
+            >} }
           </button>
           @if (isPending(row.entry.entryId)) {
           <span class="pending-tag">wartet</span>
-          } }
+          } } @if (row.links.length) {
+          <span class="entry-links">
+            @for (link of row.links; track link.href) {
+            <a
+              class="entry-link"
+              [href]="link.href"
+              target="_blank"
+              rel="noopener noreferrer"
+              referrerpolicy="no-referrer"
+              [attr.aria-label]="'Link öffnen: ' + link.href"
+              [title]="link.href"
+              >{{ link.host }}<span class="entry-link-arrow" aria-hidden="true"
+                >↗</span
+              ></a
+            >
+            }
+          </span>
+          }
         </div>
         <button
           type="button"

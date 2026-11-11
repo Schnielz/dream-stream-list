@@ -11,6 +11,7 @@ Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickle
 - [ADR-22 – Automatische Main-Promotion](ADR-22-automatic-main-promotion.md): Accepted; dokumentiert Nils' neue Entscheidung und den seit PR #121 integrierten Workflow. Main-Pushes promoten nach bestandenen Gates automatisch auf den vorhandenen `deploy`-Branch; der bekannte Real-E2E-Fall #118 bleibt eng begrenzt nicht blockierend.
 - [ADR-20 – Mehrere private Streams und Namen](ADR-20-private-multiple-streams.md): Accepted nach unabhängigem Review (PR #135); Schema 3, private Anlage/Liste/Umbenennen/bestätigtes Soft-Delete. Kein Deploymentgate.
 - [ADR-23 – Unterwegs per VPN, danach minimales Offline](ADR-23-vpn-first-minimal-offline.md): Accepted (Nils, 7. November 2026); stellt die volle Offline-Sync-Engine (ADR-04–09) bis zum nachgewiesenen Bedarf zurück und überlagert die VPN-Zurückstellung in ADR-10, C2, Spezifikation und AGENT-WORKFLOW.
+- [ADR-25 – Kurze Links und Webseitenvorschau](ADR-25-link-preview.md): Proposed; Teil 1 (kurze Links, nur Anzeige) umgesetzt, Teil 2 (Vorschau über die eigene API mit SSRF-Schutz) wartet auf Nils' Entscheidung.
 - [ADR-24 – Minimales Offline: PWA-Hülle, Lesecache und kleine Warteschlange](ADR-24-minimal-offline-outbox.md): Accepted (Nils, 10. November 2026); Warteschlange nur für Neuanlage und Abhaken mit Resolve-zuerst und Rebase auf frischen Token, ohne Serveränderung. Taskbrief: [MINIMAL-OFFLINE](../MINIMAL-OFFLINE.md).
 
 ## Baseline
