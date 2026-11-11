@@ -245,8 +245,8 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Kurze Links & Vorschau',
           detail:
-            'Kurze Links und Vorschau mit Bild ausgeliefert (eigener Vorschau-Container); Gerätetest durch Nils offen.',
-          status: 'active',
+            'Kurze Links und Vorschau mit Bild ausgeliefert und von Nils abgenommen (11.11.).',
+          status: 'delivered',
           issue: 126,
         },
         {
