@@ -1,5 +1,13 @@
 <main [attr.data-toolchain-health]="bootstrapStatus">
-  <h1 class="brand">Dream Stream</h1>
+  <h1 class="brand" [class.brand-auth]="!session.account()">
+    <img
+      src="/icons/dream-stream-list-logo-purple-v2.svg"
+      width="940"
+      height="280"
+      alt=""
+    />
+    <span class="sr-only">Dream Stream List</span>
+  </h1>
   @if (updateReady()) {
   <p class="update-banner" role="status">
     <span>Neue Version verfügbar</span>

@@ -10,7 +10,9 @@ describe('product shell', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const element: HTMLElement = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('h1')?.textContent).toBe('Dream Stream');
+    expect(element.querySelector('h1')?.textContent?.trim()).toBe(
+      'Dream Stream List',
+    );
     expect(element.textContent).not.toContain('Risikospitze');
     expect(
       element.querySelector('[data-testid="scroll-spike-viewport"]'),

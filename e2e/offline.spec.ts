@@ -126,6 +126,38 @@ test('installable shell starts offline and shows the cached streams as stale', a
   await expect(
     page.getByRole('status').filter({ hasText: 'Offline' }),
   ).toContainText('Offline – Anmeldung nicht geprüft – Stand von');
+  // Branding belongs to the prefetched app shell, not the private read cache.
+  await expect(page.locator('h1 img')).toHaveJSProperty('naturalWidth', 940);
+  const offlineBranding = await page.evaluate(async () => {
+    const manifestResponse = await fetch('/manifest.webmanifest');
+    const manifest = (await manifestResponse.json()) as {
+      icons: Array<{ src: string }>;
+    };
+    const paths = [
+      ...manifest.icons.map((icon) => '/' + icon.src),
+      '/icons/dream-stream-list-logo-purple-v2.svg',
+      '/icons/dream-stream-list-icon-purple-v2.svg',
+      '/icons/apple-touch-icon-purple-v2.png',
+      '/icons/favicon-purple-v2.png',
+    ];
+    return Promise.all(
+      paths.map(async (path) => {
+        const response = await fetch(path);
+        return {
+          path,
+          ok: response.ok,
+          type: response.headers.get('content-type'),
+          bytes: (await response.arrayBuffer()).byteLength,
+        };
+      }),
+    );
+  });
+  expect(offlineBranding).toHaveLength(8);
+  for (const asset of offlineBranding) {
+    expect(asset.ok, asset.path).toBe(true);
+    expect(asset.type, asset.path).toMatch(/^image\/(png|svg\+xml)/);
+    expect(asset.bytes, asset.path).toBeGreaterThan(100);
+  }
   await list.getByRole('button', { name: /Einkauf/ }).click();
   await expect(page.getByText('Milch', { exact: true })).toBeVisible();
   await expect(page.getByText('Brot', { exact: true })).toBeVisible();
@@ -159,9 +191,9 @@ test('installable shell starts offline and shows the cached streams as stale', a
   await expect(
     page.getByRole('status').filter({ hasText: 'Offline' }),
   ).toHaveCount(0);
-  expect(requested.filter((p) => p === '/v1/auth/session').length).toBe(
-    sessionChecks + 1,
-  );
+  await expect
+    .poll(() => requested.filter((p) => p === '/v1/auth/session').length)
+    .toBe(sessionChecks + 1);
   // The queued entry is sent exactly once, after a fresh read.
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]?.command).toMatchObject({

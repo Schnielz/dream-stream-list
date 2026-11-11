@@ -97,7 +97,7 @@ test('outside pointer saves an inline edit once and preserves its content', asyn
   await row.getByRole('button', { name: 'Menü für Original' }).click();
   await row.getByRole('button', { name: 'Bearbeiten' }).click();
   await page.getByLabel('Text bearbeiten').fill('Änderung');
-  await page.getByRole('heading', { name: 'Dream Stream' }).click();
+  await page.getByRole('heading', { name: 'Dream Stream List' }).click();
   await expect.poll(() => commands.length).toBe(1);
   expect(commands[0]).toMatchObject({
     kind: 'edit',
@@ -128,14 +128,14 @@ for (const status of ['rejected', 'uncertain'] as const) {
     await row.getByRole('button', { name: 'Bearbeiten' }).click();
     const editor = page.getByLabel('Text bearbeiten');
     await editor.fill('Unbestätigter Entwurf');
-    await page.getByRole('heading', { name: 'Dream Stream' }).click();
+    await page.getByRole('heading', { name: 'Dream Stream List' }).click();
     await expect.poll(() => writes).toBe(1);
     await expect(page.getByTestId('write-status')).toContainText(
       status === 'rejected' ? 'Änderung abgelehnt' : 'Ausgang unklar',
     );
     await expect(editor).toHaveValue('Unbestätigter Entwurf');
-    await page.getByRole('heading', { name: 'Dream Stream' }).click();
-    await page.getByRole('heading', { name: 'Dream Stream' }).click();
+    await page.getByRole('heading', { name: 'Dream Stream List' }).click();
+    await page.getByRole('heading', { name: 'Dream Stream List' }).click();
     expect(writes).toBe(1);
   });
 }

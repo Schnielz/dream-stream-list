@@ -58,6 +58,8 @@ for (const width of [390, 1200]) {
     ).not.toBeChecked();
     expect(writes).toBe(0);
     await row.getByRole('textbox', { name: 'Text bearbeiten' }).press('Escape');
+    // focus() does not wait for Escape's render to reenable this button.
+    await expect(row.locator('.text-action')).toBeEnabled();
     await row.locator('.text-action').focus();
     await page.keyboard.press('Enter');
     await expect(

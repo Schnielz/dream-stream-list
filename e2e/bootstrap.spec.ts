@@ -24,7 +24,7 @@ test('boots the production shell and the browser-safe contracts export', async (
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
   await expect(
-    page.getByRole('heading', { name: 'Dream Stream', exact: true }),
+    page.getByRole('heading', { name: 'Dream Stream List', exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('main')).toHaveAttribute(
     'data-toolchain-health',

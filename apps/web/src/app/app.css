@@ -60,12 +60,24 @@ main {
 }
 
 .brand {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  flex: none;
+  width: fit-content;
+  max-width: 100%;
   margin: 0 0 6px;
-  color: var(--accent);
+  line-height: 0;
+}
+.brand img {
+  display: block;
+  width: auto;
+  height: 32px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.brand-auth {
+  margin: 4px 0 20px;
+}
+.brand-auth img {
+  height: 70px;
 }
 .profile {
   position: relative;
