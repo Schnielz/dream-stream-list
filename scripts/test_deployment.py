@@ -197,6 +197,35 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(workflow.count("packages: write"), 1)
         self.assertNotIn("always()", workflow)
 
+    def test_deploy_worktree_survives_stale_registration_from_reused_checkout(self):
+        workflow = (ROOT / ".github/workflows/container.yaml").read_text()
+        start = workflow.index("          git worktree prune\n")
+        end = workflow.index("' EXIT\n", start) + len("' EXIT\n")
+        snippet = "\n".join(line[10:] for line in workflow[start:end].splitlines())
+        self.assertLess(start, workflow.index("git worktree add --detach"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout = root / "checkout"
+            temp = root / "runner-temp"
+            def git(*args, cwd=checkout):
+                return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+            git("init", "-b", "main", str(checkout), cwd=root)
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.invalid")
+            git("commit", "--allow-empty", "-m", "initial")
+            git("update-ref", "refs/remotes/origin/deploy", "HEAD")
+            temp.mkdir()
+            worktree = temp / "dream-stream-deploy"
+            # Previous run on the self-hosted runner: RUNNER_TEMP is wiped afterwards.
+            git("worktree", "add", "--detach", str(worktree), "origin/deploy")
+            subprocess.run(["rm", "-rf", str(worktree)], check=True)
+            env = {**os.environ, "DEPLOY_WORKTREE": str(worktree), "GITHUB_WORKSPACE": str(checkout)}
+            script = "set -euo pipefail\n" + snippet + "\ntest -d \"$DEPLOY_WORKTREE\"\nexit 3\n"
+            result = subprocess.run(["bash", "-c", script], cwd=checkout, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 3, result.stderr)
+            self.assertFalse(worktree.exists())
+            self.assertNotIn(str(worktree), git("worktree", "list").stdout)
+
 
 class ReleasePreflightTests(unittest.TestCase):
     def test_remote_main_and_existing_deploy_fail_closed(self):

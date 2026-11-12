@@ -255,7 +255,11 @@ jobs:
           done
           DEPLOY_WORKTREE="${RUNNER_TEMP}/dream-stream-deploy"
           git fetch origin deploy:refs/remotes/origin/deploy
+          # The self-hosted runner reuses this checkout but wipes RUNNER_TEMP,
+          # so a previous run leaves a registered but missing worktree.
+          git worktree prune
           git worktree add --detach "$DEPLOY_WORKTREE" origin/deploy
+          trap 'git -C "$GITHUB_WORKSPACE" worktree remove --force "$DEPLOY_WORKTREE" || true' EXIT
           manifest_entry="$(git -C "$DEPLOY_WORKTREE" ls-files --stage -- ops/compose.production.yaml)"
           [[ "$manifest_entry" =~ ^100644\ [0-9a-f]{40}\ 0$'\t'ops/compose\.production\.yaml$ ]] || { echo 'Deployment manifest must be a tracked regular 100644 file.' >&2; exit 1; }
           python3 scripts/update-deployment-compose.py --deployed \
