@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { moveEntries, searchStream } from './stream-interaction';
+import {
+  moveByKey,
+  moveEntries,
+  nextVisibleNeighbour,
+  searchStream,
+} from './stream-interaction';
 import type { Entry } from '@dream-stream/contracts';
 const entries: Entry[] = [
   'Alpha alpha',
@@ -78,4 +83,42 @@ it('searches every literal occurrence without filtering or interpreting markup',
   expect(searchStream(entries, '').rows[0]?.parts).toEqual([
     { text: 'Alpha alpha', hit: -1 },
   ]);
+});
+
+it('moves by key past the next visible entry and keeps hidden ones in place (#184)', () => {
+  const order = ['a', 'x', 'b', 'y', 'c'];
+  const visible = new Set(['a', 'b', 'c']);
+  expect(moveByKey(order, visible, new Set(['b']), true)).toEqual([
+    'b',
+    'a',
+    'x',
+    'y',
+    'c',
+  ]);
+  expect(moveByKey(order, visible, new Set(['b']), false)).toEqual([
+    'a',
+    'x',
+    'y',
+    'c',
+    'b',
+  ]);
+  expect(moveByKey(order, visible, new Set(['a']), true)).toEqual(order);
+  expect(moveByKey(order, visible, new Set(['c']), false)).toEqual(order);
+  const moved = moveByKey(order, visible, new Set(['a', 'c']), false);
+  expect([...moved].sort()).toEqual([...order].sort());
+});
+
+it('drops relative to the full order, so hidden entries keep their place (#184)', () => {
+  // Drag targets are visible rows only; the hidden "x" and "y" stay put.
+  expect(
+    moveEntries(['a', 'x', 'b', 'y', 'c'], new Set(['c']), 'b', false),
+  ).toEqual(['a', 'x', 'c', 'b', 'y']);
+});
+
+it('finds the focus target for a hidden row: next, else previous, else none (#184)', () => {
+  const previous = ['a', 'b', 'c', 'd'];
+  expect(nextVisibleNeighbour(previous, 'b', new Set(['a', 'd']))).toBe('d');
+  expect(nextVisibleNeighbour(previous, 'd', new Set(['a', 'b']))).toBe('b');
+  expect(nextVisibleNeighbour(previous, 'a', new Set())).toBeNull();
+  expect(nextVisibleNeighbour(previous, 'z', new Set(['a']))).toBeNull();
 });

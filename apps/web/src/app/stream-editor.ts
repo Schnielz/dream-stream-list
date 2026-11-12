@@ -1,5 +1,6 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
+  type AnimationCallbackEvent,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -15,21 +16,75 @@ import type { Entry } from '@dream-stream/contracts';
 import type { OutboxItem } from './offline-cache';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
-import { moveEntries, searchStream } from './stream-interaction';
+import {
+  moveByKey,
+  moveEntries,
+  nextVisibleNeighbour,
+  searchStream,
+} from './stream-interaction';
+import {
+  DEFAULT_STREAM_FILTER,
+  StreamFilterState,
+  countHiddenEntries,
+  isEntryVisible,
+  isStreamFilterActive,
+  sameStreamFilter,
+  type EntryVisibilityContext,
+  type StreamFilter,
+} from './stream-filter';
+import {
+  RowMotion,
+  shouldAnimateHide,
+  shouldAnimateReveal,
+  type RenderedRows,
+} from './row-motion';
+import {
+  FLIP_ARM_TTL_MS,
+  RowFlip,
+  measureRows,
+  sameMembers,
+  startRowsAt,
+  steadyAnchor,
+  visibleArea,
+  type LocalMove,
+} from './row-flip';
 import { LinkPreviewCard } from './link-preview-card';
 import { entryLinks, type EntryLink } from './links';
+
+interface RenderedSnapshot extends RenderedRows {
+  readonly source: readonly Entry[];
+  readonly filter: StreamFilter;
+  /** Entry ids only (`live` also holds the keys of queued creations). */
+  readonly entries: ReadonlySet<string>;
+}
+/** How long a check from this view explains a row being hidden. */
+const LOCAL_CHECK_MS = 10_000;
+const EMPTY_SNAPSHOT: RenderedSnapshot = {
+  source: [],
+  entries: new Set(),
+  stream: '',
+  live: new Set(),
+  visible: new Set(),
+  filter: DEFAULT_STREAM_FILTER,
+};
 
 @Component({
   selector: 'app-stream-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, NgTemplateOutlet, LinkPreviewCard],
   templateUrl: './stream-editor.html',
-  styleUrls: ['./stream-editor.css', './stream-editor-form.css'],
+  styleUrls: [
+    './stream-editor.css',
+    './stream-editor-form.css',
+    './stream-editor-filter.css',
+  ],
   host: {
     '(document:keydown)': 'shortcut($event)',
     '(document:pointerdown)': 'outsideMenu($event)',
     '(window:resize)': 'closeMenu(false)',
     '(window:scroll)': 'onWindowScroll()',
+    '(focusin)': 'trackFocus($event)',
+    '(focusout)': 'trackFocusOut($event)',
   },
 })
 export class StreamEditor {
@@ -76,8 +131,37 @@ export class StreamEditor {
   protected readonly searchOpen = signal(false);
   protected readonly query = signal('');
   protected readonly hit = signal(0);
+  private readonly filters = inject(StreamFilterState);
+  /**
+   * #184: a checked hit opened from the overview search suspends the view
+   * filter for this stream visit; the stored preference stays unchanged.
+   */
+  protected readonly filterSuspended = signal(false);
+  protected readonly filter = computed(
+    () =>
+      this.filterSuspended() ? DEFAULT_STREAM_FILTER : this.filters.filter(),
+    { equal: sameStreamFilter },
+  );
+  private readonly editingId = computed(() => {
+    const draft = this.state.draft();
+    return draft?.kind === 'edit' ? draft.entryId : null;
+  });
+  private visibility(entry: Entry): EntryVisibilityContext {
+    // An open editor keeps its row, so no draft disappears with it.
+    return {
+      checked: this.checkedOf(entry),
+      pinned: this.editingId() === entry.entryId,
+    };
+  }
+  /** Entries the view filter shows; search and hit navigation use only these. */
+  protected readonly visibleEntries = computed(() => {
+    const filter = this.filter();
+    return this.state
+      .entries()
+      .filter((entry) => isEntryVisible(entry, filter, this.visibility(entry)));
+  });
   protected readonly results = computed(() =>
-    searchStream(this.state.entries(), this.query()),
+    searchStream(this.visibleEntries(), this.query()),
   );
   protected readonly activeHit = computed(() =>
     Math.min(this.hit(), Math.max(0, this.results().hits.length - 1)),
@@ -211,27 +295,229 @@ export class StreamEditor {
       this.state.needsReview(),
   );
   /** Queued creations of the open stream, plus sent ones not yet re-read. */
-  protected readonly waitingCreates = computed(() => {
+  private readonly waitingCreates = computed(() => {
     const stream = this.state.selected();
+    const creates = (items: OutboxItem[], sent: boolean) =>
+      items.flatMap((item) =>
+        item.streamId === stream && item.kind === 'create'
+          ? [{ item, command: item.command, sent }]
+          : [],
+      );
     return [
-      ...this.state.outbox
-        .items()
-        .filter((item) => item.streamId === stream && item.kind === 'create')
-        .map((item) => ({ item, sent: false })),
-      ...this.state.outbox
-        .sentAwaitingRead()
-        .filter((item) => item.streamId === stream && item.kind === 'create')
-        .map((item) => ({ item, sent: true })),
+      ...creates(this.state.outbox.items(), false),
+      ...creates(this.state.outbox.sentAwaitingRead(), true),
     ];
   });
+  /** The view filter applies to waiting creations the same way. */
+  protected readonly visibleWaitingCreates = computed(() => {
+    const filter = this.filter();
+    return this.waitingCreates().filter((row) =>
+      isEntryVisible(row.command, filter, this.queuedVisibility(row.command)),
+    );
+  });
+  private queuedVisibility(
+    command: Extract<OutboxItem, { kind: 'create' }>['command'],
+  ): EntryVisibilityContext {
+    return {
+      checked: command.type === 'item' && command.content.checked,
+    };
+  }
+  /** Entries the active filter hides, from the same rule as the list. */
+  protected readonly hiddenCount = computed(() => {
+    const filter = this.filter();
+    return (
+      countHiddenEntries(this.state.entries(), filter, (entry) =>
+        this.visibility(entry),
+      ) +
+      countHiddenEntries(
+        this.waitingCreates().map((row) => row.command),
+        filter,
+        (command) => this.queuedVisibility(command),
+      )
+    );
+  });
+  protected readonly filterActive = computed(() =>
+    isStreamFilterActive(this.filter()),
+  );
+  protected readonly hiddenLabel = computed(() => {
+    const count = this.hiddenCount();
+    return count === 1
+      ? '1 abgehakter ausgeblendet'
+      : `${count} abgehakte ausgeblendet`;
+  });
+  private readonly filterCheckbox =
+    viewChild<ElementRef<HTMLInputElement>>('filterCheckbox');
+  protected setShowChecked(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    this.filterSuspended.set(false);
+    this.filters.update({ showChecked: event.target.checked });
+  }
+  /** "Anzeigen": resets the filter; the button goes away, focus stays near. */
+  protected showAll(): void {
+    this.filterSuspended.set(false);
+    this.filters.update(DEFAULT_STREAM_FILTER);
+    this.filterCheckbox()?.nativeElement.focus({ preventScroll: true });
+  }
+  /**
+   * Last entry or queued row (its id or queued key) that held keyboard
+   * focus, to recover focus when the filter hides it.
+   */
+  private lastFocusedRow: string | null = null;
+  protected trackFocus(event: FocusEvent): void {
+    const row =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>(
+            '[data-entry-id], [data-queued-key]',
+          )
+        : null;
+    this.lastFocusedRow =
+      row?.dataset['entryId'] ?? row?.dataset['queuedKey'] ?? null;
+  }
+  /**
+   * Focus that left the editor (another element, a click into empty space)
+   * is no longer ours: a later remote hide must not pull it back. A row
+   * that is being removed, disabled while saving or collapsing, and the
+   * window losing focus keep it for the hide logic.
+   */
+  protected trackFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget;
+    if (next instanceof Node) {
+      if (!this.host.nativeElement.contains(next)) this.forgetFocusedRow();
+      return;
+    }
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      target.isConnected &&
+      !target.matches(':disabled') &&
+      !target.closest('[inert], [data-leaving-id]') &&
+      document.activeElement !== target
+    )
+      this.forgetFocusedRow();
+  }
+  /** Focus the user moved away is neither recovered nor restored (AC 11). */
+  private forgetFocusedRow(): void {
+    this.lastFocusedRow = null;
+    this.flipFocus = null;
+  }
+  /**
+   * Rows checked from this view (entry id or queued key → time): only
+   * their hiding is announced as "abgehakt und ausgeblendet" (#184).
+   */
+  private readonly checkedHere = new Map<string, number>();
+  private noteLocalCheck(id: string): void {
+    const now = Date.now();
+    for (const [other, at] of this.checkedHere)
+      if (now - at > LOCAL_CHECK_MS) this.checkedHere.delete(other);
+    this.checkedHere.set(id, now);
+  }
+  private takeLocalCheck(id: string): boolean {
+    const at = this.checkedHere.get(id);
+    this.checkedHere.delete(id);
+    return at !== undefined && Date.now() - at <= LOCAL_CHECK_MS;
+  }
+  /** AC 10: collapse rows the filter sorts out, expand rows coming back. */
+  private readonly motion = new RowMotion();
+  /**
+   * Rows at the last completed render. Angular may run the enter/leave
+   * callbacks after the render effect has already recorded the new state;
+   * then the snapshot before it is the state the rows come from.
+   */
+  private rendered: RenderedSnapshot = EMPTY_SNAPSHOT;
+  private beforeRendered: RenderedSnapshot = EMPTY_SNAPSHOT;
+  private baseline(): RenderedSnapshot {
+    return this.rendered.source === this.visibleEntries()
+      ? this.beforeRendered
+      : this.rendered;
+  }
+
+  /** Entries removed in the last seconds (a delete Undo brings them back). */
+  private removedAt = new Map<string, number>();
+  protected leaveRow(event: AnimationCallbackEvent, entryId: string): void {
+    // A collapsing row does not glide (AC 11) at the same time.
+    this.flip.release(event.target);
+    this.motion.leave(
+      event,
+      entryId,
+      shouldAnimateHide({
+        entryId,
+        stream: this.state.selected(),
+        live: new Set(this.state.entries().map((e) => e.entryId)),
+        visible: new Set(this.visibleEntries().map((e) => e.entryId)),
+        sameFilter: sameStreamFilter(this.filter(), this.baseline().filter),
+        rendered: this.baseline(),
+      }),
+    );
+  }
+  protected enterRow(event: AnimationCallbackEvent, entryId: string): void {
+    const since = Date.now() - 6_000;
+    this.motion.enter(
+      event,
+      entryId,
+      shouldAnimateReveal({
+        entryId,
+        stream: this.state.selected(),
+        rendered: this.baseline(),
+        recentlyRemoved: new Set(
+          [...this.removedAt].flatMap(([id, at]) => (at > since ? [id] : [])),
+        ),
+      }),
+    );
+  }
+  /** Queued creations: keyed by queue position, same rules as entries. */
+  protected leaveQueued(event: AnimationCallbackEvent, key: string): void {
+    const visible = new Set(this.visibleWaitingCreates().map(this.queuedKey));
+    const live = new Set(this.waitingCreates().map(this.queuedKey));
+    this.flip.release(event.target);
+    this.motion.leave(
+      event,
+      key,
+      shouldAnimateHide({
+        entryId: key,
+        stream: this.state.selected(),
+        live,
+        visible,
+        sameFilter: sameStreamFilter(this.filter(), this.baseline().filter),
+        rendered: this.baseline(),
+      }),
+    );
+  }
+  protected enterQueued(event: AnimationCallbackEvent, key: string): void {
+    this.motion.enter(
+      event,
+      key,
+      shouldAnimateReveal({
+        entryId: key,
+        stream: this.state.selected(),
+        rendered: this.baseline(),
+        recentlyRemoved: new Set(),
+      }),
+    );
+  }
+  protected readonly queuedKey = (row: {
+    item: OutboxItem;
+    sent: boolean;
+  }): string => `queued:${row.sent ? 'sent' : 'wait'}:${row.item.seq}`;
+  private announceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Repeats of the same text are announced again (cleared first). */
+  private announce(text: string): void {
+    clearTimeout(this.announceTimer);
+    this.announcement.set('');
+    this.announceTimer = setTimeout(() => this.announcement.set(text));
+  }
   protected readonly streamNotices = computed(() =>
     this.state.outbox
       .notices()
       .filter((notice) => notice.streamId === this.state.selected()),
   );
-  protected setQueuedChecked(event: Event, item: OutboxItem): void {
+  protected setQueuedChecked(
+    event: Event,
+    row: { item: OutboxItem; sent: boolean },
+  ): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
+    this.noteLocalCheck(this.queuedKey(row));
+    const item = row.item;
     void this.state.outbox.setQueuedChecked(item, input.checked).then((ok) => {
       // Already being sent: the stored state wins, show it again.
       if (!ok) input.checked = !input.checked;
@@ -272,8 +558,92 @@ export class StreamEditor {
   private returnFocus: HTMLElement | null = null;
   private anchor: { id: string; offset: number } | null = null;
   private follow = true;
+  /** AC 11: rows glide to their new place after a local reorder or Undo. */
+  private readonly flip = new RowFlip();
+  /** Dropped rows start their glide at the drop line, not their old slot. */
+  private dropOrigin: {
+    readonly ids: readonly string[];
+    readonly target: { readonly id: string; readonly after: boolean };
+  } | null = null;
+  /**
+   * A local move waiting for its new order on screen (consumed by the
+   * first render of new entries): the visible rows and their on-screen boxes
+   * before the move. See `scrollAfterLocalMove`.
+   */
+  private localMove: LocalMove | null = null;
+  /**
+   * Control that had focus when the move started (kept on the moved row);
+   * `rendered` once the new order is on screen.
+   */
+  private flipFocus: {
+    readonly target: HTMLElement;
+    readonly until: number;
+    rendered: boolean;
+  } | null = null;
+  private entryRows(): Map<string, HTMLElement> {
+    const rows = new Map<string, HTMLElement>();
+    for (const row of this.host.nativeElement.querySelectorAll<HTMLElement>(
+      'li[data-entry-id]',
+    ))
+      if (!row.classList.contains('row-reveal'))
+        rows.set(row.dataset['entryId']!, row);
+    return rows;
+  }
+  /** FLIP "First": called by SessionState right before the move is sent. */
+  private armFlip(): void {
+    const drop = this.dropOrigin;
+    this.dropOrigin = null;
+    const viewport = this.scroll()?.nativeElement;
+    if (!viewport) return;
+    const rows = this.entryRows();
+    // The drop indicator (3 px border) goes with the next render; measure
+    // without it so rows that do not move do not glide by 3 px.
+    if (drop)
+      for (const row of rows.values())
+        row.classList.remove('drop-before', 'drop-after');
+    const layout = measureRows(viewport, rows);
+    const line = drop ? this.dropLine(drop.target) : null;
+    this.flip.arm(
+      this.state.selected(),
+      drop && line !== null ? startRowsAt(layout, drop.ids, line) : layout,
+    );
+    this.localMove = {
+      until: Date.now() + FLIP_ARM_TTL_MS,
+      ids: this.visibleEntries().map((entry) => entry.entryId),
+      boxes: layout.boxes,
+      frameTop: viewport.getBoundingClientRect().top,
+    };
+    const active = document.activeElement;
+    this.flipFocus =
+      active instanceof HTMLElement && active.closest('li[data-entry-id]')
+        ? {
+            target: active,
+            until: Date.now() + FLIP_ARM_TTL_MS,
+            rendered: false,
+          }
+        : null;
+  }
 
   constructor() {
+    const stopFlip = this.state.onLocalOrderChange({
+      before: () => this.armFlip(),
+      // Rejected or unclear: the reload (maybe another order) just jumps.
+      settled: (applied) => {
+        if (applied) return;
+        this.flip.cancel();
+        this.localMove = null;
+      },
+      // The new order did not arrive: the next render (polling, maybe with
+      // changes from elsewhere) is an ordinary one, without glide.
+      reloaded: (ok) => {
+        if (ok) return;
+        this.flip.cancel();
+        this.localMove = null;
+        // No render follows: hand lost focus back once the handle is usable.
+        if (this.flipFocus) this.flipFocus.rendered = true;
+      },
+    });
+    inject(DestroyRef).onDestroy(stopFlip);
     const onMainScroll = (event: Event): void => {
       if (
         this.menuId() &&
@@ -302,10 +672,14 @@ export class StreamEditor {
     let pendingReturnFocus: string | null = null;
     let previousEntries: Entry[] | undefined;
     let previousStream = '';
+    let previousVisible: string[] = [];
+    let previousFilter = this.filter();
     afterRenderEffect(() => {
       const key = this.draftKey();
       const entries = this.state.entries();
       const stream = this.state.selected();
+      const visible = this.visibleEntries();
+      const filter = this.filter();
       const canReturnFocus =
         this.state.ready() && !this.state.saving() && !this.state.uncertain();
       untracked(() => {
@@ -315,12 +689,22 @@ export class StreamEditor {
           this.selecting.set(false);
           this.detailsId.set(null);
           this.query.set('');
+          this.filterSuspended.set(false);
+          this.motion.finishAll();
+          this.flip.cancel();
+          this.flipFocus = null;
+          this.dropOrigin = null;
+          this.localMove = null;
+          this.checkedHere.clear();
+          this.removedAt.clear();
           this.cancelDrag?.();
           this.follow = true;
           this.anchor = null;
           previousStream = stream;
           pendingReturnFocus = null;
           previousDraft = '';
+          previousVisible = [];
+          this.lastFocusedRow = null;
         }
         if (entries !== previousEntries) {
           this.cancelDrag?.();
@@ -332,26 +716,35 @@ export class StreamEditor {
             ),
           );
           const viewport = this.scroll()?.nativeElement;
+          const move =
+            this.localMove && Date.now() <= this.localMove.until
+              ? this.localMove
+              : null;
+          this.localMove = null;
           if (viewport) {
-            if (this.follow) {
+            if (move) this.scrollAfterLocalMove(viewport, move, visible);
+            else if (this.follow) {
               viewport.scrollTop = viewport.scrollHeight;
               // Layout can still change after this render (composer shrinks
               // after sending); settle on the real bottom one frame later.
               requestAnimationFrame(() => {
                 if (this.follow) viewport.scrollTop = viewport.scrollHeight;
               });
-            } else if (this.anchor) {
-              const row = this.row(this.anchor.id);
-              if (row)
-                viewport.scrollTop +=
-                  row.getBoundingClientRect().top -
-                  viewport.getBoundingClientRect().top -
-                  this.anchor.offset;
-            }
+            } else if (this.anchor) this.keepAnchor(viewport, this.anchor);
           }
           this.rememberScroll();
           previousEntries = entries;
+          if (this.flipFocus) this.flipFocus.rendered = true;
+          // FLIP "Last" and play, once the scroll position is final (no
+          // later frame moves it), so every row glides once.
+          if (this.flip.armed) {
+            const rows = this.entryRows();
+            if (viewport)
+              this.flip.play(stream, measureRows(viewport, rows), rows);
+            else this.flip.cancel();
+          }
         }
+        this.keepFocusAfterMove();
         if (key !== previousDraft) {
           if (key) {
             this.outsideEditSave = false;
@@ -363,6 +756,94 @@ export class StreamEditor {
             pendingReturnFocus = previousDraft;
           previousDraft = key;
         }
+        // Entry rows, then queued creations: the order on screen.
+        const queuedLive = this.waitingCreates().map(this.queuedKey);
+        const ids = [
+          ...visible.map((entry) => entry.entryId),
+          ...this.visibleWaitingCreates().map(this.queuedKey),
+        ];
+        const shown = new Set(ids);
+        if (ids.join('\n') !== previousVisible.join('\n')) {
+          const live = new Set([
+            ...entries.map((entry) => entry.entryId),
+            ...queuedLive,
+          ]);
+          // Still in the stream but no longer shown: hidden by the filter.
+          const hidden = previousVisible.filter(
+            (id) => live.has(id) && !shown.has(id),
+          );
+          // Batch actions and the menu act only on visible rows.
+          if ([...this.selection()].some((id) => !shown.has(id)))
+            this.selection.set(
+              new Set([...this.selection()].filter((id) => shown.has(id))),
+            );
+          const menu = this.menuId();
+          if (menu && !shown.has(menu)) this.closeMenu(false);
+          // A check change (not a filter change) hid rows: move focus that
+          // was in a hidden row to the next visible row and say so.
+          if (hidden.length && sameStreamFilter(filter, previousFilter)) {
+            const checkedHere = hidden.filter((id) => this.takeLocalCheck(id));
+            const active = document.activeElement;
+            const focusLost =
+              !active || active === document.body || !active.isConnected;
+            // A collapsing row (AC 10) may still hold focus until moved.
+            const activeRow = active?.closest<HTMLElement>(
+              '[data-entry-id], [data-queued-key], [data-leaving-id]',
+            );
+            const activeId =
+              activeRow?.dataset['entryId'] ??
+              activeRow?.dataset['queuedKey'] ??
+              activeRow?.dataset['leavingId'];
+            const owner = hidden.find(
+              (id) =>
+                id === pendingReturnFocus ||
+                id === activeId ||
+                (focusLost && id === this.lastFocusedRow),
+            );
+            if (owner) {
+              if (pendingReturnFocus === owner) pendingReturnFocus = null;
+              this.focusRowOrFilter(
+                nextVisibleNeighbour(previousVisible, owner, shown),
+              );
+            }
+            // Only a check from this view is announced as such; a row
+            // hidden otherwise (saved editor, another device) is announced
+            // neutrally when it took the focus along, else not at all.
+            if (checkedHere.length)
+              this.announce(
+                checkedHere.length === 1
+                  ? 'Eintrag abgehakt und ausgeblendet'
+                  : `${checkedHere.length} Einträge abgehakt und ausgeblendet`,
+              );
+            else if (owner)
+              this.announce(
+                hidden.length === 1
+                  ? 'Eintrag ausgeblendet'
+                  : `${hidden.length} Einträge ausgeblendet`,
+              );
+          }
+          previousVisible = ids;
+        }
+        previousFilter = filter;
+        const live = new Set(entries.map((entry) => entry.entryId));
+        if (stream === this.rendered.stream) {
+          const now = Date.now();
+          // Entries only: queued keys are no deleted entries to restore.
+          for (const id of this.rendered.entries)
+            if (!live.has(id)) this.removedAt.set(id, now);
+          for (const [id, at] of this.removedAt)
+            if (now - at > 6_000) this.removedAt.delete(id);
+        }
+        if (this.rendered.source !== visible)
+          this.beforeRendered = this.rendered;
+        this.rendered = {
+          source: visible,
+          entries: live,
+          stream,
+          live: new Set([...live, ...queuedLive]),
+          visible: shown,
+          filter,
+        };
         // A confirmed result clears the draft before reload/finally reenables
         // controls. Defer focus rather than attempting a disabled button once.
         if (pendingReturnFocus && canReturnFocus && !key) {
@@ -406,6 +887,9 @@ export class StreamEditor {
       });
     });
     inject(DestroyRef).onDestroy(() => {
+      this.motion.finishAll();
+      this.flip.cancel();
+      clearTimeout(this.announceTimer);
       this.cancelPress();
       this.cancelDrag?.();
       // An unused overview hit must not apply to a later visit (#179).
@@ -417,6 +901,15 @@ export class StreamEditor {
    * same query and makes the first match in that entry the active hit.
    */
   private takeSearchHandoff(query: string, entryId: string): void {
+    const entry = this.state.entries().find((e) => e.entryId === entryId);
+    if (
+      entry &&
+      !isEntryVisible(entry, this.filters.filter(), this.visibility(entry))
+    ) {
+      // A hidden hit is shown by suspending the filter for this visit (#184).
+      this.filterSuspended.set(true);
+      this.announce('Filter für diesen Treffer ausgesetzt');
+    }
     this.searchOpen.set(true);
     this.query.set(query);
     const index = this.results().hits.findIndex(
@@ -430,12 +923,104 @@ export class StreamEditor {
       this.nextHitButton()?.nativeElement.focus({ preventScroll: true }),
     );
   }
+  /**
+   * Focuses a row's checkbox (or its menu, or a queued row's button), else
+   * the filter checkbox.
+   */
+  private focusRowOrFilter(id: string | null): void {
+    const row = id ? this.row(id) : undefined;
+    const target =
+      row?.querySelector<HTMLElement>(
+        'input[type="checkbox"]:not(:disabled)',
+      ) ??
+      row?.querySelector<HTMLElement>('[data-edit]') ??
+      row?.querySelector<HTMLElement>('button:not(:disabled)') ??
+      this.filterCheckbox()?.nativeElement;
+    target?.focus({ preventScroll: true });
+  }
+  /** Scrolls so that `anchor` is again `offset` px below the frame top. */
+  private keepAnchor(
+    viewport: HTMLElement,
+    anchor: { readonly id: string; readonly offset: number },
+  ): void {
+    const row = this.row(anchor.id);
+    if (row)
+      viewport.scrollTop +=
+        row.getBoundingClientRect().top -
+        viewport.getBoundingClientRect().top -
+        anchor.offset;
+  }
+  /**
+   * AC 11, the render of the user's own move. Same rows as before (a pure
+   * reorder): the content height is unchanged, so the scroll position stays
+   * (the anchor may be a swapped row, bottom-follow would fight the reveal).
+   * Rows added or removed elsewhere meanwhile: a list following the bottom
+   * stays at the bottom; otherwise keep a row in place that the move did not
+   * touch, else the usual anchor. The focused moved
+   * row is then revealed; nothing scrolls a frame later.
+   */
+  private scrollAfterLocalMove(
+    viewport: HTMLElement,
+    move: LocalMove,
+    visible: readonly Entry[],
+  ): void {
+    const ids = visible.map((entry) => entry.entryId);
+    if (!sameMembers(move.ids, ids)) {
+      const anchor = steadyAnchor(move, ids) ?? this.anchor;
+      if (this.follow) viewport.scrollTop = viewport.scrollHeight;
+      else if (anchor) this.keepAnchor(viewport, anchor);
+    }
+    this.revealMovedRow(viewport);
+  }
+  /**
+   * AC 11: a moved row that keeps the focus but left the visible area
+   * (moved past the edge) comes back with the smallest scroll. Not if the
+   * user put the focus somewhere else while saving.
+   */
+  private revealMovedRow(viewport: HTMLElement): void {
+    const target = this.flipFocus?.target;
+    const active = document.activeElement;
+    const focusLost =
+      !active || active === document.body || !active.isConnected;
+    if (!target || (active !== target && !focusLost)) return;
+    const row = target.closest<HTMLElement>('li[data-entry-id]');
+    if (!row?.isConnected || typeof row.scrollIntoView !== 'function') return;
+    const box = row.getBoundingClientRect();
+    const view = visibleArea(viewport);
+    if (box.top < view.top || box.bottom > view.bottom)
+      row.scrollIntoView({ block: 'nearest' });
+  }
+  /**
+   * AC 11: the moved row keeps the focus. Angular may move its element in
+   * the DOM, and the handle is disabled while saving; once it is usable
+   * again and focus has not gone anywhere else, put it back.
+   */
+  private keepFocusAfterMove(): void {
+    const pending = this.flipFocus;
+    if (!pending?.rendered) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !active.isConnected;
+    if (
+      !lost ||
+      !pending.target.isConnected ||
+      Date.now() > pending.until ||
+      active === pending.target
+    )
+      this.flipFocus = null;
+    else if (!pending.target.matches(':disabled')) {
+      pending.target.focus({ preventScroll: true });
+      this.flipFocus = null;
+    }
+  }
+  /** An entry row by id or a queued row by its key. */
   private row(id: string): HTMLElement | undefined {
     return [
       ...this.host.nativeElement.querySelectorAll<HTMLElement>(
-        '[data-entry-id]',
+        '[data-entry-id], [data-queued-key]',
       ),
-    ].find((el) => el.dataset['entryId'] === id);
+    ].find(
+      (el) => el.dataset['entryId'] === id || el.dataset['queuedKey'] === id,
+    );
   }
   protected onWindowScroll(): void {
     if (
@@ -548,6 +1133,7 @@ export class StreamEditor {
   protected toggle(event: Event, entry: Entry): void {
     if (event.target instanceof HTMLInputElement && entry.type === 'item')
       event.target.checked = this.checkedOf(entry);
+    this.noteLocalCheck(entry.entryId);
     void this.state.toggle(entry);
   }
   protected beginEdit(entry: Entry): void {
@@ -720,14 +1306,23 @@ export class StreamEditor {
       void this.state.deleteEntries([...ids]);
       return;
     }
+    // Positions in the full order; neighbours among the visible rows (#184).
     const order = this.state.entries().map((e) => e.entryId);
-    const indexes = order.flatMap((entryId, i) =>
-      ids.has(entryId) ? [i] : [],
+    const next = moveByKey(
+      order,
+      new Set(this.visibleEntries().map((e) => e.entryId)),
+      ids,
+      event.key === 'ArrowUp',
     );
-    const up = event.key === 'ArrowUp';
-    const target =
-      order[up ? Math.min(...indexes) - 1 : Math.max(...indexes) + 1];
-    if (target) void this.state.reorder(moveEntries(order, ids, target, !up));
+    if (next !== order) void this.state.reorder(next);
+  }
+  /**
+   * The drop line on screen, measured once the indicator border is gone
+   * (it would shift the line by its width).
+   */
+  private dropLine(target: { id: string; after: boolean }): number | null {
+    const box = this.row(target.id)?.getBoundingClientRect();
+    return box ? (target.after ? box.bottom : box.top) : null;
   }
   protected startDrag(event: PointerEvent, id: string): void {
     if (
@@ -837,15 +1432,18 @@ export class StreamEditor {
       if (!valid) return;
       this.rememberScroll();
       if (trash) void this.state.deleteEntries([...ids]);
-      else if (target)
+      else if (target) {
+        const order = entries.map((e) => e.entryId);
+        // AC 11: the dropped rows glide from the drop line.
+        this.dropOrigin = {
+          ids: order.filter((entryId) => ids.has(entryId)),
+          target,
+        };
         void this.state.reorder(
-          moveEntries(
-            entries.map((e) => e.entryId),
-            ids,
-            target.id,
-            target.after,
-          ),
+          moveEntries(order, ids, target.id, target.after),
         );
+        this.dropOrigin = null;
+      }
     };
     this.cancelDrag = cleanup;
     handle.setPointerCapture(event.pointerId);

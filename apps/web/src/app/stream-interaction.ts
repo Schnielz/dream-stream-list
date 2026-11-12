@@ -79,3 +79,43 @@ export function searchStream(
   });
   return { rows, hits };
 }
+
+/**
+ * Arrow up/down on a drag handle: moves the block past the neighbouring
+ * visible entry. Positions are computed in the full order, so entries hidden
+ * by the view filter (#184) keep their place and are never lost.
+ */
+export function moveByKey(
+  order: string[],
+  visible: ReadonlySet<string>,
+  ids: ReadonlySet<string>,
+  up: boolean,
+): string[] {
+  const shown = order.filter((id) => visible.has(id) || ids.has(id));
+  const indexes = shown.flatMap((entryId, i) => (ids.has(entryId) ? [i] : []));
+  if (!indexes.length) return order;
+  const target =
+    shown[up ? Math.min(...indexes) - 1 : Math.max(...indexes) + 1];
+  return target ? moveEntries(order, new Set(ids), target, !up) : order;
+}
+
+/**
+ * Where focus goes when the row `id` is hidden: the next row that is still
+ * shown, else the previous one, else null (caller picks a fallback).
+ */
+export function nextVisibleNeighbour(
+  previous: readonly string[],
+  id: string,
+  shown: ReadonlySet<string>,
+): string | null {
+  const at = previous.indexOf(id);
+  if (at < 0) return null;
+  return (
+    previous.slice(at + 1).find((other) => shown.has(other)) ??
+    previous
+      .slice(0, at)
+      .reverse()
+      .find((other) => shown.has(other)) ??
+    null
+  );
+}

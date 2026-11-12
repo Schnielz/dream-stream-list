@@ -38,6 +38,18 @@ export const SAVED_MESSAGE = 'Gespeichert – vom Server bestätigt.';
 
 /** At most this many streams are prefetched for offline reading (ADR-24). */
 const PREFETCH_LIMIT = 20;
+/** #184/AC 11: a view that animates its own reorders (FLIP). */
+export interface LocalOrderListener {
+  /** Right before the move is sent; the old order is still on screen. */
+  readonly before: () => void;
+  /** The outcome, before any reload with the server order is rendered. */
+  readonly settled: (applied: boolean) => void;
+  /**
+   * After an applied move: whether the reload with the new order arrived;
+   * false (failed, cached copy, superseded) means no render brings it.
+   */
+  readonly reloaded: (ok: boolean) => void;
+}
 
 @Injectable({ providedIn: 'root' })
 export class SessionState {
@@ -190,6 +202,34 @@ export class SessionState {
       !this.needsReview()
     );
   }
+  private readonly orderListeners = new Set<LocalOrderListener>();
+  /** A local reorder whose outcome the listeners have not heard yet. */
+  private localOrderPending = false;
+  /**
+   * #184/AC 11: `before` runs synchronously right before a local reorder
+   * is sent, while the old order is still on screen (the "First" of a FLIP
+   * animation); `settled` once its outcome is known, before the reload is
+   * rendered; `reloaded` after that reload for an applied move. Reloads,
+   * polling and a delete Undo never call them.
+   */
+  onLocalOrderChange(listener: LocalOrderListener): () => void {
+    this.orderListeners.add(listener);
+    return () => this.orderListeners.delete(listener);
+  }
+  private localOrderChange(): void {
+    this.localOrderPending = true;
+    for (const listener of this.orderListeners) listener.before();
+  }
+  /**
+   * Applied, or not: rejected, unclear, offline or no longer current.
+   * True if a local reorder was waiting for this outcome.
+   */
+  private settleLocalOrder(applied: boolean): boolean {
+    if (!this.localOrderPending) return false;
+    this.localOrderPending = false;
+    for (const listener of this.orderListeners) listener.settled(applied);
+    return true;
+  }
   async reorder(order: string[]): Promise<void> {
     if (!this.canBeginAction()) return;
     const live = new Set(this.entries().map((e) => e.entryId));
@@ -199,10 +239,16 @@ export class SessionState {
       order.some((id) => !live.has(id))
     )
       return;
+    this.localOrderChange();
     this.actionDraft.set({ kind: 'reorder', order: [...order] });
     const byId = new Map(this.entries().map((e) => [e.entryId, e]));
     this.actionPreview.set(order.map((id) => byId.get(id)!));
-    await this.saveAction();
+    try {
+      await this.saveAction();
+    } finally {
+      // Not sent, unclear or interrupted: the move did not happen (yet).
+      this.settleLocalOrder(false);
+    }
   }
   async deleteEntries(entryIds: string[]): Promise<void> {
     if (!this.canBeginAction() || !entryIds.length) return;
@@ -429,6 +475,7 @@ export class SessionState {
         error instanceof ApiFailure &&
         [400, 401, 403, 409, 413].includes(error.status)
       ) {
+        this.settleLocalOrder(false);
         if (error.status === 401) {
           this.expireSession();
           return;
@@ -467,8 +514,15 @@ export class SessionState {
       this.needsReview.set(false);
       this.showUndo(result.undo);
     } else this.needsReview.set(true);
+    const applied = result.outcome === 'applied';
+    const localOrder = this.settleLocalOrder(applied);
     // A receipt identifies the operation, not the latest stream state.
     await this.loadEntries(stream);
+    if (localOrder && applied) {
+      const ok =
+        this.current(generation) && this.ready() && this.selected() === stream;
+      for (const listener of this.orderListeners) listener.reloaded(ok);
+    }
     if (this.current(generation))
       this.writeMessage.set(
         result.outcome === 'applied'

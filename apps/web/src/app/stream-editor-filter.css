@@ -1,0 +1,74 @@
+/* #184: view filter row below the stream header. */
+.view-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.filter-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.filter-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.filter-reset {
+  min-height: 40px;
+  padding: 0 8px;
+  color: var(--accent);
+}
+
+/* AC 10: a row sorted out by the filter first shows its checkmark (320 ms),
+   then fades and collapses (220 ms); reappearing rows expand back in. */
+@keyframes row-collapse {
+  from {
+    opacity: 1;
+    max-height: var(--row-height, 120px);
+  }
+  to {
+    opacity: 0;
+    max-height: 0;
+    padding-block: 0;
+    margin-block: 0;
+    border-width: 0;
+  }
+}
+@keyframes row-expand {
+  from {
+    opacity: 0;
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    max-height: var(--row-height, 120px);
+  }
+}
+.row-leave {
+  overflow: hidden;
+  pointer-events: none;
+  animation: row-collapse 220ms ease-in 320ms both;
+}
+.row-reveal {
+  overflow: hidden;
+  animation: row-expand 220ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-leave,
+  .row-reveal {
+    animation: none;
+  }
+}

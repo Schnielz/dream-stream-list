@@ -257,6 +257,13 @@ export const roadmapSnapshot: Readonly<{
           issue: 179,
         },
         {
+          name: 'Filter „Abgehakte anzeigen“',
+          detail:
+            'Checkbox im Stream (Standard an, pro Gerät und Konto), erweiterbare Filterlogik; Animation beim Aussortieren und Umsortieren. Unabhängig reviewt; Telefonabnahme durch Nils offen.',
+          status: 'evidence',
+          issue: 184,
+        },
+        {
           name: 'Bilder mit Captions',
           detail: 'Bildeinträge und Bildunterschrift.',
           status: 'planned',

@@ -35,6 +35,29 @@
     ><ng-content select="[profile]" />
   </div>
 </div>
+<!-- #184: view filter, directly visible below the header (no panel). -->
+<div class="view-filter">
+  <label class="filter-toggle"
+    ><input
+      #filterCheckbox
+      type="checkbox"
+      [checked]="filter().showChecked"
+      (change)="setShowChecked($event)"
+    />Abgehakte anzeigen</label
+  >
+  @if (filterSuspended()) {
+  <span class="filter-hint" data-testid="filter-hint"
+    >Filter für diesen Treffer ausgesetzt</span
+  >
+  } @else if (filterActive() && hiddenCount()) {
+  <span class="filter-hint" data-testid="filter-hint"
+    >{{ hiddenLabel() }}
+    <button type="button" class="filter-reset" (click)="showAll()">
+      Anzeigen
+    </button></span
+  >
+  }
+</div>
 @if (searchOpen()) {
 <div class="search-bar">
   <label
@@ -80,7 +103,9 @@
 <p aria-live="polite" data-testid="write-status" class="sr-only">
   {{ state.writeMessage() }}
 </p>
-<p class="sr-only" aria-live="polite">{{ announcement() }}</p>
+<p class="sr-only" aria-live="polite" data-testid="announcement">
+  {{ announcement() }}
+</p>
 @if (state.uncertain()) {
 <p class="notice">
   Ausgang unklar. Weitere Änderungen bleiben bis zur Ergebnisaufklärung
@@ -164,6 +189,8 @@
   <ul aria-label="Bestätigte Einträge">
     @for (row of results().rows; track row.entry.entryId) {
     <li
+      (animate.leave)="leaveRow($event, row.entry.entryId)"
+      (animate.enter)="enterRow($event, row.entry.entryId)"
       [attr.data-entry-id]="row.entry.entryId"
       [class.selected]="selection().has(row.entry.entryId)"
       [class.done]="row.entry.type === 'item' && checkedOf(row.entry)"
@@ -341,10 +368,13 @@
     </li>
     }
   </ul>
-  @if (waitingCreates().length) {
+  @if (visibleWaitingCreates().length) {
   <ul class="waiting-list" aria-label="Wartende Einträge">
-    @for (row of waitingCreates(); track row.item.seq) {
+    @for (row of visibleWaitingCreates(); track row.item.seq) {
     <li
+      (animate.leave)="leaveQueued($event, queuedKey(row))"
+      (animate.enter)="enterQueued($event, queuedKey(row))"
+      [attr.data-queued-key]="queuedKey(row)"
       class="pending"
       [class.done]="row.item.kind === 'create' && row.item.command.type === 'item' && row.item.command.content.checked"
     >
@@ -357,7 +387,7 @@
             [attr.aria-label]="row.item.command.content.text"
             [checked]="row.item.command.content.checked"
             [disabled]="row.sent || row.item.phase !== 'pending'"
-            (change)="setQueuedChecked($event, row.item)"
+            (change)="setQueuedChecked($event, row)"
           />
         </label>
         }
