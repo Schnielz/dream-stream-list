@@ -1,6 +1,6 @@
 # ADR-28 – Agenten-Tokens mit Rechten pro Token und MCP-Server
 
-**Status:** Proposed – Entscheidung durch Nils ausstehend  
+**Status:** Accepted – Entscheidungen von Nils am 12. November 2026 (siehe „Entscheidungen von Nils“); Löschen nach Variante A  
 **Datum:** 2026-11-12  
 **Entscheidungsgrundlage:** Issue [#180](https://github.com/Schnielz/dream-stream-list/issues/180) (Wunsch Nils, 12. November 2026: „Die Umsetzung erfolgt später; vorher ADR“), [ADR-12](ADR-12-cookie-auth-security.md), [ADR-18](ADR-18-online-mutation-results.md), [ADR-20](ADR-20-private-multiple-streams.md), [ADR-23](ADR-23-vpn-first-minimal-offline.md), [ADR-24](ADR-24-minimal-offline-outbox.md), [ADR-27](ADR-27-cross-stream-search.md); Code-Stand `main` bei `ceca951`  
 **Supersedes / Superseded by:** keine. Ergänzt ADR-12 um einen zweiten, getrennten Authentifizierungsweg; die Cookie-/CSRF-/Origin-Regeln der App bleiben unverändert.
@@ -103,15 +103,15 @@ Rechte: `read`, `create`, `check`, `edit`, `delete`, **frei kombinierbar** wie i
 
 Das Issue verlangt: „Ein Agent kann nichts endgültig entfernen, was ein Mensch nicht auch rückgängig machen könnte.“ Heute macht nur der löschende Akteur selbst einen Löschvorgang rückgängig, 5 s lang und nur bei unverändertem Stream (Abschnitt 4). Eine Agenten-Löschung ist für Nils also **nur per Backup-Restore** umkehrbar, der zugleich alle späteren Änderungen zurücksetzt. Ein Agent mit `delete` könnte damit Einträge entfernen, die für Nils praktisch nicht wiederherstellbar sind. Das Werkzeug `restore_entry` und der Smoke „löschen und wiederherstellen“ setzen ebenfalls einen Weg voraus, den es nicht gibt.
 
-**Vorschlag:** Das Recht `delete` wird erst angeboten, wenn ein Wiederherstellungsweg für gelöschte Einträge existiert der **unabhängig vom löschenden Akteur** funktioniert (eigenes Issue und eigene Entscheidung: z. B. Ansicht „Gelöscht“ je Stream, in der Nils jede gelöschte Zeile – auch Agenten-Löschungen – als neue Mutation wiederherstellt, die Ordnung und Precondition neu setzt und keine alte Revision gültig macht). Bis dahin lehnt das Anlegen Tokens mit `delete` ab. Alternativen siehe unten; die Wahl trifft Nils (offene Frage 1).
+**Entscheidung (Nils, 12. November 2026) – Variante A:** Agenten dürfen löschen; das Recht wird aber zurückhaltend vergeben. Konkret: `delete` ist beim Anlegen **standardmäßig nicht ausgewählt**. Wer es auswählt, sieht vor dem Anlegen eine ausdrückliche Warnung („Löschungen dieses Agenten kann nur der Agent selbst 5 s lang rückgängig machen; für dich nur per Backup-Restore“) und muss sie bestätigen. Die Tokenliste kennzeichnet Tokens mit `delete` deutlich. `restore_entry` im MCP-Server ist das 5-s-Undo desselben Tokens; der Smoke „löschen und wiederherstellen“ läuft innerhalb dieser Frist. Ein akteursunabhängiger Wiederherstellungsweg (z. B. Ansicht „Gelöscht“ je Stream) bleibt sinnvoll und wird als eigenes Issue geführt, ist aber keine Voraussetzung für `delete`.
 
 ### 6. Verwaltung der Tokens
 
 - Nur mit Cookie-Sitzung, CSRF und Origin, unter `/v1/account/agent-tokens`: `GET` (Liste), `POST` (anlegen, Antwort mit Klartext einmalig), `DELETE /:tokenId` (widerrufen, idempotent), `POST /revoke-all` („Alle Tokens widerrufen“, ohne Passwort, idempotent). Bearer-Tokens erreichen diese Routen nicht (Abschnitt 2) und können daher keine Tokens anlegen.
-- Anlegen verlangt die erneute Eingabe des Passworts (gleiche Login-Begrenzung), damit eine übernommene, bis zu 90 Tage gültige Sitzung keinen dauerhaften Zugang erzeugen kann (offene Frage 3).
+- Anlegen verlangt die erneute Eingabe des Passworts (gleiche Login-Begrenzung), damit eine übernommene, bis zu 90 Tage gültige Sitzung keinen dauerhaften Zugang erzeugen kann (Entscheidung 3).
 - Ablaufdatum optional (UI schlägt 180 Tage vor); Stream-Auswahl optional. **Ergänzung ohne Issue-Grundlage:** höchstens 10 aktive Tokens je Konto, damit die Liste überschaubar bleibt; ein Token je Agent (Hermes, Claude, Codex …), damit das Protokoll die Agenten unterscheidet.
 - Einstellungen in der App: Liste mit Name, Rechten, Streams, Ablauf, „zuletzt benutzt“ (Minute), Widerrufen. Der Klartext erscheint einmal mit „Kopieren“ und dem Hinweis, dass er nicht erneut angezeigt wird. Kein Teil des Tokens wird später angezeigt.
-- **Lebensdauer:** Logout einer Sitzung lässt Tokens bestehen (sie sind gerade für Zugriffe ohne Sitzung gedacht). Tokens sind an `users.auth_generation` gebunden. **Heute gibt es aber weder Passwortwechsel noch -reset** (DSL-016 pausiert); kein Code erhöht `auth_generation`. Die Bindung wirkt erst, wenn ein solcher Weg kommt; bis dahin ist „Alle Tokens widerrufen“ der Notfallweg (offene Frage 2).
+- **Lebensdauer:** Logout einer Sitzung lässt Tokens bestehen (sie sind gerade für Zugriffe ohne Sitzung gedacht). Tokens sind an `users.auth_generation` gebunden. **Heute gibt es aber weder Passwortwechsel noch -reset** (DSL-016 pausiert); kein Code erhöht `auth_generation`. Die Bindung wirkt erst, wenn ein solcher Weg kommt; bis dahin ist „Alle Tokens widerrufen“ der Notfallweg (Entscheidung 2).
 
 ### 7. Begrenzung, Größen, Logs und Fehler
 
@@ -124,7 +124,7 @@ Das Issue verlangt: „Ein Agent kann nichts endgültig entfernen, was ein Mensc
 
 - Neues Workspace-Paket `packages/mcp-server` mit der offiziellen MCP-SDK als neue, exakt gepinnte Abhängigkeit (Version bei Umsetzung). Transport stdio; Start z. B. `node packages/mcp-server/dist/index.js`. Hermes, Claude, Codex und andere MCP-Clients nutzen denselben Server, jeweils mit eigenem Token.
 - Konfiguration nur über Umgebung: `DSL_API_ORIGIN` (nur `https://`, z. B. `https://dream-stream.example.com:8443`), `DSL_AGENT_TOKEN` (in Hermes als maskiertes Secret), `NODE_EXTRA_CA_CERTS` mit dem Zertifikat der „Dream Stream Local CA“. TLS-Prüfung wird nie abgeschaltet; ist `NODE_TLS_REJECT_UNAUTHORIZED=0` gesetzt, startet der Server nicht.
-- Nutzt ausschließlich `/v1/agent/*`, keinen Datenbankzugriff, keine Cookie-Routen. Beim Start ruft er `whoami` und bietet nur erlaubte Werkzeuge an: `list_streams` (jeder Token); `search`, `get_stream` (`read`); `add_entry` (`create`); `set_checked` (`check` oder `edit`); `edit_entry`, `move_entry` (`edit`); `delete_entry`, `restore_entry` (`delete`, erst nach Abschnitt 5). Da Rechte unveränderlich sind, bleibt die Werkzeugliste fest; kein `tools/list_changed`. `401` meldet „Token ungültig oder widerrufen“.
+- Nutzt ausschließlich `/v1/agent/*`, keinen Datenbankzugriff, keine Cookie-Routen. Beim Start ruft er `whoami` und bietet nur erlaubte Werkzeuge an: `list_streams` (jeder Token); `search`, `get_stream` (`read`); `add_entry` (`create`); `set_checked` (`check` oder `edit`); `edit_entry`, `move_entry` (`edit`); `delete_entry`, `restore_entry` (`delete`; `restore_entry` = 5-s-Undo desselben Tokens, Abschnitt 5). Da Rechte unveränderlich sind, bleibt die Werkzeugliste fest; kein `tools/list_changed`. `401` meldet „Token ungültig oder widerrufen“.
 - Schreibablauf je Werkzeugaufruf: frisch lesen (`…/entries` mit `read`, sonst `…/state`) → Befehl mit aktueller Precondition und neuer UUID als Operation-ID → senden. `set_checked` sendet den gelesenen Text unverändert. `409` → kein erneutes Senden; das Werkzeug liefert den frischen Stand und „Stand geändert, bitte neu prüfen“, die Entscheidung bleibt beim Agenten. Unklarer Ausgang (Netzfehler, Timeout, 5xx, kein JSON) → genau ein `resolve` mit derselben Operation-ID und demselben Stream: `applied` = erledigt, `cancelled` = nicht ausgeführt. Scheitert auch `resolve`, meldet das Werkzeug „Ausgang unklar“ mit Operation-ID. Nie blindes Wiederholen.
 - Werkzeugantworten höchstens 200 Einträge und 32 KB, mit Hinweis auf Kürzung. Eintragstexte werden als Daten gekennzeichnet; sie können Anweisungen enthalten (Prompt-Injection) und erteilen dem Agenten keine Befugnis.
 - Der MCP-Server schreibt Diagnosen nur nach stderr, nie den Token oder Eintragstexte.
@@ -141,11 +141,11 @@ Agenten-Konten mit Passwort, OAuth, öffentliche Route oder Tunnel, direkter SQL
 - **JWT o. Ä. ohne Datenbankprüfung:** Widerruf wäre nicht sofort wirksam (Issue-AC). Verworfen.
 - **Agenten-Operationen per Präfix in `operation_id` trennen statt `actor_key`:** keine Tabellenneuanlage, aber ein App-Client könnte dasselbe Präfix senden; Trennung beruhte auf Konvention statt Schlüssel. Verworfen.
 - **Primärschlüssel behalten, Spalte `actor_key` ergänzen, fremde Zeile mit `409` ablehnen:** kein Neuaufbau, bei zufälligen UUIDs praktisch gleichwertig. Aber `resolve` versiegelt unbekannte IDs (ADR-18): Ein Token, der eine App-Operation-ID kennt, könnte sie vor dem verspäteten Original als `cancelled` versiegeln, und `409` verrät die Existenz fremder IDs. Der Neuaufbau ist eine einmalige Kopie einer kleinen Tabelle in einer Transaktion. Verworfen.
-- **Jedes Schreibrecht setzt `read` voraus:** einfacher, widerspricht aber „frei kombinierbar“. Verworfen zugunsten des textlosen `…/state` (offene Frage 6).
+- **Jedes Schreibrecht setzt `read` voraus:** einfacher, widerspricht aber „frei kombinierbar“. Verworfen zugunsten des textlosen `…/state` (Entscheidung 6).
 - **App des Kontoinhabers darf Agenten-Löschungen per Undo rückgängig machen:** hilft kaum, solange Undo nur 5 s und bei unverändertem Stream gilt (Abschnitt 4). Gehört in den akteursunabhängigen Wiederherstellungsweg (Abschnitt 5) statt in eine Undo-Ausnahme.
 - **Recht `check` ohne Textvergleich:** ein Agent mit nur `check` könnte über `edit` jeden Text ändern. Verworfen. **Eigener Befehl `setChecked`:** sauberer, ändert aber Vertrag und App-Pfad; zurückgestellt.
 - **`last_used_at` bei jeder Anfrage schreiben:** zusätzliche Schreibtransaktion je Lesezugriff, Konkurrenz um den einzigen Writer. Verworfen.
-- **Löschen, Variante A – `delete` sofort, standardmäßig aus, mit Warnung „nur der Agent selbst 5 s rückgängig, für Nils nur per Backup-Restore“:** schnell verfügbar, verletzt aber die Issue-Regel bei bewusster Freigabe. Nur wenn Nils das ausdrücklich will.
+- **Löschen erst mit akteursunabhängigem Wiederherstellungsweg:** am sichersten, verzögert aber das von Nils gewünschte Löschrecht. Von Nils am 12. November 2026 zugunsten von Variante A (Abschnitt 5) verworfen; die Issue-Regel „nichts endgültig entfernen, was ein Mensch nicht rückgängig machen könnte“ ist damit bei bewusster Vergabe von `delete` ausdrücklich gelockert.
 - **Löschen, Variante C – Agenten-Löschungen nur „vormerken“, Nils bestätigt in der App:** sicher, aber neuer Zwischenzustand im Datenmodell. Zurückgestellt.
 - **Tokens überleben auch Passwortwechsel:** bequemer, aber ein Passwortwechsel nach Verdacht ließe Agentenzugang bestehen. Verworfen.
 - **Limit für Fehlversuche (faktisch global):** schützt bei 256 Bit nichts, kann aber gültige Agenten blockieren. Verworfen.
@@ -163,7 +163,7 @@ Agenten-Konten mit Passwort, OAuth, öffentliche Route oder Tunnel, direkter SQL
 ### Einführung in Phasen
 
 1. **Phase 1 – Tokens und Lesen:** Schema 4 vollständig (inkl. `actor_key` und Audit-Spalten, damit Phase 2 keine Migration braucht), Verwaltungs-API inkl. „Alle Tokens widerrufen“, Einstellungen, Pflichtschritt in BACKUP.md, `/v1/agent/` mit `whoami`, Streams, Einträge, Suche. Anlegbar nur `read`.
-2. **Phase 2 – Schreiben:** `…/state`, Mutationen und `resolve` mit `create`, `check`, `edit`; `delete` gemäß Entscheidung zu Abschnitt 5.
+2. **Phase 2 – Schreiben:** `…/state`, Mutationen und `resolve` mit `create`, `check`, `edit`; `delete` nach Abschnitt 5 (standardmäßig aus, mit bestätigter Warnung).
 3. **Phase 3 – MCP-Server:** Paket, Tests gegen echte lokale API, Einbindung in Hermes und Smoke im Test-Stream.
 
 ## Verifikation
@@ -179,15 +179,15 @@ Noch nichts ausgeführt; diese ADR ist ein Vorschlag. Geplant je Issue-AC (API-T
 7. **Weitere:** Migration von befülltem Schema 3 (Zeilen, Schlüssel, Resolve-Verhalten unverändert); `last_used_at` höchstens einmal pro Minute, Lesen gelingt bei gesperrtem Writer; Limit `429`, Fehlversuche blockieren gültige Tokens nicht; App-Änderung lässt `created_by_token_id` stehen; Speicherung nur des Hashes.
 8. **MCP:** Tests gegen eine echte lokal gestartete API (inkl. HTTPS mit Test-CA und Abbruch bei abgeschalteter Prüfung); Werkzeugliste je Rechten; Kürzung bei 200 Einträgen/32 KB; `409` ohne erneutes Senden; unklarer Ausgang über `resolve`. Smoke durch Hermes im Test-Stream: lesen, anlegen, bearbeiten, (nach Abschnitt 5) löschen und wiederherstellen.
 
-## Offene Entscheidungen für Nils
+## Entscheidungen von Nils (12. November 2026)
 
-1. **Löschen durch Agenten:** Eine Agenten-Löschung kann heute nur der Agent selbst 5 s lang rückgängig machen, Nils nur per Backup-Restore. `delete` erst anbieten, wenn es einen akteursunabhängigen Wiederherstellungsweg gibt (eigenes Issue)? **Empfehlung: ja.** Alternativen: Variante A (sofort, standardmäßig aus, mit dieser Warnung) oder C (nur vormerken).
-2. **Lebensdauer:** Tokens überleben Logout, werden bei einem künftigen Passwortwechsel/-reset (`auth_generation`) ungültig; bis dahin dient „Alle Tokens widerrufen“ als Notfallweg? **Empfehlung: ja.**
-3. **Passwort beim Anlegen:** Muss das Passwort beim Anlegen eines Tokens erneut eingegeben werden? **Empfehlung: ja.**
-4. **Ohne Stream-Auswahl:** Gilt ein Token ohne Auswahl auch für künftig angelegte Streams? **Empfehlung: ja**, mit Hinweis in der UI; für Hermann trotzdem konkrete Streams wählen.
-5. **Hinweis „von Hermann“:** Daten ab Phase 1 erfassen, Anzeige in der App erst später als eigenes Issue? **Empfehlung: ja.**
-6. **Schreiben ohne `read`:** Rechte frei kombinierbar; Schreib-Tokens sehen Streamnamen und den textlosen `…/state`? **Empfehlung: ja.** Alternative: Schreibrechte nur zusammen mit `read`.
-7. **Ergänzungen ohne Issue-Grundlage:** höchstens 10 aktive Tokens je Konto, ein Token je Agent? **Empfehlung: ja.**
+1. **Löschen durch Agenten:** erlaubt (Variante A), Recht wird zurückhaltend vergeben: standardmäßig aus, bestätigte Warnung, deutliche Kennzeichnung (Abschnitt 5).
+2. **Lebensdauer:** Tokens überleben Logout, werden bei künftigem Passwortwechsel/-reset ungültig; „Alle Tokens widerrufen“ als Notfallweg – angenommen.
+3. **Passwort beim Anlegen** erneut eingeben – angenommen.
+4. **Ohne Stream-Auswahl** gilt ein Token auch für künftige Streams (Hinweis in der UI) – angenommen.
+5. **„von Hermann“:** Daten ab Phase 1 erfassen, Anzeige später als eigenes Issue – angenommen.
+6. **Rechte frei kombinierbar**, Schreib-Tokens ohne `read` sehen Streamnamen und den textlosen `…/state` – angenommen.
+7. **Höchstens 10 aktive Tokens, ein Token je Agent** – angenommen.
 
 ## Referenzen
 
