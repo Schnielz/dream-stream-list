@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FLIP_DURATION_MS,
+  FLIP_EASING,
   RowFlip,
   flipMoves,
   measureRows,
@@ -162,8 +163,12 @@ describe('RowFlip (#184, AC 11)', () => {
         { transform: 'translateY(40px)' },
         { transform: 'translateY(0)' },
       ],
-      options: { duration: FLIP_DURATION_MS },
+      options: { duration: FLIP_DURATION_MS, easing: FLIP_EASING },
     });
+    // #187: slower and calm, roughly 350–400 ms with an ease-out curve.
+    expect(FLIP_DURATION_MS).toBeGreaterThanOrEqual(350);
+    expect(FLIP_DURATION_MS).toBeLessThanOrEqual(400);
+    expect(FLIP_EASING).toBe('ease-out');
     expect(flip.armed).toBe(false);
   });
 

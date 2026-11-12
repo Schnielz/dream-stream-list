@@ -415,12 +415,14 @@ export class SessionState {
       return;
     }
     this.toggling = { entryId: entry.entryId, to: !entry.content.checked };
+    this.checkSaving.set(entry.entryId);
     try {
       this.beginEdit(entry);
       this.setDraftChecked(!entry.content.checked);
       await this.saveDraft();
     } finally {
       this.toggling = null;
+      this.checkSaving.set(null);
     }
   }
   async deleteEntry(entry: Entry): Promise<void> {
@@ -661,6 +663,7 @@ export class SessionState {
     this.offlineUnconfirmed.set(false);
     this.streamsFromCache = false;
     this.toggling = null;
+    this.checkSaving.set(null);
     void this.outbox.attach(null);
   }
   /**
@@ -789,6 +792,12 @@ export class SessionState {
       (this.ready() || this.offlineSince() !== null),
   );
   private toggling: { entryId: string; to: boolean } | null = null;
+  /**
+   * Entry whose checkbox change is being saved online (#187). Its draft is
+   * internal while the request runs; the view shows no editor for it. A
+   * failed save leaves the draft, which the view then shows for review.
+   */
+  readonly checkSaving = signal<string | null>(null);
   private async queueCreate(
     command: Extract<OnlineCommand, { kind: 'create' }>,
   ): Promise<void> {

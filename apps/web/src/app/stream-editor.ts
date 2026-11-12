@@ -25,9 +25,7 @@ import {
 import {
   DEFAULT_STREAM_FILTER,
   StreamFilterState,
-  countHiddenEntries,
   isEntryVisible,
-  isStreamFilterActive,
   sameStreamFilter,
   type EntryVisibilityContext,
   type StreamFilter,
@@ -77,6 +75,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor.css',
     './stream-editor-form.css',
     './stream-editor-filter.css',
+    './stream-editor-selection.css',
   ],
   host: {
     '(document:keydown)': 'shortcut($event)',
@@ -100,13 +99,25 @@ export class StreamEditor {
       !!this.state.offlineSince(),
   );
   /**
+   * The draft the view shows (#187). A checkbox change runs as an internal
+   * edit draft; while it is being saved the view shows neither the inline
+   * editor nor a changed composer, so nothing flashes. A failed save keeps
+   * the draft, which then appears as usual for review.
+   */
+  protected readonly shownDraft = computed(() => {
+    const draft = this.state.draft();
+    return draft?.kind === 'edit' && draft.entryId === this.state.checkSaving()
+      ? null
+      : draft;
+  });
+  /**
    * Link whose preview the composer shows: at once after paste or drop,
    * after 2 s of no typing otherwise (Nils, 11.11.2026).
    */
   private readonly composerPreviewHref = signal<string | null>(null);
   private composerPreviewTimer: ReturnType<typeof setTimeout> | undefined;
   protected readonly composerPreview = computed<EntryLink | null>(() => {
-    const draft = this.state.draft();
+    const draft = this.shownDraft();
     const href = this.composerPreviewHref();
     if (!href || draft?.kind !== 'create' || draft.type !== 'item') return null;
     return (
@@ -126,7 +137,7 @@ export class StreamEditor {
     viewChild<ElementRef<HTMLButtonElement>>('nextHit');
   protected readonly emptyComposerType = signal<'item' | 'heading'>('item');
   protected readonly composerType = computed(
-    () => this.state.draft()?.type ?? this.emptyComposerType(),
+    () => this.shownDraft()?.type ?? this.emptyComposerType(),
   );
   protected readonly searchOpen = signal(false);
   protected readonly query = signal('');
@@ -143,7 +154,7 @@ export class StreamEditor {
     { equal: sameStreamFilter },
   );
   private readonly editingId = computed(() => {
-    const draft = this.state.draft();
+    const draft = this.shownDraft();
     return draft?.kind === 'edit' ? draft.entryId : null;
   });
   private visibility(entry: Entry): EntryVisibilityContext {
@@ -249,7 +260,7 @@ export class StreamEditor {
     this.state.entries().find((e) => e.entryId === this.detailsId()),
   );
   protected readonly orphanedDraft = computed(() => {
-    const draft = this.state.draft();
+    const draft = this.shownDraft();
     return draft?.kind === 'edit' &&
       !this.state.entries().some((entry) => entry.entryId === draft.entryId)
       ? draft
@@ -322,41 +333,12 @@ export class StreamEditor {
       checked: command.type === 'item' && command.content.checked,
     };
   }
-  /** Entries the active filter hides, from the same rule as the list. */
-  protected readonly hiddenCount = computed(() => {
-    const filter = this.filter();
-    return (
-      countHiddenEntries(this.state.entries(), filter, (entry) =>
-        this.visibility(entry),
-      ) +
-      countHiddenEntries(
-        this.waitingCreates().map((row) => row.command),
-        filter,
-        (command) => this.queuedVisibility(command),
-      )
-    );
-  });
-  protected readonly filterActive = computed(() =>
-    isStreamFilterActive(this.filter()),
-  );
-  protected readonly hiddenLabel = computed(() => {
-    const count = this.hiddenCount();
-    return count === 1
-      ? '1 abgehakter ausgeblendet'
-      : `${count} abgehakte ausgeblendet`;
-  });
   private readonly filterCheckbox =
     viewChild<ElementRef<HTMLInputElement>>('filterCheckbox');
   protected setShowChecked(event: Event): void {
     if (!(event.target instanceof HTMLInputElement)) return;
     this.filterSuspended.set(false);
     this.filters.update({ showChecked: event.target.checked });
-  }
-  /** "Anzeigen": resets the filter; the button goes away, focus stays near. */
-  protected showAll(): void {
-    this.filterSuspended.set(false);
-    this.filters.update(DEFAULT_STREAM_FILTER);
-    this.filterCheckbox()?.nativeElement.focus({ preventScroll: true });
   }
   /**
    * Last entry or queued row (its id or queued key) that held keyboard
@@ -548,7 +530,7 @@ export class StreamEditor {
   protected readonly awayFromBottom = signal(false);
   protected readonly announcement = signal('');
   private readonly draftKey = computed(() => {
-    const draft = this.state.draft();
+    const draft = this.shownDraft();
     return draft ? (draft.kind === 'create' ? 'create' : draft.entryId) : '';
   });
   private pressTimer: ReturnType<typeof setTimeout> | undefined;
@@ -674,8 +656,11 @@ export class StreamEditor {
     let previousStream = '';
     let previousVisible: string[] = [];
     let previousFilter = this.filter();
+    let previousChecking: string | null = null;
+    let pendingCheckFocus: string | null = null;
     afterRenderEffect(() => {
       const key = this.draftKey();
+      const checking = this.state.checkSaving();
       const entries = this.state.entries();
       const stream = this.state.selected();
       const visible = this.visibleEntries();
@@ -745,12 +730,17 @@ export class StreamEditor {
           }
         }
         this.keepFocusAfterMove();
+        // #187: the row's checkbox is disabled while its check is saved and
+        // may lose focus; give it back afterwards (below).
+        if (previousChecking && !checking) pendingCheckFocus = previousChecking;
+        previousChecking = checking;
         if (key !== previousDraft) {
           if (key) {
             this.outsideEditSave = false;
             // A new draft owns the focus; a return target left over from the
             // previous draft must not steal it on a later render (#130).
             pendingReturnFocus = null;
+            pendingCheckFocus = null;
             this.editor()?.nativeElement.focus({ preventScroll: true });
           } else if (previousDraft && !this.outsideEditSave)
             pendingReturnFocus = previousDraft;
@@ -863,6 +853,20 @@ export class StreamEditor {
             target.focus({ preventScroll: true });
             pendingReturnFocus = null;
           }
+        }
+        if (pendingCheckFocus && canReturnFocus) {
+          const id = pendingCheckFocus;
+          pendingCheckFocus = null;
+          const active = document.activeElement;
+          const focusLost =
+            !active || active === document.body || !active.isConnected;
+          // Only focus lost with this row; a hidden row was handled above.
+          if (focusLost && this.lastFocusedRow === id)
+            this.row(id)
+              ?.querySelector<HTMLElement>(
+                'input[type="checkbox"]:not(:disabled)',
+              )
+              ?.focus({ preventScroll: true });
         }
         if (this.detailsId() && !this.details()) this.closeDetails();
       });
@@ -1059,7 +1063,7 @@ export class StreamEditor {
   }
   protected composerInput(event: Event): void {
     if (!(event.target instanceof HTMLTextAreaElement)) return;
-    if (!this.state.draft()) {
+    if (!this.shownDraft()) {
       if (this.composerBlocked()) {
         // Never keep text the app did not take as a draft (#134). Not during
         // an IME composition (Gboard): clearing would break it; the field is
@@ -1096,7 +1100,7 @@ export class StreamEditor {
    * made the view jump after every new entry (Nils, 11.11.2026).
    */
   protected composerBeforeInput(event: InputEvent): void {
-    const refused = this.state.draft()
+    const refused = this.shownDraft()
       ? this.state.saving() || !!this.state.uncertain()
       : this.composerBlocked();
     if (refused && event.cancelable) event.preventDefault();
@@ -1107,14 +1111,14 @@ export class StreamEditor {
    */
   protected composerCompositionEnd(event: CompositionEvent): void {
     if (!(event.target instanceof HTMLTextAreaElement)) return;
-    const draft = this.state.draft();
+    const draft = this.shownDraft();
     const refused = draft
       ? this.state.saving() || !!this.state.uncertain()
       : this.composerBlocked();
     if (refused) event.target.value = draft?.content.text ?? '';
   }
   protected toggleComposerMode(): void {
-    if (!this.state.draft()) {
+    if (!this.shownDraft()) {
       if (this.composerBlocked()) return;
       this.emptyComposerType.update((type) =>
         type === 'item' ? 'heading' : 'item',

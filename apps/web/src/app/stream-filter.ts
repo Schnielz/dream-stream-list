@@ -57,16 +57,6 @@ export function isEntryVisible(
   );
 }
 
-export function countHiddenEntries<T extends FilterableEntry>(
-  entries: readonly T[],
-  filter: StreamFilter,
-  contextOf: (entry: T) => EntryVisibilityContext,
-): number {
-  return entries.filter(
-    (entry) => !isEntryVisible(entry, filter, contextOf(entry)),
-  ).length;
-}
-
 const FILTER_KEYS = Object.keys(
   DEFAULT_STREAM_FILTER,
 ) as (keyof StreamFilter)[];
@@ -74,11 +64,6 @@ const FILTER_KEYS = Object.keys(
 /** Value equality, so re-reading the same preference is not a change. */
 export function sameStreamFilter(a: StreamFilter, b: StreamFilter): boolean {
   return FILTER_KEYS.every((key) => a[key] === b[key]);
-}
-
-/** True when any field differs from the default (something may be hidden). */
-export function isStreamFilterActive(filter: StreamFilter): boolean {
-  return !sameStreamFilter(filter, DEFAULT_STREAM_FILTER);
 }
 
 const STORAGE_VERSION = 1;

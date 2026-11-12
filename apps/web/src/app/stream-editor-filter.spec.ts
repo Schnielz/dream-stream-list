@@ -142,6 +142,15 @@ const filterBox = (host: HTMLElement) =>
     .querySelector('input')!;
 const hint = (host: HTMLElement) =>
   host.querySelector('[data-testid="filter-hint"]')?.textContent?.trim() ?? '';
+/** #187: no visible "N abgehakte ausgeblendet · Anzeigen" hint any more. */
+const expectNoHiddenHint = (host: HTMLElement) => {
+  expect(hint(host)).toBe('');
+  expect(
+    [...host.querySelectorAll('button')].some(
+      (button) => button.textContent?.trim() === 'Anzeigen',
+    ),
+  ).toBe(false);
+};
 const announcement = (host: HTMLElement) =>
   [...host.querySelectorAll('p.sr-only[aria-live]')]
     .map((p) => p.textContent?.trim())
@@ -200,7 +209,7 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     expect(hint(host)).toBe('');
   });
 
-  it('hides checked items, keeps headings and open items, counts and persists', async () => {
+  it('hides checked items, keeps headings and open items and persists', async () => {
     const host = await setup([
       heading('h'),
       item('a', false),
@@ -209,23 +218,19 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     ]);
     await setFilter(host, false);
     expect(rowIds(host)).toEqual(['h', 'a']);
-    expect(hint(host)).toContain('2 abgehakte ausgeblendet');
+    expectNoHiddenHint(host);
     expect(localStorage.getItem(streamFilterStorageKey('a'))).toBe(
       '{"v":1,"showChecked":false}',
     );
   });
 
-  it('"Anzeigen" resets the filter directly and keeps focus on the filter', async () => {
+  it('shows hidden items again through the checkbox, focus stays on it', async () => {
     const host = await setup([item('a', false), item('d', true)], {
       hideChecked: true,
     });
-    expect(hint(host)).toContain('1 abgehakter ausgeblendet');
-    const reset = [...host.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === 'Anzeigen',
-    )!;
-    reset.focus();
-    reset.click();
-    await settle();
+    expectNoHiddenHint(host);
+    filterBox(host).focus();
+    await setFilter(host, true);
     expect(rowIds(host)).toEqual(['a', 'd']);
     expect(filterBox(host).checked).toBe(true);
     expect(document.activeElement).toBe(filterBox(host));
@@ -260,10 +265,10 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     ]);
     await settle();
     expect(rowIds(host)).toEqual(['d']);
-    expect(hint(host)).toContain('1 abgehakter ausgeblendet');
+    expectNoHiddenHint(host);
   });
 
-  it('hides checked queued creations, keeps open ones and counts them', async () => {
+  it('hides checked queued creations and keeps open ones', async () => {
     const host = await setup([item('a', false)], { hideChecked: true });
     const create = (
       seq: number,
@@ -287,7 +292,7 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     const waiting = host.querySelector('ul[aria-label="Wartende Einträge"]')!;
     expect(waiting.textContent).toContain('Wartet offen');
     expect(waiting.textContent).not.toContain('Wartet erledigt');
-    expect(hint(host)).toContain('1 abgehakter ausgeblendet');
+    expectNoHiddenHint(host);
   });
 
   it('hides an item checked while filtered, announces it and focuses the next row', async () => {
@@ -316,7 +321,7 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     await settle();
     expect(rowIds(host)).toEqual([]);
     expect(document.activeElement).toBe(filterBox(host));
-    expect(hint(host)).toContain('2 abgehakte ausgeblendet');
+    expectNoHiddenHint(host);
   });
 
   it('keeps a row with an open editor visible until the draft is saved', async () => {
@@ -394,7 +399,7 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     });
     await settle();
     expect(rowIds(host)).toEqual(['a']);
-    expect(hint(host)).toContain('1 abgehakter ausgeblendet');
+    expectNoHiddenHint(host);
   });
 
   it('applies each account its own preference', async () => {
@@ -460,7 +465,7 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     await session.undoDelete();
     await settle();
     expect(rowIds(host)).toEqual(['a']);
-    expect(hint(host)).toContain('1 abgehakter ausgeblendet');
+    expectNoHiddenHint(host);
   });
   it('checking a queued creation while filtered announces it and focuses the next queued row', async () => {
     const host = await setup([item('a', false)], { hideChecked: true });
@@ -495,7 +500,7 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     queuedBox(host, 'Wartet zwei')!.click();
     await settle();
     expect(document.activeElement).toBe(checkbox(host, 'a'));
-    expect(hint(host)).toContain('2 abgehakte ausgeblendet');
+    expectNoHiddenHint(host);
   });
 
   it('announces a row hidden by saving the editor neutrally', async () => {
@@ -830,5 +835,59 @@ describe('reorder animation (#184, AC 11)', () => {
       expect(topOf(host, 'd')).toBe(0);
       expect(document.activeElement).toBe(handle);
     });
+  });
+});
+
+describe('checking an item shows no transient editor (#187)', () => {
+  /** Holds the next mutation until `release` is called. */
+  function holdMutation() {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const original = api.mutate.getMockImplementation()!;
+    api.mutate.mockImplementationOnce(async (stream, input) => {
+      await held;
+      return original(stream, input);
+    });
+    return () => release();
+  }
+  const composer = (host: HTMLElement) =>
+    host.querySelector<HTMLTextAreaElement>(
+      'section[aria-label="Composer"] textarea',
+    );
+
+  for (const hideChecked of [false, true]) {
+    it(`keeps editor and composer unchanged while the check is saved (checked items ${hideChecked ? 'hidden' : 'shown'})`, async () => {
+      const host = await setup([item('a', false), item('b', false)], {
+        hideChecked,
+      });
+      const release = holdMutation();
+      checkbox(host, 'a').click();
+      await settle();
+      expect(session.saving()).toBe(true);
+      expect(host.querySelector('form.inline-edit')).toBeNull();
+      expect(composer(host)?.value).toBe('');
+      expect(composer(host)?.getAttribute('aria-label')).toBe('Neuer Eintrag');
+      release();
+      await settle();
+      expect(session.saving()).toBe(false);
+      expect(host.querySelector('form.inline-edit')).toBeNull();
+      expect(rowIds(host)).toEqual(hideChecked ? ['b'] : ['a', 'b']);
+      if (!hideChecked) expect(checkbox(host, 'a').checked).toBe(true);
+    });
+  }
+
+  it('shows the kept draft for review when the check is rejected', async () => {
+    const host = await setup([item('a', false), item('b', false)]);
+    api.mutate.mockImplementationOnce(() =>
+      Promise.reject(new ApiFailure(409)),
+    );
+    checkbox(host, 'a').click();
+    await settle();
+    expect(session.needsReview()).toBe(true);
+    const form = host.querySelector('li[data-entry-id="a"] form.inline-edit');
+    expect(form).not.toBeNull();
+    expect(
+      form!.querySelector<HTMLInputElement>('.edit-check input')!.checked,
+    ).toBe(true);
   });
 });

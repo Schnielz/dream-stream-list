@@ -259,7 +259,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Filter „Abgehakte anzeigen“',
           detail:
-            'Checkbox im Stream (Standard an, pro Gerät und Konto), erweiterbare Filterlogik; Animation beim Aussortieren und Umsortieren. Unabhängig reviewt; Telefonabnahme durch Nils offen.',
+            'Checkbox im Stream (Standard an, pro Gerät und Konto), erweiterbare Filterlogik; Animation beim Aussortieren und Umsortieren; Nachbesserungen nach Telefontest (#187). Telefonabnahme durch Nils offen.',
           status: 'evidence',
           issue: 184,
         },

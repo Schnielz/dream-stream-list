@@ -1,0 +1,68 @@
+/* Selection mode bar (Mock V3 .selection-bar); #187: icon + short label. */
+.selection-bar {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 8px 24px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
+}
+.selection-bar strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selection-bar button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent-strong);
+  font-size: 12px;
+  cursor: pointer;
+}
+.selection-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.selection-action svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.selection-bar .selection-delete {
+  color: var(--danger);
+}
+.selection-bar button:hover:not(:disabled) {
+  background: var(--accent-soft-2);
+}
+.selection-bar .selection-delete:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+.selection-bar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .selection-bar {
+    gap: 4px;
+    padding: 4px 13px;
+  }
+}
+/* 320 px: icon, label and the full count still fit on one line. */
+@media (max-width: 360px) {
+  .selection-bar {
+    padding-inline: 4px;
+  }
+}

@@ -151,7 +151,8 @@ for (const width of [390, 1200]) {
     await page.keyboard.press('Space');
     await expect(filter).not.toBeChecked();
     await expect(rows(page)).toHaveCount(3);
-    await expect(page.getByText('1 abgehakter ausgeblendet')).toBeVisible();
+    // #187: no hint next to the checkbox.
+    await expect(page.locator('.view-filter')).toHaveText('Abgehakte anzeigen');
 
     // Check an item by keyboard: it disappears, focus moves to the next row.
     const apples = page.getByRole('checkbox', { name: 'Äpfel kaufen' });
@@ -170,18 +171,18 @@ for (const width of [390, 1200]) {
     await expect(page.getByTestId('announcement')).toHaveText(
       'Eintrag abgehakt und ausgeblendet',
     );
-    await expect(page.getByText('2 abgehakte ausgeblendet')).toBeVisible();
+    await expect(page.locator('.view-filter')).toHaveText('Abgehakte anzeigen');
 
     await page.reload();
     await expect(
       page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }),
     ).not.toBeChecked();
     await expect(rows(page)).toHaveCount(2);
-    await expect(page.getByText('2 abgehakte ausgeblendet')).toBeVisible();
+    await expect(page.locator('.view-filter')).toHaveText('Abgehakte anzeigen');
 
     // AC 10: rows coming back expand in.
     const revealed = await recordRowClass(page, 'row-reveal');
-    await page.getByRole('button', { name: 'Anzeigen', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }).check();
     await expect(rows(page)).toHaveCount(4);
     expect(await revealed()).toEqual(['apples', 'milk']);
     await expect(page.locator('li.row-reveal')).toHaveCount(0);
@@ -238,21 +239,20 @@ test('turning the filter off hides checked rows at once', async ({ page }) => {
   expect(await left()).toEqual([]);
 });
 
-test('"Anzeigen" during the collapse leaves exactly one row, checked', async ({
+test('showing checked items during the collapse leaves exactly one row, checked', async ({
   page,
 }) => {
   await setup(page, 390);
   await page.goto('/');
   await page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }).uncheck();
   const left = await recordRowClass(page, 'row-leave');
-  // Press "Anzeigen" as soon as the collapse starts: no timing window.
+  // Turn the filter checkbox on as soon as the collapse starts: no timing
+  // window.
   await page.evaluate(() => {
     new MutationObserver((_records, observer) => {
       if (!document.querySelector('li.row-leave')) return;
       observer.disconnect();
-      [...document.querySelectorAll('button')]
-        .find((button) => button.textContent?.trim() === 'Anzeigen')
-        ?.click();
+      document.querySelector<HTMLInputElement>('.filter-toggle input')?.click();
     }).observe(document.body, {
       subtree: true,
       childList: true,
@@ -290,7 +290,7 @@ test('rapid successive checks hide both rows without ghosts', async ({
   await page.keyboard.press('Space');
   await expect(page.locator('[data-leaving-id]')).toHaveCount(0);
   await expect(rows(page)).toHaveCount(1);
-  await expect(page.getByText('3 abgehakte ausgeblendet')).toBeVisible();
+  await expect(page.locator('.view-filter')).toHaveText('Abgehakte anzeigen');
   // The previous visible row (the heading) takes focus, never the body.
   await expect(
     page.getByRole('button', { name: 'Menü für Markt' }),
@@ -328,12 +328,143 @@ test('the filter fits below the header at 320px without wrapping it', async ({
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
   await filter.uncheck();
-  await expect(page.getByText('1 abgehakter ausgeblendet')).toBeVisible();
-  const reset = await page
-    .getByRole('button', { name: 'Anzeigen', exact: true })
-    .boundingBox();
-  expect(reset!.x + reset!.width).toBeLessThanOrEqual(320);
+  await expect(rows(page)).toHaveCount(3);
+  // #187: the filter row holds only the checkbox, no hint or reset button.
+  await expect(page.locator('.view-filter')).toHaveText('Abgehakte anzeigen');
+  await expect(
+    page.getByRole('button', { name: 'Anzeigen', exact: true }),
+  ).toHaveCount(0);
   await page.screenshot({
     path: test.info().outputPath('hide-checked-320.png'),
   });
 });
+
+/**
+ * #187: records every text that becomes visible after the call (sr-only
+ * live regions and hidden elements excluded) and how long it stayed.
+ * `flashes()` lists texts removed again in under a second (unreadable),
+ * `seen()` all visible texts that appeared.
+ */
+async function recordVisibleText(page: Page) {
+  await page.evaluate(() => {
+    interface Shown {
+      text: string;
+      at: number;
+      gone?: number;
+    }
+    const shown = new Map<Text, Shown>();
+    const log: Shown[] = [];
+    (window as unknown as { visibleText: Shown[] }).visibleText = log;
+    const visible = (node: Text) => {
+      const element = node.parentElement;
+      if (!element || element.closest('.sr-only')) return false;
+      const box = element.getBoundingClientRect();
+      if (!box.width || !box.height) return false;
+      const style = getComputedStyle(element);
+      return style.visibility !== 'hidden' && style.display !== 'none';
+    };
+    const textsIn = (node: Node): Text[] => {
+      if (node instanceof Text) return [node];
+      const found: Text[] = [];
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) found.push(walker.currentNode as Text);
+      return found;
+    };
+    const add = (node: Text) => {
+      const text = node.data.replace(/\s+/g, ' ').trim();
+      if (!text || !visible(node)) return;
+      const entry = { text, at: performance.now() };
+      shown.set(node, entry);
+      log.push(entry);
+    };
+    const remove = (node: Text) => {
+      const entry = shown.get(node);
+      if (entry) entry.gone = performance.now();
+      shown.delete(node);
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === 'characterData' && record.target instanceof Text) {
+          remove(record.target);
+          add(record.target);
+        }
+        record.removedNodes.forEach((node) => textsIn(node).forEach(remove));
+        record.addedNodes.forEach((node) => textsIn(node).forEach(add));
+      }
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  const read = () =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            visibleText: { text: string; at: number; gone?: number }[];
+          }
+        ).visibleText,
+    );
+  return {
+    flashes: async () =>
+      (await read())
+        .filter(
+          (entry) => entry.gone !== undefined && entry.gone - entry.at < 1_000,
+        )
+        .map((entry) => entry.text),
+    seen: async () => (await read()).map((entry) => entry.text),
+  };
+}
+
+for (const width of [320, 390, 1200]) {
+  for (const showChecked of [true, false]) {
+    test(`checking an item flashes no visible message at ${width}px with checked items ${showChecked ? 'shown' : 'hidden'}`, async ({
+      page,
+    }) => {
+      await setup(page, width);
+      // Hold the save until its pending state is on screen (no sleeps).
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route('**/v1/streams/s/mutations', async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await page.goto('/');
+      const filter = page.getByRole('checkbox', { name: 'Abgehakte anzeigen' });
+      if (!showChecked) await filter.uncheck();
+      await expect(rows(page)).toHaveCount(showChecked ? 4 : 3);
+      const text = await recordVisibleText(page);
+      const apples = page.getByRole('checkbox', { name: 'Äpfel kaufen' });
+      await apples.focus();
+      await expect(apples).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(page.getByTestId('write-status')).toHaveText(
+        'Speicherung ausstehend …',
+      );
+      release();
+      await expect(page.getByTestId('write-status')).toHaveText(
+        'Gespeichert – vom Server bestätigt.',
+      );
+      if (showChecked) {
+        // Focus stays on the checked row's checkbox.
+        await expect(apples).toBeChecked();
+        await expect(apples).toBeFocused();
+      } else {
+        await expect(
+          page.getByRole('checkbox', { name: 'Birnen kaufen' }),
+        ).toBeFocused();
+        await expect(rows(page)).toHaveCount(2);
+        await expect(page.getByTestId('announcement')).toHaveText(
+          'Eintrag abgehakt und ausgeblendet',
+        );
+      }
+      await expect(page.locator('[data-leaving-id]')).toHaveCount(0);
+      // Nothing appeared only to vanish before it could be read, and the
+      // check never opened the inline editor.
+      expect(await text.flashes()).toEqual([]);
+      expect(await text.seen()).not.toContain('Eintrag bearbeiten');
+      await expect(page.locator('.inline-edit')).toHaveCount(0);
+    });
+  }
+}

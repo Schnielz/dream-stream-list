@@ -6,9 +6,7 @@ import {
   DEFAULT_STREAM_FILTER,
   STREAM_FILTER_STORAGE,
   StreamFilterState,
-  countHiddenEntries,
   isEntryVisible,
-  isStreamFilterActive,
   parseStreamFilter,
   sameStreamFilter,
   serializeStreamFilter,
@@ -37,11 +35,9 @@ describe('isEntryVisible (#184)', () => {
     expect(
       isEntryVisible(item('a', true), DEFAULT_STREAM_FILTER, { checked: true }),
     ).toBe(true);
-    expect(isStreamFilterActive(DEFAULT_STREAM_FILTER)).toBe(false);
   });
 
   it('hides checked items, keeps open items and headings', () => {
-    expect(isStreamFilterActive(hideChecked)).toBe(true);
     expect(
       isEntryVisible(item('a', true), hideChecked, { checked: true }),
     ).toBe(false);
@@ -75,15 +71,6 @@ describe('isEntryVisible (#184)', () => {
   it('compares filters by value', () => {
     expect(sameStreamFilter({ showChecked: false }, hideChecked)).toBe(true);
     expect(sameStreamFilter(DEFAULT_STREAM_FILTER, hideChecked)).toBe(false);
-  });
-
-  it('counts hidden entries with the same rule', () => {
-    const entries = [item('a', true), item('b', false), heading('h')];
-    const context = (entry: Entry) => ({
-      checked: entry.type === 'item' && entry.content.checked,
-    });
-    expect(countHiddenEntries(entries, hideChecked, context)).toBe(1);
-    expect(countHiddenEntries(entries, DEFAULT_STREAM_FILTER, context)).toBe(0);
   });
 });
 

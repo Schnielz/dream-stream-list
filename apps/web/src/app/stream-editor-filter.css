@@ -26,11 +26,6 @@
   align-items: center;
   gap: 4px;
 }
-.filter-reset {
-  min-height: 40px;
-  padding: 0 8px;
-  color: var(--accent);
-}
 
 /* AC 10: a row sorted out by the filter first shows its checkmark (320 ms),
    then fades and collapses (220 ms); reappearing rows expand back in. */

@@ -49,13 +49,6 @@
   <span class="filter-hint" data-testid="filter-hint"
     >Filter für diesen Treffer ausgesetzt</span
   >
-  } @else if (filterActive() && hiddenCount()) {
-  <span class="filter-hint" data-testid="filter-hint"
-    >{{ hiddenLabel() }}
-    <button type="button" class="filter-reset" (click)="showAll()">
-      Anzeigen
-    </button></span
-  >
   }
 </div>
 @if (searchOpen()) {
@@ -159,16 +152,30 @@
   </button>
 </section>
 } } @if (selecting()) {
+<!-- #187: icon next to a short visible label (Mock V3); the accessible
+     names stay "Auswahl beenden" / "Auswahl löschen". -->
 <div class="selection-bar" aria-label="Auswahl">
-  <strong>{{ selection().size }} ausgewählt</strong>
-  <button type="button" (click)="exitSelection()">Auswahl beenden</button>
   <button
     type="button"
-    class="selection-delete"
+    class="selection-action selection-exit"
+    aria-label="Auswahl beenden"
+    (click)="exitSelection()"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" /></svg
+    >Beenden
+  </button>
+  <strong>{{ selection().size }} ausgewählt</strong>
+  <button
+    type="button"
+    class="selection-action selection-delete"
+    aria-label="Auswahl löschen"
     [disabled]="blocked() || !selection().size"
     (click)="deleteSelected()"
   >
-    Auswahl löschen
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg
+    >Löschen
   </button>
 </div>
 }
@@ -484,7 +491,7 @@
 </section>
 }
 <section aria-label="Composer" class="composer-zone">
-  @if (state.draft()?.kind !== 'edit') {
+  @if (shownDraft()?.kind !== 'edit') {
   <div class="composer-input">
     <textarea
       #editor
@@ -494,7 +501,7 @@
       [disabled]="composerDisabled()"
       [attr.aria-busy]="composerBusy() ? 'true' : null"
       [maxLength]="composerType() === 'heading' ? 200 : 2000"
-      [value]="state.draft()?.content?.text ?? ''"
+      [value]="shownDraft()?.content?.text ?? ''"
       (beforeinput)="composerBeforeInput($event)"
       (input)="composerInput($event)"
       (compositionend)="composerCompositionEnd($event)"
@@ -505,7 +512,7 @@
       class="composer-add"
       (mousedown)="$event.preventDefault()"
       [attr.aria-label]="composerType() === 'heading' ? 'Überschrift hinzufügen' : 'Eintrag hinzufügen'"
-      [disabled]="!state.draft() || state.saving() || !!state.uncertain() || state.needsReview() || !composerReady() || !state.draft()?.content?.text?.trim() || (composerType() === 'heading' && (state.draft()?.content?.text?.length ?? 0) > 200)"
+      [disabled]="!shownDraft() || state.saving() || !!state.uncertain() || state.needsReview() || !composerReady() || !shownDraft()?.content?.text?.trim() || (composerType() === 'heading' && (shownDraft()?.content?.text?.length ?? 0) > 200)"
       (click)="state.saveDraft()"
     >
       ↑
@@ -524,7 +531,7 @@
       type="button"
       class="heading-toggle"
       [attr.aria-pressed]="composerType() === 'heading'"
-      [disabled]="state.draft() ? state.saving() || !!state.uncertain() || state.needsReview() : composerBlocked()"
+      [disabled]="shownDraft() ? state.saving() || !!state.uncertain() || state.needsReview() : composerBlocked()"
       (click)="toggleComposerMode()"
     >
       {{ composerType() === 'heading' ? 'Zurück zum Listeneintrag' :
@@ -534,7 +541,7 @@
       ><kbd>Enter</kbd> hinzufügen · <kbd>⇧ Enter</kbd> neue Zeile</span
     >
   </div>
-  } @if (state.draft()?.kind === 'create') {
+  } @if (shownDraft()?.kind === 'create') {
   <button
     type="button"
     [disabled]="state.saving() || !!state.uncertain()"

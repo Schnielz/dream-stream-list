@@ -79,7 +79,7 @@ _Nach MVP · Geplant_ — Unabhängige spätere Features. Planung ist keine Impl
 | Fälligkeit & Uhrzeit | Geplant | Rechtsbündiges Badge; Icon mit Date-Time-Picker und direkte Tastatureingabe. | [#125](https://github.com/Schnielz/dream-stream-list/issues/125) |
 | Kurze Links & Vorschau | Integriert | Kurze Links und Vorschau mit Bild ausgeliefert und von Nils abgenommen (11.11.). | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
 | Suche über alle Streams | Integriert | Inhaltssuche in der Übersicht mit Ausschnitt und Sprung in die Treffernavigation (ADR-27); von Nils am 12.11. auf dem Telefon abgenommen. | [#179](https://github.com/Schnielz/dream-stream-list/issues/179) |
-| Filter „Abgehakte anzeigen“ | Nachweis offen | Checkbox im Stream (Standard an, pro Gerät und Konto), erweiterbare Filterlogik; Animation beim Aussortieren und Umsortieren. Unabhängig reviewt; Telefonabnahme durch Nils offen. | [#184](https://github.com/Schnielz/dream-stream-list/issues/184) |
+| Filter „Abgehakte anzeigen“ | Nachweis offen | Checkbox im Stream (Standard an, pro Gerät und Konto), erweiterbare Filterlogik; Animation beim Aussortieren und Umsortieren; Nachbesserungen nach Telefontest (#187). Telefonabnahme durch Nils offen. | [#184](https://github.com/Schnielz/dream-stream-list/issues/184) |
 | Bilder mit Captions | Geplant | Bildeinträge und Bildunterschrift. | LATER-01 |
 | Darstellung & Hintergründe | Geplant | Dark Mode (von Nils gewünscht, #164) und dezente Hintergrundbilder. | [#164](https://github.com/Schnielz/dream-stream-list/issues/164) |
 | KI-Vorschläge & Erinnerungen | Geplant | Nur nach separaten Entscheidungen zu Schlüssel, Daten und Benachrichtigungen. | LATER-04/05 |

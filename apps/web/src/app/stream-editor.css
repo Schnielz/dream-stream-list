@@ -202,40 +202,6 @@ li.drop-after {
   align-items: center;
   margin-block: 0.5rem;
 }
-.selection-bar {
-  justify-content: space-between;
-  gap: 7px;
-  padding: 8px 24px;
-  background: var(--accent-soft);
-  border-bottom: 1px solid var(--line);
-}
-.selection-bar strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-.selection-bar button {
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--accent-strong);
-  font-size: 12px;
-  cursor: pointer;
-}
-.selection-bar .selection-delete {
-  color: var(--danger);
-}
-.selection-bar button:hover:not(:disabled) {
-  background: var(--accent-soft-2);
-}
-.selection-bar button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-@media (max-width: 600px) {
-  .selection-bar {
-    padding: 4px 13px;
-  }
-}
 button {
   min-height: 2.75rem;
   min-width: 2.75rem;

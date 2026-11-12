@@ -15,6 +15,13 @@ import { StreamNav } from './stream-nav';
 
 /** How long a finished (non-progress) message stays visible. */
 export const SNACKBAR_MS = 5_000;
+/**
+ * Progress ("… ausstehend …") appears only when the work takes this long:
+ * a quick save shows nothing instead of an unreadable flash (#187).
+ */
+export const PROGRESS_DELAY_MS = 1_000;
+/** A progress message that did appear stays at least this long (#187). */
+export const PROGRESS_MIN_MS = 1_500;
 /** Failures and locks: shown until they change or are closed (review #169). */
 const ERROR =
   /nicht |fehlgeschlagen|gesperrt|abgelehnt|unklar|erneut|Fehler|ungültig/iu;
@@ -25,6 +32,8 @@ interface SnackMessage {
   readonly text: string;
   /** Progress and error messages stay until they change or are closed. */
   readonly sticky: boolean;
+  /** Work in progress: shown late and then long enough to read (#187). */
+  readonly progress?: boolean;
   readonly error?: boolean;
   readonly undo?: boolean;
   /** The source already has its own screen-reader live region. */
@@ -172,7 +181,12 @@ export class Snackbar {
   readonly undoBlocked = input(false);
 
   private readonly dismissed = signal<string | null>(null);
+  /** The message on screen; lags `current` for progress messages (#187). */
+  private readonly shown = signal<SnackMessage | null>(null);
+  /** When the progress message on screen appeared. */
+  private progressSince = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private showTimer: ReturnType<typeof setTimeout> | undefined;
 
   private readonly current = computed<SnackMessage | null>(
     () => {
@@ -213,7 +227,7 @@ export class Snackbar {
   });
 
   protected readonly visible = computed(() => {
-    const message = this.current();
+    const message = this.shown();
     return message && message.key + message.text !== this.dismissed()
       ? message
       : null;
@@ -222,15 +236,50 @@ export class Snackbar {
   constructor() {
     effect(() => {
       const message = this.current();
-      untracked(() => {
-        clearTimeout(this.timer);
-        // A new message starts a new cycle, even with an old text.
-        this.dismissed.set(null);
-        if (!message || message.sticky) return;
-        this.timer = setTimeout(() => this.dismiss(message), SNACKBAR_MS);
-      });
+      untracked(() => this.follow(message));
     });
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+      clearTimeout(this.showTimer);
+    });
+  }
+
+  /**
+   * Puts `message` on screen. Other messages appear at once; progress only
+   * after PROGRESS_DELAY_MS and, once there, it stays PROGRESS_MIN_MS unless
+   * another message replaces it (#187).
+   */
+  private follow(message: SnackMessage | null): void {
+    clearTimeout(this.timer);
+    clearTimeout(this.showTimer);
+    const onScreen = this.visible();
+    if (message?.progress) {
+      if (onScreen?.progress) {
+        this.show(message, false);
+        return;
+      }
+      this.show(null);
+      this.showTimer = setTimeout(
+        () => this.show(message, true),
+        PROGRESS_DELAY_MS,
+      );
+      return;
+    }
+    const rest = PROGRESS_MIN_MS - (Date.now() - this.progressSince);
+    if (!message && onScreen?.progress && rest > 0) {
+      this.showTimer = setTimeout(() => this.show(null), rest);
+      return;
+    }
+    this.show(message);
+    if (message && !message.sticky)
+      this.timer = setTimeout(() => this.dismiss(message), SNACKBAR_MS);
+  }
+
+  private show(message: SnackMessage | null, appeared = true): void {
+    // A new message starts a new cycle, even with an old text.
+    this.dismissed.set(null);
+    if (message?.progress && appeared) this.progressSince = Date.now();
+    this.shown.set(message);
   }
 
   protected dismiss(message: SnackMessage): void {
@@ -244,11 +293,13 @@ export class Snackbar {
   ): SnackMessage | null {
     if (!text) return null;
     const error = ERROR.test(text);
+    const progress = !error && /…\s*$/u.test(text);
     // Progress ("… ausstehend …") and errors the user must act on stay.
     return {
       key,
       text,
-      sticky: error || /…\s*$/u.test(text),
+      sticky: error || progress,
+      progress,
       error,
       announced,
     };

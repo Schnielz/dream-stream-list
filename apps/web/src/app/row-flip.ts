@@ -4,7 +4,12 @@ import { prefersReducedMotion } from './row-motion';
  * #184/AC 11: rows glide to their new place after a local reorder (FLIP:
  * First, Last, Invert, Play) with the Web Animations API, no package.
  */
-export const FLIP_DURATION_MS = 200;
+export const FLIP_DURATION_MS = 380;
+/**
+ * Calm ease-out (#187: 200 ms felt hectic on the phone). The collapse
+ * timings of AC 10 (row-motion.ts) stay unchanged.
+ */
+export const FLIP_EASING = 'ease-out';
 /** More moving rows than this jump without animation (keeps it cheap). */
 export const MAX_FLIP_ROWS = 30;
 /** An arm whose order change never arrives (offline, rejected) expires. */
@@ -195,7 +200,7 @@ export class RowFlip {
       if (!row || typeof row.animate !== 'function') continue;
       const animation = row.animate(
         [{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }],
-        { duration: FLIP_DURATION_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+        { duration: FLIP_DURATION_MS, easing: FLIP_EASING },
       );
       this.running.set(row, animation);
       animation.onfinish = () => {
