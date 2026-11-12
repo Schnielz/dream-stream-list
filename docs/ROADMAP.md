@@ -37,7 +37,7 @@ _Vollversion & Nachweise · Nachweis offen_ — Sichere Wiederherstellung und ü
 | Feature | Stand | Beleg/Grenze | Quelle |
 | --- | --- | --- | --- |
 | Auth-Recovery untersuchen | In Arbeit | Hängende Sitzungsanfragen sind offen; Warnung allein ist kein sicherer Fix. | [#104](https://github.com/Schnielz/dream-stream-list/issues/104) |
-| Backup & isolierter Restore | Nachweis offen | Nutzbare Teilfunktionen vorhanden, echte Ziel-/Neustart- und Restore-Nachweise offen. | [#45](https://github.com/Schnielz/dream-stream-list/issues/45) |
+| Backup & isolierter Restore | Nachweis offen | Nächtliches NAS-Backup läuft seit 12.11. auf dem Pi; Neustartpersistenz am 9.11. bestätigt. Isolierter Restore-Test offen. | [#45](https://github.com/Schnielz/dream-stream-list/issues/45) |
 | Administrativer Passwortreset | Pausiert | DSL-016 bleibt ausdrücklich pausiert. | [#17](https://github.com/Schnielz/dream-stream-list/issues/17) |
 
 ## Epic 04 · Unterwegs nutzen: VPN, dann minimales Offline
@@ -78,7 +78,7 @@ _Nach MVP · Geplant_ — Unabhängige spätere Features. Planung ist keine Impl
 | --- | --- | --- | --- |
 | Fälligkeit & Uhrzeit | Geplant | Rechtsbündiges Badge; Icon mit Date-Time-Picker und direkte Tastatureingabe. | [#125](https://github.com/Schnielz/dream-stream-list/issues/125) |
 | Kurze Links & Vorschau | Integriert | Kurze Links und Vorschau mit Bild ausgeliefert und von Nils abgenommen (11.11.). | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
-| Suche über alle Streams | In Arbeit | Inhaltssuche in der Übersicht mit Ausschnitt und Sprung in die Treffernavigation (ADR-27); Telefonabnahme durch Nils ausstehend. | [#179](https://github.com/Schnielz/dream-stream-list/issues/179) |
+| Suche über alle Streams | Integriert | Inhaltssuche in der Übersicht mit Ausschnitt und Sprung in die Treffernavigation (ADR-27); von Nils am 12.11. auf dem Telefon abgenommen. | [#179](https://github.com/Schnielz/dream-stream-list/issues/179) |
 | Bilder mit Captions | Geplant | Bildeinträge und Bildunterschrift. | LATER-01 |
 | Darstellung & Hintergründe | Geplant | Dark Mode (von Nils gewünscht, #164) und dezente Hintergrundbilder. | [#164](https://github.com/Schnielz/dream-stream-list/issues/164) |
 | KI-Vorschläge & Erinnerungen | Geplant | Nur nach separaten Entscheidungen zu Schlüssel, Daten und Benachrichtigungen. | LATER-04/05 |

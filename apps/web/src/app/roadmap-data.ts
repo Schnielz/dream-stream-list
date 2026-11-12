@@ -122,7 +122,7 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Backup & isolierter Restore',
           detail:
-            'Nutzbare Teilfunktionen vorhanden, echte Ziel-/Neustart- und Restore-Nachweise offen.',
+            'Nächtliches NAS-Backup läuft seit 12.11. auf dem Pi; Neustartpersistenz am 9.11. bestätigt. Isolierter Restore-Test offen.',
           status: 'evidence',
           issue: 45,
         },
@@ -252,8 +252,8 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Suche über alle Streams',
           detail:
-            'Inhaltssuche in der Übersicht mit Ausschnitt und Sprung in die Treffernavigation (ADR-27); Telefonabnahme durch Nils ausstehend.',
-          status: 'active',
+            'Inhaltssuche in der Übersicht mit Ausschnitt und Sprung in die Treffernavigation (ADR-27); von Nils am 12.11. auf dem Telefon abgenommen.',
+          status: 'delivered',
           issue: 179,
         },
         {

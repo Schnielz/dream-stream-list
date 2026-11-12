@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-**Stand:** 12. November 2026 · `main` bei `3185de8` (PR #178); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen. Was Nils noch tun muss, steht ausschließlich unter „Offen bei Nils“; alles andere ist bestätigt oder Agentenarbeit.
+**Stand:** 12. November 2026 · `main` bei `241537d` (PR #181); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen. Was Nils noch tun muss, steht ausschließlich unter „Offen bei Nils“; alles andere ist bestätigt oder Agentenarbeit.
 
 ## Jetzt dran (Reihenfolge)
 
@@ -11,25 +11,24 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 3. **MVP-S2 #138** erledigt (von Nils am 9.11. auf dem Telefon abgenommen): Streamverwaltung in der UI (`StreamAdmin`, siehe [Web-README](apps/web/README.md)); Wechsel und Verwaltung teilen eine Sperre (`SessionState.canSwitch`/`streamsEditable`). Zustand je Stream bleibt zurückgestellt.
    3a. **Streamliste statt Picker** erledigt (PR #149, von Nils am 9.11. auf dem Telefon abgenommen).
 4. **UI-Finish #107** erledigt (PR #146, #148; Issue am 9.11. nach Abnahme durch Nils geschlossen).
-5. **B4-Nachweise** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45)): Reload, Neustartpersistenz und Telefon-Smoke von Nils am 9.11. bestanden. Backup-Skript und [Anleitung](docs/operations/BACKUP.md) gemergt (PR #155); offen siehe unten.
+5. **B4-Nachweise** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45)): Reload, Neustartpersistenz und Telefon-Smoke von Nils am 9.11. bestanden. Backup-Skript und [Anleitung](docs/operations/BACKUP.md) gemergt (PR #155); von Nils eingerichtet, erster nächtlicher Lauf am 12.11. erfolgreich. Offen: isolierter Restore-Test (siehe unten).
 6. **Minimales Offline** ([#137](https://github.com/Schnielz/dream-stream-list/issues/137), [ADR-24](docs/adr/ADR-24-minimal-offline-outbox.md)): Phase 1 (PR #157) von Nils am 10.11. auf dem Telefon bestätigt; Phase 2 (Warteschlange, `apps/web/src/app/outbox.ts`) mit PR #159 gemergt, von Nils am 11.11. auf dem Telefon bestätigt; #137 geschlossen.
-7. Flakes #113, #130, #134: Ursachen in PR #161 behoben, Issues schließen, wenn CI ruhig bleibt; #118 offen. Auth-Untersuchung #104 auf Nils' Entscheidung am 11.11. geschlossen.
+7. Flakes: #113 und #134 am 12.11. geschlossen (seit PR #161 nicht wieder aufgetreten). #130/#173 (Bearbeiten per Tastatur nach Escape) in Arbeit; #118 offen (in CI per `--grep-invert` ausgenommen). Auth-Untersuchung #104 auf Nils' Entscheidung am 11.11. geschlossen.
 8. **Kurze Links & Vorschau** ([#126](https://github.com/Schnielz/dream-stream-list/issues/126), [ADR-25](docs/adr/ADR-25-link-preview.md), von Nils am 11.11. freigegeben): Teil 1 kurze Links ausgeliefert und von Nils am 11.11. bestätigt; Teil 2 Vorschau (Vorschau-Container `preview`, PR #165/#166) am 11.11. von Nils freigegeben und ausgeliefert (`deploy` bei `Deploy 1951b57b00bb`); von Nils am 11.11. auf dem Telefon abgenommen; #126 geschlossen. Danach: Dark Mode [#164](https://github.com/Schnielz/dream-stream-list/issues/164) erst nach Freigabe.
-9. **Suche über alle Streams** ([#179](https://github.com/Schnielz/dream-stream-list/issues/179), [ADR-27](docs/adr/ADR-27-cross-stream-search.md)): Lese-Endpunkt `GET /v1/search`, Ausschnitt/Markierung im Client, offline im Lesecache. Unabhängig reviewt; Telefonabnahme durch Nils steht aus.
+9. **Suche über alle Streams** ([#179](https://github.com/Schnielz/dream-stream-list/issues/179), [ADR-27](docs/adr/ADR-27-cross-stream-search.md)): Lese-Endpunkt `GET /v1/search`, Ausschnitt/Markierung im Client, offline im Lesecache. Unabhängig reviewt, mit PR #181 ausgeliefert und von Nils am 12.11. auf dem Telefon abgenommen; #179 geschlossen.
 
 ## Offen bei Nils
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
 
-- **Suche über alle Streams auf dem Telefon prüfen** ([#179](https://github.com/Schnielz/dream-stream-list/issues/179)): Begriff in der Übersicht suchen, Treffer antippen, Sprung und Treffernavigation im Stream prüfen; offline mit Lesecache „veraltet“-Hinweis.
-- **Backup auf dem Pi einrichten** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md)): Skript einmal von Hand ausführen, Cron 03:15 eintragen, ersten nächtlichen Lauf melden; danach gemeinsam isolierter Restore-Test.
+- **Isolierten Restore-Test auf dem Pi ausführen** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung › Restore](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md#restore-isoliert-nie-über-die-live-datei)): neuestes Backup in ein Testverzeichnis kopieren, `PRAGMA integrity_check` und Streamzahl melden, Testkopie löschen. Hermes hat keinen Hostzugriff auf den Pi.
 
 ## Aktuelle Priorität und Freigabe
 
 - Freigegeben ist **Online-V1 vor vollständiger Offline-/Mehrgerätebearbeitung**. Einstieg: [V1-Plan](docs/IMPLEMENTATION-PLAN.md), [V1-Scope/Abnahme](docs/V1-SCOPE.md), [Workflow](docs/WORKTREE-REVIEW-CONVENTIONS.md).
 - B1/B2 und **B3 (PR #73)** sind integriert. Compose/GHCR/Portainer ersetzt den verworfenen Kubernetesansatz; PR #71 wurde ohne Merge geschlossen. PR #81 aktiviert die geprüfte automatische Main-Veröffentlichung; Releaseworkflow `41179221698` ist erfolgreich. Die frühere Deaktivierung ist historisch, kein aktueller Blocker.
 - Nils akzeptierte am 31. Oktober 2026 vor PR #81 die dokumentierten kleinen Restrisiken für fortlaufende/autonome Releases. Tag-/Ref-Races, getrennte Imagepublikationen und Smoke/Publish-Neubau bleiben technische Grenzen; [Recovery](docs/release-recovery.md). Keine daraus abgeleiteten zusätzlichen Host-/DNS-/Proxyrechte.
-- **B4-Nachweise:** Reload-/Sitzungstest, Ziel-Neustartpersistenz und Telefon-Smoke von Nils am 9. November 2026 bestanden. Offen ist nur Backup/isolierter Restore (siehe „Offen bei Nils“).
+- **B4-Nachweise:** Reload-/Sitzungstest, Ziel-Neustartpersistenz und Telefon-Smoke von Nils am 9. November 2026 bestanden. Nächtliches Backup läuft seit 12.11.; offen ist nur der isolierte Restore-Test (siehe „Offen bei Nils“).
 - ADR-17 ist **Accepted**; [ADR-18](docs/adr/ADR-18-online-mutation-results.md) ebenfalls, jeweils nach unabhängigem Review und gezielter Nachprüfung. Entscheidungen und lokale Tests ersetzen keine offenen Betriebs-/Gerätenachweise. Trackeränderungen schließen keine historischen Issues allein durch V1-Teilumfänge.
 - Die frühere DSL-001–048-Freigabe bleibt Vollversionsbacklog. [Paketzuordnung](docs/planning/V1-DSL-MAPPING.md) trennt reuse/partial/defer; kein historisches Issue wird allein durch einen V1-Teilumfang geschlossen.
 
