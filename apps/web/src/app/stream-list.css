@@ -116,3 +116,89 @@ li {
   white-space: nowrap;
   border: 0;
 }
+/* #179: content hits below the stream names. */
+.content-search {
+  margin-top: 16px;
+}
+/* Without a query only the (empty) live region stays in the DOM. */
+.content-search.idle {
+  margin-top: 0;
+}
+.content-search.idle .status {
+  margin: 0;
+}
+.content-search h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.status,
+.hint {
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.hit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hit:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.hit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.hit-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.hit-stream {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+.hit-kind {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0 5px;
+}
+.snippet {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.hit.heading .snippet {
+  font-weight: 600;
+}
+.hit.done .snippet {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.snippet mark {
+  background: var(--mark);
+  color: inherit;
+  border-radius: 2px;
+}

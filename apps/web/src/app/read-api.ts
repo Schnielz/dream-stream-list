@@ -148,6 +148,12 @@ export class ReadApi {
       signal: AbortSignal.timeout(10000),
     });
   }
+  /** ADR-27: content search across all own streams (validated by the caller). */
+  search(query: string): Promise<unknown> {
+    return this.request(`/v1/search?q=${encodeURIComponent(query)}`, {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
   private post<T>(path: string, body: unknown): Promise<T> {
     return this.request(path, {
       method: 'POST',

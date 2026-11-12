@@ -6,6 +6,7 @@ import {
   mutateOnline,
   resolveOnline,
 } from './online.js';
+import { collectSearchHits } from '../search.js';
 import type {
   OnlineMutationRequest,
   StreamSummary,
@@ -460,6 +461,80 @@ export class Storage {
           order: order as string[],
           entries,
         },
+      };
+    })();
+  }
+
+  /**
+   * ADR-27: searches the live entries of every non-deleted stream the session
+   * account is a member of. Session, streams and entries come from one read
+   * transaction; matching happens in TypeScript (German case folding).
+   */
+  searchEntriesForSession(
+    sessionTokenHash: string,
+    now: string,
+    query: string,
+  ) {
+    return this.database.transaction(() => {
+      const session = this.database
+        .prepare(
+          `SELECT sessions.user_id FROM sessions
+        INNER JOIN users ON users.id = sessions.user_id
+        WHERE sessions.session_token_hash = ? AND sessions.revoked_at IS NULL
+          AND sessions.expires_at > ? AND sessions.auth_generation = users.auth_generation`,
+        )
+        .get(sessionTokenHash, now) as { user_id: string } | undefined;
+      if (!session) return { kind: 'unauthenticated' as const };
+      const streams = (
+        this.database
+          .prepare(
+            `SELECT streams.id, streams.name, streams.active_order_json
+          FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
+          WHERE stream_members.user_id = ? AND streams.deleted_at IS NULL
+          ORDER BY streams.created_at, streams.id`,
+          )
+          .all(session.user_id) as {
+          id: string;
+          name: string;
+          active_order_json: string;
+        }[]
+      ).map((row) => {
+        const order: unknown = JSON.parse(row.active_order_json);
+        if (
+          !Array.isArray(order) ||
+          order.some((id: unknown) => typeof id !== 'string')
+        )
+          throw new Error('Invalid stream order');
+        return { streamId: row.id, name: row.name, order: order as string[] };
+      });
+      const entries = (
+        this.database
+          .prepare(
+            `SELECT entries.id, entries.stream_id, entries.entry_type,
+            entries.text_content, entries.is_completed
+          FROM entries
+          INNER JOIN streams ON streams.id = entries.stream_id
+          INNER JOIN stream_members ON stream_members.stream_id = entries.stream_id
+          WHERE stream_members.user_id = ? AND streams.deleted_at IS NULL
+            AND entries.is_deleted = 0`,
+          )
+          .all(session.user_id) as {
+          id: string;
+          stream_id: string;
+          entry_type: 'item' | 'heading';
+          text_content: string;
+          is_completed: number | null;
+        }[]
+      ).map((row) => ({
+        entryId: row.id,
+        streamId: row.stream_id,
+        type: row.entry_type,
+        text: row.text_content,
+        checked: row.entry_type === 'item' ? row.is_completed === 1 : null,
+      }));
+      return {
+        kind: 'ok' as const,
+        value: collectSearchHits(streams, entries, query),
       };
     })();
   }

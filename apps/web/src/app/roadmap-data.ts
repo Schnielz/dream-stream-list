@@ -26,7 +26,7 @@ export const roadmapSnapshot: Readonly<{
   note: string;
   epics: readonly RoadmapEpic[];
 }> = {
-  asOf: '10.11.2026',
+  asOf: '12.11.2026',
   note: 'Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage',
   epics: [
     {
@@ -248,6 +248,13 @@ export const roadmapSnapshot: Readonly<{
             'Kurze Links und Vorschau mit Bild ausgeliefert und von Nils abgenommen (11.11.).',
           status: 'delivered',
           issue: 126,
+        },
+        {
+          name: 'Suche über alle Streams',
+          detail:
+            'Inhaltssuche in der Übersicht mit Ausschnitt und Sprung in die Treffernavigation (ADR-27); Telefonabnahme durch Nils ausstehend.',
+          status: 'active',
+          issue: 179,
         },
         {
           name: 'Bilder mit Captions',

@@ -14,6 +14,7 @@ Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickle
 - [ADR-25 – Kurze Links und Webseitenvorschau](ADR-25-link-preview.md): Accepted (Nils, 11. November 2026); kurze Links ausgeliefert, Vorschau über einen eigenen Container mit SSRF-Schutz, Bilder nur über den Pi; Container `preview` am 11. November 2026 freigegeben und ausgeliefert.
 - [ADR-24 – Minimales Offline: PWA-Hülle, Lesecache und kleine Warteschlange](ADR-24-minimal-offline-outbox.md): Accepted (Nils, 10. November 2026); Warteschlange nur für Neuanlage und Abhaken mit Resolve-zuerst und Rebase auf frischen Token, ohne Serveränderung. Taskbrief: [MINIMAL-OFFLINE](../MINIMAL-OFFLINE.md).
 - [ADR-26 – Self-hosted CI-Runner auf dem Pi 5](ADR-26-self-hosted-pi-runner.md): Accepted (Nils, 11. November 2026). Runnerwahl über die Repository-Variable `DSL_RUNNER`, ohne Variable GitHub-gehostet. Rootless Docker ohne Zugriff auf den Produktiv-Socket. Einrichtung auf dem Host durch Nils ([Betrieb](../operations/SELF-HOSTED-RUNNER.md)).
+- [ADR-27 – Streamübergreifende Inhaltssuche](ADR-27-cross-stream-search.md): Accepted (Variante A laut Implementierungsbrief zu #179, unabhängig reviewt am 12. November 2026); Lese-Endpunkt `GET /v1/search` mit Kontentrennung, Ausschnitt/Markierung im Client, Offline-Suche im Lesecache (ADR-24). Die Worker-Suche aus ADR-11 bleibt der Vollversionsweg.
 
 ## Baseline
 

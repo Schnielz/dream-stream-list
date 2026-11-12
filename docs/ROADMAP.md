@@ -2,7 +2,7 @@
 
 <!-- Generiert aus apps/web/src/app/roadmap-data.ts mit `node scripts/generate-roadmap.mjs`. Nicht von Hand bearbeiten. -->
 
-**Stand:** 10.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
+**Stand:** 12.11.2026 · Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage.
 
 **Einzige Quelle:** [`roadmap-data.ts`](../apps/web/src/app/roadmap-data.ts). Die Ansicht in der App und dieses Dokument werden daraus erzeugt; `npm run check:baseline` meldet Abweichungen. Aktuelle Reihenfolge: [Entwicklungsstand](../development-state.md). Ein geschlossenes Issue allein ist kein Funktionsnachweis.
 
@@ -78,6 +78,7 @@ _Nach MVP · Geplant_ — Unabhängige spätere Features. Planung ist keine Impl
 | --- | --- | --- | --- |
 | Fälligkeit & Uhrzeit | Geplant | Rechtsbündiges Badge; Icon mit Date-Time-Picker und direkte Tastatureingabe. | [#125](https://github.com/Schnielz/dream-stream-list/issues/125) |
 | Kurze Links & Vorschau | Integriert | Kurze Links und Vorschau mit Bild ausgeliefert und von Nils abgenommen (11.11.). | [#126](https://github.com/Schnielz/dream-stream-list/issues/126) |
+| Suche über alle Streams | In Arbeit | Inhaltssuche in der Übersicht mit Ausschnitt und Sprung in die Treffernavigation (ADR-27); Telefonabnahme durch Nils ausstehend. | [#179](https://github.com/Schnielz/dream-stream-list/issues/179) |
 | Bilder mit Captions | Geplant | Bildeinträge und Bildunterschrift. | LATER-01 |
 | Darstellung & Hintergründe | Geplant | Dark Mode (von Nils gewünscht, #164) und dezente Hintergrundbilder. | [#164](https://github.com/Schnielz/dream-stream-list/issues/164) |
 | KI-Vorschläge & Erinnerungen | Geplant | Nur nach separaten Entscheidungen zu Schlüssel, Daten und Benachrichtigungen. | LATER-04/05 |

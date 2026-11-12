@@ -56,6 +56,87 @@ describe('versioned API contract schemas', () => {
     ).toBe(true);
   });
 
+  it('contracts the cross-stream search as a bounded, trimmed, read-only query (ADR-27)', () => {
+    const search = routeContracts.find(
+      (route) => route.id === 'search.entries',
+    );
+    expect(search?.implementationStatus).toBe('implemented');
+    expect(search?.method).toBe('GET');
+    expect(search?.path).toBe('/v1/search');
+    const validateRequest = ajv.compile(search!.requestSchema);
+    for (const q of [
+      'a',
+      'Äpfel',
+      "' OR 1=1 --",
+      '%',
+      '<img src=x onerror=alert(1)>',
+      'zwei Wörter',
+      'x'.repeat(CONTRACT_LIMITS.search.queryMaxLength),
+    ])
+      expect(validateRequest({ q })).toBe(true);
+    for (const q of [
+      '',
+      ' ',
+      ' leading',
+      'trailing ',
+      'line\n',
+      'x'.repeat(CONTRACT_LIMITS.search.queryMaxLength + 1),
+    ])
+      expect(validateRequest({ q })).toBe(false);
+    expect(validateRequest({})).toBe(false);
+    expect(validateRequest({ q: ['a', 'b'] })).toBe(false);
+    expect(validateRequest({ q: 'a', streamId: 'stream-1' })).toBe(false);
+
+    const validateResponse = ajv.compile(search!.responseSchema);
+    const item = {
+      streamId: 'stream-1',
+      streamName: 'Einkauf',
+      entryId: 'entry-1',
+      type: 'item',
+      checked: true,
+      text: 'Milch',
+    };
+    const heading = {
+      ...item,
+      entryId: 'entry-2',
+      type: 'heading',
+      checked: null,
+      text: 'Wochenende',
+    };
+    expect(validateResponse({ hits: [item, heading], truncated: true })).toBe(
+      true,
+    );
+    expect(validateResponse({ hits: [], truncated: false })).toBe(true);
+    expect(
+      validateResponse({
+        hits: [{ ...item, checked: null }],
+        truncated: false,
+      }),
+    ).toBe(false);
+    expect(
+      validateResponse({
+        hits: [{ ...heading, checked: false }],
+        truncated: false,
+      }),
+    ).toBe(false);
+    expect(
+      validateResponse({
+        hits: [{ ...item, snippetHtml: '<mark>x</mark>' }],
+        truncated: false,
+      }),
+    ).toBe(false);
+    expect(validateResponse({ hits: [] })).toBe(false);
+    expect(
+      validateResponse({
+        hits: Array.from(
+          { length: CONTRACT_LIMITS.search.maxHits + 1 },
+          (_, i) => ({ ...item, entryId: `entry-${i}` }),
+        ),
+        truncated: true,
+      }),
+    ).toBe(false);
+  });
+
   it('uses the chosen JSON Schema dialect and accepts only the documented valid route examples', () => {
     expect(API_SCHEMA_DIALECT).toBe('http://json-schema.org/draft-07/schema#');
     expect(API_VERSION).toBe('1');

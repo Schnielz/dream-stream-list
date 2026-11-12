@@ -56,9 +56,13 @@ test('product labels hide stream IDs while retaining selection', async ({
   await expect(page.getByRole('heading', { name: 'Dein Stream' })).toHaveCount(
     0,
   );
-  await page.getByRole('searchbox', { name: 'Streams durchsuchen' }).fill('2');
+  await page
+    .getByRole('searchbox', { name: 'Streams und Einträge durchsuchen' })
+    .fill('2');
   await expect(list.getByRole('button')).toHaveCount(1);
-  await page.getByRole('searchbox', { name: 'Streams durchsuchen' }).fill('');
+  await page
+    .getByRole('searchbox', { name: 'Streams und Einträge durchsuchen' })
+    .fill('');
   await list.getByRole('button', { name: /Stream 2/ }).click();
   await expect(page.locator('.stream-title')).toHaveText('Stream 2');
   expect(requested).toContain('/v1/streams/private-id-two/entries');

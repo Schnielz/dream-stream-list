@@ -20,6 +20,7 @@
 | `auth.logout`         | `POST /v1/auth/logout`                                   | implementiert: aktuelle Sitzung widerrufen     |
 | `auth.password-reset` | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze                  |
 | `streams.list`        | `GET /v1/streams`                                        | contract-only                                  |
+| `search.entries`      | `GET /v1/search?q=`                                      | implementiert: Inhaltssuche, ADR-27            |
 | `sync.push`           | `POST /v1/sync/push`                                     | contract-only                                  |
 | `sync.pull`           | `POST /v1/sync/pull`                                     | contract-only                                  |
 

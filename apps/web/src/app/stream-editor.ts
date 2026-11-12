@@ -14,6 +14,7 @@ import {
 import type { Entry } from '@dream-stream/contracts';
 import type { OutboxItem } from './offline-cache';
 import { SAVED_MESSAGE, SessionState } from './session-state';
+import { StreamNav } from './stream-nav';
 import { moveEntries, searchStream } from './stream-interaction';
 import { LinkPreviewCard } from './link-preview-card';
 import { entryLinks, type EntryLink } from './links';
@@ -33,6 +34,7 @@ import { entryLinks, type EntryLink } from './links';
 })
 export class StreamEditor {
   protected readonly state = inject(SessionState);
+  private readonly nav = inject(StreamNav);
   protected readonly savedMessage = SAVED_MESSAGE;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** ADR-25: without a confirmed connection only the link chips show. */
@@ -65,6 +67,8 @@ export class StreamEditor {
     viewChild<ElementRef<HTMLInputElement>>('searchInput');
   private readonly searchToggle =
     viewChild<ElementRef<HTMLButtonElement>>('searchToggle');
+  private readonly nextHitButton =
+    viewChild<ElementRef<HTMLButtonElement>>('nextHit');
   protected readonly emptyComposerType = signal<'item' | 'heading'>('item');
   protected readonly composerType = computed(
     () => this.state.draft()?.type ?? this.emptyComposerType(),
@@ -382,10 +386,49 @@ export class StreamEditor {
         if (this.detailsId() && !this.details()) this.closeDetails();
       });
     });
+    // Registered after the effect above, which clears the search when the
+    // stream changes; the handoff must win over that reset.
+    afterRenderEffect(() => {
+      const handoff = this.nav.searchHandoff();
+      const stream = this.state.selected();
+      const entries = this.state.entries();
+      const loaded = this.state.ready() || this.state.offlineSince() !== null;
+      untracked(() => {
+        if (
+          !handoff ||
+          handoff.streamId !== stream ||
+          !loaded ||
+          !entries.some((entry) => entry.streamId === stream)
+        )
+          return;
+        this.takeSearchHandoff(handoff.query, handoff.entryId);
+        this.nav.searchHandoff.set(null);
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       this.cancelPress();
       this.cancelDrag?.();
+      // An unused overview hit must not apply to a later visit (#179).
+      this.nav.searchHandoff.set(null);
     });
+  }
+  /**
+   * #179: a content hit from the overview opens the stream search with the
+   * same query and makes the first match in that entry the active hit.
+   */
+  private takeSearchHandoff(query: string, entryId: string): void {
+    this.searchOpen.set(true);
+    this.query.set(query);
+    const index = this.results().hits.findIndex(
+      (hit) => hit.entryId === entryId,
+    );
+    this.hit.set(Math.max(0, index));
+    this.jumpHit();
+    // Keyboard and screen reader users land on the hit navigation; the
+    // search field is not focused so the phone keyboard stays closed.
+    setTimeout(() =>
+      this.nextHitButton()?.nativeElement.focus({ preventScroll: true }),
+    );
   }
   private row(id: string): HTMLElement | undefined {
     return [

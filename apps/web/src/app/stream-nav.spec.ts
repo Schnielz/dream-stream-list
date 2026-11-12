@@ -98,3 +98,68 @@ it('returns to the list when the session ends', async () => {
   TestBed.tick();
   expect(nav.view()).toBe('list');
 });
+
+it('hands a content hit with its query to the opened stream (#179)', async () => {
+  const { session, nav } = setup(2);
+  expect(await nav.openSearchHit('two', 'entry-7', 'Äpfel')).toBe(true);
+  expect(nav.view()).toBe('stream');
+  expect(session.selected()).toBe('two');
+  expect(nav.searchHandoff()).toEqual({
+    streamId: 'two',
+    entryId: 'entry-7',
+    query: 'Äpfel',
+  });
+});
+
+it('drops a content hit handoff when switching is locked', async () => {
+  const { session, nav } = setup(2);
+  await nav.open('one');
+  session.beginCreate('item');
+  session.setDraftText('Entwurf');
+  expect(await nav.openSearchHit('two', 'entry-7', 'Äpfel')).toBe(false);
+  expect(nav.searchHandoff()).toBeNull();
+  expect(session.selected()).toBe('one');
+});
+
+it('forgets the overview search and a pending handoff when the session ends', () => {
+  const { session, nav } = setup(2);
+  nav.overviewQuery.set('privat');
+  nav.searchHandoff.set({ streamId: 'two', entryId: 'x', query: 'privat' });
+  session.account.set(null);
+  TestBed.tick();
+  expect(nav.overviewQuery()).toBe('');
+  expect(nav.searchHandoff()).toBeNull();
+});
+
+it('forgets a pending handoff when going back to the list', async () => {
+  const { nav } = setup(2);
+  await nav.openSearchHit('two', 'entry-7', 'Äpfel');
+  expect(nav.toList()).toBe(true);
+  expect(nav.searchHandoff()).toBeNull();
+});
+
+it('forgets a pending handoff on the browser back button', async () => {
+  const { nav } = setup(2);
+  await nav.openSearchHit('two', 'entry-7', 'Äpfel');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  expect(nav.view()).toBe('list');
+  expect(nav.searchHandoff()).toBeNull();
+});
+
+it('does not apply an old query to a later normal open of the same stream', async () => {
+  const { nav } = setup(2);
+  // A handoff that was never taken over (e.g. the stream was still loading).
+  nav.searchHandoff.set({ streamId: 'two', entryId: 'entry-7', query: 'alt' });
+  expect(await nav.open('two')).toBe(true);
+  expect(nav.searchHandoff()).toBeNull();
+});
+
+it('forgets a handoff when another stream than its target is selected', async () => {
+  const { session, nav } = setup(2);
+  await nav.openSearchHit('two', 'entry-7', 'Äpfel');
+  TestBed.tick();
+  expect(nav.searchHandoff()?.streamId).toBe('two');
+  await session.select('one');
+  TestBed.tick();
+  expect(nav.searchHandoff()).toBeNull();
+});

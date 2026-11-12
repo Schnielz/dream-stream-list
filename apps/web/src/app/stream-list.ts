@@ -1,15 +1,41 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
+  effect,
   inject,
   output,
   signal,
+  untracked,
 } from '@angular/core';
+import { CONTRACT_LIMITS, type SearchHit } from '@dream-stream/contracts';
+import {
+  CrossSearch,
+  streamLabel,
+  type CrossSearchResult,
+} from './cross-search';
+import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
 
-/** Searchable list of the user's streams (chat-list style entry screen). */
+/** Wait after the last keystroke before the content search runs (AC 5). */
+export const CONTENT_SEARCH_DEBOUNCE_MS = 250;
+
+type ContentState =
+  { readonly kind: 'idle' } | { readonly kind: 'loading' } | CrossSearchResult;
+
+interface ContentRow {
+  readonly hit: SearchHit;
+  readonly snippet: Snippet;
+  readonly kindLabel: 'Überschrift' | 'Erledigt' | 'Eintrag';
+}
+
+/**
+ * Searchable list of the user's streams (chat-list style entry screen).
+ * Stream names are filtered immediately; entry contents of all streams are
+ * searched debounced below in „In Einträgen“ (#179, ADR-27).
+ */
 @Component({
   selector: 'app-stream-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -19,25 +45,121 @@ import { StreamNav } from './stream-nav';
 export class StreamList {
   protected readonly session = inject(SessionState);
   protected readonly nav = inject(StreamNav);
+  private readonly crossSearch = inject(CrossSearch);
   readonly create = output<void>();
-  protected readonly query = signal('');
+  /** Longer queries would be rejected by the server contract (ADR-27). */
+  protected readonly queryMaxLength = CONTRACT_LIMITS.search.queryMaxLength;
+  /** Kept in StreamNav so the results are back after leaving a stream. */
+  protected readonly query = this.nav.overviewQuery;
+  protected readonly trimmedQuery = computed(() => this.query().trim());
   protected readonly items = computed(() => {
-    const needle = this.query().trim().toLocaleLowerCase('de');
+    const needle = this.trimmedQuery().toLocaleLowerCase('de');
     const defaultId = this.session.account()?.defaultStreamId;
     return this.session
       .streams()
       .map((stream, index) => ({
         stream,
-        label: stream.name || `Stream ${index + 1}`,
+        label: streamLabel(stream.name, index),
         isDefault: stream.streamId === defaultId,
       }))
       .filter((item) => item.label.toLocaleLowerCase('de').includes(needle));
   });
-  protected input(event: Event): void {
-    if (event.target instanceof HTMLInputElement)
-      this.query.set(event.target.value);
+  protected readonly content = signal<ContentState>({ kind: 'idle' });
+  /** Query the shown content result belongs to (used for highlighting). */
+  private readonly searchedQuery = signal('');
+  protected readonly rows = computed<ContentRow[]>(() => {
+    const state = this.content();
+    if (state.kind !== 'online' && state.kind !== 'offline') return [];
+    const query = this.searchedQuery();
+    return state.hits.map((hit) => ({
+      hit,
+      snippet: buildSnippet(hit.text, query),
+      kindLabel:
+        hit.type === 'heading'
+          ? 'Überschrift'
+          : hit.checked
+            ? 'Erledigt'
+            : 'Eintrag',
+    }));
+  });
+  /** „Offline – veraltet, Stand von …“ for a result from the read cache. */
+  protected readonly staleLabel = computed(() => {
+    const state = this.content();
+    if (state.kind !== 'offline') return '';
+    const time = new Date(state.savedAt);
+    const today = new Date().toDateString() === time.toDateString();
+    const stamp = time.toLocaleString('de-DE', {
+      ...(today ? {} : { day: '2-digit', month: '2-digit' }),
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    return `Offline – veraltet, Stand von ${stamp}`;
+  });
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private sequence = 0;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+      this.sequence++;
+    });
+    // Back from a stream: show the results for the kept query again.
+    const initial = this.trimmedQuery();
+    if (initial) void this.runSearch(initial);
+    // A logout or account switch drops results that belong to the old account.
+    let accountId = this.session.account()?.accountId;
+    effect(() => {
+      const current = this.session.account()?.accountId;
+      untracked(() => {
+        if (current === accountId) return;
+        accountId = current;
+        clearTimeout(this.timer);
+        this.sequence++;
+        this.content.set({ kind: 'idle' });
+      });
+    });
   }
+
+  protected input(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    this.query.set(event.target.value);
+    clearTimeout(this.timer);
+    const query = this.trimmedQuery();
+    if (!query) {
+      this.sequence++;
+      this.content.set({ kind: 'idle' });
+      return;
+    }
+    this.timer = setTimeout(
+      () => void this.runSearch(query),
+      CONTENT_SEARCH_DEBOUNCE_MS,
+    );
+  }
+
+  private async runSearch(query: string): Promise<void> {
+    const sequence = ++this.sequence;
+    const generation = this.session.sessionGeneration();
+    this.content.set({ kind: 'loading' });
+    const result = await this.crossSearch.search(query);
+    // Only the newest query of the same session may show its answer.
+    if (
+      sequence !== this.sequence ||
+      generation !== this.session.sessionGeneration()
+    )
+      return;
+    this.searchedQuery.set(query);
+    this.content.set(result);
+  }
+
   protected open(streamId: string): void {
     void this.nav.open(streamId);
+  }
+
+  protected openHit(hit: SearchHit): void {
+    void this.nav.openSearchHit(
+      hit.streamId,
+      hit.entryId,
+      this.searchedQuery(),
+    );
   }
 }

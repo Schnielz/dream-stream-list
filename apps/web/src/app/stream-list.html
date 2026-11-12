@@ -8,11 +8,12 @@
   </div>
 </div>
 <label class="search">
-  <span class="sr-only">Streams durchsuchen</span>
+  <span class="sr-only">Streams und Einträge durchsuchen</span>
   <input
     type="search"
-    placeholder="Streams durchsuchen"
+    placeholder="Streams und Einträge durchsuchen"
     autocomplete="off"
+    [attr.maxlength]="queryMaxLength"
     [value]="query()"
     (input)="input($event)"
   />
@@ -40,3 +41,64 @@
   <li class="empty">Kein Stream gefunden.</li>
   }
 </ul>
+<!--
+  The section and its live region stay in the DOM even without a query so
+  the first status text is announced (a region inserted together with its
+  text is often not read out).
+-->
+@let searching = !!trimmedQuery();
+<section
+  class="content-search"
+  [class.idle]="!searching"
+  [attr.aria-labelledby]="searching ? 'content-search-title' : null"
+>
+  @if (searching) {
+  <h3 id="content-search-title">In Einträgen</h3>
+  } @let state = content();
+  <p class="status" role="status">
+    @if (searching) { @switch (state.kind) { @case ('loading') { Suche läuft … }
+    @case ('online') { @if (state.hits.length) { {{ state.hits.length }}{{
+    state.truncated ? '+' : '' }} Treffer } @else { Keine Treffer in Einträgen.
+    } } @case ('offline') { {{ staleLabel() }}. @if (state.hits.length) { {{
+    state.hits.length }}{{ state.truncated ? '+' : '' }} Treffer } @else { Keine
+    Treffer in Einträgen. } } @case ('no-cache') { Offline: Die Einträge sind
+    nicht auf diesem Gerät gespeichert. Die Suche in Einträgen ist erst mit
+    Verbindung wieder möglich. } @case ('failed') { {{ state.message }} } } }
+  </p>
+  @if (searching) { @if (state.kind === 'offline' && state.missing) {
+  <p class="hint">
+    {{ state.missing }} {{ state.missing === 1 ? 'Stream ist' : 'Streams sind'
+    }} nicht offline gespeichert und wurde{{ state.missing === 1 ? '' : 'n' }}
+    nicht durchsucht.
+  </p>
+  }
+  <ul aria-label="Treffer in Einträgen" class="hits">
+    @for (row of rows(); track row.hit.streamId + '/' + row.hit.entryId) {
+    <li>
+      <button
+        type="button"
+        class="hit"
+        [class.done]="row.hit.checked === true"
+        [class.heading]="row.hit.type === 'heading'"
+        [disabled]="!session.canSwitch()"
+        (click)="openHit(row.hit)"
+      >
+        <span class="hit-meta"
+          ><span class="hit-stream">{{ row.hit.streamName }}</span
+          ><span class="hit-kind">{{ row.kindLabel }}</span></span
+        >
+        <span class="snippet"
+          >@if (row.snippet.cutStart) {…}@for (segment of row.snippet.segments;
+          track $index) {@if (segment.hit) {<mark>{{ segment.text }}</mark>}
+          @else {<span>{{ segment.text }}</span>}}@if (row.snippet.cutEnd)
+          {…}</span
+        >
+      </button>
+    </li>
+    }
+  </ul>
+  @if ((state.kind === 'online' || state.kind === 'offline') && state.truncated)
+  {
+  <p class="hint">Weitere Treffer – bitte die Suche genauer fassen.</p>
+  } }
+</section>

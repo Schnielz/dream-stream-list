@@ -1,0 +1,158 @@
+import { Injectable, inject } from '@angular/core';
+import {
+  CONTRACT_LIMITS,
+  isSearchResponse,
+  type Entry,
+  type SearchHit,
+} from '@dream-stream/contracts';
+import { OfflineCache } from './offline-cache';
+import { ApiFailure, ReadApi } from './read-api';
+import { SessionState, isUnreachable } from './session-state';
+import { matchesQuery } from './search-snippet';
+
+/** Outcome of one overview content search (#179, ADR-27). */
+export type CrossSearchResult =
+  | {
+      readonly kind: 'online';
+      readonly hits: readonly SearchHit[];
+      readonly truncated: boolean;
+    }
+  | {
+      /** ADR-24: searched in the read cache; may be outdated. */
+      readonly kind: 'offline';
+      readonly hits: readonly SearchHit[];
+      readonly truncated: boolean;
+      /** Oldest copy that was searched (ISO time). */
+      readonly savedAt: string;
+      /** Streams of the list without a cached copy (not searched). */
+      readonly missing: number;
+    }
+  /** Offline and no stream is cached: nothing could be searched. */
+  | { readonly kind: 'no-cache' }
+  | { readonly kind: 'failed'; readonly message: string };
+
+/** One stream of the overview with its cached copy, if any. */
+export interface CachedStreamCopy {
+  readonly streamId: string;
+  readonly name: string;
+  readonly entries: readonly Entry[];
+}
+
+/**
+ * Searches cached copies with the same rules as the server: stream order,
+ * then entry order, German case folding, at most 50 hits.
+ */
+export function searchCachedStreams(
+  streams: readonly CachedStreamCopy[],
+  query: string,
+  limit: number = CONTRACT_LIMITS.search.maxHits,
+): { hits: SearchHit[]; truncated: boolean } {
+  const hits: SearchHit[] = [];
+  for (const stream of streams)
+    for (const entry of stream.entries) {
+      if (!matchesQuery(entry.content.text, query)) continue;
+      if (hits.length === limit) return { hits, truncated: true };
+      const base = {
+        streamId: stream.streamId,
+        streamName: stream.name,
+        entryId: entry.entryId,
+      };
+      hits.push(
+        entry.type === 'item'
+          ? {
+              ...base,
+              type: 'item',
+              checked: entry.content.checked,
+              text: entry.content.text,
+            }
+          : {
+              ...base,
+              type: 'heading',
+              checked: null,
+              text: entry.content.text,
+            },
+      );
+    }
+  return { hits, truncated: false };
+}
+
+/** Name shown for a stream in the overview (same fallback as the list). */
+export function streamLabel(name: string | undefined, index: number): string {
+  return name || `Stream ${index + 1}`;
+}
+
+/**
+ * Online first via `GET /v1/search`; offline, on an unconfirmed session or
+ * an unreachable server it searches the per-account read cache instead.
+ */
+@Injectable({ providedIn: 'root' })
+export class CrossSearch {
+  private readonly api = inject(ReadApi);
+  private readonly cache = inject(OfflineCache);
+  private readonly session = inject(SessionState);
+
+  async search(query: string): Promise<CrossSearchResult> {
+    const offline =
+      navigator.onLine === false ||
+      this.session.offlineUnconfirmed() ||
+      this.session.offlineSince() !== null;
+    if (!offline) {
+      const generation = this.session.sessionGeneration();
+      try {
+        const response = await this.api.search(query);
+        if (!isSearchResponse(response))
+          return { kind: 'failed', message: 'Suche fehlgeschlagen.' };
+        return {
+          kind: 'online',
+          hits: response.hits,
+          truncated: response.truncated,
+        };
+      } catch (error) {
+        if (error instanceof ApiFailure && error.status === 401) {
+          // Back to the login form; the old session's results are dropped.
+          this.session.rejectSession(generation);
+          return {
+            kind: 'failed',
+            message: 'Sitzung abgelaufen – bitte neu anmelden.',
+          };
+        }
+        if (!isUnreachable(error))
+          return { kind: 'failed', message: 'Suche fehlgeschlagen.' };
+      }
+    }
+    return this.searchCache(query);
+  }
+
+  private async searchCache(query: string): Promise<CrossSearchResult> {
+    const account = this.session.account();
+    if (!account) return { kind: 'no-cache' };
+    const copies: CachedStreamCopy[] = [];
+    let missing = 0;
+    let savedAt: string | null = null;
+    const streams = this.session.streams();
+    for (const [index, stream] of streams.entries()) {
+      const cached = await this.cache.readEntries(
+        account.accountId,
+        stream.streamId,
+      );
+      if (!cached) {
+        missing++;
+        continue;
+      }
+      if (savedAt === null || cached.savedAt < savedAt)
+        savedAt = cached.savedAt;
+      copies.push({
+        streamId: stream.streamId,
+        name: streamLabel(stream.name, index),
+        entries: cached.entries,
+      });
+    }
+    if (savedAt === null) return { kind: 'no-cache' };
+    return {
+      kind: 'offline',
+      ...searchCachedStreams(copies, query),
+      savedAt,
+      missing,
+    };
+  }
+}

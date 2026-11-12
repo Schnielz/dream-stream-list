@@ -989,6 +989,16 @@ export class SessionState {
   sessionGeneration(): number {
     return this.generation;
   }
+  /**
+   * A read outside this service (overview search, #179) got 401: end the
+   * session like every other read (ADR-24 §4). A late 401 of an older
+   * session never ends the current one. True when the session was ended.
+   */
+  rejectSession(generation: number): boolean {
+    if (!this.current(generation)) return false;
+    this.expireSession();
+    return true;
+  }
   /** Precondition of the entries the user currently sees, if fully loaded. */
   selectedPrecondition(): string | null {
     return this.ready() ? this.precondition : null;

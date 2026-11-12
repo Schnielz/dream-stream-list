@@ -17,6 +17,8 @@ export const CONTRACT_LIMITS = {
   streamName: { maxLength: 80 },
   identifier: { maxLength: 128 },
   batch: { maxItems: 10_000 },
+  /** ADR-27: cross-stream content search in the stream overview. */
+  search: { queryMaxLength: 200, maxHits: 50 },
 } as const;
 
 export const IMMUTABLE_FIELD_RULES = {
@@ -736,6 +738,69 @@ export function isStreamEntriesResponse(
   return Value.Check(streamEntriesResponseSchema, value);
 }
 
+/**
+ * ADR-27: `GET /v1/search?q=` – the query is already trimmed by the client
+ * (no leading/trailing whitespace) and matched literally, case-insensitive.
+ */
+export const searchQuerySchema = Type.String({
+  minLength: 1,
+  maxLength: CONTRACT_LIMITS.search.queryMaxLength,
+  pattern: '^\\S(?:[\\s\\S]*\\S)?$',
+});
+export const searchRequestSchema = withMetadata(
+  'search-request',
+  Type.Object({ q: searchQuerySchema }, { additionalProperties: false }),
+);
+export type SearchRequest = Static<typeof searchRequestSchema>;
+const searchHitBase = {
+  streamId: identifierSchema,
+  streamName: streamNameSchema,
+  entryId: identifierSchema,
+};
+/**
+ * One live entry whose text contains the query. The full text is returned
+ * (same data as the entries route); the client builds snippet and highlight
+ * as plain text segments, never as HTML.
+ */
+export const searchHitSchema = Type.Union([
+  Type.Object(
+    {
+      ...searchHitBase,
+      type: Type.Literal('item'),
+      checked: Type.Boolean(),
+      text: nonBlankText(CONTRACT_LIMITS.itemText.maxLength),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      ...searchHitBase,
+      type: Type.Literal('heading'),
+      checked: Type.Null(),
+      text: headingTextSchema,
+    },
+    { additionalProperties: false },
+  ),
+]);
+export type SearchHit = Static<typeof searchHitSchema>;
+export const searchResponseSchema = withMetadata(
+  'search-response',
+  Type.Object(
+    {
+      hits: Type.Array(searchHitSchema, {
+        maxItems: CONTRACT_LIMITS.search.maxHits,
+      }),
+      /** More live entries matched than `hits` contains. */
+      truncated: Type.Boolean(),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type SearchResponse = Static<typeof searchResponseSchema>;
+export function isSearchResponse(value: unknown): value is SearchResponse {
+  return Value.Check(searchResponseSchema, value);
+}
+
 export type RouteId =
   | 'health'
   | 'auth.register'
@@ -751,6 +816,7 @@ export type RouteId =
   | 'streams.mutate'
   | 'streams.resolve'
   | 'links.preview'
+  | 'search.entries'
   | 'sync.push'
   | 'sync.pull';
 
@@ -951,6 +1017,15 @@ export const routeContracts = [
     errorResponseSchema: apiErrorSchema,
   },
   {
+    id: 'search.entries',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/search',
+    requestSchema: searchRequestSchema,
+    responseSchema: searchResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
     id: 'sync.push',
     implementationStatus: 'contract-only',
     method: 'POST',
@@ -1130,6 +1205,31 @@ export const contractExamples = {
         width: 1200,
         height: 630,
       },
+    },
+  },
+  'search.entries': {
+    validRequest: { q: 'Äpfel' },
+    invalidRequest: { q: ' Äpfel' },
+    validResponse: {
+      hits: [
+        {
+          streamId: 'stream-1',
+          streamName: 'Einkauf',
+          entryId: 'entry-1',
+          type: 'item',
+          checked: false,
+          text: 'Grüne äpfel und Birnen',
+        },
+        {
+          streamId: 'stream-2',
+          streamName: 'Garten',
+          entryId: 'entry-2',
+          type: 'heading',
+          checked: null,
+          text: 'Äpfel ernten',
+        },
+      ],
+      truncated: false,
     },
   },
   'sync.push': {

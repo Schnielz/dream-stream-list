@@ -440,6 +440,43 @@ export function buildApp(options: BuildAppOptions) {
     },
   );
 
+  // ADR-27: read-only like the entries route, so no CSRF token and no rate
+  // limit (no other read has one; the client debounces its input).
+  const searchRoute = getRoute('search.entries');
+  app.get<{ Querystring: { q: string } }>(
+    searchRoute.path,
+    {
+      schema: {
+        querystring: searchRoute.requestSchema,
+        response: {
+          200: searchRoute.responseSchema,
+          400: apiErrorSchema,
+          401: apiErrorSchema,
+        },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      const result =
+        token === undefined
+          ? { kind: 'unauthenticated' as const }
+          : options.storage.searchEntriesForSession(
+              hashSessionToken(token),
+              sessionClock.now().toISOString(),
+              request.query.q,
+            );
+      if (result.kind === 'unauthenticated')
+        return reply.code(401).send({
+          error: {
+            code: 'UNAUTHENTICATED',
+            message: 'Authentication is required.',
+          },
+        });
+      return reply.send(result.value);
+    },
+  );
+
   const mutationRoute = getRoute('streams.mutate');
   app.post<{ Params: { streamId: string }; Body: OnlineMutationRequest }>(
     mutationRoute.path,

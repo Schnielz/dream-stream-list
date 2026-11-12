@@ -1,6 +1,6 @@
 # V1-B1/B2 Onlineadapter
 
-Der Web-Adapter nutzt die implementierten Endpunkte `GET /v1/streams` und `GET /v1/streams/:streamId/entries` mit Cookie-Sitzung und `Cache-Control: no-store`. Letzterer liefert `{ revision: string, precondition: string, orderRevision: string, order: string[], entries: Entry[] }`. `Entry` stammt aus `@dream-stream/contracts`; `order` enthält jede zurückgegebene lebende Eintrags-ID genau einmal. Die UI verwirft unvollständige Ordnung und Einträge eines anderen Streams. Fehler (insbesondere 401/403) werden nicht als leere Liste behandelt. Der echte HTTPS-E2E-Test prüft API, Kontentrennung und Darstellung.
+Der Web-Adapter nutzt die implementierten Endpunkte `GET /v1/streams`, `GET /v1/search` (siehe unten) und `GET /v1/streams/:streamId/entries` mit Cookie-Sitzung und `Cache-Control: no-store`. Letzterer liefert `{ revision: string, precondition: string, orderRevision: string, order: string[], entries: Entry[] }`. `Entry` stammt aus `@dream-stream/contracts`; `order` enthält jede zurückgegebene lebende Eintrags-ID genau einmal. Die UI verwirft unvollständige Ordnung und Einträge eines anderen Streams. Fehler (insbesondere 401/403) werden nicht als leere Liste behandelt. Der echte HTTPS-E2E-Test prüft API, Kontentrennung und Darstellung.
 
 Die Web-App nutzt relative `/v1`-URLs. Entwicklungsserver und Produktion benötigen eine gleiche Origin bzw. einen explizit konfigurierten Reverse-Proxy; der statische E2E-Server bietet keine API. Die bestehende API verwendet sichere Cookies und CSRF-Header für Logout.
 
@@ -36,6 +36,15 @@ Nach der Anmeldung zeigt die App eine durchsuchbare **Streamliste** (`stream-lis
 - Zurück und Öffnen nutzen dieselbe Sperre wie Streamwechsel und -verwaltung (`SessionState.canSwitch`): bei Entwurf, laufender oder ungeklärter Speicherung und offener Prüfung bleibt man im Stream und sieht einen Hinweis; der Entwurf geht nicht verloren.
 - Nach einem Neuladen startet die Ansicht wieder auf der Liste. Der Seitentitel „Dein Stream“ entfällt bewusst.
 - Umbenennen/Löschen im Dialog „Streams verwalten“ nur in der Streamansicht, „Neuer Stream“ auch aus der Liste.
+
+## Inhaltssuche in der Übersicht (#179, ADR-27)
+
+Das Suchfeld der Streamliste filtert Streamnamen sofort und sucht nach 250 ms Pause zusätzlich in den Einträgen aller eigenen Streams (Abschnitt „In Einträgen“, Liste „Treffer in Einträgen“). `CrossSearch` (`cross-search.ts`) fragt `GET /v1/search?q=` (Antwort per Vertrag geprüft, höchstens 50 Treffer, sonst Hinweis „Weitere Treffer“). Ausschnitt (±40 Zeichen, Wortgrenzen, „…“) und Markierung baut `search-snippet.ts` als Textsegmente; Eintragstext und Suchbegriff werden nie als HTML gerendert.
+
+- Ein Tipp auf einen Treffer öffnet den Stream (`StreamNav.openSearchHit`, gleiche Sperre wie Streamwechsel) und übergibt Suchbegriff und Eintrag an die Suche im Stream: Der Treffer im Eintrag ist aktiv und sichtbar, der Fokus liegt auf „Nächster Treffer“. Zurück zeigt Suchbegriff und Treffer wieder.
+- Offline, in der Offline-Ansicht oder bei unerreichbarem Server wird im Lesecache gesucht und „Offline – veraltet, Stand von …“ angezeigt, samt Zahl nicht gespeicherter Streams. Ohne Cache erscheint ein Hinweis statt „Keine Treffer“. Wartende Neuanlagen der Warteschlange werden nicht durchsucht.
+- Späte Antworten älterer Suchbegriffe, nach Logout/Kontowechsel oder nach Verlassen der Übersicht werden verworfen; Logout leert Suchbegriff und Übergabe. Die Übergabe verfällt außerdem beim Zurückgehen, bei normalem Öffnen eines Streams und beim Wechsel zu einem anderen Stream.
+- Ein `401` der Suche beendet die Sitzung wie jeder andere Read (`SessionState.rejectSession`), aber nur, wenn noch dieselbe Sitzung aktiv ist. Das Suchfeld ist auf die Vertragsgrenze von 200 Zeichen begrenzt; die Statuszeile (`role="status"`) bleibt dauerhaft im DOM und nennt auch offline die Trefferzahl.
 
 ## Offline-Lesecache und installierbare App (ADR-24 Phase 1, #137)
 
