@@ -13,14 +13,16 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 4. **UI-Finish #107** erledigt (PR #146, #148; Issue am 9.11. nach Abnahme durch Nils geschlossen).
 5. **B4-Nachweise** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45)): Reload, Neustartpersistenz und Telefon-Smoke von Nils am 9.11. bestanden. Backup-Skript und [Anleitung](docs/operations/BACKUP.md) gemergt (PR #155); von Nils eingerichtet, erster nächtlicher Lauf am 12.11. erfolgreich. Offen: isolierter Restore-Test (siehe unten).
 6. **Minimales Offline** ([#137](https://github.com/Schnielz/dream-stream-list/issues/137), [ADR-24](docs/adr/ADR-24-minimal-offline-outbox.md)): Phase 1 (PR #157) von Nils am 10.11. auf dem Telefon bestätigt; Phase 2 (Warteschlange, `apps/web/src/app/outbox.ts`) mit PR #159 gemergt, von Nils am 11.11. auf dem Telefon bestätigt; #137 geschlossen.
-7. Flakes: #113 und #134 am 12.11. geschlossen (seit PR #161 nicht wieder aufgetreten). #130/#173 (Bearbeiten per Tastatur nach Escape) in Arbeit; #118 offen (in CI per `--grep-invert` ausgenommen). Auth-Untersuchung #104 auf Nils' Entscheidung am 11.11. geschlossen.
+7. Flakes: #113 und #134 am 12.11. geschlossen (seit PR #161 nicht wieder aufgetreten). #130/#173 (Bearbeiten per Tastatur nach Escape) mit PR #183 geschlossen (Testrace); #118 offen (in CI per `--grep-invert` ausgenommen). Auth-Untersuchung #104 auf Nils' Entscheidung am 11.11. geschlossen.
 8. **Kurze Links & Vorschau** ([#126](https://github.com/Schnielz/dream-stream-list/issues/126), [ADR-25](docs/adr/ADR-25-link-preview.md), von Nils am 11.11. freigegeben): Teil 1 kurze Links ausgeliefert und von Nils am 11.11. bestätigt; Teil 2 Vorschau (Vorschau-Container `preview`, PR #165/#166) am 11.11. von Nils freigegeben und ausgeliefert (`deploy` bei `Deploy 1951b57b00bb`); von Nils am 11.11. auf dem Telefon abgenommen; #126 geschlossen. Danach: Dark Mode [#164](https://github.com/Schnielz/dream-stream-list/issues/164) erst nach Freigabe.
 9. **Suche über alle Streams** ([#179](https://github.com/Schnielz/dream-stream-list/issues/179), [ADR-27](docs/adr/ADR-27-cross-stream-search.md)): Lese-Endpunkt `GET /v1/search`, Ausschnitt/Markierung im Client, offline im Lesecache. Unabhängig reviewt, mit PR #181 ausgeliefert und von Nils am 12.11. auf dem Telefon abgenommen; #179 geschlossen.
+10. **Agenten-Schnittstelle** ([#180](https://github.com/Schnielz/dream-stream-list/issues/180)): [ADR-28](docs/adr/ADR-28-agent-tokens-mcp.md) als Proposed nach unabhängigem Review; Umsetzung erst nach Nils' Entscheidungen.
 
 ## Offen bei Nils
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
 
+- **ADR-28 entscheiden** ([#180](https://github.com/Schnielz/dream-stream-list/issues/180), [ADR-28](docs/adr/ADR-28-agent-tokens-mcp.md#offene-entscheidungen-für-nils)): sieben offene Entscheidungen (je mit Empfehlung) zu Agenten-Tokens und MCP-Server; danach Freigabe für Phase 1.
 - **Isolierten Restore-Test auf dem Pi ausführen** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung › Restore](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md#restore-isoliert-nie-über-die-live-datei)): neuestes Backup in ein Testverzeichnis kopieren, `PRAGMA integrity_check` und Streamzahl melden, Testkopie löschen. Hermes hat keinen Hostzugriff auf den Pi.
 
 ## Aktuelle Priorität und Freigabe
