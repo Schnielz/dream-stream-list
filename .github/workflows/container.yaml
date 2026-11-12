@@ -284,5 +284,11 @@ jobs:
           commit="$(gh api "repos/$GITHUB_REPOSITORY/git/commits" --input <(python3 -c 'import json,sys; print(json.dumps({"message":"Deploy " + sys.argv[1][:12],"tree":sys.argv[2],"parents":[sys.argv[3]]}))' "$GITHUB_SHA" "$tree" "$base") --jq .sha)"
           bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/deploy" -f sha="$commit" -F force=false >/dev/null
-          actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/deploy" --jq .object.sha)"
-          [[ "$actual" == "$commit" ]] || { echo 'Deploy ref read-back differs.' >&2; exit 1; }
+          # The ref API can briefly return the previous SHA after a successful
+          # PATCH (#175). Retry a bounded number of times, then fail closed.
+          for attempt in 1 2 3 4 5; do
+            actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/deploy" --jq .object.sha)"
+            [[ "$actual" == "$commit" ]] && break
+            [[ "$attempt" -lt 5 ]] || { echo 'Deploy ref read-back differs.' >&2; exit 1; }
+            sleep 2
+          done

@@ -226,6 +226,51 @@ class DeploymentTests(unittest.TestCase):
             self.assertFalse(worktree.exists())
             self.assertNotIn(str(worktree), git("worktree", "list").stdout)
 
+    def _run_deploy_readback(self, responses):
+        workflow = (ROOT / ".github/workflows/container.yaml").read_text()
+        patch_line = '          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/deploy"'
+        start = workflow.index("\n", workflow.index(patch_line)) + 1
+        end = workflow.index("\n      - ", start) if "\n      - " in workflow[start:] else len(workflow)
+        snippet = "\n".join(line[10:] for line in workflow[start:end].splitlines())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "responses").write_text("\n".join(responses) + "\n")
+            (root / "gh").write_text(
+                "#!/usr/bin/env bash\n"
+                'echo call >> "$STUB_DIR/calls"\n'
+                'line="$(head -n1 "$STUB_DIR/responses")"\n'
+                'if [[ "$(wc -l < "$STUB_DIR/responses")" -gt 1 ]]; then sed -i 1d "$STUB_DIR/responses"; fi\n'
+                'echo "$line"\n'
+            )
+            (root / "sleep").write_text('#!/usr/bin/env bash\necho "$1" >> "$STUB_DIR/sleeps"\n')
+            for name in ("gh", "sleep"):
+                (root / name).chmod(0o755)
+            env = {
+                **os.environ,
+                "PATH": f"{root}:{os.environ['PATH']}",
+                "STUB_DIR": str(root),
+                "GITHUB_REPOSITORY": "owner/repo",
+                "commit": "c" * 40,
+            }
+            script = "set -euo pipefail\n" + snippet + "\nexit 3\n"
+            result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+            calls = (root / "calls").read_text().count("call") if (root / "calls").exists() else 0
+            sleeps = (root / "sleeps").read_text().split() if (root / "sleeps").exists() else []
+            return result, calls, sleeps
+
+    def test_deploy_ref_readback_tolerates_delayed_api_consistency(self):
+        result, calls, sleeps = self._run_deploy_readback(["a" * 40, "a" * 40, "c" * 40])
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(calls, 3)
+        self.assertEqual(sleeps, ["2", "2"])
+
+    def test_deploy_ref_readback_still_fails_closed_after_bounded_retries(self):
+        result, calls, sleeps = self._run_deploy_readback(["a" * 40])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Deploy ref read-back differs.", result.stderr)
+        self.assertEqual(calls, 5)
+        self.assertEqual(sleeps, ["2"] * 4)
+
 
 class ReleasePreflightTests(unittest.TestCase):
     def test_remote_main_and_existing_deploy_fail_closed(self):
