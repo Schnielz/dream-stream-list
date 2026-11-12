@@ -58,9 +58,14 @@ for (const width of [390, 1200]) {
     ).not.toBeChecked();
     expect(writes).toBe(0);
     await row.getByRole('textbox', { name: 'Text bearbeiten' }).press('Escape');
-    // focus() does not wait for Escape's render to reenable this button.
+    // Escape only schedules the render that removes the editor and reenables
+    // this button. focus() on the still disabled button is a silent no-op; the
+    // render then returns focus to the menu trigger and Enter opens the menu
+    // instead of the editor (#130, #173). Wait for the render, then require
+    // the focus to have landed before pressing Enter.
     await expect(row.locator('.text-action')).toBeEnabled();
     await row.locator('.text-action').focus();
+    await expect(row.locator('.text-action')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(
       row.getByRole('textbox', { name: 'Text bearbeiten' }),
