@@ -90,6 +90,18 @@
             <span>Verstanden, der Agent darf löschen</span>
           </label>
         </div>
+        } @if (needsReadHint()) {
+        <p id="scope-read-hint" class="hint">
+          Abhaken ohne „Lesen und suchen“: Der Agent sieht keine Texte und muss
+          den Text eines Eintrags genau kennen (z. B. selbst angelegt), sonst
+          lehnt der Server die Änderung ab.
+        </p>
+        } @if (editOverwriteWarning()) {
+        <p id="scope-edit-warning" class="warning">
+          Bearbeiten ohne „Lesen und suchen“: Der Agent sieht keine Texte. Kennt
+          er den Text eines Eintrags nicht genau, überschreibt er ihn – auch
+          beim Abhaken.
+        </p>
         }
       </fieldset>
       <fieldset>
@@ -195,11 +207,16 @@
       }
       <ul class="tokens" aria-labelledby="token-list-title">
         @for (token of admin.tokens(); track token.tokenId) {
-        <li [attr.data-token-id]="token.tokenId">
+        <li
+          [attr.data-token-id]="token.tokenId"
+          [class.can-delete]="token.scopes.includes('delete')"
+        >
           <div class="token-head">
             <strong>{{ token.name }}</strong>
             @if (token.scopes.includes('delete')) {
-            <span class="badge danger-badge">Darf löschen</span>
+            <span class="badge danger-badge"
+              ><span aria-hidden="true">⚠ </span>Darf löschen</span
+            >
             }
           </div>
           <dl>

@@ -57,6 +57,7 @@ function setup(
           agentToken: summary({
             tokenId: 'tok_new',
             name: body.name,
+            scopes: body.scopes.filter((scope) => scope !== 'streams:manage'),
             streamIds: body.streamIds,
             expiresAt: body.expiresAt,
           }),
@@ -229,7 +230,7 @@ describe('AgentTokenManager', () => {
     expect(t.host.textContent).not.toContain('dsl_at_');
   });
 
-  it('offers only read in phase 1, preselected, and suggests 180 days', async () => {
+  it('offers every scope in phase 2, only read preselected, delete off, and suggests 180 days', async () => {
     const t = setup();
     await t.open();
     await t.click('Neuer Token');
@@ -240,12 +241,12 @@ describe('AgentTokenManager', () => {
     ];
     expect(boxes.map((box) => [box.checked, box.disabled])).toEqual([
       [true, false],
-      [false, true],
-      [false, true],
-      [false, true],
-      [false, true],
+      [false, false],
+      [false, false],
+      [false, false],
+      [false, false],
     ]);
-    expect(t.host.textContent).toContain('(folgt später)');
+    expect(t.host.textContent).not.toContain('(folgt später)');
     const select = t.labelled('Gültig für') as HTMLSelectElement;
     expect(select.selectedOptions[0]?.textContent?.trim()).toBe(
       '180 Tage (empfohlen)',
@@ -270,6 +271,8 @@ describe('AgentTokenManager', () => {
       streamIds: null,
       password: 'secret password',
     });
+    // Only a delete token carries the acknowledgement.
+    expect(body).not.toHaveProperty('deleteAcknowledged');
     const days = (Date.parse(body.expiresAt!) - before) / 86_400_000;
     expect(days).toBeGreaterThan(179.99);
     expect(days).toBeLessThan(180.01);
@@ -317,7 +320,7 @@ describe('AgentTokenManager', () => {
   });
 
   it('keeps delete off by default and requires the confirmed warning', async () => {
-    const t = setup({ creatable: AGENT_TOKEN_SCOPES });
+    const t = setup();
     await t.open();
     await t.click('Neuer Token');
     await t.type('Name', 'Hermann');
@@ -337,10 +340,69 @@ describe('AgentTokenManager', () => {
     expect(t.button('Token anlegen').disabled).toBe(true);
     await t.check('Verstanden, der Agent darf löschen');
     await t.submit();
-    expect(t.createAgentToken.mock.calls[0]![0].scopes).toEqual([
-      'read',
-      'delete',
-    ]);
+    // The API enforces the confirmed warning as well (ADR-28 §5).
+    expect(t.createAgentToken.mock.calls[0]![0]).toMatchObject({
+      scopes: ['read', 'delete'],
+      deleteAcknowledged: true,
+    });
+    // The new token is marked in the list.
+    const item = t.host.querySelector('ul.tokens li[data-token-id=tok_new]');
+    expect(item?.classList.contains('can-delete')).toBe(true);
+    expect(item?.querySelector('.danger-badge')?.textContent).toContain(
+      'Darf löschen',
+    );
+  });
+
+  it('explains that check without read needs the exact text, otherwise the server rejects it', async () => {
+    const t = setup();
+    await t.open();
+    await t.click('Neuer Token');
+    const hint = () => t.host.querySelector('#scope-read-hint');
+    const warning = () => t.host.querySelector('#scope-edit-warning');
+    await t.check('Abhaken und zurücksetzen');
+    expect(hint()).toBeNull();
+    await t.check('Lesen und suchen', false);
+    expect(hint()?.textContent).toContain('ohne „Lesen und suchen“');
+    expect(hint()?.textContent).toContain('genau kennen');
+    expect(hint()?.textContent).toContain('lehnt der Server');
+    expect(hint()?.textContent).not.toContain('Bearbeiten');
+    expect(warning()).toBeNull();
+    await t.check('Abhaken und zurücksetzen', false);
+    expect(hint()).toBeNull();
+    // A write-only create token needs no hint.
+    await t.check('Einträge anlegen');
+    expect(hint()).toBeNull();
+    expect(warning()).toBeNull();
+    await t.type('Name', 'Schreiber');
+    await t.type('Passwort zur Bestätigung', 'pw');
+    await t.submit();
+    expect(t.createAgentToken.mock.calls[0]![0].scopes).toEqual(['create']);
+  });
+
+  it('warns that edit without read overwrites texts instead of being rejected', async () => {
+    const t = setup();
+    await t.open();
+    await t.click('Neuer Token');
+    const hint = () => t.host.querySelector('#scope-read-hint');
+    const warning = () => t.host.querySelector('#scope-edit-warning');
+    await t.check('Text bearbeiten und verschieben');
+    expect(warning()).toBeNull();
+    await t.check('Lesen und suchen', false);
+    expect(warning()?.textContent).toContain('ohne „Lesen und suchen“');
+    expect(warning()?.textContent).toContain('überschreibt');
+    expect(warning()?.textContent).not.toContain('lehnt');
+    expect(hint()).toBeNull();
+    // With edit, check is no longer bound to the stored text either.
+    await t.check('Abhaken und zurücksetzen');
+    expect(warning()).not.toBeNull();
+    expect(hint()).toBeNull();
+    await t.check('Text bearbeiten und verschieben', false);
+    expect(warning()).toBeNull();
+    expect(hint()).not.toBeNull();
+    await t.check('Text bearbeiten und verschieben');
+    await t.check('Lesen und suchen');
+    expect(warning()).toBeNull();
+    expect(hint()).toBeNull();
   });
 
   it('revokes a single token only after confirmation', async () => {

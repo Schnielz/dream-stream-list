@@ -6,6 +6,10 @@ import {
   AGENT_TOKEN_LIMITS,
   AGENT_TOKEN_RESERVED_SCOPE,
   AGENT_TOKEN_SCOPES,
+  agentStreamStateResponseSchema,
+  onlineMutationRequestSchema,
+  onlineResolveRequestSchema,
+  onlineResultSchema,
   routeContracts,
   searchResponseSchema,
   streamEntriesResponseSchema,
@@ -202,8 +206,79 @@ describe('agent token contracts (ADR-28)', () => {
     ).toBe(false);
   });
 
-  it('allows only read to be created in phase 1', () => {
-    expect(AGENT_TOKEN_CREATABLE_SCOPES).toEqual(['read']);
+  it('declares the bearer write routes with the app mutation schemas (Phase 2)', () => {
+    expect(
+      (['agent.state', 'agent.mutate', 'agent.resolve'] as const).map((id) => [
+        route(id).method,
+        route(id).path,
+        route(id).implementationStatus,
+      ]),
+    ).toEqual([
+      ['GET', '/v1/agent/streams/:streamId/state', 'implemented'],
+      ['POST', '/v1/agent/streams/:streamId/mutations', 'implemented'],
+      ['POST', '/v1/agent/streams/:streamId/mutations/resolve', 'implemented'],
+    ]);
+    // Same exports as the app routes, no DTO copies (ADR-28 §2).
+    expect(route('agent.mutate').requestSchema).toBe(
+      onlineMutationRequestSchema,
+    );
+    expect(route('agent.mutate').responseSchema).toBe(onlineResultSchema);
+    expect(route('agent.resolve').requestSchema).toBe(
+      onlineResolveRequestSchema,
+    );
+    expect(route('agent.resolve').responseSchema).toBe(onlineResultSchema);
+    expect(route('agent.state').responseSchema).toBe(
+      agentStreamStateResponseSchema,
+    );
+  });
+
+  it('keeps the stream state free of text, checkmarks and timestamps', () => {
+    const validate = ajv.compile(route('agent.state').responseSchema);
+    const state = {
+      precondition: 'version-1',
+      entries: [
+        { entryId: 'entry-1', type: 'item' },
+        { entryId: 'entry-2', type: 'heading' },
+      ],
+    };
+    expect(validate(state)).toBe(true);
+    expect(validate({ precondition: 'version-1', entries: [] })).toBe(true);
+    const [first] = state.entries;
+    for (const leaked of [
+      { ...first, text: 'Milch' },
+      { ...first, checked: false },
+      { ...first, createdAt: '2030-01-01T00:00:00Z' },
+      { ...first, content: { text: 'Milch', checked: false } },
+    ])
+      expect(validate({ ...state, entries: [leaked] })).toBe(false);
+    for (const invalid of [
+      { ...state, revision: '1' },
+      { ...state, order: ['entry-1'] },
+      withoutKey(state, 'precondition'),
+      { ...state, entries: [{ entryId: 'entry-1', type: 'note' }] },
+    ])
+      expect(validate(invalid)).toBe(false);
+  });
+
+  it('accepts the delete acknowledgement only as an explicit boolean', () => {
+    const validate = ajv.compile(route('agentTokens.create').requestSchema);
+    const valid = {
+      name: 'Hermann',
+      scopes: ['create', 'delete'],
+      streamIds: null,
+      expiresAt: null,
+      password: 'secret password',
+    };
+    // Without delete the field may be omitted; the server enforces it for delete.
+    expect(validate(valid)).toBe(true);
+    expect(validate({ ...valid, deleteAcknowledged: true })).toBe(true);
+    expect(validate({ ...valid, deleteAcknowledged: false })).toBe(true);
+    for (const value of ['true', 1, null])
+      expect(validate({ ...valid, deleteAcknowledged: value })).toBe(false);
+  });
+
+  it('allows every scope except the reserved one to be created in phase 2', () => {
+    expect(AGENT_TOKEN_CREATABLE_SCOPES).toEqual([...AGENT_TOKEN_SCOPES]);
     expect(AGENT_TOKEN_SCOPES).toEqual([
       'read',
       'create',

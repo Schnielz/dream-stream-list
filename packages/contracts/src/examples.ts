@@ -204,10 +204,11 @@ export const contractExamples = {
   'agentTokens.create': {
     validRequest: {
       name: 'Hermann',
-      scopes: ['read'],
+      scopes: ['read', 'create', 'delete'],
       streamIds: ['stream-1'],
       expiresAt: '2030-07-01T00:00:00.000Z',
       password: ' ',
+      deleteAcknowledged: true,
     },
     invalidRequest: {
       name: 'Hermann',
@@ -274,6 +275,50 @@ export const contractExamples = {
     validRequest: { q: 'Milch' },
     invalidRequest: { q: '' },
     validResponse: { hits: [], truncated: false },
+  },
+  'agent.state': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: '../stream-1' },
+    validResponse: {
+      precondition: 'version-1',
+      entries: [
+        { entryId: 'entry-1', type: 'item' },
+        { entryId: 'entry-2', type: 'heading' },
+      ],
+    },
+  },
+  'agent.mutate': {
+    validRequest: {
+      operationId: 'op-1',
+      precondition: 'version-1',
+      command: {
+        kind: 'edit',
+        entryId: 'entry-1',
+        type: 'item',
+        content: { text: 'Example', checked: true },
+      },
+    },
+    invalidRequest: {
+      operationId: 'op-1',
+      precondition: 'version-1',
+      command: { kind: 'check', entryId: 'entry-1', checked: true },
+    },
+    validResponse: {
+      operationId: 'op-1',
+      outcome: 'applied',
+      precondition: 'version-2',
+      undo: null,
+    },
+  },
+  'agent.resolve': {
+    validRequest: { operationId: 'op-1' },
+    invalidRequest: { operationId: '' },
+    validResponse: {
+      operationId: 'op-1',
+      outcome: 'cancelled',
+      precondition: 'version-1',
+      undo: null,
+    },
   },
   'sync.push': {
     validRequest: {

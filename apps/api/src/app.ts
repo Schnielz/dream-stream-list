@@ -54,9 +54,10 @@ import {
   isAgentPath,
 } from './auth/agent-token.js';
 import {
-  registerAgentReadRoutes,
+  registerAgentApiRoutes,
   registerAgentTokenRoutes,
 } from './agent-routes.js';
+import { MissingScopeError } from './storage/agent-writes.js';
 import {
   PreviewUnavailable,
   type LinkPreviewBackend,
@@ -208,6 +209,10 @@ export function buildApp(options: BuildAppOptions) {
           code: error.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN',
           message: 'Access denied.',
         },
+      });
+    if (error instanceof MissingScopeError)
+      return reply.code(403).send({
+        error: { code: 'FORBIDDEN', message: error.message },
       });
     if (error instanceof ForbiddenRequestError) {
       return reply.code(403).send({
@@ -693,7 +698,7 @@ export function buildApp(options: BuildAppOptions) {
     agentLimiter: new AgentRequestLimiter({ clock: sessionClock }),
   };
   registerAgentTokenRoutes(app, agentRouteDependencies);
-  registerAgentReadRoutes(app, agentRouteDependencies);
+  registerAgentApiRoutes(app, agentRouteDependencies);
 
   app.addHook('onClose', () => options.storage.close());
 

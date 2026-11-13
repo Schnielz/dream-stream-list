@@ -802,8 +802,9 @@ export function isSearchResponse(value: unknown): value is SearchResponse {
 }
 
 /**
- * ADR-28: agent token rights. Freely combinable (at least one). Creation is
- * restricted to `AGENT_TOKEN_CREATABLE_SCOPES` until the write phase.
+ * ADR-28: agent token rights. Freely combinable (at least one). Since Phase 2
+ * every scope can be created; `delete` needs the acknowledged warning
+ * (`deleteAcknowledged: true`, ADR-28 §5 Variante A).
  */
 export const AGENT_TOKEN_SCOPES = [
   'read',
@@ -813,9 +814,16 @@ export const AGENT_TOKEN_SCOPES = [
   'delete',
 ] as const;
 export type AgentTokenScope = (typeof AGENT_TOKEN_SCOPES)[number];
-/** Phase 1 (ADR-28 „Einführung in Phasen“): only `read` can be created. */
+/** Phase 2 (ADR-28 „Einführung in Phasen“): all scopes can be created. */
 export const AGENT_TOKEN_CREATABLE_SCOPES: readonly AgentTokenScope[] = [
-  'read',
+  ...AGENT_TOKEN_SCOPES,
+];
+/** Scopes that allow at least one mutation (ADR-28 §3). */
+export const AGENT_TOKEN_WRITE_SCOPES: readonly AgentTokenScope[] = [
+  'create',
+  'check',
+  'edit',
+  'delete',
 ];
 /** Reserved until its own decision; creation answers 400 (ADR-28 §3). */
 export const AGENT_TOKEN_RESERVED_SCOPE = 'streams:manage';
@@ -901,6 +909,10 @@ export type AgentTokenListResponse = Static<
  * Creating a token requires the account password again (ADR-28 §6). The
  * wire accepts the reserved scope only so the server can reject it with a
  * clear 400; scopes outside `AGENT_TOKEN_CREATABLE_SCOPES` are rejected too.
+ * `delete` additionally requires `deleteAcknowledged: true`: the user
+ * confirmed that agent deletions can only be undone by the agent itself
+ * within 5 s and otherwise only by a backup restore (ADR-28 §5); without it
+ * the server answers 400.
  */
 export const agentTokenCreateRequestSchema = withMetadata(
   'agent-token-create-request',
@@ -930,6 +942,8 @@ export const agentTokenCreateRequestSchema = withMetadata(
       /** `null` = no expiry; otherwise a future instant. */
       expiresAt: Type.Union([Type.Null(), isoInstantSchema]),
       password: passwordSchema,
+      /** Required as `true` when `scopes` contains `delete`. */
+      deleteAcknowledged: Type.Optional(Type.Boolean()),
     },
     { additionalProperties: false },
   ),
@@ -1022,6 +1036,38 @@ export const agentWhoamiResponseSchema = withMetadata(
   ),
 );
 export type AgentWhoamiResponse = Static<typeof agentWhoamiResponseSchema>;
+/**
+ * `GET /v1/agent/streams/:streamId/state` (ADR-28 §3 „Schreiben ohne read“):
+ * the current precondition and the live entries in stream order, with ID
+ * and type only – no text, checkmark or timestamp. Enough to address
+ * `create`, `delete` and `reorder` without the `read` scope.
+ */
+export const agentStreamStateResponseSchema = withMetadata(
+  'agent-stream-state-response',
+  Type.Object(
+    {
+      precondition: identifierSchema,
+      entries: Type.Array(
+        Type.Object(
+          {
+            entryId: identifierSchema,
+            type: Type.Union([Type.Literal('item'), Type.Literal('heading')]),
+          },
+          { additionalProperties: false },
+        ),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type AgentStreamStateResponse = Static<
+  typeof agentStreamStateResponseSchema
+>;
+export function isAgentStreamStateResponse(
+  value: unknown,
+): value is AgentStreamStateResponse {
+  return Value.Check(agentStreamStateResponseSchema, value);
+}
 
 export type RouteId =
   | 'health'
@@ -1047,6 +1093,9 @@ export type RouteId =
   | 'agent.streams'
   | 'agent.entries'
   | 'agent.search'
+  | 'agent.state'
+  | 'agent.mutate'
+  | 'agent.resolve'
   | 'sync.push'
   | 'sync.pull';
 
@@ -1334,6 +1383,39 @@ export const routeContracts = [
     path: '/v1/agent/search',
     requestSchema: searchRequestSchema,
     responseSchema: searchResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agent.state',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/streams/:streamId/state',
+    requestSchema: withMetadata(
+      'agent-state-request',
+      Type.Object(
+        { streamId: identifierSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: agentStreamStateResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agent.mutate',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/agent/streams/:streamId/mutations',
+    requestSchema: onlineMutationRequestSchema,
+    responseSchema: onlineResultSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agent.resolve',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/agent/streams/:streamId/mutations/resolve',
+    requestSchema: onlineResolveRequestSchema,
+    responseSchema: onlineResultSchema,
     errorResponseSchema: apiErrorSchema,
   },
   {

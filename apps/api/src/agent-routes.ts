@@ -5,11 +5,14 @@ import {
   routeContracts,
   type AgentTokenCreateRequest,
   type AgentTokenScope,
+  type OnlineMutationRequest,
+  type OnlineResult,
 } from '@dream-stream/contracts';
 import {
   AgentUnauthenticatedError,
   InvalidRequestError,
   assertCreatableScopes,
+  assertDeleteAcknowledged,
   createAgentTokenId,
   createAgentTokenPlaintext,
   hashAgentToken,
@@ -30,6 +33,7 @@ import {
   type SessionClock,
 } from './auth/session.js';
 import type { AgentPrincipal } from './storage/agent-tokens.js';
+import { STATE_REQUIREMENT, assertScope } from './storage/agent-writes.js';
 import type { Storage } from './storage/index.js';
 import { OnlineAccessError } from './storage/online.js';
 
@@ -117,6 +121,7 @@ export function registerAgentTokenRoutes(
       );
       if (!account) throw new OnlineAccessError(401);
       const scopes = assertCreatableScopes(request.body.scopes);
+      assertDeleteAcknowledged(scopes, request.body.deleteAcknowledged);
       const expiresAt = futureInstant(request.body.expiresAt, requestedAt);
       // Same key and limiter as the login of this account.
       deps.loginAttemptLimiter.consume(
@@ -184,11 +189,12 @@ export function registerAgentTokenRoutes(
 }
 
 /**
- * `/v1/agent/*` read routes (Phase 1). Every request verifies the bearer
- * token, then counts it against the per-token limit, then checks the scope;
- * the data read verifies the token again in its own read transaction.
+ * `/v1/agent/*` routes. Every request verifies the bearer token, then counts
+ * it against the per-token limit (mutations also against their own budget),
+ * then checks the scope; the data access verifies the token again in its own
+ * transaction – for writes the same `BEGIN IMMEDIATE` as the mutation.
  */
-export function registerAgentReadRoutes(
+export function registerAgentApiRoutes(
   app: FastifyInstance,
   deps: AgentRouteDependencies,
 ): void {
@@ -197,14 +203,17 @@ export function registerAgentReadRoutes(
     readonly tokenHash: string;
     readonly now: string;
   }
-  const authenticate = (request: FastifyRequest): Caller => {
+  const authenticate = (
+    request: FastifyRequest,
+    kind: 'read' | 'mutation' = 'read',
+  ): Caller => {
     const token = readBearerToken(request);
     if (!token) throw new AgentUnauthenticatedError();
     const tokenHash = hashAgentToken(token);
     const now = deps.clock.now().toISOString();
     const principal = deps.storage.authenticateAgentToken(tokenHash, now);
     if (!principal) throw new AgentUnauthenticatedError();
-    deps.agentLimiter.consume(principal.tokenId, 'read');
+    deps.agentLimiter.consume(principal.tokenId, kind);
     return { principal, tokenHash, now };
   };
   const requireScope = (caller: Caller, scope: AgentTokenScope) => {
@@ -294,6 +303,98 @@ export function registerAgentReadRoutes(
       if (result.kind === 'unauthenticated')
         throw new AgentUnauthenticatedError();
       return touched(caller, reply).send(result.value);
+    },
+  );
+
+  // Phase 2: text-free state and writes (ADR-28 §3).
+  const state = route('agent.state');
+  app.get<{ Params: { streamId: string } }>(
+    state.path,
+    {
+      schema: {
+        params: state.requestSchema,
+        response: { 200: state.responseSchema, 403: apiErrorSchema },
+      },
+    },
+    (request, reply) => {
+      const caller = authenticate(request);
+      assertScope(caller.principal.scopes, STATE_REQUIREMENT);
+      const result = deps.storage.readStreamStateForAgent(
+        caller.tokenHash,
+        caller.now,
+        request.params.streamId,
+      );
+      if (result.kind === 'unauthenticated')
+        throw new AgentUnauthenticatedError();
+      if (result.kind === 'forbidden')
+        return touched(caller, reply).code(403).send(streamForbidden);
+      return touched(caller, reply).send(result.value);
+    },
+  );
+
+  /**
+   * The write transaction re-verifies token, stream and role; its access
+   * errors are answered like on the read routes (uniform 401, stream 403).
+   */
+  const write = (run: () => OnlineResult): OnlineResult => {
+    try {
+      return run();
+    } catch (error) {
+      if (error instanceof OnlineAccessError)
+        throw error.status === 401
+          ? new AgentUnauthenticatedError()
+          : new ForbiddenRequestError(streamForbidden.error.message);
+      throw error;
+    }
+  };
+
+  const mutate = route('agent.mutate');
+  app.post<{ Params: { streamId: string }; Body: OnlineMutationRequest }>(
+    mutate.path,
+    {
+      schema: {
+        params: state.requestSchema,
+        body: mutate.requestSchema,
+        response: { 200: mutate.responseSchema },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const caller = authenticate(request, 'mutation');
+      return write(() =>
+        deps.storage.mutateOnlineForAgent(
+          caller.tokenHash,
+          caller.now,
+          request.params.streamId,
+          request.body,
+        ),
+      );
+    },
+  );
+
+  // Reconciliation is not a mutation for the limit (ADR-28 §7): a token at
+  // its mutation budget can still find out whether its last write applied.
+  const resolve = route('agent.resolve');
+  app.post<{ Params: { streamId: string }; Body: { operationId: string } }>(
+    resolve.path,
+    {
+      schema: {
+        params: state.requestSchema,
+        body: resolve.requestSchema,
+        response: { 200: resolve.responseSchema },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const caller = authenticate(request);
+      return write(() =>
+        deps.storage.resolveOnlineForAgent(
+          caller.tokenHash,
+          caller.now,
+          request.params.streamId,
+          request.body.operationId,
+        ),
+      );
     },
   );
 }

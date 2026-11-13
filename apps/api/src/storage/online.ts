@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type {
+  OnlineCommand,
   OnlineMutationRequest,
   OnlineResult,
 } from '@dream-stream/contracts';
@@ -25,6 +26,21 @@ export interface OnlineActor {
   readonly tokenId: string | null;
 }
 export const APP_ACTOR: OnlineActor = { key: '', tokenId: null };
+/**
+ * The caller's verified access to one stream, established inside the write
+ * transaction. The optional checks let the agent path add its rights
+ * (ADR-28 §3) at the two places the order of checks requires.
+ */
+export interface OnlineAccess {
+  readonly userId: string;
+  readonly precondition: string;
+  readonly order: string[];
+  readonly actor: OnlineActor;
+  /** Rights by command kind: before receipt lookup and precondition. */
+  readonly checkCommand?: (command: OnlineCommand) => void;
+  /** Rights that depend on stored data: after the precondition matched. */
+  readonly checkCurrent?: (command: OnlineCommand) => void;
+}
 interface UndoSnapshot {
   // Existing B2 receipts remain readable without a schema migration.
   entryId?: string;
@@ -40,15 +56,27 @@ export function mutateOnline(
   streamId: string,
   input: OnlineMutationRequest,
 ): OnlineResult {
-  const actor = APP_ACTOR;
+  return applyOnlineMutation(db, now, streamId, input, () =>
+    authorizeSession(db, sessionHash, now, streamId),
+  );
+}
+/**
+ * One `BEGIN IMMEDIATE` transaction: access (`authorize`) → rights by
+ * command kind → receipt (exact replay) → precondition → rights on stored
+ * data → domain write → receipt. Receipts are bound to the actor.
+ */
+export function applyOnlineMutation(
+  db: DatabaseConnection,
+  now: string,
+  streamId: string,
+  input: OnlineMutationRequest,
+  authorize: () => OnlineAccess,
+): OnlineResult {
   return db
     .transaction(() => {
-      const { userId, precondition, order } = authorize(
-        db,
-        sessionHash,
-        now,
-        streamId,
-      );
+      const access = authorize();
+      const { userId, precondition, order, actor } = access;
+      access.checkCommand?.(input.command);
       const existing = readResult(
         db,
         userId,
@@ -66,6 +94,7 @@ export function mutateOnline(
       }
       if (precondition !== input.precondition)
         throw new OnlineConflict('Stale precondition');
+      access.checkCurrent?.(input.command);
       const command = input.command;
       const next = randomUUID();
       let undo: OnlineResult['undo'] = null;
@@ -211,15 +240,21 @@ export function resolveOnline(
   streamId: string,
   operationId: string,
 ): OnlineResult {
-  const actor = APP_ACTOR;
+  return applyOnlineResolve(db, now, streamId, operationId, () =>
+    authorizeSession(db, sessionHash, now, streamId),
+  );
+}
+/** Seals or reports `operationId` within the caller's own actor scope. */
+export function applyOnlineResolve(
+  db: DatabaseConnection,
+  now: string,
+  streamId: string,
+  operationId: string,
+  authorize: () => OnlineAccess,
+): OnlineResult {
   return db
     .transaction(() => {
-      const { userId, precondition } = authorize(
-        db,
-        sessionHash,
-        now,
-        streamId,
-      );
+      const { userId, precondition, actor } = authorize();
       const existing = readResult(db, userId, streamId, actor, operationId);
       if (existing) return JSON.parse(existing.result_json) as OnlineResult;
       const result: OnlineResult = {
@@ -259,12 +294,12 @@ function readResult(
     )
     .get(userId, streamId, actor.key, operationId) as StoredResult | undefined;
 }
-function authorize(
+function authorizeSession(
   db: DatabaseConnection,
   sessionHash: string,
   now: string,
   streamId: string,
-) {
+): OnlineAccess {
   const session = db
     .prepare(
       `SELECT sessions.user_id FROM sessions JOIN users ON users.id = sessions.user_id
@@ -284,5 +319,6 @@ function authorize(
     userId: session.user_id,
     precondition: stream.precondition,
     order: JSON.parse(stream.active_order_json) as string[],
+    actor: APP_ACTOR,
   };
 }

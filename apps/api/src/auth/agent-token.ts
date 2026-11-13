@@ -71,8 +71,9 @@ export function readBearerToken(request: FastifyRequest): string | undefined {
 }
 
 /**
- * Scopes a create request may ask for in this phase. Reserved and not yet
- * available scopes produce a clear 400 instead of a silent downgrade.
+ * Scopes a create request may ask for. Reserved (and, should a later scope
+ * be added before it is enabled, not yet available) scopes produce a clear
+ * 400 instead of a silent downgrade.
  */
 export function assertCreatableScopes(
   scopes: readonly string[],
@@ -90,6 +91,19 @@ export function assertCreatableScopes(
   }
   // Store in the canonical order of the scope list.
   return AGENT_TOKEN_SCOPES.filter((scope) => scopes.includes(scope));
+}
+
+/**
+ * ADR-28 §5 (Variante A): `delete` only with the confirmed warning that
+ * agent deletions can be undone by the agent itself for 5 s and otherwise
+ * only by a backup restore. The API enforces what the UI asks for.
+ */
+export function assertDeleteAcknowledged(
+  scopes: readonly AgentTokenScope[],
+  acknowledged: boolean | undefined,
+): void {
+  if (scopes.includes('delete') && acknowledged !== true)
+    throw new InvalidRequestError('Delete scope requires acknowledgement.');
 }
 
 export interface AgentRequestLimiterOptions {

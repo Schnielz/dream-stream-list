@@ -23,8 +23,8 @@ import { AgentTokenAdmin } from './agent-token-admin';
 import { SessionState } from './session-state';
 
 /**
- * Scopes the create form offers. Phase 1 of ADR-28 allows only `read`; the
- * form already renders all scopes so later phases only widen this list.
+ * Scopes the create form offers. Since Phase 2 of ADR-28 every scope; the
+ * form keeps rendering all scopes so a future scope can be shown disabled.
  */
 export const CREATABLE_AGENT_SCOPES = new InjectionToken<
   readonly AgentTokenScope[]
@@ -102,6 +102,23 @@ export class AgentTokenManager {
   protected readonly deleteChosen = computed(() =>
     this.chosenScopes().has('delete'),
   );
+  /**
+   * ADR-28 §3: without `read` an agent sees no texts. A `check` token
+   * without `edit` must send the exact stored text, otherwise the server
+   * answers 403.
+   */
+  protected readonly needsReadHint = computed(() => {
+    const chosen = this.chosenScopes();
+    return !chosen.has('read') && chosen.has('check') && !chosen.has('edit');
+  });
+  /**
+   * With `edit` the text is not compared: an agent without `read` replaces
+   * the stored text unless it sends it exactly.
+   */
+  protected readonly editOverwriteWarning = computed(() => {
+    const chosen = this.chosenScopes();
+    return !chosen.has('read') && chosen.has('edit');
+  });
   protected readonly canSubmit = computed(
     () =>
       !this.admin.pending() &&
@@ -260,6 +277,8 @@ export class AgentTokenManager {
           ? null
           : new Date(Date.now() + days * 86_400_000).toISOString(),
       password,
+      // canSubmit() guarantees the confirmed warning (ADR-28 §5).
+      ...(this.deleteChosen() ? { deleteAcknowledged: true } : {}),
     });
     if (!token) return;
     this.resetForm();

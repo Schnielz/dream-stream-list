@@ -186,6 +186,11 @@ input:disabled {
   border: 1px solid var(--danger-line);
   background: var(--danger-soft);
 }
+/* Tokens with delete stand out in the list (ADR-28 §5). */
+.tokens li.can-delete {
+  border-color: var(--danger-line);
+  border-left: 4px solid var(--danger);
+}
 dl {
   display: grid;
   grid-template-columns: auto 1fr;

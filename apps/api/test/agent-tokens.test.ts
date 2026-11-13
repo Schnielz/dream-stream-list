@@ -1,223 +1,22 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { Ajv } from 'ajv';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  routeContracts,
-  type AgentTokenCreateResponse,
-  type AgentTokenListResponse,
-  type RouteId,
-  type StreamEntriesResponse,
-} from '@dream-stream/contracts';
-import { buildApp, type BuildAppOptions } from '../src/app.js';
-import { openStorage } from '../src/storage/index.js';
+  cleanups,
+  expectNoSecret,
+  fixture,
+  origin,
+  password,
+  sha256,
+  unknownToken,
+  validator,
+} from './agent-fixture.js';
 
-const origin = 'https://dream-stream.invalid';
-const password = 'fixture password';
-const cleanups: (() => Promise<void> | void)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0)) await cleanup();
-});
-
-const ajv = new Ajv({ strict: true });
-const validator = (id: RouteId) =>
-  ajv.compile(routeContracts.find((route) => route.id === id)!.responseSchema);
-const validCreate = validator('agentTokens.create');
-const validList = validator('agentTokens.list');
 const validWhoami = validator('agent.whoami');
 const validStreams = validator('agent.streams');
 const validEntries = validator('agent.entries');
 const validSearch = validator('agent.search');
-
-const sha256 = (value: string) =>
-  createHash('sha256').update(value).digest('base64url');
-/** Well-formed but never issued: generated at runtime, never in the repo. */
-const unknownToken = () => `dsl_at_${randomBytes(32).toString('base64url')}`;
-
-function fixture(options: Partial<BuildAppOptions> = {}) {
-  const directory = mkdtempSync(join(tmpdir(), 'dream-stream-agent-'));
-  const path = join(directory, 'data.sqlite');
-  let now: Date | null = null;
-  const app = buildApp({
-    storage: openStorage({ databasePath: path }),
-    sessionClock: { now: () => now ?? new Date() },
-    loginAttemptLimit: 20,
-    ...options,
-  });
-  cleanups.push(async () => {
-    await app.close();
-    rmSync(directory, { recursive: true, force: true });
-  });
-  const raw = () => {
-    const db = new Database(path);
-    cleanups.push(() => {
-      if (db.open) db.close();
-    });
-    return db;
-  };
-  const account = async (username: string) => {
-    const credentials = { username, password };
-    expect(
-      (
-        await app.inject({
-          method: 'POST',
-          url: '/v1/auth/register',
-          headers: { origin },
-          payload: credentials,
-        })
-      ).statusCode,
-    ).toBe(201);
-    const login = await app.inject({
-      method: 'POST',
-      url: '/v1/auth/login',
-      headers: { origin },
-      payload: credentials,
-    });
-    expect(login.statusCode).toBe(200);
-    const cookie = login.cookies.map((c) => `${c.name}=${c.value}`).join('; ');
-    const csrf = login.cookies.find(
-      (c) => c.name === 'dream_stream_csrf',
-    )!.value;
-    const headers = { origin, cookie, 'x-dream-stream-csrf': csrf };
-    const { defaultStreamId: defaultId, accountId } = login.json<{
-      defaultStreamId: string;
-      accountId: string;
-    }>();
-    const read = async (streamId: string) =>
-      (
-        await app.inject({
-          method: 'GET',
-          url: `/v1/streams/${streamId}/entries`,
-          headers: { cookie },
-        })
-      ).json<StreamEntriesResponse>();
-    const createItem = async (streamId: string, text: string) => {
-      const response = await app.inject({
-        method: 'POST',
-        url: `/v1/streams/${streamId}/mutations`,
-        headers,
-        payload: {
-          operationId: randomUUID(),
-          precondition: (await read(streamId)).precondition,
-          command: {
-            kind: 'create',
-            type: 'item',
-            content: { text, checked: false },
-          },
-        },
-      });
-      expect(response.statusCode).toBe(200);
-    };
-    const createStream = async (name: string) => {
-      const response = await app.inject({
-        method: 'POST',
-        url: '/v1/streams',
-        headers,
-        payload: { name },
-      });
-      expect(response.statusCode).toBe(201);
-      return response.json<{ stream: { streamId: string } }>().stream.streamId;
-    };
-    const deleteStream = async (streamId: string) => {
-      const response = await app.inject({
-        method: 'DELETE',
-        url: `/v1/streams/${streamId}`,
-        headers,
-        payload: { precondition: (await read(streamId)).precondition },
-      });
-      expect(response.statusCode).toBe(200);
-    };
-    const createTokenRaw = (body: Record<string, unknown> = {}, extra = {}) =>
-      app.inject({
-        method: 'POST',
-        url: '/v1/account/agent-tokens',
-        headers: { ...headers, ...extra },
-        payload: {
-          name: 'Hermann',
-          scopes: ['read'],
-          streamIds: null,
-          expiresAt: null,
-          password,
-          ...body,
-        },
-      });
-    const createToken = async (body: Record<string, unknown> = {}) => {
-      const response = await createTokenRaw(body);
-      expect(response.statusCode).toBe(201);
-      const created = response.json<AgentTokenCreateResponse>();
-      expect(validCreate(created)).toBe(true);
-      return created;
-    };
-    const listTokens = async () => {
-      const response = await app.inject({
-        method: 'GET',
-        url: '/v1/account/agent-tokens',
-        headers: { cookie },
-      });
-      expect(response.statusCode).toBe(200);
-      const body = response.json<AgentTokenListResponse>();
-      expect(validList(body)).toBe(true);
-      return { response, body };
-    };
-    const revoke = (tokenId: string) =>
-      app.inject({
-        method: 'DELETE',
-        url: `/v1/account/agent-tokens/${tokenId}`,
-        headers,
-        payload: {},
-      });
-    const revokeAll = () =>
-      app.inject({
-        method: 'POST',
-        url: '/v1/account/agent-tokens/revoke-all',
-        headers,
-        payload: {},
-      });
-    const logout = () =>
-      app.inject({
-        method: 'POST',
-        url: '/v1/auth/logout',
-        headers,
-        payload: {},
-      });
-    return {
-      accountId,
-      cookie,
-      headers,
-      defaultId,
-      read,
-      createItem,
-      createStream,
-      deleteStream,
-      createTokenRaw,
-      createToken,
-      listTokens,
-      revoke,
-      revokeAll,
-      logout,
-    };
-  };
-  const agent = (token: string, url: string, headers = {}) =>
-    app.inject({
-      method: 'GET',
-      url,
-      headers: { authorization: `Bearer ${token}`, ...headers },
-    });
-  const setNow = (value: Date | null) => {
-    now = value;
-  };
-  return { app, path, directory, raw, account, agent, setNow };
-}
-
-/** Error bodies must never echo the token or its hash (ADR-28 §7). */
-function expectNoSecret(body: string, token: string) {
-  expect(body).not.toContain(token);
-  expect(body).not.toContain(token.slice('dsl_at_'.length));
-  expect(body).not.toContain(sha256(token));
-}
 
 describe('agent token management (ADR-28 §6)', () => {
   it('returns the plaintext exactly once and stores only its SHA-256 hash', async () => {
@@ -289,20 +88,21 @@ describe('agent token management (ADR-28 §6)', () => {
     expect((await owner.listTokens()).body.agentTokens).toHaveLength(1);
   });
 
-  it('creates only read in phase 1 and rejects the reserved scope with a clear 400', async () => {
+  it('rejects the reserved scope with a clear 400 and validates the request', async () => {
     const f = fixture();
     const owner = await f.account('owner');
-    for (const [scopes, message] of [
-      [['create'], 'Scope not available yet: create'],
-      [['read', 'delete'], 'Scope not available yet: delete'],
-      [['check', 'edit'], 'Scope not available yet: check'],
-      [['streams:manage'], 'Scope is reserved: streams:manage'],
-      [['read', 'streams:manage'], 'Scope is reserved: streams:manage'],
+    // Phase 2: every other scope is creatable (see agent-writes.test.ts).
+    for (const scopes of [
+      ['streams:manage'],
+      ['read', 'streams:manage'],
     ] as const) {
       const response = await owner.createTokenRaw({ scopes });
       expect(response.statusCode).toBe(400);
       expect(response.json()).toEqual({
-        error: { code: 'INVALID_REQUEST', message },
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'Scope is reserved: streams:manage',
+        },
       });
     }
     for (const body of [
@@ -607,11 +407,7 @@ describe('bearer read API under /v1/agent/ (ADR-28 §2, §3, §7)', () => {
   it('answers 403 naming the missing scope for entries and search', async () => {
     const f = fixture();
     const owner = await f.account('owner');
-    const { token } = await owner.createToken();
-    // Phase 1 cannot create write-only tokens; stored directly (Phase 2 shape).
-    const db = f.raw();
-    db.prepare('UPDATE agent_tokens SET scopes = \'["create"]\'').run();
-    db.close();
+    const { token } = await owner.createToken({ scopes: ['create'] });
     for (const url of [
       `/v1/agent/streams/${owner.defaultId}/entries`,
       '/v1/agent/search?q=Milch',

@@ -75,6 +75,7 @@ Bei Netzwerkfehler, Timeout, verlorenem ACK, 5xx oder nicht eindeutig validierba
 - Vorhandener Ergebnisdatensatz: exakt zugeordnetes `OnlineResult`, auch nach späteren Änderungen/Neustart. Das Ergebnis beschreibt die historische Operation, **nicht** den neuesten Streamzustand; danach autoritativ lesen.
 - Kein Ergebnisdatensatz: atomar als `cancelled` versiegeln und `OnlineResult` mit `outcome: cancelled`, aktuellem Token und `undo: null` liefern. Ein verspätetes Original erhält ebenfalls `cancelled` und mutiert nichts. Erst diese Barriere beweist Nichtausführung, nicht eine leere GET-Abfrage.
 - Fehler/uneindeutige Antwort: unbestätigt und gesperrt bleiben. Kontowechsel/Logout verwirft alte UI-Callbacks und entfernt private Daten.
+- Akteur ([ADR-28](adr/ADR-28-agent-tokens-mcp.md) §4): Ergebnisdatensätze, Wiederholung, `resolve` und `undo` gelten je Akteur – App-Sitzung oder ein Agenten-Token (`/v1/agent/streams/:streamId/mutations` und `…/resolve`, gleiche Schemata). Gleiche Operation-IDs verschiedener Akteure beeinflussen sich nicht; niemand versiegelt oder widerruft die Operation eines anderen Akteurs.
 
 Die UI validiert Result-Schema und Operation-ID, erhält unbestätigte Texte/Checkboxwerte als sichtbaren Entwurf und lädt nach bestätigtem Ergebnis neu. Ein stale/abgelehnter Entwurf wird nicht automatisch gemergt oder erneut gesendet; aktueller Inhalt und Entwurf müssen ausdrücklich geprüft werden. Ist der Read nicht möglich, bleiben weitere Writes bis zu einem erfolgreichen Read gesperrt.
 

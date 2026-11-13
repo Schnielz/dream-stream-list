@@ -29,6 +29,11 @@ import {
   type SessionAccount,
   type StreamScope,
 } from './agent-tokens.js';
+import {
+  mutateOnlineForAgent,
+  readStreamStateForAgent,
+  resolveOnlineForAgent,
+} from './agent-writes.js';
 
 export type DatabaseConnection = Database.Database;
 
@@ -371,6 +376,37 @@ export class Storage {
       streamId,
       operationId,
     );
+  }
+
+  // ADR-28 Phase 2: agent writes; the token is re-verified inside the
+  // write transaction (revocation, expiry and generation take effect at once).
+
+  mutateOnlineForAgent(
+    tokenHash: string,
+    now: string,
+    streamId: string,
+    input: OnlineMutationRequest,
+  ) {
+    return mutateOnlineForAgent(this.database, tokenHash, now, streamId, input);
+  }
+
+  resolveOnlineForAgent(
+    tokenHash: string,
+    now: string,
+    streamId: string,
+    operationId: string,
+  ) {
+    return resolveOnlineForAgent(
+      this.database,
+      tokenHash,
+      now,
+      streamId,
+      operationId,
+    );
+  }
+
+  readStreamStateForAgent(tokenHash: string, now: string, streamId: string) {
+    return readStreamStateForAgent(this.database, tokenHash, now, streamId);
   }
 
   close(): void {
