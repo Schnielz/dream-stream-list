@@ -67,6 +67,9 @@ test('account screen displays rejected login and ordered entries, then clears th
   await expect(page.getByText('Testeintrag')).toBeVisible();
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).click();
-  await expect(page.getByRole('status')).toContainText('bestätigt');
+  await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+  await expect(
+    page.locator('section[aria-label="Konto"] [role="status"]'),
+  ).toHaveText('');
   await expect(page.getByText('Testeintrag')).toHaveCount(0);
 });

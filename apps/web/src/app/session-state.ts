@@ -1204,9 +1204,7 @@ export class SessionState {
       if (result.loggedOut !== true) throw new Error('Unconfirmed logout');
       this.persistLock(false);
       this.announce();
-      this.message.set(
-        'Abmeldung bestätigt für das übermittelte Sitzungs-Cookie. Ohne Cookie entstandene Sitzungen sind nicht erfasst.',
-      );
+      this.message.set('');
     } catch {
       if (!this.current(generation)) return;
       stopWarning();

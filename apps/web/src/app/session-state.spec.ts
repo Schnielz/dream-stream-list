@@ -645,6 +645,6 @@ describe('session lifecycle', () => {
     await login;
     expect(state.account()).toBeNull();
     expect(state.entries()).toEqual([]);
-    expect(state.message()).toContain('bestätigt');
+    expect(state.message()).toBe('');
   });
 });

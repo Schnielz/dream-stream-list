@@ -56,7 +56,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
-  styleUrl: './app.css',
+  styleUrls: ['./app.css', './app-auth.css'],
 })
 export class App {
   protected readonly session = inject(SessionState);

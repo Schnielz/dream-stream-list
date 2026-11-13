@@ -242,9 +242,10 @@ test('logout removes the offline copy', async ({ page, context }) => {
   await expect.poll(countStored).toBeGreaterThanOrEqual(3);
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).click();
+  await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
   await expect(
-    page.getByText('Abmeldung bestätigt', { exact: false }),
-  ).toBeVisible();
+    page.locator('section[aria-label="Konto"] [role="status"]'),
+  ).toHaveText('');
   await expect.poll(countStored).toBe(0);
   await context.setOffline(true);
   network.down = true;

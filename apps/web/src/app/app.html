@@ -16,7 +16,7 @@
   }
   <section aria-label="Konto">
     @if (!session.account() && !session.locked() && !session.restoring()) {
-    <form (submit)="$event.preventDefault(); submit('login')">
+    <form class="auth-form" (submit)="$event.preventDefault(); submit('login')">
       <label
         >Benutzername
         <input
@@ -36,16 +36,18 @@
           [value]="password"
           (input)="password = $any($event.target).value"
       /></label>
-      <button type="submit" class="primary" [disabled]="session.busy()">
-        Anmelden
-      </button>
-      <button
-        type="button"
-        [disabled]="session.busy() || !username || !password"
-        (click)="submit('register')"
-      >
-        Registrieren
-      </button>
+      <div class="auth-actions">
+        <button type="submit" class="primary" [disabled]="session.busy()">
+          Anmelden
+        </button>
+        <button
+          type="button"
+          [disabled]="session.busy() || !username || !password"
+          (click)="submit('register')"
+        >
+          Registrieren
+        </button>
+      </div>
     </form>
     } @if ((!session.account() && (session.locked() || session.restoring())) ||
     (session.account() && diagnosticMode)) {

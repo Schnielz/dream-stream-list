@@ -71,7 +71,10 @@ test('real registration, session, stream isolation and logout through HTTPS prox
   ).toBe(200);
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).click();
-  await expect(page.getByRole('status')).toContainText('Abmeldung bestätigt');
+  await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+  await expect(
+    page.locator('section[aria-label="Konto"] [role="status"]'),
+  ).toHaveText('');
   await expect(page.getByText('Nur Konto A')).toHaveCount(0);
   expect(
     await page.evaluate(async () => (await fetch('/v1/streams')).status),
@@ -95,7 +98,10 @@ test('real registration, session, stream isolation and logout through HTTPS prox
   expect(result.status).toBe(403);
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).click();
-  await expect(page.getByRole('status')).toContainText('Abmeldung bestätigt');
+  await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+  await expect(
+    page.locator('section[aria-label="Konto"] [role="status"]'),
+  ).toHaveText('');
 });
 
 test('recovers ambiguous login without CSRF cookie after reload via real logout', async ({
@@ -109,7 +115,10 @@ test('recovers ambiguous login without CSRF cookie after reload via real logout'
   await page.reload();
   await expect(page.getByRole('button', { name: 'Anmelden' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Abmelden' }).click();
-  await expect(page.getByRole('status')).toContainText('Abmeldung bestätigt');
+  await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+  await expect(
+    page.locator('section[aria-label="Konto"] [role="status"]'),
+  ).toHaveText('');
   await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
   expect(
     await page.evaluate(async () => (await fetch('/v1/streams')).status),
@@ -153,7 +162,10 @@ test('missing CSRF cookie recovery revokes the actual server session', async ({
   );
   await page.reload();
   await page.getByRole('button', { name: 'Abmelden' }).click();
-  await expect(page.getByRole('status')).toContainText('Abmeldung bestätigt');
+  await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+  await expect(
+    page.locator('section[aria-label="Konto"] [role="status"]'),
+  ).toHaveText('');
   const replay = await page.context().request.get('/v1/streams', {
     headers: { Cookie: `dream_stream_session=${session!.value}` },
   });

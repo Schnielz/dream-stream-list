@@ -26,8 +26,10 @@ test('an authenticated user can log out from the scroll diagnostic', async ({
   await expect(page.getByTestId('scroll-spike-viewport')).toBeVisible();
   await expect(page.getByLabel('Streams und Einträge')).toHaveCount(0);
   await page.getByRole('button', { name: 'Abmelden' }).click();
-  await expect(page.getByRole('status')).toContainText('bestätigt');
   await expect(page.getByRole('button', { name: 'Anmelden' })).toBeVisible();
+  await expect(
+    page.locator('section[aria-label="Konto"] [role="status"]'),
+  ).toHaveText('');
   await expect(page.getByRole('button', { name: 'Abmelden' })).toHaveCount(0);
   expect(logoutRequests).toBe(1);
 });
