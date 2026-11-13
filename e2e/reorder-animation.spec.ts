@@ -211,18 +211,19 @@ for (const width of [390, 1200]) {
     // The hidden entry keeps its place in the full order.
     expect(orders).toEqual([['head', 'pears', 'apples', 'milk', 'bread']]);
     expect(await flips(page)).toEqual(['apples', 'pears']);
-    // Each row starts where it was on screen: about one row height apart.
+    // Each row starts where it was on screen: one row pitch apart (row
+    // height plus the gap between the bubbles, #195).
     const moved = await lastGlides(page, 2);
     expect(moved['pears']).toBeCloseTo(
       before['pears']!.top - (await rowBoxes(page))['pears']!.top,
       0,
     );
     expect(moved['pears']).toBeCloseTo(
-      before['apples']!.bottom - before['apples']!.top,
+      before['pears']!.top - before['apples']!.top,
       0,
     );
     expect(moved['apples']).toBeCloseTo(
-      -(before['pears']!.bottom - before['pears']!.top),
+      -(before['bread']!.top - before['pears']!.top),
       0,
     );
     await expect(handle).toBeEnabled();
@@ -319,10 +320,11 @@ for (const width of [390, 1200]) {
       expect(box.y + box.height).toBeLessThanOrEqual(frame.bottom + 1);
       // … with at most the nearest scroll (one row up), never a jump away.
       const now = await scrollState(page);
-      const rowHeight = before['e19']!.bottom - before['e19']!.top;
+      // One row pitch: row height plus the gap between bubbles (#195).
+      const rowPitch = before['e20']!.top - before['e19']!.top;
       const shift = scroll.list - now.list + (scroll.window - now.window);
       expect(shift).toBeGreaterThanOrEqual(0);
-      expect(shift).toBeLessThanOrEqual(rowHeight + 1);
+      expect(shift).toBeLessThanOrEqual(rowPitch + 1);
       // A row below the move keeps its on-screen place relative to scroll.
       expect(after['e21']!.top).toBeCloseTo(before['e21']!.top + shift, 0);
       const recorded = await glides(page);

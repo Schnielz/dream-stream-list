@@ -1,0 +1,248 @@
+/*
+ * #195 bubble rows (approved mock: mockups/list-bubbles-v2.html). Own
+ * component stylesheet because of the stream-editor.css budget.
+ */
+.stream-scroll {
+  padding: 0 16px 14px 10px;
+  border-radius: 14px;
+  background: var(--chat-bg);
+}
+@media (max-width: 600px) {
+  /* Edge to edge on phones, like the mock. */
+  .stream-scroll {
+    margin-inline: -17px;
+    border-radius: 0;
+  }
+}
+.stream-scroll li {
+  position: relative;
+  margin-top: 7px;
+}
+.stream-scroll li.dragging {
+  opacity: 0.35;
+}
+/* Drop line in the gap between bubbles; no layout change while dragging. */
+.stream-scroll li.drop-before::before,
+.stream-scroll li.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+li.drop-before::before {
+  top: -5px;
+}
+li.drop-after::after {
+  bottom: -5px;
+}
+
+/* Bubble: full width, 16 px corners, 3 px top right with a small tail. */
+.bubble {
+  --bubble-bg: var(--bubble-own);
+  position: relative;
+  min-height: 44px;
+  /* Fixed right column: the 44 × 44 check never has text beneath it. */
+  --reserve: 44px;
+  padding: 0 var(--reserve) 0 14px;
+  border-radius: 16px 3px 16px 16px;
+  background: var(--bubble-bg);
+  color: var(--ink);
+  box-shadow: 0 1px 1px oklch(20% 0.03 var(--accent-hue) / 0.07);
+}
+.bubble::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -7px;
+  width: 8px;
+  height: 10px;
+  background: var(--bubble-bg);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+li.done > .bubble {
+  --bubble-bg: var(--bubble-done);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+li.done .entry-text {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--accent-line);
+  text-decoration-thickness: 1.5px;
+}
+li.selected > .bubble,
+li.selected .heading-content {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* Waiting rows of the queue and unsent checks (ADR-24). */
+li.pending > .bubble {
+  outline: 1.5px dashed var(--accent-line);
+  outline-offset: -1.5px;
+}
+li.pending.selected > .bubble {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pending .entry-text {
+  color: var(--ink-2);
+}
+.bubble .entry-content {
+  min-width: 0;
+}
+.bubble .entry-text {
+  display: block;
+  margin: 0;
+  padding: 10px 0;
+  font-size: 16px;
+  line-height: 1.42;
+}
+.bubble .text-action {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+}
+/* Entry text is content, not a control: never faded or highlighted. */
+.text-action:hover:not(:disabled),
+.text-action:active:not(:disabled) {
+  background: none;
+}
+.text-action:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.bubble .entry-links {
+  margin-top: -4px;
+  padding-bottom: 10px;
+}
+.pending-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-size: 11px;
+}
+.bubble .pending-tag {
+  display: inline-block;
+  margin: -6px 0 10px;
+}
+.bubble > .entry-preview {
+  display: block;
+  max-width: none;
+  /* Bubble width up to 8 px from the edge; the bottom-row controls stay
+     below it (the text button is at least 44 px tall). */
+  margin: 8px calc(8px - var(--reserve)) 0 -6px;
+  --preview-bg: oklch(100% 0 0 / 0.55);
+  --preview-border: transparent;
+  --preview-link: var(--accent-strong);
+}
+
+/* Check: a ring when open, a single tick when done (real checkbox). */
+.check-target,
+.bubble > .select-toggle,
+.bubble > .discard-waiting {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.check-target input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.check-target input:disabled {
+  cursor: default;
+}
+.check-target:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.check-ring {
+  width: 15px;
+  height: 15px;
+  border: 1.8px solid var(--check-ring);
+  border-radius: 50%;
+}
+.check-target:hover .check-ring {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.check-tick {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.check-target input:checked ~ .check-ring,
+.check-target input:not(:checked) ~ .check-tick {
+  display: none;
+}
+.check-ring,
+.check-tick {
+  pointer-events: none;
+}
+
+/* Selection mode: a round toggle where the check was, the handle beside. */
+.select-toggle {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.selection-box {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 1.5px solid var(--check-ring);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.select-toggle[aria-pressed='true'] .selection-box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/*
+ * Room for the visible controls of the bottom row, so they never cover
+ * text: toggle + handle when selecting on touch, ⋮ + handle + check on
+ * hover devices (shown on hover/focus, the space stays reserved).
+ */
+ul.selecting .bubble,
+.bubble:has(> .discard-waiting) {
+  --reserve: 88px;
+}
+@media (hover: hover) {
+  .bubble:has(> .row-tools),
+  ul.selecting .bubble {
+    --reserve: 132px;
+  }
+}
+.bubble > .discard-waiting {
+  right: 44px;
+  min-width: 44px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 18px;
+}

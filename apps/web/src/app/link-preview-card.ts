@@ -93,9 +93,10 @@ import type { EntryLink } from './links';
       width: 100%;
       margin: 2px 0 6px;
       padding: 6px;
-      border: 1px solid var(--line);
+      border: 1px solid var(--preview-border, var(--line));
       border-radius: 12px;
-      background: var(--accent-soft);
+      /* Inside a list bubble the row sets a lighter surface (#195). */
+      background: var(--preview-bg, var(--accent-soft));
       color: var(--ink);
       text-decoration: none;
       overflow: hidden;
@@ -153,7 +154,7 @@ import type { EntryLink } from './links';
       overflow-wrap: anywhere;
     }
     .preview-site {
-      color: var(--accent);
+      color: var(--preview-link, var(--accent));
       font-size: 11px;
       white-space: nowrap;
       overflow: hidden;

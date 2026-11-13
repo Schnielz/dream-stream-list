@@ -166,6 +166,31 @@
     >Beenden
   </button>
   <strong>{{ selection().size }} ausgewählt</strong>
+  <!-- #195: on touch the row menu is hidden; edit and details live here,
+       enabled for exactly one selected entry. -->
+  <button
+    type="button"
+    class="selection-action selection-edit"
+    aria-label="Auswahl bearbeiten"
+    [disabled]="!canEditSelected()"
+    (click)="editSelected()"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg
+    >Bearbeiten
+  </button>
+  <button
+    type="button"
+    class="selection-action selection-details"
+    aria-label="Details zur Auswahl anzeigen"
+    [disabled]="!selectedEntry()"
+    (click)="detailsSelected($event)"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5M12 8h.01" /></svg
+    >Details
+  </button>
   <button
     type="button"
     class="selection-action selection-delete"
@@ -193,12 +218,16 @@
   @if (state.entries().length === 0 && !state.message()) {
   <p>Keine Einträge.</p>
   }
-  <ul aria-label="Bestätigte Einträge">
+  <!-- #195: items are bubbles (mockups/list-bubbles-v2.html), headings
+       centred chips. ⋮ and the handle show on hover/focus (desktop); on touch
+       the handle shows in selection mode. -->
+  <ul aria-label="Bestätigte Einträge" [class.selecting]="selecting()">
     @for (row of results().rows; track row.entry.entryId) {
     <li
       (animate.leave)="leaveRow($event, row.entry.entryId)"
       (animate.enter)="enterRow($event, row.entry.entryId)"
       [attr.data-entry-id]="row.entry.entryId"
+      [class.heading]="row.entry.type === 'heading'"
       [class.selected]="selection().has(row.entry.entryId)"
       [class.done]="row.entry.type === 'item' && checkedOf(row.entry)"
       [class.pending]="isPending(row.entry.entryId)"
@@ -206,29 +235,14 @@
       [class.drop-before]="drop()?.id === row.entry.entryId && !drop()?.after"
       [class.drop-after]="drop()?.id === row.entry.entryId && drop()?.after"
     >
-      <div class="entry-line">
-        @if (selecting()) {
-        <button
-          type="button"
-          [disabled]="blocked()"
-          [attr.aria-label]="row.entry.content.text + ' auswählen'"
-          [attr.aria-pressed]="selection().has(row.entry.entryId)"
-          (click)="selectEntry(row.entry.entryId)"
-        >
-          <span class="selection-box" aria-hidden="true">
-            @if (selection().has(row.entry.entryId)) { ✓ }
-          </span>
-        </button>
-        } @else if (row.entry.type === 'item') {
-        <label class="check-target">
-          <input
-            type="checkbox"
-            [attr.aria-label]="row.entry.content.text"
-            [checked]="checkedOf(row.entry)"
-            [disabled]="checkDisabled(row.entry)"
-            (change)="toggle($event, row.entry)"
-          />
-        </label>
+      <div class="entry-line" [class.bubble]="row.entry.type === 'item'">
+        @if (row.entry.type === 'item' && row.links.length) {
+        <!-- Inside the bubble, above the text, bubble width (#195). -->
+        <app-link-preview-card
+          class="entry-preview"
+          [link]="row.links[0]!"
+          [offline]="previewsOffline()"
+        />
         }
         <div
           class="entry-content"
@@ -283,7 +297,7 @@
           </button>
           @if (isPending(row.entry.entryId)) {
           <span class="pending-tag">wartet</span>
-          } } @if (row.entry.type === 'heading' || row.links.length > 1) {
+          } } @if (row.links.length > (row.entry.type === 'heading' ? 0 : 1)) {
           <span class="entry-links">
             @for (link of row.entry.type === 'item' ? row.links.slice(1) :
             row.links; track link.href) {
@@ -303,39 +317,65 @@
           </span>
           }
         </div>
+        @if (selecting()) {
         <button
           type="button"
-          class="menu-trigger"
-          data-edit
-          [attr.aria-label]="'Menü für ' + row.entry.content.text"
-          [attr.aria-expanded]="menuId() === row.entry.entryId"
-          (click)="toggleMenu(row.entry.entryId, $event)"
+          class="select-toggle"
+          [disabled]="blocked()"
+          [attr.aria-label]="row.entry.content.text + ' auswählen'"
+          [attr.aria-pressed]="selection().has(row.entry.entryId)"
+          (click)="selectEntry(row.entry.entryId)"
         >
-          ⋮
+          <span class="selection-box" aria-hidden="true">
+            @if (selection().has(row.entry.entryId)) { ✓ }
+          </span>
         </button>
-        <button
-          class="drag-handle"
-          type="button"
-          [disabled]="blocked() || isPending(row.entry.entryId)"
-          [attr.aria-label]="row.entry.content.text + ' verschieben'"
-          aria-describedby="drag-help"
-          (pointerdown)="startDrag($event, row.entry.entryId)"
-          (keydown)="keyboardMove($event, row.entry.entryId)"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01" />
+        } @else if (row.entry.type === 'item') {
+        <!-- #195: a real checkbox (name = entry text), drawn as a thin ring
+             (open) or a single tick (done), 44 × 44 px at the bottom right. -->
+        <label class="check-target">
+          <input
+            type="checkbox"
+            [attr.aria-label]="row.entry.content.text"
+            [checked]="checkedOf(row.entry)"
+            [disabled]="checkDisabled(row.entry)"
+            (change)="toggle($event, row.entry)"
+          />
+          <span class="check-ring" aria-hidden="true"></span>
+          <svg class="check-tick" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
           </svg>
-        </button>
+        </label>
+        }
+        <div class="row-tools">
+          <button
+            type="button"
+            class="menu-trigger"
+            data-edit
+            [attr.aria-label]="'Menü für ' + row.entry.content.text"
+            [attr.aria-expanded]="menuId() === row.entry.entryId"
+            (click)="toggleMenu(row.entry.entryId, $event)"
+          >
+            ⋮
+          </button>
+          <button
+            class="drag-handle"
+            type="button"
+            [disabled]="blocked() || isPending(row.entry.entryId)"
+            [attr.aria-label]="row.entry.content.text + ' verschieben'"
+            aria-describedby="drag-help"
+            (pointerdown)="startDrag($event, row.entry.entryId)"
+            (keydown)="keyboardMove($event, row.entry.entryId)"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01"
+              />
+            </svg>
+          </button>
+        </div>
       </div>
-      @if (row.entry.type === 'item' && row.links.length) {
-      <!-- Full row width, below text, checkbox and buttons (Nils, 11.11.). -->
-      <app-link-preview-card
-        class="entry-preview"
-        [link]="row.links[0]!"
-        [offline]="previewsOffline()"
-      />
-      } @if (state.draft()?.kind === 'edit' && draftKey() === row.entry.entryId)
-      {
+      @if (state.draft()?.kind === 'edit' && draftKey() === row.entry.entryId) {
       <ng-container [ngTemplateOutlet]="draftForm" />
       } @if (menuId() === row.entry.entryId) {
       <div
@@ -383,21 +423,11 @@
       (animate.enter)="enterQueued($event, queuedKey(row))"
       [attr.data-queued-key]="queuedKey(row)"
       class="pending"
+      [class.heading]="row.item.kind === 'create' && row.item.command.type === 'heading'"
       [class.done]="row.item.kind === 'create' && row.item.command.type === 'item' && row.item.command.content.checked"
     >
       @if (row.item.kind === 'create') {
-      <div class="entry-line">
-        @if (row.item.command.type === 'item') {
-        <label class="check-target">
-          <input
-            type="checkbox"
-            [attr.aria-label]="row.item.command.content.text"
-            [checked]="row.item.command.content.checked"
-            [disabled]="row.sent || row.item.phase !== 'pending'"
-            (change)="setQueuedChecked($event, row)"
-          />
-        </label>
-        }
+      <div class="entry-line" [class.bubble]="row.item.command.type === 'item'">
         <div
           class="entry-content"
           [class.heading-content]="row.item.command.type === 'heading'"
@@ -408,7 +438,21 @@
             geklärt' : 'wartet' }}</span
           >
         </div>
-        @if (!row.sent && row.item.phase === 'pending') {
+        @if (row.item.command.type === 'item') {
+        <label class="check-target">
+          <input
+            type="checkbox"
+            [attr.aria-label]="row.item.command.content.text"
+            [checked]="row.item.command.content.checked"
+            [disabled]="row.sent || row.item.phase !== 'pending'"
+            (change)="setQueuedChecked($event, row)"
+          />
+          <span class="check-ring" aria-hidden="true"></span>
+          <svg class="check-tick" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </label>
+        } @if (!row.sent && row.item.phase === 'pending') {
         <button
           type="button"
           class="discard-waiting"

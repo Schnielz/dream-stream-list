@@ -19,12 +19,14 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 10. **Agenten-Schnittstelle** ([#180](https://github.com/Schnielz/dream-stream-list/issues/180)): [ADR-28](docs/adr/ADR-28-agent-tokens-mcp.md) am 12.11. von Nils entschieden (Accepted). Phase 1 (Schema 4, Token-Verwaltung, Lesen/Suchen unter `/v1/agent/`) mit PR #192 integriert und automatisch ausgeliefert (Deploy für `2b938ed`). Nächster Schritt Phase 2 (Schreiben) gemäß ADR-28.
 11. **Filter „Abgehakte anzeigen“** ([#184](https://github.com/Schnielz/dream-stream-list/issues/184)): Checkbox direkt im Stream (Standard an, pro Gerät und Konto, global für alle Streams), erweiterbare Filterlogik (`stream-filter.ts`), Animation beim Aussortieren (`row-motion.ts`) und beim Umsortieren (`row-flip.ts`). Rein clientseitig, kein API-/Vertragswechsel. Unabhängig reviewt (fünf Runden); Initial-Bundle rund 528 kB über der 500-kB-Warnschwelle, akzeptiert. Nachbesserungen nach Telefontest mit PR #190 ([#187](https://github.com/Schnielz/dream-stream-list/issues/187)); von Nils am 13.11. auf dem Telefon abgenommen; #184 und #187 geschlossen.
 12. **Initial-Bundle verkleinern** ([#191](https://github.com/Schnielz/dream-stream-list/issues/191)): `contractExamples` liegen jetzt im Subpath `@dream-stream/contracts/examples`, den die Web-App per Lintregel nicht importieren darf; Initial-Bundle 547,30 kB → 541,79 kB. Weiterhin über der 500-kB-Warnschwelle (Budget unverändert); größter verbleibender Contracts-Anteil ist die TypeBox-Laufzeit (rund 100 kB).
+13. **Blasen-Design und Akzentfarbe** ([#195](https://github.com/Schnielz/dream-stream-list/issues/195)): Einträge als Blasen über die volle Breite (Spitze oben rechts, einfacher Haken unten rechts), Überschriften als Chip, ⋮/Griff nur bei Hover/Fokus bzw. im Auswahlmodus; Auswahlleiste mit Bearbeiten/Details. Akzentfarbe im Kontomenü aus sechs Farben (Lila Standard, pro Gerät, Kontrast je Farbe getestet). Rein clientseitig; zwei unabhängige Reviewrunden. Bekannte Abweichung: Datum im Chip numerisch (Suche). Folgefehler `localStorage`-Ausnahme als #197 erfasst.
 
 ## Offen bei Nils
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
 
 - **Isolierten Restore-Test auf dem Pi ausführen** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung › Restore](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md#restore-isoliert-nie-über-die-live-datei)): neuestes Backup in ein Testverzeichnis kopieren, `PRAGMA integrity_check` und Streamzahl melden, Testkopie löschen. Hermes hat keinen Hostzugriff auf den Pi.
+- **Blasen-Design und Akzentfarbe auf dem Telefon prüfen** ([#195](https://github.com/Schnielz/dream-stream-list/issues/195)): Lesbarkeit, Abhaken, langes Drücken mit Ziehen/Bearbeiten/Details, Farbwahl im Kontomenü.
 
 ## Aktuelle Priorität und Freigabe
 

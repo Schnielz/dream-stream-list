@@ -76,6 +76,8 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-form.css',
     './stream-editor-filter.css',
     './stream-editor-selection.css',
+    './stream-editor-bubbles.css',
+    './stream-editor-rows.css',
   ],
   host: {
     '(document:keydown)': 'shortcut($event)',
@@ -1173,6 +1175,31 @@ export class StreamEditor {
     this.selecting.set(false);
     this.selection.set(new Set());
   }
+  /**
+   * #195: the one selected entry, for „Bearbeiten“ and „Details“ in the
+   * selection bar (the row menu is hidden on touch).
+   */
+  protected readonly selectedEntry = computed(() => {
+    const ids = this.selection();
+    if (!this.selecting() || ids.size !== 1) return null;
+    const [id] = ids;
+    return this.visibleEntries().find((entry) => entry.entryId === id) ?? null;
+  });
+  protected readonly canEditSelected = computed(() => {
+    const entry = this.selectedEntry();
+    return !!entry && !this.blocked() && !this.isPending(entry.entryId);
+  });
+  /** Opens the inline editor and leaves selection mode. */
+  protected editSelected(): void {
+    const entry = this.selectedEntry();
+    if (!entry || !this.canEditSelected()) return;
+    this.exitSelection();
+    this.beginEdit(entry);
+  }
+  protected detailsSelected(event: Event): void {
+    const entry = this.selectedEntry();
+    if (entry) this.openDetails(entry, event);
+  }
   protected activate(event: Event, entry: Entry): void {
     if (this.suppressClick) {
       event.preventDefault();
@@ -1231,7 +1258,10 @@ export class StreamEditor {
   protected editDetails(): void {
     const entry = this.details();
     this.closeDetails();
-    if (entry) this.beginEdit(entry);
+    if (!entry) return;
+    // Opened from the selection bar (#195): editing ends the selection.
+    if (this.selecting()) this.exitSelection();
+    this.beginEdit(entry);
   }
   protected toggleSearch(): void {
     this.searchOpen.update((value) => !value);

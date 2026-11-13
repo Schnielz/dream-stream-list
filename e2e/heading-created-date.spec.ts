@@ -86,13 +86,25 @@ for (const width of [320, 1200]) {
           dateCenter: time.top + time.height / 2,
           dragCenter: drag.top + drag.height / 2,
           titleHeight: title.height,
+          titleWidth: title.width,
+          titleBottom: title.bottom,
+          dateTop: time.top,
         };
       });
-      expect(bounds.titleRight).toBeLessThanOrEqual(bounds.dateLeft);
       expect(bounds.dateRight).toBeLessThanOrEqual(bounds.dragLeft);
       expect(bounds.dragLeft).toBeLessThan(bounds.lineRight);
-      expect(Math.abs(bounds.titleCenter - bounds.dragCenter)).toBeLessThan(1);
-      expect(Math.abs(bounds.dateCenter - bounds.dragCenter)).toBeLessThan(1);
+      if (width === 320 && length === 'long') {
+        // #195: beside ⋮ and the handle a long title keeps ≥ 120 px; the
+        // date moves below it instead of squeezing it.
+        expect(bounds.titleWidth).toBeGreaterThanOrEqual(120);
+        expect(bounds.dateTop).toBeGreaterThanOrEqual(bounds.titleBottom - 1);
+      } else {
+        expect(bounds.titleRight).toBeLessThanOrEqual(bounds.dateLeft);
+        expect(Math.abs(bounds.titleCenter - bounds.dragCenter)).toBeLessThan(
+          1,
+        );
+        expect(Math.abs(bounds.dateCenter - bounds.dragCenter)).toBeLessThan(1);
+      }
       if (length === 'long') {
         const title = heading.locator('h3');
         await expect(title).toHaveCSS('white-space', 'nowrap');

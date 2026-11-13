@@ -51,3 +51,5 @@ test-results/
 package-lock.json
 # Generated from apps/web/src/app/roadmap-data.ts
 docs/ROADMAP.md
+# Approved visual reference for #195, kept byte-identical
+mockups/list-bubbles-v2.html

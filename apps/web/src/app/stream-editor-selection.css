@@ -66,3 +66,39 @@
     padding-inline: 4px;
   }
 }
+/*
+ * #195: five items (Beenden, count, Bearbeiten, Details, Löschen) need the
+ * icon above a small label on phones to stay on one line, 44 px tall.
+ */
+@media (max-width: 420px) {
+  .selection-bar {
+    gap: 2px;
+  }
+  .selection-bar strong {
+    font-size: 12px;
+  }
+  .selection-bar .selection-action {
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 2px 4px;
+    font-size: 10.5px;
+    line-height: 1.15;
+  }
+  .selection-bar .selection-action svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 360px) {
+  .selection-bar {
+    gap: 0;
+  }
+  .selection-bar strong {
+    font-size: 11.5px;
+  }
+  .selection-bar .selection-action {
+    padding-inline: 3px;
+    font-size: 10px;
+  }
+}

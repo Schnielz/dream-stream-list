@@ -1,14 +1,21 @@
 :root {
   color-scheme: light;
   /*
-   * Theme: change --accent-hue (0–360) to re-colour the whole app, e.g.
-   * 290 violet (default), 265 indigo, 200 teal, 150 green, 20 coral.
-   * --accent-chroma sets how vivid it is (0.10 muted … 0.20 bright).
+   * Theme: --accent-hue (0–360) re-colours the whole app, --accent-chroma
+   * sets how vivid it is, --accent-l / --accent-strong-l the lightness of
+   * --accent / --accent-strong. Defaults: Lila (292, 0.17, 52 %, 43 %).
+   * Users pick a colour in the account panel (#195); the one list of
+   * colours is ACCENT_COLORS in src/app/accent.ts, which sets these four
+   * properties on <html>. Never hard-code a hue elsewhere.
    */
   --accent-hue: 292;
   --accent-chroma: 0.17;
-  --accent: oklch(52% var(--accent-chroma) var(--accent-hue));
-  --accent-strong: oklch(43% var(--accent-chroma) var(--accent-hue));
+  --accent-l: 52%;
+  --accent-strong-l: 43%;
+  --accent: oklch(var(--accent-l) var(--accent-chroma) var(--accent-hue));
+  --accent-strong: oklch(
+    var(--accent-strong-l) var(--accent-chroma) var(--accent-hue)
+  );
   --accent-soft: oklch(96.5% 0.022 var(--accent-hue));
   --accent-soft-2: oklch(92.5% 0.045 var(--accent-hue));
   --accent-line: oklch(82% 0.07 var(--accent-hue));
@@ -24,6 +31,16 @@
   --muted: oklch(52% 0.015 var(--accent-hue));
   --line: oklch(92.5% 0.008 var(--accent-hue));
   --border: oklch(88% 0.012 var(--accent-hue));
+
+  /*
+   * #195 bubbles: tinted stream background, own and checked bubbles, the
+   * open check ring (≥ 3:1 on --bubble-own). Mirrored in BUBBLE_TONES
+   * (src/app/accent.ts), which the contrast tests use.
+   */
+  --chat-bg: oklch(95.2% 0.012 var(--accent-hue));
+  --bubble-own: oklch(92.8% 0.04 var(--accent-hue));
+  --bubble-done: oklch(98.5% 0.004 var(--accent-hue));
+  --check-ring: oklch(58% 0.09 var(--accent-hue));
 
   --danger: oklch(50% 0.17 25);
   --danger-soft: oklch(96% 0.025 25);
@@ -187,6 +204,11 @@ input[type='checkbox'] {
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+}
+/* #195: --accent is below 4.5:1 on the tinted bubble; text there is strong. */
+.bubble .link-text,
+.bubble .entry-link {
+  color: var(--accent-strong);
 }
 li.done .link-text {
   color: inherit;

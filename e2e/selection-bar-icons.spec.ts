@@ -63,9 +63,20 @@ for (const width of [320, 390, 1200]) {
       name: 'Auswahl löschen',
       exact: true,
     });
+    // #195: „Bearbeiten“ and „Details“ sit between count and delete.
+    const edit = bar.getByRole('button', {
+      name: 'Auswahl bearbeiten',
+      exact: true,
+    });
+    const details = bar.getByRole('button', {
+      name: 'Details zur Auswahl anzeigen',
+      exact: true,
+    });
     await expect(exit).toHaveText('Beenden');
+    await expect(edit).toHaveText('Bearbeiten');
+    await expect(details).toHaveText('Details');
     await expect(remove).toHaveText('Löschen');
-    for (const action of [exit, remove]) {
+    for (const action of [exit, edit, details, remove]) {
       // An icon for sighted users, hidden from screen readers.
       const icon = action.locator('svg');
       await expect(icon).toBeVisible();
@@ -73,27 +84,47 @@ for (const width of [320, 390, 1200]) {
       const box = (await action.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.width).toBeGreaterThanOrEqual(44);
-      // Icon left of the label, on the same line.
       const iconBox = (await icon.boundingBox())!;
-      expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(
-        box.x + box.width / 2,
-      );
+      if (width <= 420) {
+        // Phones (#195): icon centred above the label, five items fit.
+        expect(
+          Math.abs(iconBox.x + iconBox.width / 2 - (box.x + box.width / 2)),
+        ).toBeLessThan(2);
+        const labelTop = await action.evaluate((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button.lastChild!);
+          return range.getBoundingClientRect().top;
+        });
+        expect(iconBox.y + iconBox.height).toBeLessThanOrEqual(labelTop + 1);
+      } else {
+        // Icon left of the label, on the same line.
+        expect(iconBox.x + iconBox.width).toBeLessThanOrEqual(
+          box.x + box.width / 2,
+        );
+      }
     }
     await expect(remove).toHaveCSS('color', await tokenColor(page, '--danger'));
 
     // One line: exit, count and delete share a row inside the viewport.
-    const [exitBox, countBox, removeBox, barBox] = await Promise.all([
-      exit.boundingBox(),
-      bar.locator('strong').boundingBox(),
-      remove.boundingBox(),
-      bar.boundingBox(),
-    ]);
+    const [exitBox, countBox, editBox, detailsBox, removeBox, barBox] =
+      await Promise.all([
+        exit.boundingBox(),
+        bar.locator('strong').boundingBox(),
+        edit.boundingBox(),
+        details.boundingBox(),
+        remove.boundingBox(),
+        bar.boundingBox(),
+      ]);
     const middle = (box: { y: number; height: number }) =>
       box.y + box.height / 2;
     expect(Math.abs(middle(exitBox!) - middle(countBox!))).toBeLessThan(2);
     expect(Math.abs(middle(exitBox!) - middle(removeBox!))).toBeLessThan(2);
+    expect(Math.abs(middle(exitBox!) - middle(editBox!))).toBeLessThan(2);
+    expect(Math.abs(middle(exitBox!) - middle(detailsBox!))).toBeLessThan(2);
     expect(exitBox!.x).toBeLessThan(countBox!.x);
-    expect(countBox!.x).toBeLessThan(removeBox!.x);
+    expect(countBox!.x).toBeLessThan(editBox!.x);
+    expect(editBox!.x).toBeLessThan(detailsBox!.x);
+    expect(detailsBox!.x).toBeLessThan(removeBox!.x);
     expect(barBox!.height).toBeLessThanOrEqual(64);
     // The count is shown in full, not cut off.
     expect(

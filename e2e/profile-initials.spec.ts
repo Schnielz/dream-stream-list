@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('profile button shows the first two letters of the user name and headings follow Mock V3', async ({
+test('profile button shows the first two letters of the user name and headings are #195 chips', async ({
   page,
 }) => {
   await page.route('**/v1/auth/session', (route) =>
@@ -59,5 +59,6 @@ test('profile button shows the first two letters of the user name and headings f
     size: getComputedStyle(element).fontSize,
     weight: getComputedStyle(element).fontWeight,
   }));
-  expect(style).toEqual({ size: '12px', weight: '700' });
+  // #195: a semi-bold 12–13 px title in the heading chip.
+  expect(style).toEqual({ size: '12.5px', weight: '650' });
 });

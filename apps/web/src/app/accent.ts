@@ -1,0 +1,200 @@
+/**
+ * Selectable accent colour (#195). The single list of colours lives here;
+ * styles.css derives every theme token from `--accent-hue`,
+ * `--accent-chroma` and the two lightness values set by `applyAccent`.
+ * Per device in localStorage, never per account (cosmetic, also before login).
+ */
+export interface AccentColor {
+  /** Stored id; never rename an existing one (stored values would fall back). */
+  readonly id: string;
+  /** German name shown as title and accessible name of the swatch. */
+  readonly label: string;
+  /** OKLCH hue 0–360. */
+  readonly hue: number;
+  /** OKLCH chroma of `--accent` and `--accent-strong`. */
+  readonly chroma: number;
+  /** Lightness of `--accent` (0–1), default 0.52. */
+  readonly lightness?: number;
+  /** Lightness of `--accent-strong` (0–1), default 0.43. */
+  readonly strongLightness?: number;
+  /** `--accent` in sRGB hex for `<meta name="theme-color">` (unit-tested). */
+  readonly themeColor: string;
+}
+
+export const ACCENT_STORAGE_KEY = 'dsl.accent.v1';
+
+/**
+ * To add a colour: append an entry, then run the accent unit test. It fails
+ * until `themeColor` is the sRGB hex of `--accent` and both contrast checks
+ * (white on `--accent`, `--accent-strong` on white, each ≥ 4.5:1) pass;
+ * adjust `lightness`/`strongLightness` or `chroma` if needed.
+ */
+export const ACCENT_COLORS: readonly AccentColor[] = [
+  { id: 'lila', label: 'Lila', hue: 292, chroma: 0.17, themeColor: '#6E4FC1' },
+  { id: 'blau', label: 'Blau', hue: 255, chroma: 0.15, themeColor: '#1F68BC' },
+  {
+    id: 'petrol',
+    label: 'Petrol',
+    hue: 210,
+    chroma: 0.09,
+    themeColor: '#007785',
+  },
+  { id: 'gruen', label: 'Grün', hue: 150, chroma: 0.13, themeColor: '#1D7D3E' },
+  {
+    id: 'orange',
+    label: 'Orange',
+    hue: 50,
+    chroma: 0.14,
+    lightness: 0.56,
+    strongLightness: 0.46,
+    themeColor: '#B35713',
+  },
+  {
+    id: 'beere',
+    label: 'Beere',
+    hue: 355,
+    chroma: 0.17,
+    themeColor: '#AE316E',
+  },
+];
+
+export const DEFAULT_ACCENT: AccentColor = ACCENT_COLORS[0]!;
+
+export function accentLightness(color: AccentColor): {
+  readonly accent: number;
+  readonly strong: number;
+} {
+  return {
+    accent: color.lightness ?? 0.52,
+    strong: color.strongLightness ?? 0.43,
+  };
+}
+
+/** Lightness (0–1) and chroma of a token in the accent hue. */
+export interface ToneOf {
+  readonly lightness: number;
+  readonly chroma: number;
+}
+
+/**
+ * Bubble surfaces and the open check ring (#195), in the accent hue. These
+ * are the values of `--bubble-own`, `--bubble-done` and `--check-ring` in
+ * styles.css; the unit test checks their contrast per colour and the E2E
+ * test that the rendered tokens equal them.
+ */
+export const BUBBLE_TONES = {
+  bubbleOwn: { lightness: 0.928, chroma: 0.04 },
+  bubbleDone: { lightness: 0.985, chroma: 0.004 },
+  checkRing: { lightness: 0.58, chroma: 0.09 },
+} as const satisfies Record<string, ToneOf>;
+
+type Rgb = readonly [number, number, number];
+
+/** OKLCH (L 0–1) to linear-light sRGB (Björn Ottosson's OKLab matrices). */
+export function oklchToLinearSrgb(l: number, c: number, h: number): Rgb {
+  const radians = (h * Math.PI) / 180;
+  const a = c * Math.cos(radians);
+  const b = c * Math.sin(radians);
+  const lms = [
+    l + 0.3963377774 * a + 0.2158037573 * b,
+    l - 0.1055613458 * a - 0.0638541728 * b,
+    l - 0.0894841775 * a - 1.291485548 * b,
+  ].map((value) => value ** 3) as [number, number, number];
+  const [x, y, z] = lms;
+  return [
+    4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
+    -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
+    -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z,
+  ];
+}
+
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+/** sRGB hex (`#RRGGBB`, upper case) of an OKLCH colour, clipped to gamut. */
+export function oklchToHex(l: number, c: number, h: number): string {
+  return `#${oklchToLinearSrgb(l, c, h)
+    .map((linear) => {
+      const value = clamp01(linear);
+      const encoded =
+        value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
+      return Math.round(encoded * 255)
+        .toString(16)
+        .padStart(2, '0');
+    })
+    .join('')
+    .toUpperCase()}`;
+}
+
+/** WCAG relative luminance of linear-light sRGB channels (clipped to gamut). */
+export function relativeLuminance([r, g, b]: Rgb): number {
+  return 0.2126 * clamp01(r) + 0.7152 * clamp01(g) + 0.0722 * clamp01(b);
+}
+
+/** WCAG contrast ratio of two relative luminances (order does not matter). */
+export function contrastRatio(first: number, second: number): number {
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+/** Just the parts of `Storage` the accent needs (easy to fake in tests). */
+export interface AccentStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** `window.localStorage`, or null where even reading it throws. */
+export function browserStorage(): AccentStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function findAccent(id: string): AccentColor | undefined {
+  return ACCENT_COLORS.find((color) => color.id === id);
+}
+
+/** Colour of a stored value; unknown or missing values give Lila. */
+export function parseAccent(value: string | null | undefined): AccentColor {
+  return (value && findAccent(value)) || DEFAULT_ACCENT;
+}
+
+/** Stored colour; unknown, missing or unreadable values give Lila. */
+export function readStoredAccent(storage: AccentStorage | null): AccentColor {
+  try {
+    return parseAccent(storage?.getItem(ACCENT_STORAGE_KEY));
+  } catch {
+    return DEFAULT_ACCENT;
+  }
+}
+
+/** Stores the colour id; false (never a throw) when storage refuses. */
+export function storeAccent(
+  storage: AccentStorage | null,
+  color: AccentColor,
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(ACCENT_STORAGE_KEY, color.id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 0.56 → "56%" (no floating-point noise in the CSS value). */
+const percent = (value: number) => `${Math.round(value * 1000) / 10}%`;
+
+/** Re-colours the whole app at once and updates the browser theme colour. */
+export function applyAccent(doc: Document, color: AccentColor): void {
+  const root = doc.documentElement;
+  const { accent, strong } = accentLightness(color);
+  root.style.setProperty('--accent-hue', String(color.hue));
+  root.style.setProperty('--accent-chroma', String(color.chroma));
+  root.style.setProperty('--accent-l', percent(accent));
+  root.style.setProperty('--accent-strong-l', percent(strong));
+  root.dataset['accent'] = color.id;
+  doc
+    .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    ?.setAttribute('content', color.themeColor);
+}

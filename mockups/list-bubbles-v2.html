@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dream Stream – Blasen V2</title>
+<style>
+:root {
+  --accent-hue: 292;
+  --accent-chroma: 0.17;
+  --accent: oklch(52% var(--accent-chroma) var(--accent-hue));
+  --accent-strong: oklch(43% var(--accent-chroma) var(--accent-hue));
+  --accent-soft: oklch(96.5% 0.022 var(--accent-hue));
+  --accent-soft-2: oklch(92.5% 0.045 var(--accent-hue));
+  --accent-line: oklch(82% 0.07 var(--accent-hue));
+  --on-accent: #fff;
+  --paper: #fff;
+  --canvas: oklch(97% 0.006 var(--accent-hue));
+  --surface: oklch(97.5% 0.005 var(--accent-hue));
+  --surface-2: oklch(94.5% 0.01 var(--accent-hue));
+  --ink: oklch(24% 0.015 var(--accent-hue));
+  --ink-2: oklch(38% 0.02 var(--accent-hue));
+  --muted: oklch(52% 0.015 var(--accent-hue));
+  --line: oklch(92.5% 0.008 var(--accent-hue));
+  --border: oklch(88% 0.012 var(--accent-hue));
+  --danger: oklch(50% 0.17 25);
+  --shadow-overlay: 0 18px 60px oklch(20% 0.03 var(--accent-hue) / 0.18);
+
+  /* A: chat */
+  --chat-bg: oklch(95.2% 0.012 var(--accent-hue));
+  --bubble-own: oklch(92.8% 0.04 var(--accent-hue));
+  --bubble-done: oklch(98.5% 0.004 var(--accent-hue));
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: oklch(91% 0.01 var(--accent-hue));
+  color: var(--ink);
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea { font: inherit; -webkit-tap-highlight-color: transparent; }
+button { border: 0; background: transparent; color: var(--accent-strong); cursor: pointer; }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+
+/* Einzelentwurf: Operate-Oberfläche, Inhalt vor Dekoration. */
+.board { max-width: 760px; margin: 0 auto; padding: 24px 16px 32px; }
+.board > header h1 { margin: 0 0 8px; font-size: 20px; }
+.board > header p { margin: 0 0 18px; color: var(--ink-2); line-height: 1.5; }
+.stage { width: 100%; }
+@media(max-width: 480px) {
+ .board { padding: 0; }
+ .board > header { padding: 16px; }
+ .phone { border-radius: 0 !important; box-shadow: none !important; }
+ .composer-meta span { display: none; }
+}
+
+/* ---------- Gemeinsame App-Hülle (wie heute) ---------- */
+.phone {
+  width: 100%;
+  height: 780px;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-radius: 28px;
+  overflow: hidden;
+  box-shadow: 0 1px 0 var(--border), 0 20px 50px oklch(20% 0.03 var(--accent-hue) / 0.12);
+  position: relative;
+}
+.app-top { padding: 14px 16px 0; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--ink-2); }
+.brand svg { width: 20px; height: 12px; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; }
+.titleline { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.titleline h3 { flex: 1; margin: 0; font-size: 24px; letter-spacing: -0.6px; }
+.icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--muted); }
+.icon-btn:hover { background: var(--accent-soft); }
+.icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft-2); color: var(--accent-strong); font-weight: 700; font-size: 14px; margin-left: 4px; }
+.subbar { display: flex; align-items: center; justify-content: space-between; min-height: 40px; font-size: 13px; color: var(--ink-2); }
+.subbar label { display: inline-flex; gap: 8px; align-items: center; }
+.subbar input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.composer { flex: none; padding: 10px 12px 12px; border-top: 1px solid var(--line); background: var(--paper); }
+.composer-input { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 22px; padding: 4px 4px 4px 16px; background: var(--paper); }
+.composer-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft-2); }
+.composer-input textarea { flex: 1; min-width: 0; min-height: 40px; max-height: 110px; field-sizing: content; resize: none; border: 0; outline: none; padding: 11px 0 8px; background: transparent; color: var(--ink); }
+.composer-input textarea::placeholder { color: var(--muted); }
+.send { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+.send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.composer-meta { display: flex; justify-content: space-between; align-items: center; min-height: 32px; padding: 0 6px; }
+.composer-meta button { font-size: 12px; color: var(--muted); font-weight: 500; padding: 0; min-height: 32px; }
+.composer-meta span { font-size: 10px; color: var(--muted); }
+
+/* link preview (verkleinert, wie app-link-preview-card) */
+.preview { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 12px; text-decoration: none; color: inherit; }
+.preview .thumb { flex: none; width: 44px; height: 44px; border-radius: 8px; background: linear-gradient(135deg, oklch(80% 0.09 60), oklch(70% 0.12 35)); }
+.preview .meta { min-width: 0; }
+.preview .t { font-size: 13px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.preview .h { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* ================= A: Blasen ================= */
+.chat .scroll { background: var(--chat-bg); padding: 6px 16px 14px 10px; }
+.chat .subbar { padding: 0 16px; }
+.chat .day {
+  display: flex; justify-content: center; position: sticky; top: 0; z-index: 2;
+  padding: 14px 0 8px;
+}
+.chat .day span {
+  display: inline-flex; gap: 6px; align-items: baseline;
+  padding: 5px 12px; border-radius: 10px;
+  background: var(--paper); color: var(--ink-2);
+  font-size: 12.5px; font-weight: 650;
+  box-shadow: 0 1px 1px oklch(20% 0.03 var(--accent-hue) / 0.06);
+}
+.chat .day time { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.chat ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.chat li { display: flex; margin-top: 7px; }
+.chat li.first { margin-top: 6px; }
+.bubble {
+  position: relative;
+  max-width: 84%;
+  padding: 7px 42px 7px 13px;
+  min-height: 44px;
+  border-radius: 16px;
+  background: var(--bubble-own);
+  color: var(--ink);
+  box-shadow: 0 1px 1px oklch(20% 0.03 var(--accent-hue) / 0.07);
+  transition: background-color 180ms ease;
+}
+/* Jede Blase ist ein eigener Listeneintrag, keine wechselnden Absender. */
+.bubble { width: 100%; max-width: 100%; border-top-right-radius: 3px; }
+.bubble::after {
+ content: ''; position: absolute; top: 0; right: -7px;
+ width: 8px; height: 10px; background: var(--bubble-own);
+ clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.chat li.done .bubble::after { background: var(--bubble-done); }
+
+.bubble .text {
+  display: inline;
+  font-size: 16px; line-height: 1.42;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  cursor: text;
+}
+/* Status rechts unten in der Blase, eigene Spalte (Text läuft nie darunter) */
+.bubble .spacer { display: none; }
+.bubble .status {
+  position: absolute; right: 0; bottom: 0;
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  color: var(--accent);
+}
+.bubble .status svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.bubble .status .ring { width: 15px; height: 15px; border-radius: 50%; border: 1.6px solid var(--accent-line); margin-bottom: 0; }
+.bubble .status:hover .ring { border-color: var(--accent); background: var(--accent-soft); }
+.chat li.done .bubble { background: var(--bubble-done); box-shadow: inset 0 0 0 1px var(--line); }
+.chat li.done .text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--accent-line); text-decoration-thickness: 1.5px; }
+.bubble .preview { margin: 0 -36px 6px -8px; background: oklch(100% 0 0 / 0.55); }
+/* Long-Press-Aktionsleiste (Chat-Muster) */
+.chat .actionbar {
+  position: absolute; left: 0; right: 0; top: 0; height: 78px; z-index: 5;
+  display: none; align-items: center; gap: 4px; padding: 0 8px;
+  background: var(--accent-strong); color: var(--on-accent);
+}
+.chat.has-sel .actionbar { display: flex; }
+.chat .actionbar strong { flex: 1; font-size: 16px; }
+.chat .actionbar button { color: var(--on-accent); }
+.chat .actionbar .icon-btn:hover { background: oklch(100% 0 0 / 0.12); }
+.chat li.sel .bubble { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chat li.sel { background: oklch(52% var(--accent-chroma) var(--accent-hue) / 0.09); border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="board">
+<header><h1>Blasen · V2</h1><p>Volle Listenbreite, Nachrichtenspitze oben rechts und ein einzelner Haken unten rechts. Beispieldaten · klickbare Abhakfelder und Auswahl per Langdruck.</p></header>
+<div class="stage"><div class="phone chat" id="chat"></div></div>
+</main>
+
+<script>
+const data = [
+  { h: 'Für zu Hause', date: '2026-10-20', items: [
+    { t: 'Pflanzen gießen', done: true },
+    { t: 'Fahrradlicht aufladen' },
+    { t: 'Rezept fürs Wochenende ausprobieren', link: { title: 'Ofengemüse mit Feta – einfach und schnell', host: 'chefkoch.de' } },
+  ]},
+  { h: 'Am Wochenende', date: '2026-10-21', items: [
+    { t: 'Bücher in die Bücherei zurückbringen' },
+    { t: 'Zeit für einen langen Spaziergang' },
+  ]},
+  { h: 'Einkaufen', date: '2026-10-22', items: [
+    { t: 'Milch' },
+    { t: 'Haferflocken' },
+    { t: 'Bananen', done: true },
+    { t: 'Kaffee für morgen früh' },
+  ]},
+];
+const fmt = d => new Date(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+const ICON = {
+  search: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
+  reload: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.4 6.1"/><path d="M20 4v7h-7"/></svg>',
+  send: '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  tick: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  dots: '<svg viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3"/></svg>',
+  grip: '<svg viewBox="0 0 24 24"><path d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01"/></svg>',
+  chev: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg>',
+  wave: '<svg viewBox="0 0 20 12"><path d="M1 4c2-2 4-2 6 0s4 2 6 0 4-2 6 0M1 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>',
+};
+let showDone = true;
+
+function appTop() {
+  return `<div class="app-top">
+    <div class="brand">${ICON.wave}DREAM STREAM</div>
+    <div class="titleline"><h3>Dein Stream</h3>
+      <button class="icon-btn" aria-label="Aktuellen Stand laden">${ICON.reload}</button>
+      <button class="icon-btn" aria-label="Suche öffnen">${ICON.search}</button>
+      <span class="avatar" aria-hidden="true">N</span></div>
+  </div>
+  <div class="subbar"><label><input type="checkbox" data-filter ${showDone ? 'checked' : ''}/>Abgehakte anzeigen</label></div>`;
+}
+const composer = `<section class="composer" aria-label="Composer">
+  <div class="composer-input"><textarea rows="1" aria-label="Neuer Eintrag" placeholder="Was kommt als Nächstes?"></textarea>
+  <button class="send" aria-label="Eintrag hinzufügen">${ICON.send}</button></div>
+  <div class="composer-meta"><button>Überschrift hinzufügen</button><span>Enter hinzufügen · ⇧ Enter neue Zeile</span></div></section>`;
+const preview = l => `<a class="preview" href="#" onclick="return false"><span class="thumb"></span><span class="meta"><span class="t">${esc(l.title)}</span><span class="h">${l.host} ↗</span></span></a>`;
+
+/* ---------- A ---------- */
+const chatSel = new Set();
+function renderChat() {
+  const el = document.getElementById('chat');
+  let html = `<div class="actionbar"><button class="icon-btn" data-a-clear aria-label="Auswahl beenden">${ICON.x}</button><strong>${chatSel.size} ausgewählt</strong>
+    <button class="icon-btn" aria-label="Bearbeiten">${ICON.edit}</button><button class="icon-btn" aria-label="Details">${ICON.info}</button><button class="icon-btn" aria-label="Löschen">${ICON.trash}</button></div>`;
+  html += appTop();
+  html += '<div class="scroll" tabindex="0" aria-label="Stream">';
+  data.forEach((g, gi) => {
+    html += `<div class="day"><span>${esc(g.h)}<time>· ${fmt(g.date)}</time></span></div><ul>`;
+    const vis = g.items.map((it, ii) => ({ it, ii })).filter(x => showDone || !x.it.done);
+    vis.forEach(({ it, ii }, k) => {
+      const id = gi + '-' + ii;
+      const cls = [k === 0 && 'first', k === vis.length - 1 && 'last', it.done && 'done', chatSel.has(id) && 'sel'].filter(Boolean).join(' ');
+      html += `<li class="${cls}" data-id="${id}"><div class="bubble">
+        ${it.link ? preview(it.link) : ''}<span class="text">${esc(it.t)}</span><span class="spacer"></span>
+        <button class="status" data-toggle="${id}" role="checkbox" aria-checked="${!!it.done}" aria-label="${esc(it.t)}">${it.done ? ICON.tick : '<span class="ring"></span>'}</button>
+      </div></li>`;
+    });
+    html += '</ul>';
+  });
+  html += '</div>' + composer;
+  // Static local fixture only; all interpolated text is escaped above.
+  el.innerHTML = html;
+  el.classList.toggle('has-sel', chatSel.size > 0);
+}
+
+function item(id) { const [g, i] = id.split('-').map(Number); return data[g].items[i]; }
+function renderAll() { renderChat(); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, input');
+  if (!t) {
+    const li = e.target.closest('.chat li');
+    if (li && chatSel.size) { chatSel.has(li.dataset.id) ? chatSel.delete(li.dataset.id) : chatSel.add(li.dataset.id); renderChat(); }
+    return;
+  }
+  if (t.dataset.toggle) { const it = item(t.dataset.toggle); it.done = !it.done; renderAll(); }
+  else if ('aClear' in t.dataset) { chatSel.clear(); renderChat(); }
+  else if ('filter' in t.dataset) { showDone = t.checked; renderAll(); }
+
+});
+/* Long-Press auf Blase -> Auswahl (Chat-Muster) */
+let pressTimer;
+document.addEventListener('pointerdown', e => {
+  const li = e.target.closest('.chat li'); if (!li || e.target.closest('.status')) return;
+  pressTimer = setTimeout(() => { chatSel.add(li.dataset.id); renderChat(); }, 450);
+});
+['pointerup', 'pointerleave', 'pointercancel', 'pointermove'].forEach(n => document.addEventListener(n, ev => { if (n !== 'pointermove' || Math.abs(ev.movementY) > 3) clearTimeout(pressTimer); }));
+document.addEventListener('contextmenu', e => { if (e.target.closest('.chat li')) e.preventDefault(); });
+
+/* Startzustand für Screenshots über URL-Parameter */
+const q = new URLSearchParams(location.search);
+if (q.get('sel')) chatSel.add(q.get('sel'));
+renderAll();
+</script>
+</body>
+</html>

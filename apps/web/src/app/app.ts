@@ -11,6 +11,7 @@ import {
   inject,
 } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
+import { AccentPicker } from './accent-picker';
 import { AgentTokenManager } from './agent-token-manager';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
@@ -51,6 +52,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     StreamList,
     NgTemplateOutlet,
     Snackbar,
+    AccentPicker,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',

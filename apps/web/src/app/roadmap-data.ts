@@ -264,6 +264,13 @@ export const roadmapSnapshot: Readonly<{
           issue: 184,
         },
         {
+          name: 'Blasen-Design & Akzentfarbe',
+          detail:
+            'Einträge als Blasen über die volle Breite, Überschriften als Chip; Akzentfarbe aus sechs Farben wählbar (Lila Standard, pro Gerät). Telefonabnahme durch Nils offen.',
+          status: 'evidence',
+          issue: 195,
+        },
+        {
           name: 'Bilder mit Captions',
           detail: 'Bildeinträge und Bildunterschrift.',
           status: 'planned',

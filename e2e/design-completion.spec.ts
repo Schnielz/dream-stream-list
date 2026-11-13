@@ -107,11 +107,19 @@ for (const width of [390, 1200]) {
       expect(size.width).toBeGreaterThanOrEqual(44);
       expect(size.height).toBeGreaterThanOrEqual(44);
     }
+    // #195: no separate box around the handle; it blends into its bubble.
     const handle = open.locator('.drag-handle');
-    await expect(handle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(handle).toHaveCSS(
+      'background-color',
+      await tokenColor(page, '--bubble-own'),
+    );
     await expect(handle.locator('svg')).toBeVisible();
     await expect(done.getByRole('checkbox')).toBeChecked();
     await expect(done).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(done.locator('.bubble')).toHaveCSS(
+      'background-color',
+      await tokenColor(page, '--bubble-done'),
+    );
     await expect(done.locator('.entry-text')).toHaveCSS(
       'color',
       await tokenColor(page, '--muted'),
@@ -128,9 +136,18 @@ for (const width of [390, 1200]) {
     await expect(
       done.getByRole('button', { name: 'Erledigt auswählen' }),
     ).toHaveAttribute('aria-pressed', 'true');
-    await expect(done).toHaveCSS(
+    // #195: selection is an accent frame around the bubble; the checked
+    // bubble keeps its pale colour, so both states stay distinct.
+    const doneBubble = done.locator('.bubble');
+    await expect(doneBubble).toHaveCSS('outline-style', 'solid');
+    await expect(doneBubble).toHaveCSS('outline-width', '2px');
+    await expect(doneBubble).toHaveCSS(
+      'outline-color',
+      await tokenColor(page, '--accent'),
+    );
+    await expect(doneBubble).toHaveCSS(
       'background-color',
-      await tokenColor(page, '--accent-soft'),
+      await tokenColor(page, '--bubble-done'),
     );
     const contrast = await done.locator('.entry-text').evaluate((text) => {
       const luminance = (color: string) => {
@@ -151,7 +168,7 @@ for (const width of [390, 1200]) {
       };
       const foreground = luminance(getComputedStyle(text).color);
       const background = luminance(
-        getComputedStyle(text.closest('li')!).backgroundColor,
+        getComputedStyle(text.closest('.bubble')!).backgroundColor,
       );
       return (
         (Math.max(foreground, background) + 0.05) /
@@ -159,15 +176,19 @@ for (const width of [390, 1200]) {
       );
     });
     expect(contrast).toBeGreaterThanOrEqual(4.5);
-    await expect(done).toHaveCSS(
+    await expect(doneBubble).toHaveCSS(
       'box-shadow',
-      `${await tokenColor(page, '--accent-line')} 0px 0px 0px 1px inset`,
+      `${await tokenColor(page, '--line')} 0px 0px 0px 1px inset`,
     );
     await expect(done.locator('.entry-text')).toHaveCSS(
       'text-decoration-line',
       'line-through',
     );
-    await expect(open).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(open.locator('.bubble')).toHaveCSS('outline-style', 'none');
+    await expect(open.locator('.bubble')).toHaveCSS(
+      'background-color',
+      await tokenColor(page, '--bubble-own'),
+    );
     await page.getByRole('button', { name: 'Auswahl beenden' }).click();
     await expect(done.getByRole('checkbox')).toBeChecked();
   });

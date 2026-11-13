@@ -1,0 +1,190 @@
+/*
+ * #195 row controls (⋮, handle) and heading chips; split from
+ * stream-editor-bubbles.css because of the component style budget.
+ */
+/* ⋮ and handle: hidden per row, shown on hover/focus (AC 8). */
+.row-tools {
+  display: flex;
+  /* The box itself never takes taps meant for the text beside a hidden ⋮. */
+  pointer-events: none;
+}
+.bubble > .row-tools {
+  /* Bottom row beside the check/toggle, in the reserved right padding: never
+     over the text or the link preview above it. */
+  position: absolute;
+  right: 44px;
+  bottom: 0;
+  z-index: 1;
+}
+.row-tools > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--muted);
+  pointer-events: auto;
+  transition: opacity 120ms ease;
+}
+.bubble .row-tools > button {
+  background: var(--bubble-bg);
+}
+.row-tools > button:hover:not(:disabled) {
+  background: var(--accent-soft-2);
+  color: var(--ink);
+}
+.row-tools > button,
+.row-tools > button:disabled {
+  opacity: 0;
+}
+@media (hover: hover) {
+  li:hover > .entry-line .row-tools > button,
+  li:focus-within > .entry-line .row-tools > button {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  /* Touch: long press selects; the hidden controls must not catch taps. */
+  .row-tools > button {
+    pointer-events: none;
+  }
+}
+.row-tools > button:focus-visible,
+.row-tools > .menu-trigger[aria-expanded='true'],
+ul.selecting .row-tools > .drag-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+.menu-trigger {
+  font-size: 24px;
+  cursor: pointer;
+}
+.drag-handle {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.drag-handle:disabled {
+  cursor: default;
+}
+.drag-handle:disabled svg {
+  opacity: 0.45;
+}
+.drag-handle svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-tools > button {
+    transition: none;
+  }
+}
+
+/*
+ * Headings: a centred chip „Titel · Datum“ on paper. Each side reserves only
+ * what is visible there: the select toggle left, ⋮ + handle (hover) or the
+ * handle alone (touch selection; the hidden ⋮ takes no taps) right.
+ */
+li.heading > .entry-line {
+  --left: 0px;
+  --right: 0px;
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    minmax(var(--left), 1fr) minmax(0, max-content)
+    minmax(var(--right), 1fr);
+  align-items: center;
+  min-height: 44px;
+}
+ul.selecting li.heading > .entry-line {
+  --left: 44px;
+  --right: 44px;
+}
+@media (hover: hover) {
+  li.heading > .entry-line,
+  ul.selecting li.heading > .entry-line {
+    --right: 88px;
+  }
+}
+li.heading .heading-content {
+  grid-row: 1;
+  grid-column: 2;
+}
+li.heading .row-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+li.heading .discard-waiting {
+  grid-row: 1;
+  grid-column: 3;
+  justify-self: end;
+}
+li.heading .select-toggle {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+.heading-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  box-shadow: 0 1px 1px oklch(20% 0.03 var(--accent-hue) / 0.06);
+}
+.heading-content .entry-text {
+  min-width: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 650;
+  line-height: 30px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.created-date {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.created-date::before {
+  content: '·' / '';
+  margin-right: 6px;
+}
+/* Narrow screens: the date moves below the title only when the title would
+   get less than 120 px beside it; otherwise the title shortens with „…“. */
+@media (max-width: 400px) {
+  .heading-content {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0;
+  }
+  .heading-content .entry-text {
+    flex: 1 1 120px;
+    max-width: max-content;
+  }
+}
+.heading-content .pending-tag {
+  margin-left: 0;
+}
+
+/* Inline editor below the bubble, full list width, on paper. */
+.stream-scroll form.inline-edit {
+  margin: 6px 0 0;
+  background: var(--paper);
+}
