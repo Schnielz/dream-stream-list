@@ -26,6 +26,7 @@ export default tseslint.config(
           'apps/web/tsconfig.spec.json',
           'packages/contracts/tsconfig.json',
           'packages/contracts/tsconfig.test.json',
+          'packages/mcp-server/tsconfig.test.json',
           'tsconfig.tools.json',
         ],
         tsconfigRootDir: import.meta.dirname,

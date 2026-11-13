@@ -34,18 +34,19 @@ npm ci
 npm run check
 ```
 
-`npm ci` installiert die drei Workspaces ausschließlich aus `package-lock.json`. Direkte Pakete sind exakt gepinnt; transitive Pakete und Integritäten stehen im Lockfile. Die optionalen Installskripte sind explizit verweigert (`allowScripts`). Keine globalen Installationen, Browserdownloads oder automatischen Deployschritte.
+`npm ci` installiert die vier Workspaces (`apps/api`, `apps/web`, `packages/contracts`, `packages/mcp-server`) ausschließlich aus `package-lock.json`. Direkte Pakete sind exakt gepinnt; transitive Pakete und Integritäten stehen im Lockfile. Die optionalen Installskripte sind explizit verweigert (`allowScripts`). Keine globalen Installationen, Browserdownloads oder automatischen Deployschritte.
 
 Der gezielte Override `@angular/build@22.2.4` → Vite **8.3.5** ersetzt dessen intern exakt gepinntes, auditbetroffenes Vite 8.3.0. Bei Angular-Build-Updates muss der Override neu geprüft werden. `npm audit --json` prüft den aktuellen Advisorystand, nicht die vollständige Anwendungssicherheit.
 
 | Rootkommando                              | Zweck                                                                                                 |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `npm run check`                           | Baseline, Regeln, Upstreamhashes, Format, Lint, Typen, Build und Tests; stoppt bei Fehler             |
-| `npm run test:unit`                       | Unit- und API-Tests                                                                                   |
+| `npm run test:unit`                       | Unit-, API- und MCP-Tests (baut vorher Contracts und MCP-Server)                                      |
 | `npm run test:web`                        | Angular-Komponententests mit Vitest/jsdom und `TestBed`                                               |
 | `npm run test:e2e`                        | Produktionsbuild und Browserprüfungen mit Playwright im lokalen Chromium                              |
 | `npm test`                                | Unit-, Angular- und Browsertests nacheinander                                                         |
 | `npm run build`                           | Contracts, API und Angular-Produktionsbuild                                                           |
+| `npm run build:mcp`                       | Contracts und MCP-Server für Agenten ([packages/mcp-server](packages/mcp-server/README.md))           |
 | `npm run typecheck`                       | Strict TypeScript einschließlich Tests/Tools und Angular-Templateprüfung                              |
 | `npm run lint`                            | Typinformiertes ESLint für TypeScript und Regeln für JavaScript-Konfigurationen                       |
 | `npm run format:check` / `npm run format` | Prettier prüfen / anwenden                                                                            |

@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       'apps/api/test/**/*.test.ts',
       'packages/contracts/test/**/*.test.ts',
+      'packages/mcp-server/test/**/*.test.ts',
     ],
     environment: 'node',
     clearMocks: true,

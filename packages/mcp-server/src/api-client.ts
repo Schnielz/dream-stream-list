@@ -1,0 +1,275 @@
+import type { Static, TSchema } from '@sinclair/typebox';
+import { Value } from '@sinclair/typebox/value';
+import {
+  agentStreamStateResponseSchema,
+  agentWhoamiResponseSchema,
+  apiErrorSchema,
+  onlineResultSchema,
+  searchResponseSchema,
+  streamEntriesResponseSchema,
+  streamsListResponseSchema,
+  type AgentStreamStateResponse,
+  type AgentWhoamiResponse,
+  type OnlineMutationRequest,
+  type OnlineResult,
+  type SearchResponse,
+  type StreamEntriesResponse,
+  type StreamsListResponse,
+} from '@dream-stream/contracts';
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+/**
+ * The three ways an agent request can end. `rejected` is a definite answer
+ * of the API (4xx, nothing was executed); `unclear` covers everything whose
+ * outcome cannot be derived from the response: network error, timeout, 5xx,
+ * 408, no JSON or a body that does not match the contract (ADR-18, ADR-28 §8).
+ * For mutation requests that includes a 4xx without a valid API error body
+ * (e.g. an HTML 413 from a proxy), except 401 and 429; reads report such a
+ * 4xx as `rejected`, since nothing can have been executed.
+ */
+export type ApiOutcome<T> =
+  | { readonly kind: 'ok'; readonly value: T }
+  | {
+      readonly kind: 'rejected';
+      readonly status: number;
+      readonly code: string | null;
+      readonly message: string | null;
+      readonly retryAfterSeconds: number | null;
+    }
+  | {
+      readonly kind: 'unclear';
+      readonly reason: 'network' | 'timeout' | 'server' | 'invalid-response';
+      readonly status: number | null;
+      /** Error code of the transport cause (e.g. a TLS code), never a message. */
+      readonly detail: string | null;
+    };
+
+export interface AgentApiOptions {
+  readonly origin: string;
+  readonly token: string;
+  readonly fetch?: FetchLike;
+  readonly timeoutMilliseconds?: number;
+}
+
+export const DEFAULT_TIMEOUT_MILLISECONDS = 15_000;
+const streamIdPattern = /^[A-Za-z0-9_-]{1,128}$/u;
+
+/** Client for `/v1/agent/*` only (ADR-28 §8); validates every 2xx body. */
+export class AgentApi {
+  readonly #origin: string;
+  readonly #token: string;
+  readonly #fetch: FetchLike;
+  readonly #timeout: number;
+
+  constructor(options: AgentApiOptions) {
+    this.#origin = options.origin;
+    this.#token = options.token;
+    this.#fetch = options.fetch ?? ((url, init) => fetch(url, init));
+    this.#timeout = options.timeoutMilliseconds ?? DEFAULT_TIMEOUT_MILLISECONDS;
+  }
+
+  whoami(): Promise<ApiOutcome<AgentWhoamiResponse>> {
+    return this.#get('/v1/agent/whoami', agentWhoamiResponseSchema);
+  }
+
+  streams(): Promise<ApiOutcome<StreamsListResponse>> {
+    return this.#get('/v1/agent/streams', streamsListResponseSchema);
+  }
+
+  entries(streamId: string): Promise<ApiOutcome<StreamEntriesResponse>> {
+    return this.#get(
+      `/v1/agent/streams/${streamPath(streamId)}/entries`,
+      streamEntriesResponseSchema,
+    );
+  }
+
+  state(streamId: string): Promise<ApiOutcome<AgentStreamStateResponse>> {
+    return this.#get(
+      `/v1/agent/streams/${streamPath(streamId)}/state`,
+      agentStreamStateResponseSchema,
+    );
+  }
+
+  search(query: string): Promise<ApiOutcome<SearchResponse>> {
+    return this.#get(
+      `/v1/agent/search?q=${encodeURIComponent(query)}`,
+      searchResponseSchema,
+    );
+  }
+
+  async mutate(
+    streamId: string,
+    request: OnlineMutationRequest,
+  ): Promise<ApiOutcome<OnlineResult>> {
+    return matchingOperation(
+      await this.#mutation(
+        `/v1/agent/streams/${streamPath(streamId)}/mutations`,
+        request,
+        onlineResultSchema,
+      ),
+      request.operationId,
+    );
+  }
+
+  async resolve(
+    streamId: string,
+    operationId: string,
+  ): Promise<ApiOutcome<OnlineResult>> {
+    return matchingOperation(
+      await this.#mutation(
+        `/v1/agent/streams/${streamPath(streamId)}/mutations/resolve`,
+        { operationId },
+        onlineResultSchema,
+      ),
+      operationId,
+    );
+  }
+
+  #get<T extends TSchema>(path: string, schema: T) {
+    return this.#send<T>(path, { method: 'GET' }, schema, false);
+  }
+
+  /** POST of a mutation or `resolve`: an unproven 4xx counts as unclear. */
+  #mutation<T extends TSchema>(path: string, body: unknown, schema: T) {
+    return this.#send<T>(
+      path,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      schema,
+      true,
+    );
+  }
+
+  async #send<T extends TSchema>(
+    path: string,
+    init: { method: string; headers?: Record<string, string>; body?: string },
+    schema: T,
+    mutation: boolean,
+  ): Promise<ApiOutcome<Static<T>>> {
+    let response: Response;
+    let text: string;
+    try {
+      response = await this.#fetch(`${this.#origin}${path}`, {
+        ...init,
+        headers: {
+          ...init.headers,
+          accept: 'application/json',
+          authorization: `Bearer ${this.#token}`,
+        },
+        cache: 'no-store',
+        // A redirect could carry the request elsewhere: treat as failure.
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.#timeout),
+      });
+      text = await response.text();
+    } catch (error: unknown) {
+      return {
+        kind: 'unclear',
+        reason: isTimeout(error) ? 'timeout' : 'network',
+        status: null,
+        detail: transportCode(error),
+      };
+    }
+    const status = response.status;
+    if (status >= 500 || status === 408)
+      return { kind: 'unclear', reason: 'server', status, detail: null };
+    const body = parseJson(text);
+    if (status >= 200 && status < 300) {
+      if (body.ok && Value.Check(schema, body.value))
+        return { kind: 'ok', value: body.value };
+      return {
+        kind: 'unclear',
+        reason: 'invalid-response',
+        status,
+        detail: null,
+      };
+    }
+    if (status >= 400) {
+      const error =
+        body.ok && Value.Check(apiErrorSchema, body.value)
+          ? body.value.error
+          : null;
+      // Without the API's error body the 4xx may come from something in
+      // between (proxy); whether the mutation ran is not proven (ADR-28 §8).
+      if (error === null && mutation && status !== 401 && status !== 429)
+        return {
+          kind: 'unclear',
+          reason: 'invalid-response',
+          status,
+          detail: null,
+        };
+      return {
+        kind: 'rejected',
+        status,
+        code: error?.code ?? null,
+        message: error?.message ?? null,
+        retryAfterSeconds: retryAfter(response.headers.get('retry-after')),
+      };
+    }
+    return {
+      kind: 'unclear',
+      reason: 'invalid-response',
+      status,
+      detail: null,
+    };
+  }
+}
+
+function streamPath(streamId: string): string {
+  // Tool schemas already enforce this; never build a path from anything else.
+  if (!streamIdPattern.test(streamId)) throw new Error('Invalid stream id.');
+  return streamId;
+}
+
+function matchingOperation(
+  outcome: ApiOutcome<OnlineResult>,
+  operationId: string,
+): ApiOutcome<OnlineResult> {
+  if (outcome.kind === 'ok' && outcome.value.operationId !== operationId)
+    return {
+      kind: 'unclear',
+      reason: 'invalid-response',
+      status: 200,
+      detail: null,
+    };
+  return outcome;
+}
+
+function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(text) as unknown };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function isTimeout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'TimeoutError' || error.name === 'AbortError')
+  );
+}
+
+/** Only an upper-case code such as `SELF_SIGNED_CERT_IN_CHAIN`, never a message. */
+function transportCode(error: unknown): string | null {
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  const code: unknown =
+    typeof cause === 'object' && cause !== null && 'code' in cause
+      ? cause.code
+      : undefined;
+  return typeof code === 'string' && /^[A-Z0-9_]{1,64}$/u.test(code)
+    ? code
+    : null;
+}
+
+function retryAfter(value: string | null): number | null {
+  if (value === null) return null;
+  if (/^\d{1,6}$/u.test(value.trim())) return Number(value.trim());
+  const date = Date.parse(value);
+  if (Number.isNaN(date)) return null;
+  return Math.max(0, Math.ceil((date - Date.now()) / 1_000));
+}

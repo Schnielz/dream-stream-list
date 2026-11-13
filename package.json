@@ -6,7 +6,8 @@
   "workspaces": [
     "apps/api",
     "apps/web",
-    "packages/contracts"
+    "packages/contracts",
+    "packages/mcp-server"
   ],
   "engines": {
     "node": "26.13.0",
@@ -17,18 +18,19 @@
     "build:contracts": "npm run build -w @dream-stream/contracts",
     "build:api": "npm run build:contracts && npm run build -w @dream-stream/api",
     "build:web": "npm run build:contracts && npm run build -w @dream-stream/web",
+    "build:mcp": "npm run build:contracts && npm run build -w @dream-stream/mcp-server",
     "build": "npm run build:api && npm run build:web",
-    "test:unit": "npm run build:contracts && vitest run",
+    "test:unit": "npm run build:mcp && vitest run",
     "test:web": "npm run build:contracts && npm run test -w @dream-stream/web",
     "test:e2e": "npm run build:web && playwright test",
     "test": "npm run test:unit && npm run test:web && npm run test:e2e",
-    "typecheck": "npm run build:contracts && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p packages/contracts/tsconfig.test.json && tsc --noEmit -p tsconfig.tools.json && npm run typecheck -w @dream-stream/web",
+    "typecheck": "npm run build:contracts && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p packages/contracts/tsconfig.test.json && tsc --noEmit -p packages/mcp-server/tsconfig.test.json && tsc --noEmit -p tsconfig.tools.json && npm run typecheck -w @dream-stream/web",
     "lint": "npm run build:contracts && eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:agent-assets": "python3 scripts/validate-agent-assets.py",
     "check:baseline": "python3 scripts/check-baseline.py && python3 scripts/test-agent-rules.py && npm run check:agent-assets && npm run check:roadmap",
-    "check": "npm run check:baseline && python3 -m unittest discover -s scripts -p test_backup_snapshot.py && npm run check:upstream && npm run format:check && npm run lint && npm run typecheck && npm run build && npm test",
+    "check": "npm run check:baseline && python3 -m unittest discover -s scripts -p test_backup_snapshot.py && npm run check:upstream && npm run format:check && npm run lint && npm run typecheck && npm run build && npm run build:mcp && npm test",
     "check:roadmap": "node scripts/generate-roadmap.mjs --check",
     "check:upstream": "sha256sum --check .agents/upstream/angular-skills/SHA256SUMS",
     "test:e2e:real": "sh e2e-real/run.sh"

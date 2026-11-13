@@ -1,0 +1,24 @@
+{
+  "name": "@dream-stream/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP-Server für Dream-Stream-Agenten-Tokens (ADR-28 §8), stdio.",
+  "type": "module",
+  "engines": {
+    "node": "26.13.0"
+  },
+  "bin": {
+    "dream-stream-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dream-stream/contracts": "0.0.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@sinclair/typebox": "0.34.52"
+  }
+}
