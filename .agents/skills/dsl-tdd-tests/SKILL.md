@@ -21,7 +21,7 @@ Use for code behavior or documentation/agent-rule validation. Never use empty su
 
 Do not invent RED/GREEN or device/CI results. A suite-load failure is not a behavioral assertion. Do not remove assertions or use empty-suite bypasses. Real SQLite/browser/device requirements are not satisfied by mocks. No secrets or real entry texts in fixtures.
 
-Playwright: `press()` returns before Angular renders, and `focus()` on a still disabled element fails silently. Before keyboard steps, wait for the target state (`toBeEnabled()`) and assert `toBeFocused()`; no retries or longer timeouts as a fix. The `webServer` serves `apps/web/dist` without building, so run `npm run build:web` before targeted `npx playwright test`. Deep worktree paths or a full `/tmp` need a short `TMPDIR` on the main disk.
+Playwright: `press()` returns before Angular renders, and `focus()` on a still disabled element fails silently. Before keyboard steps, wait for the target state (`toBeEnabled()`) and assert `toBeFocused()`; no retries or longer timeouts as a fix. The `webServer` serves `apps/web/dist` without building, so run `npm run build:web` before targeted `npx playwright test`. Deep worktree paths or a full `/tmp` need a short `TMPDIR` on the main disk. If port 4174 is taken (another worktree's server), run `npm run test:e2e:real` with `DREAM_STREAM_E2E_PORT=<free port>` instead of stopping foreign processes.
 
 ## Verification
 

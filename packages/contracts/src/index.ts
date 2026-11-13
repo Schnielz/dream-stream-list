@@ -801,6 +801,228 @@ export function isSearchResponse(value: unknown): value is SearchResponse {
   return Value.Check(searchResponseSchema, value);
 }
 
+/**
+ * ADR-28: agent token rights. Freely combinable (at least one). Creation is
+ * restricted to `AGENT_TOKEN_CREATABLE_SCOPES` until the write phase.
+ */
+export const AGENT_TOKEN_SCOPES = [
+  'read',
+  'create',
+  'check',
+  'edit',
+  'delete',
+] as const;
+export type AgentTokenScope = (typeof AGENT_TOKEN_SCOPES)[number];
+/** Phase 1 (ADR-28 „Einführung in Phasen“): only `read` can be created. */
+export const AGENT_TOKEN_CREATABLE_SCOPES: readonly AgentTokenScope[] = [
+  'read',
+];
+/** Reserved until its own decision; creation answers 400 (ADR-28 §3). */
+export const AGENT_TOKEN_RESERVED_SCOPE = 'streams:manage';
+export const AGENT_TOKEN_LIMITS = {
+  /** Active = neither revoked nor expired, per account (ADR-28 §6). */
+  maxActive: 10,
+  /** Upper bound of an explicit stream selection per token. */
+  maxStreams: 100,
+  /** `dsl_at_` + base64url of 32 random bytes = 50 characters. */
+  plaintextPattern: '^dsl_at_[A-Za-z0-9_-]{43}$',
+  /** Requests per token and minute, of which mutations (ADR-28 §7). */
+  requestsPerMinute: 120,
+  mutationsPerMinute: 30,
+} as const;
+
+const agentTokenScopeSchema = Type.Union(
+  AGENT_TOKEN_SCOPES.map((scope) => Type.Literal(scope)),
+);
+/** UTC instant as produced by `Date.prototype.toISOString` (string order = time order). */
+const isoInstantSchema = Type.String({
+  minLength: 20,
+  maxLength: 24,
+  pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$',
+});
+const agentTokenIdSchema = Type.String({
+  minLength: 5,
+  maxLength: 64,
+  pattern: '^tok_[A-Za-z0-9_-]+$',
+});
+export const agentTokenPlaintextSchema = Type.String({
+  minLength: 50,
+  maxLength: 50,
+  pattern: AGENT_TOKEN_LIMITS.plaintextPattern,
+});
+/**
+ * Names follow the stream name rules (ADR-20): 1–80 UTF-16 characters, one
+ * line, no surrounding whitespace, stored exactly.
+ */
+export const agentTokenNameSchema = streamNameSchema;
+/**
+ * Management view of a token. Never contains the token, its hash or any part
+ * of it. `streamIds: null` = all streams of the account, including future
+ * ones. Revoked tokens are not listed.
+ */
+export const agentTokenSummarySchema = Type.Object(
+  {
+    tokenId: agentTokenIdSchema,
+    name: agentTokenNameSchema,
+    scopes: Type.Array(agentTokenScopeSchema, {
+      minItems: 1,
+      maxItems: AGENT_TOKEN_SCOPES.length,
+      uniqueItems: true,
+    }),
+    streamIds: Type.Union([
+      Type.Null(),
+      Type.Array(identifierSchema, {
+        minItems: 1,
+        maxItems: AGENT_TOKEN_LIMITS.maxStreams,
+        uniqueItems: true,
+      }),
+    ]),
+    createdAt: isoInstantSchema,
+    expiresAt: Type.Union([Type.Null(), isoInstantSchema]),
+    /** Minute precision, written at most once per minute. */
+    lastUsedAt: Type.Union([Type.Null(), isoInstantSchema]),
+  },
+  { additionalProperties: false },
+);
+export type AgentTokenSummary = Static<typeof agentTokenSummarySchema>;
+export const agentTokenListResponseSchema = withMetadata(
+  'agent-token-list-response',
+  Type.Object(
+    {
+      agentTokens: Type.Array(agentTokenSummarySchema),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type AgentTokenListResponse = Static<
+  typeof agentTokenListResponseSchema
+>;
+/**
+ * Creating a token requires the account password again (ADR-28 §6). The
+ * wire accepts the reserved scope only so the server can reject it with a
+ * clear 400; scopes outside `AGENT_TOKEN_CREATABLE_SCOPES` are rejected too.
+ */
+export const agentTokenCreateRequestSchema = withMetadata(
+  'agent-token-create-request',
+  Type.Object(
+    {
+      name: agentTokenNameSchema,
+      scopes: Type.Array(
+        Type.Union([
+          agentTokenScopeSchema,
+          Type.Literal(AGENT_TOKEN_RESERVED_SCOPE),
+        ]),
+        {
+          minItems: 1,
+          maxItems: AGENT_TOKEN_SCOPES.length + 1,
+          uniqueItems: true,
+        },
+      ),
+      /** `null` = all streams, including streams created later. */
+      streamIds: Type.Union([
+        Type.Null(),
+        Type.Array(identifierSchema, {
+          minItems: 1,
+          maxItems: AGENT_TOKEN_LIMITS.maxStreams,
+          uniqueItems: true,
+        }),
+      ]),
+      /** `null` = no expiry; otherwise a future instant. */
+      expiresAt: Type.Union([Type.Null(), isoInstantSchema]),
+      password: passwordSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type AgentTokenCreateRequest = Static<
+  typeof agentTokenCreateRequestSchema
+>;
+/** The only response that ever contains the plaintext token. */
+export const agentTokenCreateResponseSchema = withMetadata(
+  'agent-token-create-response',
+  Type.Object(
+    {
+      agentToken: agentTokenSummarySchema,
+      token: agentTokenPlaintextSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type AgentTokenCreateResponse = Static<
+  typeof agentTokenCreateResponseSchema
+>;
+export const agentTokenRevokeRequestSchema = withMetadata(
+  'agent-token-revoke-request',
+  Type.Object({ tokenId: agentTokenIdSchema }, { additionalProperties: false }),
+);
+export const agentTokenRevokeResponseSchema = withMetadata(
+  'agent-token-revoke-response',
+  Type.Object(
+    { revoked: Type.Literal(true), tokenId: agentTokenIdSchema },
+    { additionalProperties: false },
+  ),
+);
+export type AgentTokenRevokeResponse = Static<
+  typeof agentTokenRevokeResponseSchema
+>;
+export const agentTokenRevokeAllResponseSchema = withMetadata(
+  'agent-token-revoke-all-response',
+  Type.Object(
+    { revokedCount: Type.Integer({ minimum: 0 }) },
+    { additionalProperties: false },
+  ),
+);
+export type AgentTokenRevokeAllResponse = Static<
+  typeof agentTokenRevokeAllResponseSchema
+>;
+export function isAgentTokenListResponse(
+  value: unknown,
+): value is AgentTokenListResponse {
+  return Value.Check(agentTokenListResponseSchema, value);
+}
+export function isAgentTokenCreateResponse(
+  value: unknown,
+): value is AgentTokenCreateResponse {
+  return Value.Check(agentTokenCreateResponseSchema, value);
+}
+export function isAgentTokenRevokeResponse(
+  value: unknown,
+): value is AgentTokenRevokeResponse {
+  return Value.Check(agentTokenRevokeResponseSchema, value);
+}
+export function isAgentTokenRevokeAllResponse(
+  value: unknown,
+): value is AgentTokenRevokeAllResponse {
+  return Value.Check(agentTokenRevokeAllResponseSchema, value);
+}
+/**
+ * `GET /v1/agent/whoami`: the calling token's identity and rights, never the
+ * token or its hash. `streamIds: null` = all streams. Otherwise only the
+ * selected streams the agent can still read, filtered like
+ * `GET /v1/agent/streams` (deleted streams and lost memberships are omitted);
+ * the list may therefore be empty.
+ */
+export const agentWhoamiResponseSchema = withMetadata(
+  'agent-whoami-response',
+  Type.Object(
+    {
+      tokenId: agentTokenIdSchema,
+      name: agentTokenNameSchema,
+      scopes: agentTokenSummarySchema.properties.scopes,
+      streamIds: Type.Union([
+        Type.Null(),
+        Type.Array(identifierSchema, {
+          maxItems: AGENT_TOKEN_LIMITS.maxStreams,
+          uniqueItems: true,
+        }),
+      ]),
+      expiresAt: Type.Union([Type.Null(), isoInstantSchema]),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type AgentWhoamiResponse = Static<typeof agentWhoamiResponseSchema>;
+
 export type RouteId =
   | 'health'
   | 'auth.register'
@@ -817,6 +1039,14 @@ export type RouteId =
   | 'streams.resolve'
   | 'links.preview'
   | 'search.entries'
+  | 'agentTokens.list'
+  | 'agentTokens.create'
+  | 'agentTokens.revoke'
+  | 'agentTokens.revokeAll'
+  | 'agent.whoami'
+  | 'agent.streams'
+  | 'agent.entries'
+  | 'agent.search'
   | 'sync.push'
   | 'sync.pull';
 
@@ -1026,6 +1256,87 @@ export const routeContracts = [
     errorResponseSchema: apiErrorSchema,
   },
   {
+    id: 'agentTokens.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/account/agent-tokens',
+    requestSchema: withMetadata('agent-token-list-request', emptyObjectSchema),
+    responseSchema: agentTokenListResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agentTokens.create',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/account/agent-tokens',
+    requestSchema: agentTokenCreateRequestSchema,
+    responseSchema: agentTokenCreateResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agentTokens.revoke',
+    implementationStatus: 'implemented',
+    method: 'DELETE',
+    path: '/v1/account/agent-tokens/:tokenId',
+    requestSchema: agentTokenRevokeRequestSchema,
+    responseSchema: agentTokenRevokeResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agentTokens.revokeAll',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/account/agent-tokens/revoke-all',
+    requestSchema: withMetadata(
+      'agent-token-revoke-all-request',
+      emptyObjectSchema,
+    ),
+    responseSchema: agentTokenRevokeAllResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agent.whoami',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/whoami',
+    requestSchema: withMetadata('agent-whoami-request', emptyObjectSchema),
+    responseSchema: agentWhoamiResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agent.streams',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/streams',
+    requestSchema: withMetadata('agent-streams-request', emptyObjectSchema),
+    responseSchema: streamsListResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agent.entries',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/streams/:streamId/entries',
+    requestSchema: withMetadata(
+      'agent-entries-request',
+      Type.Object(
+        { streamId: identifierSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: streamEntriesResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'agent.search',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/search',
+    requestSchema: searchRequestSchema,
+    responseSchema: searchResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
     id: 'sync.push',
     implementationStatus: 'contract-only',
     method: 'POST',
@@ -1050,6 +1361,16 @@ export type ContractExample = {
   readonly invalidRequest: unknown;
   readonly validResponse: unknown;
 };
+
+const exampleAgentToken = {
+  tokenId: 'tok_example',
+  name: 'Hermann',
+  scopes: ['read'],
+  streamIds: ['stream-1'],
+  createdAt: '2030-01-01T00:00:00.000Z',
+  expiresAt: '2030-07-01T00:00:00.000Z',
+  lastUsedAt: '2030-01-02T08:15:00.000Z',
+} as const satisfies AgentTokenSummary;
 
 /**
  * Executable examples are intentionally synthetic. They document validation
@@ -1231,6 +1552,85 @@ export const contractExamples = {
       ],
       truncated: false,
     },
+  },
+  'agentTokens.list': {
+    validRequest: {},
+    invalidRequest: { includeRevoked: true },
+    validResponse: { agentTokens: [exampleAgentToken] },
+  },
+  'agentTokens.create': {
+    validRequest: {
+      name: 'Hermann',
+      scopes: ['read'],
+      streamIds: ['stream-1'],
+      expiresAt: '2030-07-01T00:00:00.000Z',
+      password: ' ',
+    },
+    invalidRequest: {
+      name: 'Hermann',
+      scopes: [],
+      streamIds: null,
+      expiresAt: null,
+      password: ' ',
+    },
+    validResponse: {
+      agentToken: exampleAgentToken,
+      // Synthetic, never a real token (ADR-28 §7: no tokens in fixtures).
+      token: `dsl_at_${'x'.repeat(43)}`,
+    },
+  },
+  'agentTokens.revoke': {
+    validRequest: { tokenId: 'tok_example' },
+    invalidRequest: { tokenId: 'not-a-token-id' },
+    validResponse: { revoked: true, tokenId: 'tok_example' },
+  },
+  'agentTokens.revokeAll': {
+    validRequest: {},
+    invalidRequest: { password: ' ' },
+    validResponse: { revokedCount: 2 },
+  },
+  'agent.whoami': {
+    validRequest: {},
+    invalidRequest: { tokenId: 'tok_example' },
+    validResponse: {
+      tokenId: 'tok_example',
+      name: 'Hermann',
+      scopes: ['read'],
+      streamIds: null,
+      expiresAt: null,
+    },
+  },
+  'agent.streams': {
+    validRequest: {},
+    invalidRequest: { all: true },
+    validResponse: {
+      streams: [
+        {
+          streamId: 'stream-1',
+          name: 'Einkauf',
+          createdAt: '2030-01-01T00:00:00Z',
+          role: 'owner',
+          revision: '0',
+          orderRevision: '0',
+        },
+      ],
+    },
+  },
+  'agent.entries': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: '../stream-1' },
+    validResponse: {
+      precondition: 'version-1',
+      revision: '0',
+      orderRevision: '0',
+      order: [],
+      entries: [],
+    },
+  },
+  'agent.search': {
+    validRequest: { q: 'Milch' },
+    invalidRequest: { q: '' },
+    validResponse: { hits: [], truncated: false },
   },
   'sync.push': {
     validRequest: {

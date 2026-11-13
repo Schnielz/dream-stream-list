@@ -12,17 +12,25 @@
 
 ## Routenkatalog
 
-| ID                    | Methode / Pfad                                           | Status                                         |
-| --------------------- | -------------------------------------------------------- | ---------------------------------------------- |
-| `health`              | `GET /health`                                            | implementiert: nur Bootstrap-Status            |
-| `auth.register`       | `POST /v1/auth/register`                                 | implementiert: Konto-/Standardstream-Bootstrap |
-| `auth.login`          | `POST /v1/auth/login`                                    | implementiert: opaque Cookie-Sitzung           |
-| `auth.logout`         | `POST /v1/auth/logout`                                   | implementiert: aktuelle Sitzung widerrufen     |
-| `auth.password-reset` | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze                  |
-| `streams.list`        | `GET /v1/streams`                                        | contract-only                                  |
-| `search.entries`      | `GET /v1/search?q=`                                      | implementiert: Inhaltssuche, ADR-27            |
-| `sync.push`           | `POST /v1/sync/push`                                     | contract-only                                  |
-| `sync.pull`           | `POST /v1/sync/pull`                                     | contract-only                                  |
+| ID                      | Methode / Pfad                                           | Status                                         |
+| ----------------------- | -------------------------------------------------------- | ---------------------------------------------- |
+| `health`                | `GET /health`                                            | implementiert: nur Bootstrap-Status            |
+| `auth.register`         | `POST /v1/auth/register`                                 | implementiert: Konto-/Standardstream-Bootstrap |
+| `auth.login`            | `POST /v1/auth/login`                                    | implementiert: opaque Cookie-Sitzung           |
+| `auth.logout`           | `POST /v1/auth/logout`                                   | implementiert: aktuelle Sitzung widerrufen     |
+| `auth.password-reset`   | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze                  |
+| `streams.list`          | `GET /v1/streams`                                        | contract-only                                  |
+| `search.entries`        | `GET /v1/search?q=`                                      | implementiert: Inhaltssuche, ADR-27            |
+| `agentTokens.list`      | `GET /v1/account/agent-tokens`                           | implementiert: Cookie-Sitzung, ADR-28          |
+| `agentTokens.create`    | `POST /v1/account/agent-tokens`                          | implementiert: Passwort, CSRF/Origin, ADR-28   |
+| `agentTokens.revoke`    | `DELETE /v1/account/agent-tokens/:tokenId`               | implementiert: idempotent, ADR-28              |
+| `agentTokens.revokeAll` | `POST /v1/account/agent-tokens/revoke-all`               | implementiert: „Alle Tokens widerrufen“        |
+| `agent.whoami`          | `GET /v1/agent/whoami`                                   | implementiert: Bearer, ADR-28                  |
+| `agent.streams`         | `GET /v1/agent/streams`                                  | implementiert: Bearer, erlaubte Streams        |
+| `agent.entries`         | `GET /v1/agent/streams/:streamId/entries`                | implementiert: Bearer, Recht `read`            |
+| `agent.search`          | `GET /v1/agent/search?q=`                                | implementiert: Bearer, Recht `read`            |
+| `sync.push`             | `POST /v1/sync/push`                                     | contract-only                                  |
+| `sync.pull`             | `POST /v1/sync/pull`                                     | contract-only                                  |
 
 Jeder Eintrag hat Request-, Erfolgs- und gemeinsamen Fehlervertrag. Ein Schema registriert keine Route und ersetzt keine Autorisierungs-, Mutations- oder Persistenzimplementierung.
 
@@ -69,6 +77,19 @@ Ein `item` hat nicht-leeren, nicht nur aus Leerraum bestehenden Text bis 2.000 Z
   "content": { "text": "replacement" }
 }
 ```
+
+### Agenten-Tokens (ADR-28, Phase 1)
+
+Normative Schemata: `agentTokenCreateRequestSchema`, `agentTokenSummarySchema`, `agentTokenListResponseSchema`, `agentTokenCreateResponseSchema`, `agentTokenRevokeResponseSchema`, `agentTokenRevokeAllResponseSchema`, `agentWhoamiResponseSchema` sowie `AGENT_TOKEN_SCOPES`, `AGENT_TOKEN_CREATABLE_SCOPES`, `AGENT_TOKEN_RESERVED_SCOPE` und `AGENT_TOKEN_LIMITS`. Die `/v1/agent/`-Routen verwenden dieselben Antwortschemata wie die App (`streamsListResponseSchema`, `streamEntriesResponseSchema`, `searchResponseSchema`); es gibt keine DTO-Kopien.
+
+- **Verwaltung** (`/v1/account/agent-tokens`): nur Cookie-Sitzung; schreibende Routen verlangen zusätzlich exakten `Origin` und CSRF-Header. Anlegen: `{ name, scopes, streamIds, expiresAt, password }`. `name` folgt den Streamnamensregeln (1–80 UTF-16-Zeichen, einzeilig, ohne Rand-Leerraum). `scopes` sind frei kombinierbar (mindestens eines, ohne Duplikate); in Phase 1 ist nur `read` anlegbar, andere Rechte ergeben `400 INVALID_REQUEST` mit „Scope not available yet: <recht>“, das reservierte `streams:manage` „Scope is reserved: streams:manage“. `streamIds: null` gilt für alle Streams einschließlich künftiger, sonst 1–100 eigene, nicht gelöschte Streams (fremde/gelöschte: `403`). `expiresAt: null` oder ein künftiger UTC-Zeitpunkt (`…Z`, sonst `400`). Das Passwort wird erneut geprüft (falsch: `403 FORBIDDEN` „Password confirmation failed.“) und teilt sich die Login-Begrenzung desselben Kontos (`429`). Höchstens 10 aktive (nicht widerrufene, nicht abgelaufene) Tokens, sonst `409 CONFLICT`.
+- **Klartext** `dsl_at_` + 43 Zeichen base64url erscheint ausschließlich einmal in der `201`-Antwort (`token`); Liste, `whoami` und Fehler enthalten weder Token noch Hash noch Teile davon. Gespeichert wird nur SHA-256 (base64url).
+- **Widerruf**: `DELETE …/:tokenId` ist idempotent (`200 { revoked: true, tokenId }`), fremde oder unbekannte IDs `403`; `POST …/revoke-all` liefert `{ revokedCount }`, ebenfalls idempotent. Die Liste zeigt keine widerrufenen Tokens.
+- **Bearer** (`/v1/agent/`, mit Schrägstrich): genau ein Header `Authorization: Bearer dsl_at_<43>`. Fehlend, falsch geformt, unbekannt, abgelaufen (`expires_at <= jetzt`), widerrufen oder nach `auth_generation`-Wechsel: einheitlich `401 UNAUTHENTICATED` „Authentication is required.“ mit `WWW-Authenticate: Bearer`. Fehlendes Recht `403` „Scope required: read“; nicht freigegebener, fremder oder gelöschter Stream `403` „Stream access is not permitted.“ Liste, Einträge und Suche filtern identisch. `whoami` liefert `{ tokenId, name, scopes, streamIds, expiresAt }` (`streamIds: null` = alle Streams; sonst nur die ausgewählten Streams, die der Agent noch lesen darf – gelöschte Streams und verlorene Mitgliedschaften fallen wie in der Streamliste weg, die Liste kann daher leer sein). `last_used_at` wird höchstens einmal pro Minute geschrieben; liegt der gelesene Wert schon in der aktuellen Minute, öffnet ein Lesezugriff keine Schreibtransaktion.
+- **Trennung**: Unter `/v1/agent/` führen Sitzungs- oder CSRF-Cookie und jeder `Origin`-Header zu `400 INVALID_REQUEST`; außerhalb führt jeder `Authorization`-Header zu `400` (auch `/v1/account/agent-tokens`). Die globale Origin-Prüfung gilt weiter für alle Nicht-Agentenpfade.
+- **Begrenzung**: 120 Anfragen je Token und Minute (davon künftig höchstens 30 Mutationen), gezählt erst nach erfolgreicher Tokenprüfung; Überschreitung `429 RATE_LIMITED` mit `Retry-After` (Sekunden). Fehlversuche werden nicht begrenzt und verbrauchen kein Kontingent.
+- `last_used_at` wird minutengenau höchstens einmal pro Minute nach der fertigen Leseabfrage geschrieben (best effort, ohne Warten auf die Schreibsperre); scheitert das, bleibt die Leseantwort unberührt.
+- Phase 2 (`…/state`, Mutationen, `resolve`) ist noch nicht im Routenkatalog; Schema 4 enthält bereits `online_results.actor_key`/`token_id` und die Audit-Spalten.
 
 ## Sync-Umschlag und Befehle
 
@@ -138,4 +159,4 @@ Definierte Codes: `INVALID_REQUEST`, `UNAUTHENTICATED`, `FORBIDDEN`, `PROTOCOL_G
 
 - `docs/SPECIFICATION.md`: AUTH-02/03, TXT-01/02/03, CON-01 bis CON-05, AC-22, AC-33, AC-34.
 - `docs/SYNC-PROTOCOL.md`: Invarianten, §§3–5 und §§10–11.
-- `docs/adr/ADR-04-separate-sync-commands.md` bis `ADR-08-held-delete-explicit-undo.md`, `ADR-12-cookie-auth-security.md`, `ADR-14-manual-backup-restore-epoch.md`, `ADR-16-json-schema-contract-dialect.md`.
+- `docs/adr/ADR-04-separate-sync-commands.md` bis `ADR-08-held-delete-explicit-undo.md`, `ADR-12-cookie-auth-security.md`, `ADR-14-manual-backup-restore-epoch.md`, `ADR-16-json-schema-contract-dialect.md`, `ADR-28-agent-tokens-mcp.md`.

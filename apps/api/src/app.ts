@@ -1,6 +1,6 @@
 import cookie from '@fastify/cookie';
 import { OnlineAccessError, OnlineConflict } from './storage/online.js';
-import Fastify, { type FastifyError } from 'fastify';
+import Fastify, { type FastifyError, type FastifyRequest } from 'fastify';
 import {
   apiErrorSchema,
   createHealthResponse,
@@ -45,6 +45,18 @@ import {
   normalizeApplicationOrigin,
 } from './auth/security.js';
 import { StandardStreamProtectedError, type Storage } from './storage/index.js';
+import { AgentTokenLimitReachedError } from './storage/agent-tokens.js';
+import {
+  AgentRateLimitedError,
+  AgentRequestLimiter,
+  AgentUnauthenticatedError,
+  InvalidRequestError,
+  isAgentPath,
+} from './auth/agent-token.js';
+import {
+  registerAgentReadRoutes,
+  registerAgentTokenRoutes,
+} from './agent-routes.js';
 import {
   PreviewUnavailable,
   type LinkPreviewBackend,
@@ -117,9 +129,41 @@ export function buildApp(options: BuildAppOptions) {
 
   void app.register(cookie);
 
+  // ADR-28 §2: bearer tokens only below /v1/agent/, cookies and Origin never
+  // there, and no Authorization header anywhere else. The matched route
+  // pattern decides; unmatched requests fall back to the raw path.
+  const agentRequest = (request: FastifyRequest) =>
+    isAgentPath(request.routeOptions.url ?? request.url);
+  app.addHook('onRequest', async (request, reply) => {
+    if (agentRequest(request)) {
+      if (
+        carriesAppCookie(request.headers.cookie) ||
+        request.headers.origin !== undefined
+      )
+        return reply.code(400).send({
+          error: {
+            code: 'INVALID_REQUEST',
+            message: 'Agent routes accept neither cookies nor Origin.',
+          },
+        });
+    } else if (request.headers.authorization !== undefined) {
+      return reply.code(400).send({
+        error: {
+          code: 'INVALID_REQUEST',
+          message: 'Authorization is only accepted on agent routes.',
+        },
+      });
+    }
+  });
+
   app.addHook('preHandler', (request, _reply, done) => {
     try {
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
+      // Agent routes replace the Origin check by the bearer requirement.
+      if (
+        request.method !== 'GET' &&
+        request.method !== 'HEAD' &&
+        !agentRequest(request)
+      ) {
         assertPermittedRequestOrigin(request, applicationOrigin);
       }
       done();
@@ -129,6 +173,24 @@ export function buildApp(options: BuildAppOptions) {
   });
 
   app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof AgentUnauthenticatedError)
+      return reply
+        .code(401)
+        .header('WWW-Authenticate', 'Bearer')
+        .send({ error: { code: 'UNAUTHENTICATED', message: error.message } });
+    if (error instanceof AgentRateLimitedError)
+      return reply
+        .code(429)
+        .header('Retry-After', String(error.retryAfterSeconds))
+        .send({ error: { code: 'RATE_LIMITED', message: error.message } });
+    if (error instanceof InvalidRequestError)
+      return reply
+        .code(400)
+        .send({ error: { code: 'INVALID_REQUEST', message: error.message } });
+    if (error instanceof AgentTokenLimitReachedError)
+      return reply
+        .code(409)
+        .send({ error: { code: 'CONFLICT', message: error.message } });
     if (error instanceof OnlineConflict)
       return reply.code(409).send({
         error: {
@@ -624,6 +686,15 @@ export function buildApp(options: BuildAppOptions) {
     },
   );
 
+  const agentRouteDependencies = {
+    storage: options.storage,
+    clock: sessionClock,
+    loginAttemptLimiter,
+    agentLimiter: new AgentRequestLimiter({ clock: sessionClock }),
+  };
+  registerAgentTokenRoutes(app, agentRouteDependencies);
+  registerAgentReadRoutes(app, agentRouteDependencies);
+
   app.addHook('onClose', () => options.storage.close());
 
   return app;
@@ -657,6 +728,18 @@ function csrfCookieOptions(expiresAt?: string) {
           maxAge: SESSION_TTL_SECONDS,
         }),
   };
+}
+
+/**
+ * Session or CSRF cookie of the app (ADR-28 §2: never on agent routes). Names
+ * are trimmed like the cookie parser does, so ` name =value` counts too.
+ */
+function carriesAppCookie(header: string | undefined): boolean {
+  if (!header) return false;
+  return header
+    .split(';')
+    .map((part) => part.split('=')[0]!.trim())
+    .some((name) => name === SESSION_COOKIE_NAME || name === CSRF_COOKIE_NAME);
 }
 
 function isRequestBodyTooLargeError(error: unknown): error is FastifyError {

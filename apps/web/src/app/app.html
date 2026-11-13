@@ -105,6 +105,13 @@
           <button
             type="button"
             [disabled]="session.busy()"
+            (click)="openAgentTokens(); profileOpen = false"
+          >
+            Agenten-Tokens
+          </button>
+          <button
+            type="button"
+            [disabled]="session.busy()"
             (click)="logout(); profileOpen = false"
           >
             Abmelden
@@ -140,6 +147,9 @@
     }
   </section>
   <app-stream-manager #streamManager />
+  @defer (when agentTokensRequests() > 0) {
+  <app-agent-token-manager [openRequest]="agentTokensRequests()" />
+  }
   <dialog #roadmapDialog class="roadmap-dialog" aria-labelledby="roadmap-title">
     <button
       class="roadmap-close"

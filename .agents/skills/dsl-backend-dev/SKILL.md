@@ -20,7 +20,7 @@ description: Backend- und SQLite-Änderungen invariantenfest umsetzen.
 
 ## Pitfalls
 
-Vorab-Autorisierung allein schützt nicht gegen konkurrierenden Sitzungs-/Rechtewechsel. Stale-Write-Schutz muss auch nach Restore gelten. Kein neues ORM, Runtime-/Paketupdate oder Hostzugriff als beiläufige Vereinfachung.
+Vorab-Autorisierung allein schützt nicht gegen konkurrierenden Sitzungs-/Rechtewechsel. Stale-Write-Schutz muss auch nach Restore gelten. Kein neues ORM, Runtime-/Paketupdate oder Hostzugriff als beiläufige Vereinfachung. Jede neue Migration auch in `scripts/backup_snapshot.py` (Versionsliste, Migrationsnamen) und dessen Test eintragen, sonst lehnt das nächtliche Backup das neue Schema ab. SQLite wertet `CHECK` mit Ergebnis `NULL` als erfüllt: Nullbare Spalten in Bedingungen ausdrücklich mit `IS NOT NULL` absichern. Best-effort-Schreibzugriffe neben Lesepfaden (z. B. „zuletzt benutzt“) mit `busy_timeout = 0` ausführen und Fehler verwerfen; better-sqlite3 wartet sonst bis zu 5 s auf die Schreibsperre.
 
 ## Verifikation
 

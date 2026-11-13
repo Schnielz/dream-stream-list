@@ -1,0 +1,285 @@
+<dialog #dialog aria-labelledby="agent-tokens-title" (close)="close()">
+  <div class="manager-header">
+    <h2 id="agent-tokens-title">Agenten-Tokens</h2>
+    <button
+      type="button"
+      class="close"
+      aria-label="Schließen"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </div>
+  <div class="manager-body">
+    <p class="hint">
+      Ein Token erlaubt einem Agenten (z. B. Hermes) den Zugriff auf deine
+      Streams, ohne Passwort. Lege für jeden Agenten einen eigenen Token an.
+    </p>
+
+    @if (created(); as fresh) {
+    <section class="created" aria-labelledby="created-title">
+      <h3 id="created-title" tabindex="-1" data-focus="created">
+        Token für „{{ fresh.name }}“
+      </h3>
+      <p class="warning">
+        Dieser Token wird nur jetzt angezeigt und lässt sich später nicht erneut
+        abrufen. Kopiere ihn jetzt und hinterlege ihn beim Agenten. Wer ihn
+        kennt, hat Zugriff im Rahmen seiner Rechte.
+      </p>
+      <label>
+        Neuer Token
+        <input
+          #tokenField
+          class="token"
+          readonly
+          autocomplete="off"
+          spellcheck="false"
+          [value]="fresh.token"
+          (focus)="selectToken($event.target)"
+        />
+      </label>
+      <div class="row">
+        <button type="button" class="primary" (click)="copy()">Kopieren</button>
+        <button type="button" (click)="done()">Fertig</button>
+      </div>
+      <p class="status" role="status">{{ copyStatus() }}</p>
+    </section>
+    } @if (creating()) {
+    <form (submit)="submit($event)" aria-labelledby="create-title">
+      <h3 id="create-title">Neuer Token</h3>
+      <label>
+        Name
+        <input
+          name="token-name"
+          required
+          autocomplete="off"
+          placeholder="z. B. Hermann"
+          [attr.maxlength]="nameMaxLength"
+          [value]="name()"
+          (input)="text($event.target, 'name')"
+        />
+      </label>
+      <fieldset>
+        <legend>Rechte</legend>
+        @for (scope of scopes; track scope) {
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="chosenScopes().has(scope)"
+            [disabled]="!creatableScope(scope)"
+            (change)="toggleScope(scope, $event.target)"
+          />
+          <span>
+            {{ labels[scope].long }} @if (!creatableScope(scope)) {
+            <span class="muted">(folgt später)</span>
+            }
+          </span>
+        </label>
+        } @if (deleteChosen()) {
+        <div class="confirm" role="alert">
+          <p>
+            Löschungen dieses Agenten kann nur der Agent selbst 5 s lang
+            rückgängig machen; für dich nur per Backup-Restore.
+          </p>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="deleteConfirmed()"
+              (change)="confirmDelete($event.target)"
+            />
+            <span>Verstanden, der Agent darf löschen</span>
+          </label>
+        </div>
+        }
+      </fieldset>
+      <fieldset>
+        <legend>Streams</legend>
+        <label class="check">
+          <input
+            type="radio"
+            name="stream-mode"
+            [checked]="streamMode() === 'all'"
+            (change)="streamMode.set('all')"
+          />
+          <span>Alle Streams (auch künftige)</span>
+        </label>
+        <label class="check">
+          <input
+            type="radio"
+            name="stream-mode"
+            [checked]="streamMode() === 'selected'"
+            (change)="streamMode.set('selected')"
+          />
+          <span>Nur ausgewählte Streams</span>
+        </label>
+        @if (streamMode() === 'selected') {
+        <div class="streams">
+          @for (stream of session.streams(); track stream.streamId) {
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="chosenStreams().has(stream.streamId)"
+              (change)="toggleStream(stream.streamId, $event.target)"
+            />
+            <span>{{ stream.name }}</span>
+          </label>
+          }
+        </div>
+        }
+      </fieldset>
+      <label>
+        Gültig für
+        <select (change)="chooseExpiry($event.target)">
+          @for (choice of expiryChoices; track choice.label) {
+          <option
+            [value]="choice.days ?? 'none'"
+            [selected]="choice.days === expiryDays()"
+          >
+            {{ choice.label }}
+          </option>
+          }
+        </select>
+      </label>
+      <label>
+        Passwort zur Bestätigung
+        <input
+          name="token-password"
+          type="password"
+          required
+          autocomplete="current-password"
+          [value]="password()"
+          (input)="text($event.target, 'password')"
+        />
+      </label>
+      <div class="row">
+        <button type="submit" class="primary" [disabled]="!canSubmit()">
+          Token anlegen
+        </button>
+        <button
+          type="button"
+          [disabled]="admin.pending()"
+          (click)="cancelCreate()"
+        >
+          Abbrechen
+        </button>
+      </div>
+    </form>
+    } @else {
+    <button
+      type="button"
+      class="primary"
+      data-focus="create"
+      [disabled]="admin.pending() || admin.needsRefresh() || !session.online()"
+      (click)="startCreate()"
+    >
+      Neuer Token
+    </button>
+    } @if (admin.needsRefresh()) {
+    <button
+      type="button"
+      [disabled]="admin.pending()"
+      (click)="admin.refresh()"
+    >
+      Liste neu laden
+    </button>
+    }
+
+    <section aria-labelledby="token-list-title">
+      <h3 id="token-list-title" tabindex="-1" data-focus="token-list">
+        Aktive Tokens
+      </h3>
+      @if (admin.loaded() && admin.tokens().length === 0) {
+      <p class="hint">Noch keine Tokens.</p>
+      } @else if (!admin.loaded() && admin.pending()) {
+      <p class="hint">Wird geladen …</p>
+      }
+      <ul class="tokens" aria-labelledby="token-list-title">
+        @for (token of admin.tokens(); track token.tokenId) {
+        <li [attr.data-token-id]="token.tokenId">
+          <div class="token-head">
+            <strong>{{ token.name }}</strong>
+            @if (token.scopes.includes('delete')) {
+            <span class="badge danger-badge">Darf löschen</span>
+            }
+          </div>
+          <dl>
+            <dt>Rechte</dt>
+            <dd>{{ scopeNames(token) }}</dd>
+            <dt>Streams</dt>
+            <dd>{{ streamNames(token) }}</dd>
+            <dt>Ablauf</dt>
+            <dd>{{ expiry(token) }}</dd>
+            <dt>Nutzung</dt>
+            <dd>{{ lastUsed(token) }}</dd>
+          </dl>
+          @if (confirmingRevoke() === token.tokenId) {
+          <div class="confirm" role="group" aria-labelledby="revoke-q">
+            <p id="revoke-q">
+              „{{ token.name }}“ widerrufen? Der Agent verliert sofort den
+              Zugriff.
+            </p>
+            <div class="row">
+              <button
+                type="button"
+                class="danger"
+                [attr.data-focus]="'revoke-confirm:' + token.tokenId"
+                [disabled]="admin.pending()"
+                (click)="revoke(token.tokenId)"
+              >
+                Widerrufen
+              </button>
+              <button type="button" (click)="cancelRevoke(token.tokenId)">
+                Abbrechen
+              </button>
+            </div>
+          </div>
+          } @else {
+          <button
+            type="button"
+            class="danger"
+            [attr.aria-label]="'„' + token.name + '“ widerrufen'"
+            [attr.data-focus]="'revoke:' + token.tokenId"
+            [disabled]="admin.pending()"
+            (click)="startRevoke(token.tokenId)"
+          >
+            Widerrufen …
+          </button>
+          }
+        </li>
+        }
+      </ul>
+    </section>
+
+    @if (confirmingRevokeAll()) {
+    <div class="confirm" role="group" aria-labelledby="revoke-all-q">
+      <p id="revoke-all-q">
+        Alle Tokens widerrufen? Alle Agenten verlieren sofort den Zugriff.
+        Benötigte Tokens danach neu anlegen.
+      </p>
+      <div class="row">
+        <button
+          type="button"
+          class="danger"
+          data-focus="revoke-all-confirm"
+          [disabled]="admin.pending()"
+          (click)="revokeAll()"
+        >
+          Alle widerrufen
+        </button>
+        <button type="button" (click)="cancelRevokeAll()">Abbrechen</button>
+      </div>
+    </div>
+    } @else {
+    <button
+      type="button"
+      class="danger"
+      data-focus="revoke-all"
+      [disabled]="admin.pending()"
+      (click)="startRevokeAll()"
+    >
+      Alle Tokens widerrufen …
+    </button>
+    }
+    <p class="status" role="status">{{ admin.message() }}</p>
+  </div>
+</dialog>

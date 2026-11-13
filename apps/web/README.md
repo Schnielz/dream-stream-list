@@ -61,6 +61,18 @@ Unter dem Streamkopf steht direkt die Checkbox „Abgehakte anzeigen“ (Standar
 - **Bundlegröße:** Der Initial-Bundle liegt mit rund 529 kB (roh, Stand #187) über der Warnschwelle von 500 kB, aber deutlich unter der Fehlergrenze von 1 MB; die Warnung ist vom Orchestrator akzeptiert, das Budget wird nicht angehoben.
 - Tests: `stream-filter.spec.ts`, `stream-editor-filter.spec.ts` (inklusive FLIP mit gestubbtem `element.animate`), `stream-interaction.spec.ts`, `row-motion.spec.ts`, `row-flip.spec.ts`, `snackbar.spec.ts`, `e2e/hide-checked-filter.spec.ts` (320/390/1200 px, auch mit `reducedMotion: 'reduce'`; dazu „kein Aufblitzen beim Abhaken“ per MutationObserver mit und ohne aktiven Filter) und `e2e/reorder-animation.spec.ts` (390/1200 px, Pfeiltasten, Drag & Drop, Rückgängig, reduzierte Bewegung).
 
+## Agenten-Tokens (#180, ADR-28 Phase 1)
+
+Konto-Menü › **Agenten-Tokens** öffnet den Dialog `AgentTokenManager` (`agent-token-manager.*`, per `@defer` als eigener Lazy-Chunk geladen); Liste und Befehle verwaltet `AgentTokenAdmin` (`agent-token-admin.ts`) über `GET/POST /v1/account/agent-tokens`, `DELETE …/:tokenId` und `POST …/revoke-all` (Cookie-Sitzung, CSRF, Antworten per Vertrag geprüft).
+
+- **Liste:** Name, Rechte, Streams („Alle Streams (auch künftige)“ oder Namen, „gelöschter Stream“ für entfernte), Ablauf („Läuft ab am …“, „Abgelaufen am …“, „Kein Ablaufdatum“), „Zuletzt benutzt“ (Minute) oder „Noch nie benutzt“, „Widerrufen …“ mit Bestätigung. Tokens mit `delete` tragen „Darf löschen“.
+- **Anlegen:** Name, Rechte, Streams (alle oder Auswahl), Gültigkeit (30/90/**180** Tage vorgeschlagen, 1 Jahr, kein Ablauf) und Passwort. In Phase 1 ist nur „Lesen und suchen“ wählbar (vorausgewählt); die übrigen Rechte sind sichtbar, aber deaktiviert („folgt später“). Welche Rechte wählbar sind, steuert `CREATABLE_AGENT_SCOPES` (Standard `AGENT_TOKEN_CREATABLE_SCOPES` aus den Verträgen). „Löschen“ ist nie vorausgewählt; wer es wählt, sieht die Warnung „Löschungen dieses Agenten kann nur der Agent selbst 5 s lang rückgängig machen; für dich nur per Backup-Restore“ und muss sie bestätigen (ADR-28 §5, Variante A). Das Passwort wird beim Absenden aus dem Formularzustand entfernt.
+- **Einmalige Anzeige:** Der Klartext erscheint genau einmal in einem schreibgeschützten Feld mit „Kopieren“ (Zwischenablage) und dem Hinweis, dass er nicht erneut angezeigt wird. Er liegt nur im Komponentenzustand, nie in Service, Cache oder Browser-Speicher; „Fertig“, Schließen, Abmelden oder Kontowechsel verwerfen ihn.
+- **Unklarer Ausgang:** Ein Anlegen ohne eindeutige Antwort wird nicht wiederholt; „Neuer Token“ bleibt gesperrt, bis „Liste neu laden“ gelungen ist (ein unerwarteter Token lässt sich dann widerrufen). Widerrufen und „Alle Tokens widerrufen“ sind idempotent und dürfen wiederholt werden. `401` beendet die Sitzung nur, wenn noch dieselbe aktiv ist.
+- **Alle Tokens widerrufen …** (mit Bestätigung) ist der Notfallweg und Pflichtschritt nach jedem Produktiv-Restore ([BACKUP](../../docs/operations/BACKUP.md)).
+- **Bundle:** Der Dialog liegt in einem Lazy-Chunk (rund 22 kB roh). Das Initial-Bundle steigt durch die neuen Vertragsschemata und die `@defer`-Laufzeit auf rund 546 kB roh (Warnschwelle 500 kB, Fehlergrenze 1 MB; Budget nicht angehoben).
+- Tests: `agent-token-manager.spec.ts`, `e2e/agent-tokens.spec.ts` (320/390/1200 px: anlegen, Klartext einmal sehen und kopieren, nach erneutem Öffnen nicht mehr sichtbar, widerrufen).
+
 ## Offline-Lesecache und installierbare App (ADR-24 Phase 1, #137)
 
 - `@angular/service-worker` cached nur die App-Hülle (`ngsw-config.json`); API-Requests tragen `ngsw-bypass` und gehen nie durch den Service Worker. nginx liefert `ngsw-worker.js`, `ngsw.json` und `manifest.webmanifest` mit `no-cache`.

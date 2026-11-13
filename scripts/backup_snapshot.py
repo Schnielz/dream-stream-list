@@ -55,13 +55,13 @@ def validate_app_schema(db: sqlite3.Connection) -> None:
     try:
         rows = db.execute('SELECT id, schema_version, protocol_version, sync_epoch FROM schema_meta').fetchall()
         if (len(rows) != 1 or rows[0][0] != 1 or type(rows[0][1]) is not int
-                or rows[0][1] not in (1, 2, 3) or not isinstance(rows[0][2], str)
+                or rows[0][1] not in (1, 2, 3, 4) or not isinstance(rows[0][2], str)
                 or not rows[0][2] or not isinstance(rows[0][3], str) or not rows[0][3]):
             raise ValueError('invalid schema metadata')
         version = rows[0][1]
         migration_source = STORAGE.read_text(encoding='utf-8')
         with closing(sqlite3.connect(':memory:')) as expected:
-            for name in ('One', 'Two', 'Three')[:version]:
+            for name in ('One', 'Two', 'Three', 'Four')[:version]:
                 match = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', migration_source, re.S)
                 if not match:
                     raise ValueError('cannot locate application migration')

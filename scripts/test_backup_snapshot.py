@@ -21,7 +21,7 @@ STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
 
 def app_schema(db, version=2):
     source = STORAGE.read_text()
-    for name in ('One', 'Two', 'Three')[:version]:
+    for name in ('One', 'Two', 'Three', 'Four')[:version]:
         sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
         db.executescript(sql)
     db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
@@ -104,6 +104,24 @@ class BackupSnapshotTest(unittest.TestCase):
             backup_snapshot.snapshot(source, target)
             with closing(sqlite3.connect(target)) as copy:
                 self.assertEqual(copy.execute('SELECT name FROM streams').fetchone(), ('Films',))
+
+    def test_snapshot_accepts_real_version_four_agent_token_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db, version=4)
+                db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01')")
+                db.execute("INSERT INTO streams (id, creator_user_id, created_at, name) VALUES ('stream', 'owner', '2026-01-01', 'Films')")
+                db.execute("INSERT INTO agent_tokens (id, user_id, name, token_hash, scopes, all_streams, auth_generation, created_at) "
+                           "VALUES ('tok_a', 'owner', 'Agent', 'fixture-hash', '[\"read\"]', 1, 1, '2026-01-01')")
+                db.execute("INSERT INTO online_results (user_id, stream_id, actor_key, token_id, operation_id, result_json) "
+                           "VALUES ('owner', 'stream', 'tok_a', 'tok_a', 'op', '{}')")
+                db.commit()
+            backup_snapshot.snapshot(source, target)
+            with closing(sqlite3.connect(target)) as copy:
+                self.assertEqual(copy.execute('SELECT schema_version FROM schema_meta').fetchone(), (4,))
+                self.assertEqual(copy.execute('SELECT actor_key FROM online_results').fetchone(), ('tok_a',))
 
     def test_lock_deadline_is_per_contiguous_contention_period(self):
         with mock.patch.object(backup_snapshot.time, 'monotonic') as clock:

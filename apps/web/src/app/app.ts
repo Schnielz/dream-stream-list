@@ -11,6 +11,7 @@ import {
   inject,
 } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
+import { AgentTokenManager } from './agent-token-manager';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
 import { Roadmap } from './roadmap';
@@ -46,6 +47,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     Roadmap,
     StreamEditor,
     StreamManager,
+    AgentTokenManager,
     StreamList,
     NgTemplateOutlet,
     Snackbar,
@@ -194,6 +196,14 @@ export class App {
       streams[index]?.name || (index >= 0 ? `Stream ${index + 1}` : 'Stream')
     );
   });
+  /**
+   * Each click on „Agenten-Tokens“ counts up; the deferred dialog (own lazy
+   * chunk, initial bundle budget) opens on every new value.
+   */
+  protected readonly agentTokensRequests = signal(0);
+  protected openAgentTokens(): void {
+    this.agentTokensRequests.update((count) => count + 1);
+  }
   protected profileOpen = false;
   private profileTapCount = 0;
   private lastProfileTap = 0;

@@ -16,6 +16,15 @@ interface StoredResult {
   result_json: string;
   undo_json: string | null;
 }
+/**
+ * Who executes an operation (ADR-28 §4). Receipts, replay, resolve and undo
+ * are bound to the actor: `''` is the app session, otherwise the token ID.
+ */
+export interface OnlineActor {
+  readonly key: string;
+  readonly tokenId: string | null;
+}
+export const APP_ACTOR: OnlineActor = { key: '', tokenId: null };
 interface UndoSnapshot {
   // Existing B2 receipts remain readable without a schema migration.
   entryId?: string;
@@ -31,6 +40,7 @@ export function mutateOnline(
   streamId: string,
   input: OnlineMutationRequest,
 ): OnlineResult {
+  const actor = APP_ACTOR;
   return db
     .transaction(() => {
       const { userId, precondition, order } = authorize(
@@ -39,7 +49,13 @@ export function mutateOnline(
         now,
         streamId,
       );
-      const existing = readResult(db, userId, streamId, input.operationId);
+      const existing = readResult(
+        db,
+        userId,
+        streamId,
+        actor,
+        input.operationId,
+      );
       if (existing) {
         if (
           existing.request_digest !== null &&
@@ -57,8 +73,8 @@ export function mutateOnline(
       if (command.kind === 'create') {
         const entryId = randomUUID();
         db.prepare(
-          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, changed_revision)
-        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?))`,
+          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, changed_revision, created_by_token_id, changed_by_token_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?), ?, ?)`,
         ).run(
           entryId,
           streamId,
@@ -68,17 +84,20 @@ export function mutateOnline(
           command.content.text,
           command.type === 'item' ? Number(command.content.checked) : null,
           streamId,
+          actor.tokenId,
+          actor.tokenId,
         );
         order.push(entryId);
       } else if (command.kind === 'edit') {
         const updated = db
           .prepare(
-            `UPDATE entries SET text_content = ?, is_completed = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
+            `UPDATE entries SET text_content = ?, is_completed = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
           )
           .run(
             command.content.text,
             command.type === 'item' ? Number(command.content.checked) : null,
             streamId,
+            actor.tokenId,
             command.entryId,
             streamId,
             command.type,
@@ -106,10 +125,12 @@ export function mutateOnline(
           throw new OnlineConflict('Entry unavailable');
         snapshot = { entryIds: ids, order: [...order] };
         const remove = db.prepare(
-          `UPDATE entries SET is_deleted = 1, deleted_at = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND is_deleted = 0`,
+          `UPDATE entries SET is_deleted = 1, deleted_at = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND is_deleted = 0`,
         );
         for (const id of ids) {
-          if (remove.run(now, streamId, id, streamId).changes !== 1)
+          if (
+            remove.run(now, streamId, actor.tokenId, id, streamId).changes !== 1
+          )
             throw new OnlineConflict('Entry unavailable');
         }
         const deleting = new Set(ids);
@@ -124,6 +145,7 @@ export function mutateOnline(
           db,
           userId,
           streamId,
+          actor,
           command.deleteOperationId,
         );
         const deletion = stored
@@ -141,10 +163,10 @@ export function mutateOnline(
           deleted.entryIds ?? (deleted.entryId ? [deleted.entryId] : []);
         if (!ids.length) throw new OnlineConflict('Undo unavailable');
         const restore = db.prepare(
-          `UPDATE entries SET is_deleted = 0, deleted_at = NULL, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?) WHERE id = ? AND stream_id = ? AND is_deleted = 1`,
+          `UPDATE entries SET is_deleted = 0, deleted_at = NULL, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND is_deleted = 1`,
         );
         for (const id of ids) {
-          if (restore.run(streamId, id, streamId).changes !== 1)
+          if (restore.run(streamId, actor.tokenId, id, streamId).changes !== 1)
             throw new OnlineConflict('Undo unavailable');
         }
         order.splice(0, order.length, ...deleted.order);
@@ -164,14 +186,18 @@ export function mutateOnline(
         undo,
       };
       db.prepare(
-        'INSERT INTO online_results (user_id, stream_id, operation_id, request_digest, result_json, undo_json) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO online_results (user_id, stream_id, actor_key, token_id, operation_id, request_digest, result_json, undo_json, command_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).run(
         userId,
         streamId,
+        actor.key,
+        actor.tokenId,
         input.operationId,
         requestDigest(input),
         JSON.stringify(result),
         snapshot ? JSON.stringify(snapshot) : null,
+        command.kind,
+        now,
       );
       return result;
     })
@@ -185,6 +211,7 @@ export function resolveOnline(
   streamId: string,
   operationId: string,
 ): OnlineResult {
+  const actor = APP_ACTOR;
   return db
     .transaction(() => {
       const { userId, precondition } = authorize(
@@ -193,7 +220,7 @@ export function resolveOnline(
         now,
         streamId,
       );
-      const existing = readResult(db, userId, streamId, operationId);
+      const existing = readResult(db, userId, streamId, actor, operationId);
       if (existing) return JSON.parse(existing.result_json) as OnlineResult;
       const result: OnlineResult = {
         operationId,
@@ -202,8 +229,16 @@ export function resolveOnline(
         undo: null,
       };
       db.prepare(
-        'INSERT INTO online_results (user_id, stream_id, operation_id, request_digest, result_json) VALUES (?, ?, ?, NULL, ?)',
-      ).run(userId, streamId, operationId, JSON.stringify(result));
+        "INSERT INTO online_results (user_id, stream_id, actor_key, token_id, operation_id, request_digest, result_json, command_kind, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?, 'resolve', ?)",
+      ).run(
+        userId,
+        streamId,
+        actor.key,
+        actor.tokenId,
+        operationId,
+        JSON.stringify(result),
+        now,
+      );
       return result;
     })
     .immediate();
@@ -215,13 +250,14 @@ function readResult(
   db: DatabaseConnection,
   userId: string,
   streamId: string,
+  actor: OnlineActor,
   operationId: string,
 ) {
   return db
     .prepare(
-      'SELECT request_digest, result_json, undo_json FROM online_results WHERE user_id = ? AND stream_id = ? AND operation_id = ?',
+      'SELECT request_digest, result_json, undo_json FROM online_results WHERE user_id = ? AND stream_id = ? AND actor_key = ? AND operation_id = ?',
     )
-    .get(userId, streamId, operationId) as StoredResult | undefined;
+    .get(userId, streamId, actor.key, operationId) as StoredResult | undefined;
 }
 function authorize(
   db: DatabaseConnection,

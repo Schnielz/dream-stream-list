@@ -6,7 +6,8 @@ Läuft **auf dem Pi** (Host), nicht im Container. Einrichtung und Cronjob macht 
 - Format: `dream-stream-<UTC-Zeitstempel>.sqlite`, erzeugt mit der SQLite-Backup-API (WAL-konsistent), danach Integritäts- und Schemaprüfung; überschreibt nie.
 - Aufbewahrung: 7 Tage (`KEEP_DAYS`), gelöscht werden nur Dateien mit genau diesem Namensmuster; das neue Backup bleibt immer.
 - Das Skript bricht ab, wenn der NFS-Mountpunkt (`NAS_MOUNT`, Standard `/mnt/immich_nas`) nicht gemountet ist, sonst würde die lokale Platte gefüllt. Mountpunkt prüfen: `findmnt /mnt/immich_nas`; liegt er tiefer, `NAS_MOUNT` setzen.
-- Die Backups enthalten Nutzerdaten und Passwort-Hashes: Der Share darf nur für vertrauenswürdige Konten lesbar sein.
+- Die Backups enthalten Nutzerdaten, Passwort-Hashes und die SHA-256-Hashes der Agenten-Tokens (nie deren Klartext, [ADR-28](../adr/ADR-28-agent-tokens-mcp.md)): Der Share darf nur für vertrauenswürdige Konten lesbar sein.
+- Die Schemaprüfung kennt die Migrationen 1–4 (Schema 4 = Agenten-Tokens). Ein Backup eines neueren, unbekannten Schemas wird abgelehnt.
 
 ## Einrichten
 
@@ -37,3 +38,12 @@ rm -rf /tmp/restore-test   # enthält Passwort-Hashes
 ```
 
 Ein echter Restore in die Produktion (Stack stoppen, Datei ins Volume, neue Sync-Epoche) ist ein eigener, mit Nils abzustimmender Schritt und hier bewusst nicht automatisiert. Alte Imageversionen werden nicht rückwärts migriert (das Schema ist vorwärts-only).
+
+### Pflichtschritt direkt nach jedem Produktiv-Restore: Alle Tokens widerrufen
+
+Ein Restore auf einen Stand vor einem Widerruf macht widerrufene Agenten-Tokens wieder gültig ([ADR-28](../adr/ADR-28-agent-tokens-mcp.md), Konsequenzen „Backup/Restore“). Deshalb **direkt nach jedem Produktiv-Restore**, bevor Agenten wieder zugreifen:
+
+1. In der App anmelden, Konto-Menü › **Agenten-Tokens** › **Alle Tokens widerrufen …** › **Alle widerrufen**. Die Meldung nennt die Zahl der widerrufenen Tokens; die Liste ist danach leer.
+2. Benötigte Tokens neu anlegen (ein Token je Agent, Passwort erforderlich) und beim jeweiligen Agenten (z. B. Hermes) ersetzen. Alte Tokens bleiben ungültig.
+
+Dieser Schritt gilt für jeden Restore in die Produktion, auch wenn seit dem Backup kein Token widerrufen wurde. Ein isolierter Restore-Test (oben) braucht ihn nicht, weil dort keine API läuft.

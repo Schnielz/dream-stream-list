@@ -8,9 +8,27 @@ import {
 } from './online.js';
 import { collectSearchHits } from '../search.js';
 import type {
+  AgentTokenSummary,
   OnlineMutationRequest,
   StreamSummary,
 } from '@dream-stream/contracts';
+import {
+  ALL_MEMBER_STREAMS,
+  STREAM_SCOPE_SQL,
+  authenticateAgentToken,
+  createAgentTokenForSession,
+  listAgentTokensForSession,
+  readSessionAccount,
+  revokeAgentTokenForSession,
+  revokeAllAgentTokensForSession,
+  streamScopeOf,
+  streamScopeParameters,
+  touchAgentToken,
+  type AgentPrincipal,
+  type CreateAgentTokenInput,
+  type SessionAccount,
+  type StreamScope,
+} from './agent-tokens.js';
 
 export type DatabaseConnection = Database.Database;
 
@@ -245,10 +263,65 @@ const migrationThree: Migration = {
       ALTER TABLE streams ADD COLUMN deleted_at TEXT;`);
   },
 };
+/**
+ * ADR-28 schema 4, complete for all phases: agent tokens with immutable
+ * scopes and stream selection, audit columns on entries, and receipts keyed
+ * by actor. `online_results` is rebuilt (copy of every row) so the actor is
+ * part of the primary key; existing rows belong to the app actor `''`.
+ */
+const migrationFour: Migration = {
+  version: 4,
+  name: 'agent-tokens-and-actor-receipts',
+  apply(database) {
+    database.exec(`CREATE TABLE agent_tokens (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80 AND name = trim(name)),
+        token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash) > 0),
+        scopes TEXT NOT NULL,
+        all_streams INTEGER NOT NULL CHECK (all_streams IN (0, 1)),
+        auth_generation INTEGER NOT NULL CHECK (auth_generation >= 1),
+        created_at TEXT NOT NULL,
+        expires_at TEXT,
+        revoked_at TEXT,
+        last_used_at TEXT
+      );
+      CREATE INDEX agent_tokens_by_user ON agent_tokens (user_id, revoked_at);
+      CREATE TABLE agent_token_streams (
+        token_id TEXT NOT NULL REFERENCES agent_tokens(id),
+        stream_id TEXT NOT NULL REFERENCES streams(id),
+        PRIMARY KEY (token_id, stream_id)
+      );
+      ALTER TABLE entries ADD COLUMN created_by_token_id TEXT REFERENCES agent_tokens(id);
+      ALTER TABLE entries ADD COLUMN changed_by_token_id TEXT REFERENCES agent_tokens(id);
+      CREATE TABLE online_results_v4 (
+        user_id TEXT NOT NULL REFERENCES users(id),
+        stream_id TEXT NOT NULL REFERENCES streams(id),
+        actor_key TEXT NOT NULL,
+        token_id TEXT REFERENCES agent_tokens(id),
+        operation_id TEXT NOT NULL,
+        request_digest TEXT,
+        result_json TEXT NOT NULL,
+        undo_json TEXT,
+        command_kind TEXT,
+        created_at TEXT,
+        PRIMARY KEY (user_id, stream_id, actor_key, operation_id),
+        CHECK ((token_id IS NULL AND actor_key = '')
+          OR (token_id IS NOT NULL AND token_id = actor_key))
+      );
+      INSERT INTO online_results_v4 (user_id, stream_id, actor_key, token_id,
+        operation_id, request_digest, result_json, undo_json)
+      SELECT user_id, stream_id, '', NULL, operation_id, request_digest,
+        result_json, undo_json FROM online_results;
+      DROP TABLE online_results;
+      ALTER TABLE online_results_v4 RENAME TO online_results;`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
   migrationThree,
+  migrationFour,
 ];
 
 export class Storage {
@@ -351,6 +424,10 @@ export class Storage {
       )
       .get(sessionTokenHash, now) as { user_id: string } | undefined;
     if (session === undefined) return undefined;
+    return this.listStreams(session.user_id, ALL_MEMBER_STREAMS);
+  }
+
+  private listStreams(userId: string, scope: StreamScope): StreamSummary[] {
     const rows = this.database
       .prepare(
         `
@@ -359,11 +436,11 @@ export class Storage {
         CAST(streams.order_revision AS TEXT) AS order_revision, stream_members.role
       FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
       WHERE stream_members.user_id = ?
-        AND streams.deleted_at IS NULL
+        AND streams.deleted_at IS NULL AND ${STREAM_SCOPE_SQL}
       ORDER BY streams.created_at, streams.id
     `,
       )
-      .all(session.user_id) as {
+      .all(userId, ...streamScopeParameters(scope)) as {
       id: string;
       name: string;
       created_at: string;
@@ -396,73 +473,78 @@ export class Storage {
         )
         .get(sessionTokenHash, now) as { user_id: string } | undefined;
       if (!session) return { kind: 'unauthenticated' as const };
-      const stream = this.database
-        .prepare(
-          `SELECT CAST(streams.revision AS TEXT) AS revision,
+      return this.readEntries(session.user_id, streamId, ALL_MEMBER_STREAMS);
+    })();
+  }
+
+  private readEntries(userId: string, streamId: string, scope: StreamScope) {
+    const stream = this.database
+      .prepare(
+        `SELECT CAST(streams.revision AS TEXT) AS revision,
         CAST(streams.order_revision AS TEXT) AS order_revision, streams.active_order_json, streams.precondition
         FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
-        WHERE streams.id = ? AND stream_members.user_id = ? AND streams.deleted_at IS NULL`,
-        )
-        .get(streamId, session.user_id) as
-        | {
-            revision: string;
-            order_revision: string;
-            active_order_json: string;
-            precondition: string;
-          }
-        | undefined;
-      if (!stream) return { kind: 'forbidden' as const };
-      const rows = this.database
-        .prepare(
-          `SELECT id, entry_type, created_at, text_content, is_completed
-        FROM entries WHERE stream_id = ? AND is_deleted = 0`,
-        )
-        .all(streamId) as {
-        id: string;
-        entry_type: 'item' | 'heading';
-        created_at: string;
-        text_content: string;
-        is_completed: number | null;
-      }[];
-      const order: unknown = JSON.parse(stream.active_order_json);
-      if (
-        !Array.isArray(order) ||
-        order.some((id: unknown) => typeof id !== 'string') ||
-        new Set(order).size !== order.length ||
-        order.length !== rows.length
+        WHERE streams.id = ? AND stream_members.user_id = ? AND streams.deleted_at IS NULL
+          AND ${STREAM_SCOPE_SQL}`,
       )
-        throw new Error('Invalid stream order');
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const entries = order.map((id: string) => {
-        const row = byId.get(id);
-        if (!row) throw new Error('Invalid stream order');
-        const base = { entryId: row.id, streamId, createdAt: row.created_at };
-        return row.entry_type === 'item'
-          ? {
-              ...base,
-              type: 'item' as const,
-              content: {
-                text: row.text_content,
-                checked: row.is_completed === 1,
-              },
-            }
-          : {
-              ...base,
-              type: 'heading' as const,
-              content: { text: row.text_content },
-            };
-      });
-      return {
-        kind: 'ok' as const,
-        value: {
-          revision: stream.revision,
-          precondition: stream.precondition,
-          orderRevision: stream.order_revision,
-          order: order as string[],
-          entries,
-        },
-      };
-    })();
+      .get(streamId, userId, ...streamScopeParameters(scope)) as
+      | {
+          revision: string;
+          order_revision: string;
+          active_order_json: string;
+          precondition: string;
+        }
+      | undefined;
+    if (!stream) return { kind: 'forbidden' as const };
+    const rows = this.database
+      .prepare(
+        `SELECT id, entry_type, created_at, text_content, is_completed
+        FROM entries WHERE stream_id = ? AND is_deleted = 0`,
+      )
+      .all(streamId) as {
+      id: string;
+      entry_type: 'item' | 'heading';
+      created_at: string;
+      text_content: string;
+      is_completed: number | null;
+    }[];
+    const order: unknown = JSON.parse(stream.active_order_json);
+    if (
+      !Array.isArray(order) ||
+      order.some((id: unknown) => typeof id !== 'string') ||
+      new Set(order).size !== order.length ||
+      order.length !== rows.length
+    )
+      throw new Error('Invalid stream order');
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const entries = order.map((id: string) => {
+      const row = byId.get(id);
+      if (!row) throw new Error('Invalid stream order');
+      const base = { entryId: row.id, streamId, createdAt: row.created_at };
+      return row.entry_type === 'item'
+        ? {
+            ...base,
+            type: 'item' as const,
+            content: {
+              text: row.text_content,
+              checked: row.is_completed === 1,
+            },
+          }
+        : {
+            ...base,
+            type: 'heading' as const,
+            content: { text: row.text_content },
+          };
+    });
+    return {
+      kind: 'ok' as const,
+      value: {
+        revision: stream.revision,
+        precondition: stream.precondition,
+        orderRevision: stream.order_revision,
+        order: order as string[],
+        entries,
+      },
+    };
   }
 
   /**
@@ -485,58 +567,159 @@ export class Storage {
         )
         .get(sessionTokenHash, now) as { user_id: string } | undefined;
       if (!session) return { kind: 'unauthenticated' as const };
-      const streams = (
-        this.database
-          .prepare(
-            `SELECT streams.id, streams.name, streams.active_order_json
+      return {
+        kind: 'ok' as const,
+        value: this.searchEntries(session.user_id, query, ALL_MEMBER_STREAMS),
+      };
+    })();
+  }
+
+  /** ADR-27 matching over the streams a reader may see (ADR-28 §3). */
+  private searchEntries(userId: string, query: string, scope: StreamScope) {
+    const streams = (
+      this.database
+        .prepare(
+          `SELECT streams.id, streams.name, streams.active_order_json
           FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
           WHERE stream_members.user_id = ? AND streams.deleted_at IS NULL
+            AND ${STREAM_SCOPE_SQL}
           ORDER BY streams.created_at, streams.id`,
-          )
-          .all(session.user_id) as {
-          id: string;
-          name: string;
-          active_order_json: string;
-        }[]
-      ).map((row) => {
-        const order: unknown = JSON.parse(row.active_order_json);
-        if (
-          !Array.isArray(order) ||
-          order.some((id: unknown) => typeof id !== 'string')
         )
-          throw new Error('Invalid stream order');
-        return { streamId: row.id, name: row.name, order: order as string[] };
-      });
-      const entries = (
-        this.database
-          .prepare(
-            `SELECT entries.id, entries.stream_id, entries.entry_type,
+        .all(userId, ...streamScopeParameters(scope)) as {
+        id: string;
+        name: string;
+        active_order_json: string;
+      }[]
+    ).map((row) => {
+      const order: unknown = JSON.parse(row.active_order_json);
+      if (
+        !Array.isArray(order) ||
+        order.some((id: unknown) => typeof id !== 'string')
+      )
+        throw new Error('Invalid stream order');
+      return { streamId: row.id, name: row.name, order: order as string[] };
+    });
+    const entries = (
+      this.database
+        .prepare(
+          `SELECT entries.id, entries.stream_id, entries.entry_type,
             entries.text_content, entries.is_completed
           FROM entries
           INNER JOIN streams ON streams.id = entries.stream_id
           INNER JOIN stream_members ON stream_members.stream_id = entries.stream_id
           WHERE stream_members.user_id = ? AND streams.deleted_at IS NULL
-            AND entries.is_deleted = 0`,
-          )
-          .all(session.user_id) as {
-          id: string;
-          stream_id: string;
-          entry_type: 'item' | 'heading';
-          text_content: string;
-          is_completed: number | null;
-        }[]
-      ).map((row) => ({
-        entryId: row.id,
-        streamId: row.stream_id,
-        type: row.entry_type,
-        text: row.text_content,
-        checked: row.entry_type === 'item' ? row.is_completed === 1 : null,
-      }));
+            AND entries.is_deleted = 0 AND ${STREAM_SCOPE_SQL}`,
+        )
+        .all(userId, ...streamScopeParameters(scope)) as {
+        id: string;
+        stream_id: string;
+        entry_type: 'item' | 'heading';
+        text_content: string;
+        is_completed: number | null;
+      }[]
+    ).map((row) => ({
+      entryId: row.id,
+      streamId: row.stream_id,
+      type: row.entry_type,
+      text: row.text_content,
+      checked: row.entry_type === 'item' ? row.is_completed === 1 : null,
+    }));
+    return collectSearchHits(streams, entries, query);
+  }
+
+  // ADR-28: agent tokens. Management needs a cookie session; reads verify
+  // the token again inside their read transaction (revocation is immediate).
+
+  readSessionAccount(
+    sessionTokenHash: string,
+    now: string,
+  ): SessionAccount | undefined {
+    return readSessionAccount(this.database, sessionTokenHash, now);
+  }
+
+  createAgentTokenForSession(
+    sessionTokenHash: string,
+    now: string,
+    input: CreateAgentTokenInput,
+  ): AgentTokenSummary {
+    return createAgentTokenForSession(
+      this.database,
+      sessionTokenHash,
+      now,
+      input,
+    );
+  }
+
+  listAgentTokensForSession(sessionTokenHash: string, now: string) {
+    return listAgentTokensForSession(this.database, sessionTokenHash, now);
+  }
+
+  revokeAgentTokenForSession(
+    sessionTokenHash: string,
+    now: string,
+    tokenId: string,
+  ) {
+    return revokeAgentTokenForSession(
+      this.database,
+      sessionTokenHash,
+      now,
+      tokenId,
+    );
+  }
+
+  revokeAllAgentTokensForSession(sessionTokenHash: string, now: string) {
+    return revokeAllAgentTokensForSession(this.database, sessionTokenHash, now);
+  }
+
+  authenticateAgentToken(
+    tokenHash: string,
+    now: string,
+  ): AgentPrincipal | undefined {
+    return authenticateAgentToken(this.database, tokenHash, now);
+  }
+
+  listStreamsForAgent(tokenHash: string, now: string) {
+    return this.database.transaction(() => {
+      const principal = authenticateAgentToken(this.database, tokenHash, now);
+      return principal
+        ? this.listStreams(principal.userId, streamScopeOf(principal))
+        : undefined;
+    })();
+  }
+
+  readStreamEntriesForAgent(tokenHash: string, now: string, streamId: string) {
+    return this.database.transaction(() => {
+      const principal = authenticateAgentToken(this.database, tokenHash, now);
+      if (!principal) return { kind: 'unauthenticated' as const };
+      return this.readEntries(
+        principal.userId,
+        streamId,
+        streamScopeOf(principal),
+      );
+    })();
+  }
+
+  searchEntriesForAgent(tokenHash: string, now: string, query: string) {
+    return this.database.transaction(() => {
+      const principal = authenticateAgentToken(this.database, tokenHash, now);
+      if (!principal) return { kind: 'unauthenticated' as const };
       return {
         kind: 'ok' as const,
-        value: collectSearchHits(streams, entries, query),
+        value: this.searchEntries(
+          principal.userId,
+          query,
+          streamScopeOf(principal),
+        ),
       };
     })();
+  }
+
+  /** Best effort; never throws (ADR-28 §1). */
+  touchAgentToken(
+    token: Pick<AgentPrincipal, 'tokenId' | 'lastUsedAt'>,
+    now: string,
+  ): boolean {
+    return touchAgentToken(this.database, token, now);
   }
 
   userCanAccessStream(userId: string, streamId: string): boolean {

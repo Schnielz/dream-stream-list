@@ -1,0 +1,374 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  InjectionToken,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  input,
+  untracked,
+  signal,
+  viewChild,
+} from '@angular/core';
+import {
+  AGENT_TOKEN_CREATABLE_SCOPES,
+  AGENT_TOKEN_SCOPES,
+  CONTRACT_LIMITS,
+  type AgentTokenScope,
+  type AgentTokenSummary,
+} from '@dream-stream/contracts';
+import { AgentTokenAdmin } from './agent-token-admin';
+import { SessionState } from './session-state';
+
+/**
+ * Scopes the create form offers. Phase 1 of ADR-28 allows only `read`; the
+ * form already renders all scopes so later phases only widen this list.
+ */
+export const CREATABLE_AGENT_SCOPES = new InjectionToken<
+  readonly AgentTokenScope[]
+>('CREATABLE_AGENT_SCOPES', {
+  providedIn: 'root',
+  factory: () => AGENT_TOKEN_CREATABLE_SCOPES,
+});
+
+export const SCOPE_LABELS: Record<
+  AgentTokenScope,
+  { readonly long: string; readonly short: string }
+> = {
+  read: { long: 'Lesen und suchen', short: 'Lesen' },
+  create: { long: 'Einträge anlegen', short: 'Anlegen' },
+  check: { long: 'Abhaken und zurücksetzen', short: 'Abhaken' },
+  edit: { long: 'Text bearbeiten und verschieben', short: 'Bearbeiten' },
+  delete: { long: 'Löschen', short: 'Löschen' },
+};
+
+/** Expiry choices; the UI suggests 180 days (ADR-28 §6). */
+export const EXPIRY_CHOICES = [
+  { days: 30, label: '30 Tage' },
+  { days: 90, label: '90 Tage' },
+  { days: 180, label: '180 Tage (empfohlen)' },
+  { days: 365, label: '1 Jahr' },
+  { days: null, label: 'Kein Ablaufdatum' },
+] as const;
+const DEFAULT_EXPIRY_DAYS = 180;
+
+/** Settings dialog „Agenten-Tokens“ (ADR-28 §6, issue #180). */
+@Component({
+  selector: 'app-agent-token-manager',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './agent-token-manager.html',
+  styleUrl: './agent-token-manager.css',
+})
+export class AgentTokenManager {
+  protected readonly session = inject(SessionState);
+  protected readonly admin = inject(AgentTokenAdmin);
+  private readonly creatable = inject(CREATABLE_AGENT_SCOPES);
+  private readonly dialog =
+    viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly tokenField =
+    viewChild<ElementRef<HTMLInputElement>>('tokenField');
+
+  protected readonly scopes = AGENT_TOKEN_SCOPES;
+  protected readonly labels = SCOPE_LABELS;
+  protected readonly expiryChoices = EXPIRY_CHOICES;
+  protected readonly nameMaxLength = CONTRACT_LIMITS.streamName.maxLength;
+
+  protected readonly creating = signal(false);
+  protected readonly name = signal('');
+  protected readonly chosenScopes = signal<ReadonlySet<AgentTokenScope>>(
+    new Set(['read']),
+  );
+  protected readonly deleteConfirmed = signal(false);
+  protected readonly streamMode = signal<'all' | 'selected'>('all');
+  protected readonly chosenStreams = signal<ReadonlySet<string>>(new Set());
+  protected readonly expiryDays = signal<number | null>(DEFAULT_EXPIRY_DAYS);
+  protected readonly password = signal('');
+  /** The plaintext of the token just created; shown once, never stored. */
+  protected readonly created = signal<{ name: string; token: string } | null>(
+    null,
+  );
+  protected readonly copyStatus = signal('');
+  protected readonly confirmingRevoke = signal<string | null>(null);
+  protected readonly confirmingRevokeAll = signal(false);
+  /**
+   * `data-focus` keys to focus after the next render, first match wins. The
+   * inline confirmations and the one-time token replace the focused control,
+   * so focus moves explicitly instead of falling back to the page.
+   */
+  private readonly focusRequest = signal<readonly string[] | null>(null);
+
+  protected readonly deleteChosen = computed(() =>
+    this.chosenScopes().has('delete'),
+  );
+  protected readonly canSubmit = computed(
+    () =>
+      !this.admin.pending() &&
+      !this.admin.needsRefresh() &&
+      this.session.online() &&
+      this.name().trim().length > 0 &&
+      this.chosenScopes().size > 0 &&
+      (!this.deleteChosen() || this.deleteConfirmed()) &&
+      (this.streamMode() === 'all' || this.chosenStreams().size > 0) &&
+      this.password().length > 0,
+  );
+
+  /** Opens the dialog whenever the host increments it (deferred loading). */
+  readonly openRequest = input(0);
+
+  constructor() {
+    // Neither the dialog nor a plaintext token survive the session.
+    effect(() => {
+      if (!this.session.account()) this.close();
+    });
+    // After rendering, so the dialog element exists on the first request.
+    afterRenderEffect(() => {
+      if (this.openRequest() > 0) untracked(() => this.open());
+    });
+    afterRenderEffect(() => {
+      const keys = this.focusRequest();
+      if (!keys) return;
+      untracked(() => {
+        this.focusRequest.set(null);
+        this.focusFirst(keys);
+      });
+    });
+  }
+
+  private focusFirst(keys: readonly string[]): void {
+    const candidates = [
+      ...this.dialog().nativeElement.querySelectorAll<HTMLElement>(
+        '[data-focus]',
+      ),
+    ];
+    for (const key of keys) {
+      const target = candidates.find(
+        (element) => element.dataset['focus'] === key,
+      );
+      if (target) {
+        target.focus();
+        return;
+      }
+    }
+  }
+
+  open(): void {
+    this.admin.syncSession();
+    this.resetForm();
+    this.created.set(null);
+    this.confirmingRevoke.set(null);
+    this.confirmingRevokeAll.set(false);
+    this.dialog().nativeElement.showModal();
+    void this.admin.load();
+  }
+
+  protected close(): void {
+    this.resetForm();
+    this.created.set(null);
+    this.copyStatus.set('');
+    this.confirmingRevoke.set(null);
+    this.confirmingRevokeAll.set(false);
+    const element = this.dialog().nativeElement;
+    if (element.open) element.close();
+  }
+
+  protected creatableScope(scope: AgentTokenScope): boolean {
+    return this.creatable.includes(scope);
+  }
+
+  protected startCreate(): void {
+    this.resetForm();
+    this.created.set(null);
+    this.creating.set(true);
+  }
+
+  protected cancelCreate(): void {
+    this.resetForm();
+  }
+
+  private resetForm(): void {
+    this.creating.set(false);
+    this.name.set('');
+    this.chosenScopes.set(new Set(this.creatableScope('read') ? ['read'] : []));
+    this.deleteConfirmed.set(false);
+    this.streamMode.set('all');
+    this.chosenStreams.set(new Set());
+    this.expiryDays.set(DEFAULT_EXPIRY_DAYS);
+    this.password.set('');
+  }
+
+  protected text(target: EventTarget | null, field: 'name' | 'password') {
+    const value = target instanceof HTMLInputElement ? target.value : '';
+    (field === 'name' ? this.name : this.password).set(value);
+  }
+
+  protected toggleScope(scope: AgentTokenScope, target: EventTarget | null) {
+    if (!this.creatableScope(scope)) return;
+    const checked = target instanceof HTMLInputElement && target.checked;
+    this.chosenScopes.update((current) => {
+      const next = new Set(current);
+      if (checked) next.add(scope);
+      else next.delete(scope);
+      return next;
+    });
+    // Delete always needs a fresh confirmation (ADR-28 §5, Variante A).
+    if (scope === 'delete') this.deleteConfirmed.set(false);
+  }
+
+  protected confirmDelete(target: EventTarget | null): void {
+    this.deleteConfirmed.set(
+      target instanceof HTMLInputElement && target.checked,
+    );
+  }
+
+  protected toggleStream(streamId: string, target: EventTarget | null) {
+    const checked = target instanceof HTMLInputElement && target.checked;
+    this.chosenStreams.update((current) => {
+      const next = new Set(current);
+      if (checked) next.add(streamId);
+      else next.delete(streamId);
+      return next;
+    });
+  }
+
+  protected chooseExpiry(target: EventTarget | null): void {
+    const value = target instanceof HTMLSelectElement ? target.value : '';
+    this.expiryDays.set(value === 'none' ? null : Number(value));
+  }
+
+  protected async submit(event: Event): Promise<void> {
+    event.preventDefault();
+    if (!this.canSubmit()) return;
+    const days = this.expiryDays();
+    const name = this.name().trim();
+    const password = this.password();
+    // The password leaves the form state before the request is answered.
+    this.password.set('');
+    const token = await this.admin.create({
+      name,
+      scopes: this.scopes.filter((scope) => this.chosenScopes().has(scope)),
+      streamIds:
+        this.streamMode() === 'all'
+          ? null
+          : this.session
+              .streams()
+              .map((stream) => stream.streamId)
+              .filter((id) => this.chosenStreams().has(id)),
+      expiresAt:
+        days === null
+          ? null
+          : new Date(Date.now() + days * 86_400_000).toISOString(),
+      password,
+    });
+    if (!token) return;
+    this.resetForm();
+    this.copyStatus.set('');
+    this.created.set({ name, token });
+    this.focusRequest.set(['created']);
+  }
+
+  protected async copy(): Promise<void> {
+    const created = this.created();
+    if (!created) return;
+    try {
+      await navigator.clipboard.writeText(created.token);
+      this.copyStatus.set('Kopiert.');
+    } catch {
+      this.copyStatus.set(
+        'Kopieren nicht möglich. Bitte den Token markieren und selbst kopieren.',
+      );
+      this.tokenField()?.nativeElement.select();
+    }
+  }
+
+  /** Drops the plaintext; it cannot be shown again. */
+  protected done(): void {
+    this.created.set(null);
+    this.copyStatus.set('');
+    this.focusRequest.set(['create', 'token-list']);
+  }
+
+  protected selectToken(target: EventTarget | null): void {
+    if (target instanceof HTMLInputElement) target.select();
+  }
+
+  protected startRevoke(tokenId: string): void {
+    this.confirmingRevoke.set(tokenId);
+    this.focusRequest.set([`revoke-confirm:${tokenId}`]);
+  }
+
+  protected cancelRevoke(tokenId: string): void {
+    this.confirmingRevoke.set(null);
+    this.focusRequest.set([`revoke:${tokenId}`, 'token-list']);
+  }
+
+  protected async revoke(tokenId: string): Promise<void> {
+    await this.admin.revoke(tokenId);
+    this.confirmingRevoke.set(null);
+    // A revoked token leaves the list; then the list heading takes focus.
+    this.focusRequest.set([`revoke:${tokenId}`, 'token-list']);
+  }
+
+  protected startRevokeAll(): void {
+    this.confirmingRevokeAll.set(true);
+    this.focusRequest.set(['revoke-all-confirm']);
+  }
+
+  protected cancelRevokeAll(): void {
+    this.confirmingRevokeAll.set(false);
+    this.focusRequest.set(['revoke-all']);
+  }
+
+  protected async revokeAll(): Promise<void> {
+    if (await this.admin.revokeAll()) this.created.set(null);
+    this.confirmingRevokeAll.set(false);
+    this.focusRequest.set(['revoke-all']);
+  }
+
+  protected streamNames(token: AgentTokenSummary): string {
+    if (token.streamIds === null) return 'Alle Streams (auch künftige)';
+    const names = new Map(
+      this.session.streams().map((stream) => [stream.streamId, stream.name]),
+    );
+    return token.streamIds
+      .map((id) => names.get(id) ?? 'gelöschter Stream')
+      .join(', ');
+  }
+
+  protected scopeNames(token: AgentTokenSummary): string {
+    return token.scopes.map((scope) => this.labels[scope].short).join(', ');
+  }
+
+  protected expiry(token: AgentTokenSummary): string {
+    if (token.expiresAt === null) return 'Kein Ablaufdatum';
+    const date = formatDate(token.expiresAt);
+    return Date.parse(token.expiresAt) <= Date.now()
+      ? `Abgelaufen am ${date}`
+      : `Läuft ab am ${date}`;
+  }
+
+  protected lastUsed(token: AgentTokenSummary): string {
+    return token.lastUsedAt === null
+      ? 'Noch nie benutzt'
+      : `Zuletzt benutzt: ${formatDateTime(token.lastUsedAt)}`;
+  }
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

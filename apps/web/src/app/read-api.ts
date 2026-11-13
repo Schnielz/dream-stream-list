@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import type {
+  AgentTokenCreateRequest,
   AuthResponse,
   LinkPreviewResponse,
   StreamEntriesResponse,
@@ -135,6 +136,26 @@ export class ReadApi {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10000),
     });
+  }
+  /** ADR-28: agent tokens of the account (cookie session, validated by the caller). */
+  agentTokens(): Promise<unknown> {
+    return this.request('/v1/account/agent-tokens', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  /** The answer carries the plaintext token exactly once; never stored. */
+  createAgentToken(body: AgentTokenCreateRequest): Promise<unknown> {
+    return this.csrfRequest('POST', '/v1/account/agent-tokens', body);
+  }
+  revokeAgentToken(tokenId: string): Promise<unknown> {
+    return this.csrfRequest(
+      'DELETE',
+      `/v1/account/agent-tokens/${encodeURIComponent(tokenId)}`,
+      {},
+    );
+  }
+  revokeAllAgentTokens(): Promise<unknown> {
+    return this.csrfRequest('POST', '/v1/account/agent-tokens/revoke-all', {});
   }
   /** ADR-25: preview data for one link, fetched by the Pi. */
   linkPreview(url: string): Promise<LinkPreviewResponse> {
