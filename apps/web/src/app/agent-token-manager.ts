@@ -54,6 +54,16 @@ export const EXPIRY_CHOICES = [
 ] as const;
 const DEFAULT_EXPIRY_DAYS = 180;
 
+/** Create-form fields with an inline error, in on-screen order. */
+type CreateField = 'name' | 'scopes' | 'delete' | 'streams' | 'password';
+const CREATE_FIELDS: readonly CreateField[] = [
+  'name',
+  'scopes',
+  'delete',
+  'streams',
+  'password',
+];
+
 /** Settings dialog „Agenten-Tokens“ (ADR-28 §6, issue #180). */
 @Component({
   selector: 'app-agent-token-manager',
@@ -119,16 +129,41 @@ export class AgentTokenManager {
     const chosen = this.chosenScopes();
     return !chosen.has('read') && chosen.has('edit');
   });
+  /**
+   * Missing input is reported inline after a submit attempt instead of a
+   * silently disabled button (phone test 13.11.); the button only waits for
+   * the connection and a pending or unclear request.
+   */
   protected readonly canSubmit = computed(
     () =>
       !this.admin.pending() &&
       !this.admin.needsRefresh() &&
-      this.session.online() &&
-      this.name().trim().length > 0 &&
-      this.chosenScopes().size > 0 &&
-      (!this.deleteChosen() || this.deleteConfirmed()) &&
-      (this.streamMode() === 'all' || this.chosenStreams().size > 0) &&
-      this.password().length > 0,
+      this.session.online(),
+  );
+  /** The message per invalid field, independent of a submit attempt. */
+  private readonly invalidFields = computed(() => {
+    const errors = new Map<CreateField, string>();
+    const name = [...this.name().trim()].length;
+    if (name === 0) errors.set('name', 'Bitte gib einen Namen ein.');
+    else if (name > this.nameMaxLength)
+      errors.set(
+        'name',
+        `Der Name darf höchstens ${this.nameMaxLength} Zeichen lang sein.`,
+      );
+    if (this.chosenScopes().size === 0)
+      errors.set('scopes', 'Bitte wähle mindestens ein Recht.');
+    else if (this.deleteChosen() && !this.deleteConfirmed())
+      errors.set('delete', 'Bitte bestätige den Hinweis zum Löschen.');
+    if (this.streamMode() === 'selected' && this.chosenStreams().size === 0)
+      errors.set('streams', 'Bitte wähle mindestens einen Stream.');
+    if (this.password().length === 0)
+      errors.set('password', 'Bitte gib dein Passwort zur Bestätigung ein.');
+    return errors;
+  });
+  /** Set by a submit with invalid input; errors then follow every change. */
+  private readonly showErrors = signal(false);
+  protected readonly errors = computed(() =>
+    this.showErrors() ? this.invalidFields() : new Map<CreateField, string>(),
   );
 
   /** Opens the dialog whenever the host increments it (deferred loading). */
@@ -206,6 +241,7 @@ export class AgentTokenManager {
 
   private resetForm(): void {
     this.creating.set(false);
+    this.showErrors.set(false);
     this.name.set('');
     this.chosenScopes.set(new Set(this.creatableScope('read') ? ['read'] : []));
     this.deleteConfirmed.set(false);
@@ -257,6 +293,16 @@ export class AgentTokenManager {
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (!this.canSubmit()) return;
+    const invalid = CREATE_FIELDS.find((field) =>
+      this.invalidFields().has(field),
+    );
+    if (invalid) {
+      this.showErrors.set(true);
+      this.focusRequest.set(this.focusKeys(invalid));
+      return;
+    }
+    // A later server rejection (e.g. wrong password) is no input error.
+    this.showErrors.set(false);
     const days = this.expiryDays();
     const name = this.name().trim();
     const password = this.password();
@@ -285,6 +331,23 @@ export class AgentTokenManager {
     this.copyStatus.set('');
     this.created.set({ name, token });
     this.focusRequest.set(['created']);
+  }
+
+  /** `data-focus` keys of the first control of an invalid field. */
+  private focusKeys(field: CreateField): readonly string[] {
+    switch (field) {
+      case 'scopes':
+        return this.scopes.map((scope) => `scope:${scope}`);
+      case 'streams':
+        return [
+          ...this.session
+            .streams()
+            .map((stream) => `stream:${stream.streamId}`),
+          'stream-mode-selected',
+        ];
+      default:
+        return [`token-${field}`];
+    }
   }
 
   protected async copy(): Promise<void> {

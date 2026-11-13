@@ -63,7 +63,14 @@ test('a write token with confirmed delete creates, checks, deletes and undoes vi
   await dialog.getByRole('checkbox', { name: 'Löschen', exact: true }).check();
   await dialog.getByLabel('Passwort zur Bestätigung').fill('test password');
   const submit = dialog.getByRole('button', { name: 'Token anlegen' });
-  await expect(submit).toBeDisabled();
+  // Unconfirmed delete is explained inline; nothing is created yet.
+  await submit.click();
+  await expect(dialog.locator('#token-delete-error')).toHaveText(
+    'Bitte bestätige den Hinweis zum Löschen.',
+  );
+  await expect(
+    dialog.getByRole('textbox', { name: 'Neuer Token' }),
+  ).toHaveCount(0);
   await dialog
     .getByRole('checkbox', { name: 'Verstanden, der Agent darf löschen' })
     .check();

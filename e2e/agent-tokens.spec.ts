@@ -240,19 +240,25 @@ for (const width of [390, 1200]) {
     await remove.check();
     const warning = dialog.getByRole('alert');
     await expect(warning).toContainText(
-      'Löschungen dieses Agenten kann nur der Agent selbst 5 s lang rückgängig machen; für dich nur per Backup-Restore.',
+      'Was dieser Agent löscht, kannst du in der App nicht wiederherstellen. Nur der Agent selbst kann eine Löschung innerhalb von 5 Sekunden rückgängig machen.',
     );
-    await expect(submit).toBeDisabled();
+    await expect(warning).not.toContainText('Backup');
     const confirm = warning.getByRole('checkbox', {
       name: 'Verstanden, der Agent darf löschen',
     });
+    // Submitting unconfirmed explains why and sends nothing.
+    await submit.click();
+    await expect(warning.locator('#token-delete-error')).toHaveText(
+      'Bitte bestätige den Hinweis zum Löschen.',
+    );
+    await expect(confirm).toBeFocused();
+    expect(api.creates).toHaveLength(0);
     await confirm.check();
-    await expect(submit).toBeEnabled();
+    await expect(warning.locator('#token-delete-error')).toHaveCount(0);
     // Unticking delete drops the confirmation; ticking again asks anew.
     await remove.uncheck();
     await expect(warning).toHaveCount(0);
     await remove.check();
-    await expect(submit).toBeDisabled();
     await expect(confirm).not.toBeChecked();
 
     // Layout of the open warning: nothing overflows horizontally.
@@ -291,3 +297,57 @@ for (const width of [390, 1200]) {
     expect(box!.x + box!.width).toBeLessThanOrEqual(width);
   });
 }
+
+test('reports an empty name inline and sends nothing at 390 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const api = await mockApi(page);
+  await page.goto('/');
+  await expect(page.locator('.stream-title')).toHaveText('Einkauf');
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Agenten-Tokens' });
+  await dialog.getByRole('button', { name: 'Neuer Token' }).click();
+
+  const name = dialog.getByRole('textbox', { name: 'Name' });
+  await dialog.getByLabel('Passwort zur Bestätigung').fill('fixture password');
+  const submit = dialog.getByRole('button', { name: 'Token anlegen' });
+  // Phone test 13.11.: the button is tappable and explains what is missing.
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  const error = dialog.locator('#token-name-error');
+  await expect(error).toHaveText('Bitte gib einen Namen ein.');
+  await expect(error).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription('Bitte gib einen Namen ein.');
+  expect(api.creates).toHaveLength(0);
+
+  // Layout with the message: nothing overflows horizontally.
+  const overflow = await page.evaluate(() => {
+    const element = document.querySelector('app-agent-token-manager dialog');
+    return {
+      page: document.documentElement.scrollWidth - window.innerWidth,
+      dialog: element ? element.scrollWidth - element.clientWidth : 0,
+    };
+  });
+  expect(overflow.page).toBeLessThanOrEqual(0);
+  expect(overflow.dialog).toBeLessThanOrEqual(0);
+
+  // Whitespace only is still empty.
+  await name.fill('   ');
+  await submit.click();
+  await expect(error).toBeVisible();
+  expect(api.creates).toHaveLength(0);
+
+  await name.fill('Hermann');
+  await expect(error).toHaveCount(0);
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await submit.click();
+  await expect(
+    dialog.getByRole('heading', { name: 'Token für „Hermann“' }),
+  ).toBeFocused();
+  expect(api.creates).toHaveLength(1);
+  expect(api.creates[0]).toMatchObject({ name: 'Hermann' });
+});

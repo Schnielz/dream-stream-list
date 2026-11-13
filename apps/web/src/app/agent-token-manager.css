@@ -133,6 +133,18 @@ input:disabled {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* Invalid fields keep their outline visible next to the inline message. */
+input[aria-invalid='true'] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
 .hint,
 .status,
 .muted {

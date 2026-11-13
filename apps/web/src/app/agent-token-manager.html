@@ -45,7 +45,7 @@
       <p class="status" role="status">{{ copyStatus() }}</p>
     </section>
     } @if (creating()) {
-    <form (submit)="submit($event)" aria-labelledby="create-title">
+    <form novalidate (submit)="submit($event)" aria-labelledby="create-title">
       <h3 id="create-title">Neuer Token</h3>
       <label>
         Name
@@ -54,17 +54,30 @@
           required
           autocomplete="off"
           placeholder="z. B. Hermann"
+          data-focus="token-name"
           [attr.maxlength]="nameMaxLength"
+          [attr.aria-invalid]="errors().has('name') ? 'true' : null"
+          [attr.aria-describedby]="
+            errors().has('name') ? 'token-name-error' : null
+          "
           [value]="name()"
           (input)="text($event.target, 'name')"
         />
       </label>
+      @if (errors().get('name'); as error) {
+      <p id="token-name-error" class="field-error">{{ error }}</p>
+      }
       <fieldset>
         <legend>Rechte</legend>
         @for (scope of scopes; track scope) {
         <label class="check">
           <input
             type="checkbox"
+            [attr.data-focus]="creatableScope(scope) ? 'scope:' + scope : null"
+            [attr.aria-invalid]="errors().has('scopes') ? 'true' : null"
+            [attr.aria-describedby]="
+              errors().has('scopes') ? 'token-scopes-error' : null
+            "
             [checked]="chosenScopes().has(scope)"
             [disabled]="!creatableScope(scope)"
             (change)="toggleScope(scope, $event.target)"
@@ -75,20 +88,31 @@
             }
           </span>
         </label>
+        } @if (errors().get('scopes'); as error) {
+        <p id="token-scopes-error" class="field-error">{{ error }}</p>
         } @if (deleteChosen()) {
         <div class="confirm" role="alert">
           <p>
-            Löschungen dieses Agenten kann nur der Agent selbst 5 s lang
-            rückgängig machen; für dich nur per Backup-Restore.
+            Was dieser Agent löscht, kannst du in der App nicht
+            wiederherstellen. Nur der Agent selbst kann eine Löschung innerhalb
+            von 5 Sekunden rückgängig machen.
           </p>
           <label class="check">
             <input
               type="checkbox"
+              data-focus="token-delete"
+              [attr.aria-invalid]="errors().has('delete') ? 'true' : null"
+              [attr.aria-describedby]="
+                errors().has('delete') ? 'token-delete-error' : null
+              "
               [checked]="deleteConfirmed()"
               (change)="confirmDelete($event.target)"
             />
             <span>Verstanden, der Agent darf löschen</span>
           </label>
+          @if (errors().get('delete'); as error) {
+          <p id="token-delete-error" class="field-error">{{ error }}</p>
+          }
         </div>
         } @if (needsReadHint()) {
         <p id="scope-read-hint" class="hint">
@@ -119,6 +143,7 @@
           <input
             type="radio"
             name="stream-mode"
+            data-focus="stream-mode-selected"
             [checked]="streamMode() === 'selected'"
             (change)="streamMode.set('selected')"
           />
@@ -130,6 +155,11 @@
           <label class="check">
             <input
               type="checkbox"
+              [attr.data-focus]="'stream:' + stream.streamId"
+              [attr.aria-invalid]="errors().has('streams') ? 'true' : null"
+              [attr.aria-describedby]="
+                errors().has('streams') ? 'token-streams-error' : null
+              "
               [checked]="chosenStreams().has(stream.streamId)"
               (change)="toggleStream(stream.streamId, $event.target)"
             />
@@ -137,6 +167,8 @@
           </label>
           }
         </div>
+        } @if (errors().get('streams'); as error) {
+        <p id="token-streams-error" class="field-error">{{ error }}</p>
         }
       </fieldset>
       <label>
@@ -159,10 +191,18 @@
           type="password"
           required
           autocomplete="current-password"
+          data-focus="token-password"
+          [attr.aria-invalid]="errors().has('password') ? 'true' : null"
+          [attr.aria-describedby]="
+            errors().has('password') ? 'token-password-error' : null
+          "
           [value]="password()"
           (input)="text($event.target, 'password')"
         />
       </label>
+      @if (errors().get('password'); as error) {
+      <p id="token-password-error" class="field-error">{{ error }}</p>
+      }
       <div class="row">
         <button type="submit" class="primary" [disabled]="!canSubmit()">
           Token anlegen

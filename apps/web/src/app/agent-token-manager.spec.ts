@@ -251,7 +251,9 @@ describe('AgentTokenManager', () => {
     expect(select.selectedOptions[0]?.textContent?.trim()).toBe(
       '180 Tage (empfohlen)',
     );
-    expect(t.button('Token anlegen').disabled).toBe(true);
+    // Missing input is reported on submit, not by a silently disabled button.
+    expect(t.button('Token anlegen').disabled).toBe(false);
+    expect(t.host.querySelector('.field-error')).toBeNull();
   });
 
   it('creates a token, shows the plaintext exactly once and copies it', async () => {
@@ -305,9 +307,21 @@ describe('AgentTokenManager', () => {
     await t.type('Name', 'Hermann');
     await t.type('Passwort zur Bestätigung', 'pw');
     await t.check('Nur ausgewählte Streams');
-    expect(t.button('Token anlegen').disabled).toBe(true);
+    await t.submit();
+    expect(t.createAgentToken).not.toHaveBeenCalled();
+    const error = t.host.querySelector('#token-streams-error');
+    expect(error?.textContent?.trim()).toBe(
+      'Bitte wähle mindestens einen Stream.',
+    );
+    const einkauf = t.labelled('Einkauf') as HTMLInputElement;
+    expect(einkauf.getAttribute('aria-invalid')).toBe('true');
+    expect(einkauf.getAttribute('aria-describedby')).toBe(
+      'token-streams-error',
+    );
+    expect(document.activeElement).toBe(einkauf);
     await t.check('Filme');
-    expect(t.button('Token anlegen').disabled).toBe(false);
+    expect(t.host.querySelector('#token-streams-error')).toBeNull();
+    expect(einkauf.hasAttribute('aria-invalid')).toBe(false);
     const select = t.labelled('Gültig für') as HTMLSelectElement;
     select.value = 'none';
     select.dispatchEvent(new Event('change'));
@@ -328,16 +342,32 @@ describe('AgentTokenManager', () => {
     expect((t.labelled('Löschen') as HTMLInputElement).checked).toBe(false);
     expect(t.host.querySelector('[role=alert]')).toBeNull();
     await t.check('Löschen');
-    expect(t.host.querySelector('[role=alert]')?.textContent).toContain(
-      'nur per Backup-Restore',
+    const alert = t.host.querySelector('[role=alert]')?.textContent ?? '';
+    expect(alert.replace(/\s+/g, ' ')).toContain(
+      'Was dieser Agent löscht, kannst du in der App nicht wiederherstellen. Nur der Agent selbst kann eine Löschung innerhalb von 5 Sekunden rückgängig machen.',
     );
-    expect(t.button('Token anlegen').disabled).toBe(true);
+    // No promise of a restore the user cannot perform (phone test 13.11.).
+    expect(alert).not.toMatch(/Backup|Restore/);
+    const confirmBox = () =>
+      t.labelled('Verstanden, der Agent darf löschen') as HTMLInputElement;
+    await t.submit();
+    expect(t.createAgentToken).not.toHaveBeenCalled();
+    expect(
+      t.host.querySelector('#token-delete-error')?.textContent?.trim(),
+    ).toBe('Bitte bestätige den Hinweis zum Löschen.');
+    expect(confirmBox().getAttribute('aria-invalid')).toBe('true');
+    expect(confirmBox().getAttribute('aria-describedby')).toBe(
+      'token-delete-error',
+    );
+    expect(document.activeElement).toBe(confirmBox());
     await t.check('Verstanden, der Agent darf löschen');
-    expect(t.button('Token anlegen').disabled).toBe(false);
+    expect(t.host.querySelector('#token-delete-error')).toBeNull();
     // Unticking and ticking delete again demands a new confirmation.
     await t.check('Löschen', false);
     await t.check('Löschen');
-    expect(t.button('Token anlegen').disabled).toBe(true);
+    expect(confirmBox().checked).toBe(false);
+    await t.submit();
+    expect(t.createAgentToken).not.toHaveBeenCalled();
     await t.check('Verstanden, der Agent darf löschen');
     await t.submit();
     // The API enforces the confirmed warning as well (ADR-28 §5).
@@ -351,6 +381,106 @@ describe('AgentTokenManager', () => {
     expect(item?.querySelector('.danger-badge')?.textContent).toContain(
       'Darf löschen',
     );
+  });
+
+  it('reports an empty name inline, focuses the field and sends nothing', async () => {
+    const t = setup();
+    await t.open();
+    await t.click('Neuer Token');
+    await t.type('Passwort zur Bestätigung', 'pw');
+    const name = t.labelled('Name') as HTMLInputElement;
+    expect(name.hasAttribute('aria-invalid')).toBe(false);
+    await t.submit();
+    expect(t.createAgentToken).not.toHaveBeenCalled();
+    const error = t.host.querySelector('#token-name-error');
+    expect(error?.textContent?.trim()).toBe('Bitte gib einen Namen ein.');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.getAttribute('aria-describedby')).toBe('token-name-error');
+    expect(document.activeElement).toBe(name);
+    // The password stays for the corrected attempt.
+    expect(
+      (t.labelled('Passwort zur Bestätigung') as HTMLInputElement).value,
+    ).toBe('pw');
+
+    // Whitespace only is still empty.
+    await t.type('Name', '   ');
+    await t.submit();
+    expect(t.createAgentToken).not.toHaveBeenCalled();
+    expect(t.host.querySelector('#token-name-error')).not.toBeNull();
+
+    await t.type('Name', 'Hermann');
+    expect(t.host.querySelector('#token-name-error')).toBeNull();
+    expect(name.hasAttribute('aria-invalid')).toBe(false);
+    await t.submit();
+    expect(t.createAgentToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a name longer than 80 characters', async () => {
+    const t = setup();
+    await t.open();
+    await t.click('Neuer Token');
+    await t.type('Name', 'x'.repeat(81));
+    await t.type('Passwort zur Bestätigung', 'pw');
+    await t.submit();
+    expect(t.createAgentToken).not.toHaveBeenCalled();
+    expect(t.host.querySelector('#token-name-error')?.textContent?.trim()).toBe(
+      'Der Name darf höchstens 80 Zeichen lang sein.',
+    );
+    expect(document.activeElement).toBe(t.labelled('Name'));
+  });
+
+  it('reports a missing password and missing rights, focusing the first problem', async () => {
+    const t = setup();
+    await t.open();
+    await t.click('Neuer Token');
+    await t.check('Lesen und suchen', false);
+    await t.submit();
+    expect(t.createAgentToken).not.toHaveBeenCalled();
+    const text = (id: string) =>
+      t.host.querySelector(`#${id}`)?.textContent?.trim();
+    expect(text('token-name-error')).toBe('Bitte gib einen Namen ein.');
+    expect(text('token-scopes-error')).toBe(
+      'Bitte wähle mindestens ein Recht.',
+    );
+    expect(text('token-password-error')).toBe(
+      'Bitte gib dein Passwort zur Bestätigung ein.',
+    );
+    expect(document.activeElement).toBe(t.labelled('Name'));
+
+    await t.type('Name', 'Hermann');
+    await t.submit();
+    const read = t.labelled('Lesen und suchen') as HTMLInputElement;
+    expect(read.getAttribute('aria-invalid')).toBe('true');
+    expect(read.getAttribute('aria-describedby')).toBe('token-scopes-error');
+    expect(document.activeElement).toBe(read);
+
+    await t.check('Lesen und suchen');
+    expect(t.host.querySelector('#token-scopes-error')).toBeNull();
+    await t.submit();
+    const password = t.labelled('Passwort zur Bestätigung') as HTMLInputElement;
+    expect(password.getAttribute('aria-invalid')).toBe('true');
+    expect(password.getAttribute('aria-describedby')).toBe(
+      'token-password-error',
+    );
+    expect(document.activeElement).toBe(password);
+    expect(t.createAgentToken).not.toHaveBeenCalled();
+
+    await t.type('Passwort zur Bestätigung', 'pw');
+    expect(t.host.querySelector('.field-error')).toBeNull();
+    await t.submit();
+    expect(t.createAgentToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no field errors after a rejected password', async () => {
+    const t = setup({ create: () => Promise.reject(new ApiFailure(403)) });
+    await t.open();
+    await t.click('Neuer Token');
+    await t.type('Name', 'Hermann');
+    await t.type('Passwort zur Bestätigung', 'wrong');
+    await t.submit();
+    expect(t.host.textContent).toContain('Passwort falsch');
+    // The cleared password is not reported as missing input.
+    expect(t.host.querySelector('.field-error')).toBeNull();
   });
 
   it('explains that check without read needs the exact text, otherwise the server rejects it', async () => {
