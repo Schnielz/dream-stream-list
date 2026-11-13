@@ -1,7 +1,6 @@
 import { Ajv } from 'ajv';
 import { expect, it } from 'vitest';
 import {
-  contractExamples,
   isOnlineResult,
   isStreamCreateResponse,
   isStreamDeleteResponse,
@@ -11,6 +10,7 @@ import {
   onlineCommandSchema,
   type OnlineCommand,
 } from '@dream-stream/contracts';
+import { contractExamples } from '@dream-stream/contracts/examples';
 
 it('keeps every online command distinct, complete and free of extra fields', () => {
   const validate = new Ajv({ strict: true }).compile(onlineCommandSchema);

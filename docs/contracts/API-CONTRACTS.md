@@ -8,7 +8,7 @@
 - Dialekt: **JSON Schema draft-07** (`http://json-schema.org/draft-07/schema#`). Die Schemata werden mit `@sinclair/typebox` erzeugt und sind mit Fastify 5s standardmäßigem Ajv-8-Validator kompilierbar.
 - `API_VERSION` und `protocolVersion` sind String-Literale: aktuell jeweils `"1"`. Eine inkompatible Wire-Änderung benötigt eine neue Version und parallele Akzeptanz/Migration; ein unbekannter Wert ist kein stillschweigender Fallback.
 - Alle unbeschränkt wachsenden Wire-Zähler sind dezimale Strings (`^(0|[1-9][0-9]*)$`), insbesondere `envelopeNumber`, `revision`, `orderRevision` und `authenticationGeneration`. JSON-Number darf dafür nicht verwendet werden.
-- Die ausführbaren Positiv-/Negativbeispiele liegen als `contractExamples`, `syncCommandExamples` und `errorExamples` im Contracts-Paket. Der Unit-Test kompiliert jede Route, jeden Sync-Befehl und den Fehlerumschlag mit Ajv und validiert alle Beispiele als Driftcheck.
+- Die ausführbaren Positiv-/Negativbeispiele liegen als `contractExamples` (Subpath `@dream-stream/contracts/examples`, nicht im Web-Bundle, #191), `syncCommandExamples` und `errorExamples` im Contracts-Paket. Der Unit-Test kompiliert jede Route, jeden Sync-Befehl und den Fehlerumschlag mit Ajv und validiert alle Beispiele als Driftcheck.
 
 ## Routenkatalog
 

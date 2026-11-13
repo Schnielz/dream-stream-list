@@ -5,13 +5,13 @@ import {
   API_VERSION,
   CONTRACT_LIMITS,
   apiErrorSchema,
-  contractExamples,
   errorExamples,
   routeContracts,
   syncCommandExamples,
   syncCommandSchema,
   syncEnvelopeSchema,
 } from '@dream-stream/contracts';
+import { contractExamples } from '@dream-stream/contracts/examples';
 
 describe('versioned API contract schemas', () => {
   const ajv = new Ajv({ allErrors: true, strict: true });

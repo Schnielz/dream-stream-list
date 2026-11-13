@@ -6,13 +6,13 @@ import {
   AGENT_TOKEN_LIMITS,
   AGENT_TOKEN_RESERVED_SCOPE,
   AGENT_TOKEN_SCOPES,
-  contractExamples,
   routeContracts,
   searchResponseSchema,
   streamEntriesResponseSchema,
   streamsListResponseSchema,
   type RouteId,
 } from '@dream-stream/contracts';
+import { contractExamples } from '@dream-stream/contracts/examples';
 
 const ajv = new Ajv({ allErrors: true, strict: true });
 const route = (id: RouteId) => {
