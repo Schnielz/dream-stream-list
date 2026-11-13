@@ -26,7 +26,7 @@ export const roadmapSnapshot: Readonly<{
   note: string;
   epics: readonly RoadmapEpic[];
 }> = {
-  asOf: '12.11.2026',
+  asOf: '13.11.2026',
   note: 'Versionierte Momentaufnahme · kein Live-Status und keine Terminzusage',
   epics: [
     {
@@ -259,8 +259,8 @@ export const roadmapSnapshot: Readonly<{
         {
           name: 'Filter „Abgehakte anzeigen“',
           detail:
-            'Checkbox im Stream (Standard an, pro Gerät und Konto), erweiterbare Filterlogik; Animation beim Aussortieren und Umsortieren; Nachbesserungen nach Telefontest (#187). Telefonabnahme durch Nils offen.',
-          status: 'evidence',
+            'Checkbox im Stream (Standard an, pro Gerät und Konto), erweiterbare Filterlogik; Animation beim Aussortieren und Umsortieren; Nachbesserungen nach Telefontest (#187); von Nils am 13.11. auf dem Telefon abgenommen.',
+          status: 'delivered',
           issue: 184,
         },
         {

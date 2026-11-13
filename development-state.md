@@ -1,6 +1,6 @@
 # Entwicklungsstand
 
-**Stand:** 12. November 2026 · `main` bei `ceca951` (PR #183); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen. Was Nils noch tun muss, steht ausschließlich unter „Offen bei Nils“; alles andere ist bestätigt oder Agentenarbeit.
+**Stand:** 13. November 2026 · `main` bei `bc4d4d4` (PR #190); letzter Main-Lauf inklusive Publikation erfolgreich (ADR-22: jeder Main-Merge wird automatisch auf `deploy` promotet). Online-V1 wurde am 31. Oktober 2026 von Nils angenommen. Was Nils noch tun muss, steht ausschließlich unter „Offen bei Nils“; alles andere ist bestätigt oder Agentenarbeit.
 
 ## Jetzt dran (Reihenfolge)
 
@@ -17,13 +17,12 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 8. **Kurze Links & Vorschau** ([#126](https://github.com/Schnielz/dream-stream-list/issues/126), [ADR-25](docs/adr/ADR-25-link-preview.md), von Nils am 11.11. freigegeben): Teil 1 kurze Links ausgeliefert und von Nils am 11.11. bestätigt; Teil 2 Vorschau (Vorschau-Container `preview`, PR #165/#166) am 11.11. von Nils freigegeben und ausgeliefert (`deploy` bei `Deploy 1951b57b00bb`); von Nils am 11.11. auf dem Telefon abgenommen; #126 geschlossen. Danach: Dark Mode [#164](https://github.com/Schnielz/dream-stream-list/issues/164) erst nach Freigabe.
 9. **Suche über alle Streams** ([#179](https://github.com/Schnielz/dream-stream-list/issues/179), [ADR-27](docs/adr/ADR-27-cross-stream-search.md)): Lese-Endpunkt `GET /v1/search`, Ausschnitt/Markierung im Client, offline im Lesecache. Unabhängig reviewt, mit PR #181 ausgeliefert und von Nils am 12.11. auf dem Telefon abgenommen; #179 geschlossen.
 10. **Agenten-Schnittstelle** ([#180](https://github.com/Schnielz/dream-stream-list/issues/180)): [ADR-28](docs/adr/ADR-28-agent-tokens-mcp.md) am 12.11. von Nils entschieden (Accepted). Nächster Schritt Phase 1 (Schema 4, Token-Verwaltung, Lesen/Suchen unter `/v1/agent/`).
-11. **Filter „Abgehakte anzeigen“** ([#184](https://github.com/Schnielz/dream-stream-list/issues/184)): Checkbox direkt im Stream (Standard an, pro Gerät und Konto, global für alle Streams), erweiterbare Filterlogik (`stream-filter.ts`), Animation beim Aussortieren (`row-motion.ts`) und beim Umsortieren (`row-flip.ts`). Rein clientseitig, kein API-/Vertragswechsel. Unabhängig reviewt (fünf Runden); Initial-Bundle rund 528 kB über der 500-kB-Warnschwelle, akzeptiert. Telefontest von Nils am 12.11.: Nachbesserungen in [#187](https://github.com/Schnielz/dream-stream-list/issues/187) (kein Aufblitzen beim Abhaken, Hinweis entfernt, ruhigeres Umsortieren, Auswahlleiste mit Icons). Erneute Telefonabnahme offen.
+11. **Filter „Abgehakte anzeigen“** ([#184](https://github.com/Schnielz/dream-stream-list/issues/184)): Checkbox direkt im Stream (Standard an, pro Gerät und Konto, global für alle Streams), erweiterbare Filterlogik (`stream-filter.ts`), Animation beim Aussortieren (`row-motion.ts`) und beim Umsortieren (`row-flip.ts`). Rein clientseitig, kein API-/Vertragswechsel. Unabhängig reviewt (fünf Runden); Initial-Bundle rund 528 kB über der 500-kB-Warnschwelle, akzeptiert. Nachbesserungen nach Telefontest mit PR #190 ([#187](https://github.com/Schnielz/dream-stream-list/issues/187)); von Nils am 13.11. auf dem Telefon abgenommen; #184 und #187 geschlossen.
 
 ## Offen bei Nils
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
 
-- **Nachbesserungen #184/#187 auf dem Telefon prüfen** ([#187](https://github.com/Schnielz/dream-stream-list/issues/187)): Abhaken mit Filter aus → keine kurz aufblitzende Meldung, kein Hinweis mehr unter der Checkbox; Umsortieren wirkt ruhig; Auswahlleiste (lange drücken) zeigt ✕ „Beenden“ und Papierkorb „Löschen“.
 - **Isolierten Restore-Test auf dem Pi ausführen** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung › Restore](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md#restore-isoliert-nie-über-die-live-datei)): neuestes Backup in ein Testverzeichnis kopieren, `PRAGMA integrity_check` und Streamzahl melden, Testkopie löschen. Hermes hat keinen Hostzugriff auf den Pi.
 
 ## Aktuelle Priorität und Freigabe
