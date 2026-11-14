@@ -22,13 +22,11 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 13. **Blasen-Design und Akzentfarbe** ([#195](https://github.com/Schnielz/dream-stream-list/issues/195)): Einträge als Blasen über die volle Breite (Spitze oben rechts, einfacher Haken unten rechts), Überschriften als Chip, ⋮/Griff nur bei Hover/Fokus bzw. im Auswahlmodus; Auswahlleiste mit Bearbeiten/Details. Akzentfarbe im Kontomenü aus sechs Farben (Lila Standard, pro Gerät, Kontrast je Farbe getestet). Rein clientseitig; zwei unabhängige Reviewrunden. Bekannte Abweichung: Datum im Chip numerisch (Suche). Folgefehler `localStorage`-Ausnahme als #197 erfasst.
 
 14. **UI-Nachbesserungen #199:** Zurück schließt zuerst Auswahl/Suche, größere runde Papierkorbfläche, Auswahlleiste in bestätigter Reihenfolge, getönte erledigte Blasen, keine Ablaufmeldung, schließbares Undo und Kontomenü ohne Durchklicken. Zwei unabhängige Reviewrunden bestanden. Gesamtprüfung vor Integration grün; nach Integration mit aktuellem Main 378 Web-, 293 Root/API/MCP- und 41 Browser-Tests grün. Geräteabnahme bleibt offen. Bekannte nicht blockierende Grenze: zusätzliche inaktive History-Einträge nach Reload/Logout.
-15. **Preis-Funktion #202 (Mergefreigabe offen):** Preis als Ganzzahl-Cent plus Währung, Text-Erkennung beim Speichern, rechtsbündiger Chip und Bearbeiten-Feld. Schema 5 additiv; Undo, Cache, Outbox und Agenten/MCP erhalten Preise. Initialreview und gezielte Korrektur-/Integrationsreviews abgeschlossen, letztes Review PASS. Mit #199 integriert; vollständiges Gate mit gepinntem Node 26.13.0 bestanden. Kein automatischer Produktseitenabruf (#203 separat). Forward-only Migration: vor Merge ausdrückliches Produktions-Go von Nils abwarten.
+15. **Preis-Funktion #202 (ausgeliefert 14.11.2026, PR #208, Deploy 1284c51):** Preis als Ganzzahl-Cent plus Währung, Text-Erkennung beim Speichern, rechtsbündiger Chip und Bearbeiten-Feld. Schema 5 additiv; Undo, Cache, Outbox und Agenten/MCP erhalten Preise. Initialreview und gezielte Korrektur-/Integrationsreviews abgeschlossen, letztes Review PASS. Mit #199 integriert; vollständiges Gate mit gepinntem Node 26.13.0 bestanden. Kein automatischer Produktseitenabruf (#203 separat). Schema 5 nach Go von Nils live; forward-only, kein Rollback auf Schema 4.
 
 ## Offen bei Nils
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
-
-- **Preis-Funktion #202 zur Produktion freigeben:** Merge führt Schema 5 automatisch live aus; alte Einträge bleiben ohne Preis, Rückkehr zu Schema 4 ist kein unterstütztes Rollback. Nach grüner PR-CI ausdrückliches Go erforderlich.
 
 - **UI-Nachbesserungen #199 auf dem Telefon prüfen:** Zurück in Auswahl/Suche, Papierkorb, Auswahlleiste, erledigte Blasen, Undo-× und Kontomenü.
 
