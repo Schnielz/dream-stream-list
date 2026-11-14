@@ -27,7 +27,11 @@ export const contractExamples = {
       command: {
         kind: 'create',
         type: 'item',
-        content: { text: 'Example', checked: false },
+        content: {
+          text: 'Example',
+          checked: false,
+          price: { amountMinor: 1299, currency: 'EUR' },
+        },
       },
     },
     invalidRequest: {
@@ -150,9 +154,21 @@ export const contractExamples = {
     validResponse: {
       precondition: 'version-1',
       revision: '0',
-      orderRevision: '0',
-      order: [],
-      entries: [],
+      orderRevision: '1',
+      order: ['entry-1'],
+      entries: [
+        {
+          entryId: 'entry-1',
+          streamId: 'stream-1',
+          type: 'item',
+          createdAt: '2030-01-01T00:00:00.000Z',
+          content: {
+            text: 'Milch',
+            checked: false,
+            price: { amountMinor: 199, currency: 'EUR' },
+          },
+        },
+      ],
     },
   },
   'links.preview': {
@@ -295,7 +311,11 @@ export const contractExamples = {
         kind: 'edit',
         entryId: 'entry-1',
         type: 'item',
-        content: { text: 'Example', checked: true },
+        content: {
+          text: 'Example',
+          checked: true,
+          price: { amountMinor: 950, currency: 'CHF' },
+        },
       },
     },
     invalidRequest: {

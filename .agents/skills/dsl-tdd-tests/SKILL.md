@@ -21,6 +21,8 @@ Use for code behavior or documentation/agent-rule validation. Never use empty su
 
 Do not invent RED/GREEN or device/CI results. A suite-load failure is not a behavioral assertion. Do not remove assertions or use empty-suite bypasses. Real SQLite/browser/device requirements are not satisfied by mocks. No secrets or real entry texts in fixtures.
 
+Playwright: Für Touch-Gesten echte Touch-Events (z. B. Chromium-CDP `Input.dispatchTouchEvent`) mit `hasTouch`/`isMobile` verwenden, nicht nur `page.mouse`: Ein nach Long-press eingeblendeter Auswahlbalken kann den synthetischen Kompatibilitätsklick auf ein anderes Bedienelement umlenken. Den Zustand nach `touchEnd` und den nächsten normalen Tap prüfen; reine Maus-Long-press-Tests erkennen das nicht.
+
 Playwright: `press()` returns before Angular renders, and `focus()` on a still disabled element fails silently. Before keyboard steps, wait for the target state (`toBeEnabled()`) and assert `toBeFocused()`; no retries or longer timeouts as a fix. The `webServer` serves `apps/web/dist` without building, so run `npm run build:web` before targeted `npx playwright test`. Deep worktree paths or a full `/tmp` need a short `TMPDIR` on the main disk. If port 4174 is taken (another worktree's server), run `npm run test:e2e:real` with `DREAM_STREAM_E2E_PORT=<free port>` instead of stopping foreign processes. The mock UI suite hard-codes port 4173; when it is taken, use an untracked local config that spreads `playwright.config.ts` and only replaces `use.baseURL` and the `webServer` command/URL port (`npx playwright test -c <override>`), never commit it.
 
 ## Verification

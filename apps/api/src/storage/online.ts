@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   OnlineCommand,
+  Price,
   OnlineMutationRequest,
   OnlineResult,
 } from '@dream-stream/contracts';
@@ -46,6 +47,18 @@ interface UndoSnapshot {
   entryId?: string;
   entryIds?: string[];
   order: string[];
+}
+
+/**
+ * Price columns for an item's content; headings and items without a price
+ * store NULL for both (schema 5 CHECKs keep the pair consistent).
+ */
+function priceColumns(
+  command: Extract<OnlineCommand, { kind: 'create' | 'edit' }>,
+): [number | null, string | null] {
+  const price: Price | undefined =
+    command.type === 'item' ? command.content.price : undefined;
+  return price ? [price.amountMinor, price.currency] : [null, null];
 }
 
 /** Session generation, write permission, CAS, domain and receipt share one lock. */
@@ -102,8 +115,8 @@ export function applyOnlineMutation(
       if (command.kind === 'create') {
         const entryId = randomUUID();
         db.prepare(
-          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, changed_revision, created_by_token_id, changed_by_token_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?), ?, ?)`,
+          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, price_amount_minor, price_currency, changed_revision, created_by_token_id, changed_by_token_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?), ?, ?)`,
         ).run(
           entryId,
           streamId,
@@ -112,6 +125,7 @@ export function applyOnlineMutation(
           userId,
           command.content.text,
           command.type === 'item' ? Number(command.content.checked) : null,
+          ...priceColumns(command),
           streamId,
           actor.tokenId,
           actor.tokenId,
@@ -120,11 +134,12 @@ export function applyOnlineMutation(
       } else if (command.kind === 'edit') {
         const updated = db
           .prepare(
-            `UPDATE entries SET text_content = ?, is_completed = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
+            `UPDATE entries SET text_content = ?, is_completed = ?, price_amount_minor = ?, price_currency = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
           )
           .run(
             command.content.text,
             command.type === 'item' ? Number(command.content.checked) : null,
+            ...priceColumns(command),
             streamId,
             actor.tokenId,
             command.entryId,

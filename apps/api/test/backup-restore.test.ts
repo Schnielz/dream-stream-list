@@ -97,7 +97,11 @@ it('restores a live application snapshot in isolation and fences pre-restore wri
     await send(source, alice, {
       kind: 'create',
       type: 'item',
-      content: { text: 'First', checked: true },
+      content: {
+        text: 'First',
+        checked: true,
+        price: { amountMinor: 1299, currency: 'EUR' },
+      },
     });
     await send(source, alice, {
       kind: 'create',
@@ -150,6 +154,14 @@ it('restores a live application snapshot in isolation and fences pre-restore wri
     const recoveredAlice = await read(restored, restoredAlice);
     const recoveredBob = await read(restored, restoredBob);
     expect(recoveredAlice.entries).toEqual(savedAlice.entries);
+    // #202: the price survives snapshot and restore (schema 5).
+    expect(
+      recoveredAlice.entries.find((entry) => entry.type === 'item')?.content,
+    ).toEqual({
+      text: 'First',
+      checked: true,
+      price: { amountMinor: 1299, currency: 'EUR' },
+    });
     expect(recoveredAlice.order).toEqual(savedAlice.order);
     expect(recoveredBob.entries).toEqual(savedBob.entries);
     expect(recoveredBob.order).toEqual(savedBob.order);

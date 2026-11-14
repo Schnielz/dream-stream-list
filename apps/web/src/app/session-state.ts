@@ -14,9 +14,16 @@ import type {
   OnlineResult,
 } from '@dream-stream/contracts';
 import {
+  DEFAULT_PRICE_CURRENCY,
+  detectPrice,
+  formatPriceInputAmount,
   isAuthResponse,
   isOnlineResult,
   isStreamEntriesResponse,
+  parseMoneyInput,
+  type MoneyParseError,
+  type Price,
+  type PriceCurrency,
 } from '@dream-stream/contracts';
 import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
 import { OfflineCache } from './offline-cache';
@@ -32,6 +39,35 @@ export function isUnreachable(error: unknown): boolean {
       (error.name === 'AbortError' || error.name === 'TimeoutError'))
   );
 }
+
+type DraftCommand = Extract<OnlineCommand, { kind: 'create' | 'edit' }>;
+
+/** Clear German messages for the price field of the inline editor (#202). */
+const PRICE_ERRORS: Record<MoneyParseError | 'currency', string> = {
+  empty: 'Bitte einen Betrag eingeben.',
+  format: 'Der Preis ist ungültig. Bitte so eingeben: 12,99',
+  decimals: 'Der Preis hat zu viele Nachkommastellen (höchstens zwei).',
+  negative: 'Der Preis darf nicht negativ sein.',
+  range: 'Der Preis ist zu groß (höchstens 999.999,99).',
+  currency: 'Die Währung im Preisfeld passt nicht zur Auswahl.',
+};
+
+/**
+ * What the price field of the inline editor currently holds. The draft only
+ * ever carries a valid `Price`; anything unparseable stays here with its
+ * message, and saving is refused until it is fixed or emptied (nothing is
+ * dropped silently).
+ */
+export interface PriceField {
+  readonly text: string;
+  readonly currency: PriceCurrency;
+  readonly error: string | null;
+}
+const EMPTY_PRICE_FIELD: PriceField = {
+  text: '',
+  currency: DEFAULT_PRICE_CURRENCY,
+  error: null,
+};
 
 /** Confirmation after a server-applied write; announced, not shown (Nils, 10.11.2026). */
 export const SAVED_MESSAGE = 'Gespeichert – vom Server bestätigt.';
@@ -182,10 +218,7 @@ export class SessionState {
   );
   readonly locked = signal(localStorage.getItem(this.lockKey) !== null);
 
-  readonly draft = signal<Extract<
-    OnlineCommand,
-    { kind: 'create' | 'edit' }
-  > | null>(null);
+  readonly draft = signal<DraftCommand | null>(null);
   readonly actionDraft = signal<Extract<
     OnlineCommand,
     { kind: 'reorder' | 'deleteMany' }
@@ -278,6 +311,7 @@ export class SessionState {
     if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
       return;
     this.createChecked = false;
+    this.resetPriceField();
     this.draft.set(
       type === 'item'
         ? { kind: 'create', type, content: { text: '', checked: false } }
@@ -313,9 +347,79 @@ export class SessionState {
     if (draft && !this.saving() && !this.uncertain())
       this.draft.set(
         draft.type === 'item'
-          ? { ...draft, content: { text, checked: draft.content.checked } }
+          ? { ...draft, content: { ...draft.content, text } }
           : { ...draft, content: { text } },
       );
+  }
+  /** #202: state of the editor's price field (create drafts have none). */
+  readonly priceField = signal<PriceField>(EMPTY_PRICE_FIELD);
+  // Draft-local intent, not derived from mutable server entries after reload.
+  private editPriceDetectionAllowed = true;
+  setPriceText(text: string): void {
+    this.applyPriceField(text, this.priceField().currency);
+  }
+  setPriceCurrency(currency: PriceCurrency): void {
+    const field = this.priceField();
+    const parsed = parseMoneyInput(field.text);
+    // A currency typed with the amount would contradict the new choice:
+    // keep the amount, drop the typed symbol.
+    const text =
+      parsed.ok && parsed.currency
+        ? formatPriceInputAmount({ amountMinor: parsed.amountMinor, currency })
+        : field.text;
+    this.applyPriceField(text, currency);
+  }
+  private applyPriceField(text: string, selected: PriceCurrency): void {
+    const draft = this.draft();
+    if (
+      draft?.kind !== 'edit' ||
+      draft.type !== 'item' ||
+      this.saving() ||
+      this.uncertain()
+    )
+      return;
+    const set = (
+      currency: PriceCurrency,
+      error: string | null,
+      price: Price | null | undefined,
+    ) => {
+      this.priceField.set({ text, currency, error });
+      if (price !== undefined) this.setDraftPrice(price);
+    };
+    if (text.trim() === '') {
+      // Clearing a previously filled field is deliberate even when the entry
+      // originally had no price. A currency-only change on an empty field is not.
+      if (this.priceField().text.trim() || draft.content.price)
+        this.editPriceDetectionAllowed = false;
+      return set(selected, null, null);
+    }
+    const parsed = parseMoneyInput(text);
+    if (!parsed.ok) return set(selected, PRICE_ERRORS[parsed.error], undefined);
+    // A currency typed with the amount (`12,99 $`) is taken over visibly.
+    const currency = parsed.currency ?? selected;
+    set(currency, null, { amountMinor: parsed.amountMinor, currency });
+  }
+  private setDraftPrice(price: Price | null): void {
+    const draft = this.draft();
+    if (draft?.type !== 'item') return;
+    const { text, checked } = draft.content;
+    this.draft.set({
+      ...draft,
+      content: price ? { text, checked, price } : { text, checked },
+    });
+  }
+  private resetPriceField(entry?: Entry): void {
+    const price = entry?.type === 'item' ? entry.content.price : undefined;
+    this.editPriceDetectionAllowed = !price;
+    this.priceField.set(
+      price
+        ? {
+            text: formatPriceInputAmount(price),
+            currency: price.currency,
+            error: null,
+          }
+        : EMPTY_PRICE_FIELD,
+    );
   }
   readonly undo = signal<OnlineResult['undo']>(null);
   readonly undoSeconds = signal(0);
@@ -346,6 +450,7 @@ export class SessionState {
   beginEdit(entry: Entry): void {
     if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
       return;
+    this.resetPriceField(entry);
     this.draft.set(
       entry.type === 'item'
         ? {
@@ -380,11 +485,36 @@ export class SessionState {
   async saveDraft(): Promise<void> {
     const draft = this.draft();
     if (!draft || !draft.content.text.trim()) return;
+    const priceError = draft.kind === 'edit' && this.priceField().error;
+    if (priceError) {
+      // Nothing is dropped silently: the editor stays open with its message.
+      this.writeMessage.set(`Nicht gespeichert. ${priceError}`);
+      return;
+    }
     if (draft.kind === 'create' && draft.type === 'heading') {
       const text = draft.content.text.trim().replace(/\s*[\r\n]+\s*/g, ' ');
       if (text.length > 200) return;
       await this.write({ ...draft, content: { text } });
-    } else await this.write(draft);
+    } else await this.write(this.withDetectedPrice(draft));
+  }
+  /**
+   * #202 AC 9: at save time, never while typing and never for a mere
+   * checkmark change. A price that is already set is never overwritten and
+   * keeps the amount in the text; clearing a price in the editor is a
+   * deliberate choice, so an entry that had one is not detected again. The
+   * detected text/price only go into the request: a rejected draft stays as
+   * the person typed it.
+   */
+  private withDetectedPrice(draft: DraftCommand): DraftCommand {
+    if (draft.type !== 'item' || this.toggling || draft.content.price)
+      return draft;
+    if (draft.kind === 'edit' && !this.editPriceDetectionAllowed) return draft;
+    const found = detectPrice(draft.content.text);
+    if (!found) return draft;
+    return {
+      ...draft,
+      content: { ...draft.content, text: found.text, price: found.price },
+    };
   }
   async toggle(entry: Entry): Promise<void> {
     if (entry.type !== 'item' || this.draft() || this.actionDraft()) return;

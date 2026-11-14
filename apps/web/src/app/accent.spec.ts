@@ -4,6 +4,7 @@ import {
   ACCENT_STORAGE_KEY,
   BUBBLE_TONES,
   DEFAULT_ACCENT,
+  PRICE_CHIP_TONES,
   accentLightness,
   applyAccent,
   contrastRatio,
@@ -127,6 +128,32 @@ describe('accent palette (#195)', () => {
         expect(
           contrastRatio(tone('checkRing'), tone('bubbleOwn')),
         ).toBeGreaterThanOrEqual(3);
+      });
+
+      // #202: price chip. Open: strong accent on the chip; done: muted text on
+      // the done bubble. Both must stay readable (≥ 4.5:1) in every accent.
+      it('has a price chip of at least 4.5:1, open (on the chip and on the own bubble) and done (muted on the done bubble)', () => {
+        const chipOpen = relativeLuminance(
+          oklchToLinearSrgb(
+            PRICE_CHIP_TONES.chipOpen.lightness,
+            PRICE_CHIP_TONES.chipOpen.chroma,
+            color.hue,
+          ),
+        );
+        const mutedInk = relativeLuminance(
+          oklchToLinearSrgb(
+            PRICE_CHIP_TONES.inkDone.lightness,
+            PRICE_CHIP_TONES.inkDone.chroma,
+            color.hue,
+          ),
+        );
+        expect(contrastRatio(strongY, chipOpen)).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(strongY, tone('bubbleOwn')),
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(mutedInk, tone('bubbleDone')),
+        ).toBeGreaterThanOrEqual(4.5);
       });
 
       it('has a done tick (--accent) of at least 3:1 on the done bubble', () => {

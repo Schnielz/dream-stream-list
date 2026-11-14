@@ -364,6 +364,72 @@ describe('outbox sender (ADR-24 phase 2)', () => {
     expect(cache.outbox.size).toBe(0);
   });
 
+  it('keeps the price of an entry when a waiting tick is sent, and the price of a waiting creation', async () => {
+    const server = new FakeServer();
+    const priced: Extract<Entry, { type: 'item' }> = {
+      ...item('s', 'e1', 'Milch'),
+      content: {
+        text: 'Milch',
+        checked: false,
+        price: { amountMinor: 199, currency: 'EUR' },
+      },
+    };
+    server.entries = [priced];
+    const { outbox } = await attached(undefined, server);
+    await outbox.enqueueCheck('s', priced);
+    await outbox.enqueueCreate('s', {
+      kind: 'create',
+      type: 'item',
+      content: {
+        text: 'Brot',
+        checked: false,
+        price: { amountMinor: 349, currency: 'CHF' },
+      },
+    });
+    await outbox.flush();
+    expect(server.entries.map((e) => e.content)).toEqual([
+      {
+        text: 'Milch',
+        checked: true,
+        price: { amountMinor: 199, currency: 'EUR' },
+      },
+      {
+        text: 'Brot',
+        checked: false,
+        price: { amountMinor: 349, currency: 'CHF' },
+      },
+    ]);
+    // The tick is replayed from the fresh read: a price changed meanwhile
+    // by another device is sent back unchanged, never reset.
+    expect(server.posts[0]!.command).toMatchObject({
+      kind: 'edit',
+      content: { price: { amountMinor: 199, currency: 'EUR' } },
+    });
+  });
+
+  it('sends the price a device changed meanwhile, not the stale one', async () => {
+    const server = new FakeServer();
+    server.entries = [item('s', 'e1', 'Milch')];
+    const { outbox } = await attached(undefined, server);
+    await outbox.enqueueCheck('s', item('s', 'e1', 'Milch'));
+    server.entries = [
+      {
+        ...item('s', 'e1', 'Milch'),
+        content: {
+          text: 'Milch',
+          checked: false,
+          price: { amountMinor: 250, currency: 'EUR' },
+        },
+      },
+    ];
+    await outbox.flush();
+    expect(server.entries[0]!.content).toEqual({
+      text: 'Milch',
+      checked: true,
+      price: { amountMinor: 250, currency: 'EUR' },
+    });
+  });
+
   it('treats an already ticked entry as done without writing', async () => {
     const server = new FakeServer();
     server.entries = [item('s', 'e1', 'Milch', true)];

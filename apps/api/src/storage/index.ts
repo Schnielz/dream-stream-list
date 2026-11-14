@@ -10,6 +10,7 @@ import { collectSearchHits } from '../search.js';
 import type {
   AgentTokenSummary,
   OnlineMutationRequest,
+  PriceCurrency,
   StreamSummary,
 } from '@dream-stream/contracts';
 import {
@@ -322,11 +323,35 @@ const migrationFour: Migration = {
       ALTER TABLE online_results_v4 RENAME TO online_results;`);
   },
 };
+/**
+ * #202 schema 5, purely additive: the optional entry price as whole minor
+ * units plus currency. Both columns start NULL for every existing entry
+ * (nothing is rewritten). SQLite treats a CHECK that evaluates to NULL as
+ * satisfied, so each rule states NOT NULL explicitly: amount and currency are
+ * both NULL or both set, the amount is an integer in range, the currency is
+ * three upper-case letters (the currency list itself lives in the contracts),
+ * and only items carry a price.
+ */
+const migrationFive: Migration = {
+  version: 5,
+  name: 'entry-price',
+  apply(database) {
+    database.exec(`ALTER TABLE entries ADD COLUMN price_amount_minor INTEGER
+        CHECK (price_amount_minor IS NULL
+          OR (typeof(price_amount_minor) = 'integer' AND price_amount_minor BETWEEN 0 AND 99999999));
+      ALTER TABLE entries ADD COLUMN price_currency TEXT
+        CHECK ((price_amount_minor IS NULL AND price_currency IS NULL)
+          OR (price_amount_minor IS NOT NULL AND price_currency IS NOT NULL
+            AND typeof(price_currency) = 'text' AND price_currency GLOB '[A-Z][A-Z][A-Z]'
+            AND entry_type = 'item'));`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
   migrationThree,
   migrationFour,
+  migrationFive,
 ];
 
 export class Storage {
@@ -533,7 +558,8 @@ export class Storage {
     if (!stream) return { kind: 'forbidden' as const };
     const rows = this.database
       .prepare(
-        `SELECT id, entry_type, created_at, text_content, is_completed
+        `SELECT id, entry_type, created_at, text_content, is_completed,
+          price_amount_minor, price_currency
         FROM entries WHERE stream_id = ? AND is_deleted = 0`,
       )
       .all(streamId) as {
@@ -542,6 +568,8 @@ export class Storage {
       created_at: string;
       text_content: string;
       is_completed: number | null;
+      price_amount_minor: number | null;
+      price_currency: PriceCurrency | null;
     }[];
     const order: unknown = JSON.parse(stream.active_order_json);
     if (
@@ -563,6 +591,14 @@ export class Storage {
             content: {
               text: row.text_content,
               checked: row.is_completed === 1,
+              ...(row.price_amount_minor !== null && row.price_currency !== null
+                ? {
+                    price: {
+                      amountMinor: row.price_amount_minor,
+                      currency: row.price_currency,
+                    },
+                  }
+                : {}),
             },
           }
         : {

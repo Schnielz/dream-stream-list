@@ -187,11 +187,11 @@ describe('write flow: fresh read, current precondition, new UUID', () => {
     expect(h.fake.entries[1]!.checked).toBe(true);
   });
 
-  it('set_checked without read requires the exact text in its schema', async () => {
+  it('set_checked without read requires the exact text and explicit price in its schema', async () => {
     const h = harness(['check']);
     const tool = h.tools.find((t) => t.name === 'set_checked')!;
     expect(JSON.stringify(tool.inputSchema)).toContain(
-      '"required":["streamId","entryId","checked","text"]',
+      '"required":["streamId","entryId","checked","text","price"]',
     );
     const missing = await h.call('set_checked', {
       streamId: STREAM,
@@ -205,6 +205,7 @@ describe('write flow: fresh read, current precondition, new UUID', () => {
       entryId: 'e1',
       checked: true,
       text: 'Item 1',
+      price: null,
     });
     expect(answer.isError).toBe(false);
     expect(h.fake.callsTo('/state', 'GET')).toHaveLength(1);
@@ -220,7 +221,7 @@ describe('write flow: fresh read, current precondition, new UUID', () => {
         streamId: STREAM,
         entryId: 'e1',
         checked: true,
-        ...(scopes.includes('read') ? {} : { text: 'Item 1' }),
+        ...(scopes.includes('read') ? {} : { text: 'Item 1', price: null }),
       });
       expect(answer).toEqual({
         text: 'Überschriften haben keinen Haken; nichts gesendet.',
@@ -279,6 +280,62 @@ describe('write flow: fresh read, current precondition, new UUID', () => {
     });
     expect(h.fake.entries.map((e) => e.entryId)).toEqual(['e0', 'e1', 'e2']);
   });
+
+  it.each(['edit_entry', 'set_checked'])(
+    'refuses %s without read and explicit price intent before sending',
+    async (name) => {
+      const h = harness(['edit']);
+      const answer = await h.call(name, {
+        streamId: STREAM,
+        entryId: 'e0',
+        text: 'Revised',
+        checked: true,
+      });
+      expect(answer.isError).toBe(true);
+      expect(h.fake.callsTo('/mutations')).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    [
+      'add_entry',
+      {
+        streamId: STREAM,
+        text: 'Heading',
+        type: 'heading',
+        price: { amountMinor: 199, currency: 'EUR' },
+      },
+    ],
+    [
+      'edit_entry',
+      { streamId: STREAM, entryId: 'e0', text: 'Heading', price: null },
+    ],
+    [
+      'add_entry',
+      {
+        streamId: STREAM,
+        text: 'Invalid',
+        price: { amountMinor: -1, currency: 'EUR' },
+      },
+    ],
+    [
+      'edit_entry',
+      {
+        streamId: STREAM,
+        entryId: 'e0',
+        text: 'Invalid',
+        price: { amountMinor: 1, currency: 'XYZ' },
+      },
+    ],
+  ] as const)(
+    'rejects invalid price intent for %s without sending',
+    async (name, args) => {
+      const h = harness(ALL);
+      h.fake.entries[0]!.type = 'heading';
+      expect((await h.call(name, args)).isError).toBe(true);
+      expect(h.fake.callsTo('/mutations')).toHaveLength(0);
+    },
+  );
 
   it('validation failures send nothing', async () => {
     const h = harness(ALL);

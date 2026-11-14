@@ -5,6 +5,8 @@ import {
   type OnlineCommand,
   type OnlineMutationRequest,
   type OnlineResult,
+  type Price,
+  pricesEqual,
 } from '@dream-stream/contracts';
 import {
   STREAM_SCOPE_SQL,
@@ -109,15 +111,31 @@ function assertCheckOnlyEdit(
   if (command.kind !== 'edit' || scopes.includes('edit')) return;
   const stored = db
     .prepare(
-      'SELECT entry_type, text_content FROM entries WHERE id = ? AND stream_id = ? AND is_deleted = 0',
+      'SELECT entry_type, text_content, price_amount_minor, price_currency FROM entries WHERE id = ? AND stream_id = ? AND is_deleted = 0',
     )
     .get(command.entryId, streamId) as
-    { entry_type: string; text_content: string } | undefined;
+    | {
+        entry_type: string;
+        text_content: string;
+        price_amount_minor: number | null;
+        price_currency: string | null;
+      }
+    | undefined;
   if (!stored) return;
+  // The price travels with text and checkmark (#202): a `check` token may
+  // neither change nor drop it, so the sent price must equal the stored one.
+  const storedPrice =
+    stored.price_amount_minor === null
+      ? null
+      : {
+          amountMinor: stored.price_amount_minor,
+          currency: stored.price_currency,
+        };
   if (
     command.type !== 'item' ||
     stored.entry_type !== 'item' ||
-    stored.text_content !== command.content.text
+    stored.text_content !== command.content.text ||
+    !pricesEqual(storedPrice as Price | null, command.content.price)
   )
     throw new MissingScopeError('edit');
 }

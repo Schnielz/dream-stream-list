@@ -1,5 +1,8 @@
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
+import { PRICE_CURRENCIES, PRICE_MAX_AMOUNT_MINOR } from './price.js';
+
+export * from './price.js';
 
 /**
  * Fastify 5's default AJV validator supports JSON Schema draft-07. Route
@@ -69,10 +72,28 @@ const passwordSchema = Type.String({
   maxLength: CONTRACT_LIMITS.password.maxLength,
 });
 
+/**
+ * #202: whole minor units (cents) plus currency, never a float. The currency
+ * list lives in `price.ts` only.
+ */
+export const priceSchema = Type.Object(
+  {
+    amountMinor: Type.Integer({ minimum: 0, maximum: PRICE_MAX_AMOUNT_MINOR }),
+    currency: Type.Union(PRICE_CURRENCIES.map((code) => Type.Literal(code))),
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * Item content is written as one unit: text, checkmark and the optional
+ * price share one precondition. A missing `price` means no price; headings
+ * never carry one.
+ */
 const itemContentSchema = Type.Object(
   {
     text: nonBlankText(CONTRACT_LIMITS.itemText.maxLength),
     checked: Type.Boolean(),
+    price: Type.Optional(priceSchema),
   },
   { additionalProperties: false },
 );

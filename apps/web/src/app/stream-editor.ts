@@ -13,7 +13,15 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { Entry } from '@dream-stream/contracts';
+import {
+  PRICE_CURRENCIES,
+  formatPrice,
+  formatPriceSpoken,
+  isPriceCurrency,
+  type Entry,
+  type OnlineCommand,
+  type Price,
+} from '@dream-stream/contracts';
 import type { OutboxItem } from './offline-cache';
 import { AppUpdate } from './app-update';
 import { SAVED_MESSAGE, SessionState } from './session-state';
@@ -80,6 +88,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-selection.css',
     './stream-editor-bubbles.css',
     './stream-editor-rows.css',
+    './stream-editor-price.css',
     './stream-editor-trash.css',
   ],
   host: {
@@ -1161,6 +1170,38 @@ export class StreamEditor {
     if (event.target instanceof HTMLInputElement)
       this.state.setDraftChecked(event.target.checked);
   }
+  // #202: price chip and the editor's price field. The chip is display only.
+  protected readonly priceCurrencies = PRICE_CURRENCIES;
+  protected readonly formatPrice = formatPrice;
+  protected readonly formatPriceSpoken = formatPriceSpoken;
+  private readonly priceInputField =
+    viewChild<ElementRef<HTMLInputElement>>('priceInput');
+  protected priceOf(
+    entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
+  ): Price | undefined {
+    return entry.type === 'item' ? entry.content.price : undefined;
+  }
+  protected priceText(event: Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.state.setPriceText(event.target.value);
+  }
+  /** Escape discards like in the text field; Enter submits the form. */
+  protected priceKey(event: KeyboardEvent): void {
+    if (event.key === 'Escape') this.editKey(event);
+  }
+  protected priceCurrency(event: Event): void {
+    if (
+      event.target instanceof HTMLSelectElement &&
+      isPriceCurrency(event.target.value)
+    )
+      this.state.setPriceCurrency(event.target.value);
+  }
+  /** Submit of the inline editor: an invalid price keeps focus on its field. */
+  protected async saveEdit(): Promise<void> {
+    await this.state.saveDraft();
+    if (this.state.draft() && this.state.priceField().error)
+      this.priceInputField()?.nativeElement.focus({ preventScroll: true });
+  }
   protected toggle(event: Event, entry: Entry): void {
     if (event.target instanceof HTMLInputElement && entry.type === 'item')
       event.target.checked = this.checkedOf(entry);
@@ -1276,6 +1317,16 @@ export class StreamEditor {
   }
   protected cancelPress(): void {
     clearTimeout(this.pressTimer);
+  }
+  /**
+   * Selection inserts a toolbar and moves the touched row. Chromium can send
+   * the compatibility click to the new control under the finger (e.g. Exit),
+   * bypassing activate()'s click guard. Cancel it at the original touch end.
+   */
+  protected finishTouchPress(event: TouchEvent): void {
+    if (!this.suppressClick) return;
+    event.preventDefault();
+    this.suppressClick = false;
   }
   protected async deleteSelected(): Promise<void> {
     await this.state.deleteEntries([...this.selection()]);

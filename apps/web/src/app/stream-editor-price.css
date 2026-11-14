@@ -1,0 +1,86 @@
+/*
+ * #202 price chip (display only) and the price field of the inline editor.
+ * Own component stylesheet because of the 4 kB per file budget.
+ */
+/* Own row at the end of the content column: the column already stops left of
+   the check/handle reserve and below the link preview, so nothing overlaps. */
+.price-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  padding-bottom: 10px;
+}
+.price-chip {
+  /* Tokens mirrored in PRICE_CHIP_TONES (accent.ts); contrast is unit-tested. */
+  --price-bg: oklch(97.5% 0.016 var(--accent-hue));
+  --price-ink: var(--accent-strong);
+  position: relative;
+  max-width: 100%;
+  padding: 2px 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--price-bg);
+  color: var(--price-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Done: muted like the struck-through text, same readable contrast. */
+li.done .price-chip {
+  --price-bg: transparent;
+  --price-ink: var(--muted);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.edit-price {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.edit-price label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.edit-price-amount {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.edit-price input,
+.edit-price select {
+  min-height: 44px;
+  font-size: 15px;
+}
+.edit-price input {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.edit-price select {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+}
+.edit-price select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft-2);
+}
+.edit-price-error {
+  margin: -6px 0 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+.edit-price-error:empty {
+  margin: 0;
+}
+input[aria-invalid='true'] {
+  border-color: var(--danger);
+}

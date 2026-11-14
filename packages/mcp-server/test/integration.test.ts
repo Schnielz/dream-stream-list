@@ -222,6 +222,188 @@ describe('MCP server against the real local API (stdio, HTTPS, private CA)', () 
     TIMEOUT,
   );
 
+  it(
+    'preserves an existing price across MCP reads, checkbox and text updates',
+    async () => {
+      const streamId = defaultStreamId;
+      const price = { amountMinor: 249, currency: 'EUR' } as const;
+      const before = await read(streamId);
+      const seeded = await app.inject({
+        method: 'POST',
+        url: `/v1/streams/${streamId}/mutations`,
+        headers,
+        payload: {
+          operationId: 'mcp-priced-seed',
+          precondition: before.precondition,
+          command: {
+            kind: 'create',
+            type: 'item',
+            content: { text: 'Priced milk', checked: false, price },
+          },
+        },
+      });
+      expect(seeded.statusCode).toBe(200);
+      const entryId = (await read(streamId)).entries.find(
+        (e) => e.content.text === 'Priced milk',
+      )!.entryId;
+      const { client } = await startClient(
+        await createToken(['read', 'check', 'edit']),
+      );
+      try {
+        const viewed = await call(client, 'get_stream', { streamId });
+        expect(viewed.isError).toBe(false);
+        expect(viewed.text).toContain(JSON.stringify(price));
+        const checked = await call(client, 'set_checked', {
+          streamId,
+          entryId,
+          checked: true,
+        });
+        expect(checked.isError).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Priced milk',
+          checked: true,
+          price,
+        });
+        const edited = await call(client, 'edit_entry', {
+          streamId,
+          entryId,
+          text: 'Priced milk revised',
+        });
+        expect(edited.isError).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Priced milk revised',
+          checked: true,
+          price,
+        });
+      } finally {
+        await client.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'supports explicit price changes and requires price intent without read permission',
+    async () => {
+      const streamId = defaultStreamId;
+      const price = { amountMinor: 399, currency: 'CHF' } as const;
+      const { client } = await startClient(
+        await createToken(['create', 'edit']),
+      );
+      let entryId: string;
+      try {
+        const added = await call(client, 'add_entry', {
+          streamId,
+          text: 'Explicit priced item',
+          price,
+        });
+        expect(added.isError).toBe(false);
+        entryId = detail(added.text, 'entryId');
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Explicit priced item',
+          checked: false,
+          price,
+        });
+        for (const name of ['edit_entry', 'set_checked']) {
+          const refused = await call(client, name, {
+            streamId,
+            entryId,
+            text: 'Explicit priced item',
+            checked: true,
+          });
+          expect(refused.isError).toBe(true);
+          expect(await entry(streamId, entryId)).toEqual({
+            text: 'Explicit priced item',
+            checked: false,
+            price,
+          });
+        }
+        const edited = await call(client, 'edit_entry', {
+          streamId,
+          entryId,
+          text: 'Explicit revised item',
+          checked: false,
+          price,
+        });
+        expect(edited.isError).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Explicit revised item',
+          checked: false,
+          price,
+        });
+      } finally {
+        await client.close();
+      }
+      const checker = await startClient(await createToken(['check']));
+      try {
+        const checked = await call(checker.client, 'set_checked', {
+          streamId,
+          entryId,
+          text: 'Explicit revised item',
+          checked: true,
+          price,
+        });
+        expect(checked.isError).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Explicit revised item',
+          checked: true,
+          price,
+        });
+        const dropped = await call(checker.client, 'set_checked', {
+          streamId,
+          entryId,
+          text: 'Explicit revised item',
+          checked: false,
+          price: null,
+        });
+        expect(dropped.isError).toBe(true);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Explicit revised item',
+          checked: true,
+          price,
+        });
+      } finally {
+        await checker.client.close();
+      }
+      const editor = await startClient(await createToken(['read', 'edit']));
+      try {
+        const changedPrice = { amountMinor: 0, currency: 'USD' } as const;
+        expect(
+          (
+            await call(editor.client, 'edit_entry', {
+              streamId,
+              entryId,
+              text: 'Explicit revised item',
+              price: changedPrice,
+            })
+          ).isError,
+        ).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Explicit revised item',
+          checked: true,
+          price: changedPrice,
+        });
+        expect(
+          (
+            await call(editor.client, 'edit_entry', {
+              streamId,
+              entryId,
+              text: 'Explicit revised item',
+              price: null,
+            })
+          ).isError,
+        ).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Explicit revised item',
+          checked: true,
+        });
+      } finally {
+        await editor.client.close();
+      }
+    },
+    TIMEOUT,
+  );
+
   describe('start refusals (process exits 1, token never on stderr)', () => {
     it(
       'without NODE_EXTRA_CA_CERTS the private CA is not trusted',

@@ -7,7 +7,7 @@ Läuft **auf dem Pi** (Host), nicht im Container. Einrichtung und Cronjob macht 
 - Aufbewahrung: 7 Tage (`KEEP_DAYS`), gelöscht werden nur Dateien mit genau diesem Namensmuster; das neue Backup bleibt immer.
 - Das Skript bricht ab, wenn der NFS-Mountpunkt (`NAS_MOUNT`, Standard `/mnt/immich_nas`) nicht gemountet ist, sonst würde die lokale Platte gefüllt. Mountpunkt prüfen: `findmnt /mnt/immich_nas`; liegt er tiefer, `NAS_MOUNT` setzen.
 - Die Backups enthalten Nutzerdaten, Passwort-Hashes und die SHA-256-Hashes der Agenten-Tokens (nie deren Klartext, [ADR-28](../adr/ADR-28-agent-tokens-mcp.md)): Der Share darf nur für vertrauenswürdige Konten lesbar sein.
-- Die Schemaprüfung kennt die Migrationen 1–4 (Schema 4 = Agenten-Tokens). Ein Backup eines neueren, unbekannten Schemas wird abgelehnt.
+- Die Schemaprüfung kennt die Migrationen 1–5 (Schema 4 = Agenten-Tokens, Schema 5 = Eintragspreis, #202). Ein Backup eines neueren, unbekannten Schemas wird abgelehnt; neue Migrationen müssen in `scripts/backup_snapshot.py` (Versionsliste und Migrationsnamen) und `scripts/test_backup_snapshot.py` eingetragen werden, sonst scheitert das nächtliche Backup. Schema 5 ist vorwärts-only: vor dem Ausrollen ein Backup machen, ein Schema-4-Binary startet nicht gegen Schema 5.
 
 ## Einrichten
 

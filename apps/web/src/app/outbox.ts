@@ -591,7 +591,13 @@ export class Outbox {
           kind: 'edit',
           entryId: entry.entryId,
           type: 'item',
-          content: { text: entry.content.text, checked: check.to },
+          // The price travels with text and checkmark (#202): the fresh
+          // read's price goes back unchanged, never dropped by a tick.
+          content: {
+            text: entry.content.text,
+            checked: check.to,
+            ...(entry.content.price ? { price: entry.content.price } : {}),
+          },
         };
       }
       // 3. Store the new id before sending, so a crash stays resolvable.

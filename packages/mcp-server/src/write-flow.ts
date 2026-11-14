@@ -4,6 +4,7 @@ import {
   onlineMutationRequestSchema,
   type OnlineCommand,
   type OnlineResult,
+  type Price,
 } from '@dream-stream/contracts';
 import type { AgentApi, ApiOutcome } from './api-client.js';
 
@@ -13,6 +14,7 @@ export interface ViewEntry {
   readonly type: 'item' | 'heading';
   readonly text?: string;
   readonly checked?: boolean;
+  readonly price?: Price;
 }
 
 /** Fresh read of a stream: current precondition and entries in order. */
@@ -47,6 +49,7 @@ export async function readStreamView(
               type: 'item',
               text: entry.content.text,
               checked: entry.content.checked,
+              ...(entry.content.price ? { price: entry.content.price } : {}),
             }
           : { entryId, type: 'heading', text: entry.content.text },
       );

@@ -38,14 +38,16 @@ Normativ sind die gemeinsamen Schemata/Typen/Beispiele in `packages/contracts/sr
 
 Befehle:
 
-| kind     | Weitere Felder                                                                   | Wirkung                                                      |
-| -------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `create` | `type: item`, `content: {text, checked}` oder `type: heading`, `content: {text}` | Server vergibt ID/Erstellzeit, hängt Eintrag an              |
-| `edit`   | `entryId`, unveränderter `type`, vollständiges passendes `content`               | Nur Inhalt eines lebenden Eintrags; kein Upsert/Typwechsel   |
-| `delete` | `entryId`                                                                        | Tombstone und Entfernung dieser ID aus der Ordnung           |
-| `undo`   | `deleteOperationId`                                                              | Ausschließlich zugeordneten Delete serverseitig zurücknehmen |
+| kind     | Weitere Felder                                                                           | Wirkung                                                      |
+| -------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `create` | `type: item`, `content: {text, checked, price?}` oder `type: heading`, `content: {text}` | Server vergibt ID/Erstellzeit, hängt Eintrag an              |
+| `edit`   | `entryId`, unveränderter `type`, vollständiges passendes `content`                       | Nur Inhalt eines lebenden Eintrags; kein Upsert/Typwechsel   |
+| `delete` | `entryId`                                                                                | Tombstone und Entfernung dieser ID aus der Ordnung           |
+| `undo`   | `deleteOperationId`                                                                      | Ausschließlich zugeordneten Delete serverseitig zurücknehmen |
 
-Text nicht leer/blank; Item maximal 2000 Zeichen, Überschrift maximal 200 Zeichen und einzeilig. Zusätzliche Felder, fehlende Checkbox oder falsche Typen werden abgelehnt; keine AJV-Typkonvertierung. Command und erwarteter Token sind unveränderlich für dieselbe Operation-ID. Der gespeicherte SHA-256-Digest bezieht sich auf `JSON.stringify` des validierten Requests einschließlich Feldreihenfolge. Identisches Wiederholen ist nur Ergebnisabruf ohne erneute Wirkung, nicht die UI-Recoverystrategie.
+Text nicht leer/blank; Item maximal 2000 Zeichen, Überschrift maximal 200 Zeichen und einzeilig.
+
+**Preis (#202, Schema 5):** Der Inhalt eines `item` hat optional `price: { amountMinor, currency }` – ganze Cent (Ganzzahl 0 bis 99 999 999, nie Gleitkomma) und ein Code aus `PRICE_CURRENCIES` (`EUR`, `USD`, `GBP`, `CHF`; die Liste steht nur in `packages/contracts/src/price.ts`). Überschriften haben keinen Preis. Der Preis gehört wie `checked` zum **vollständigen Inhaltsstand**: `create` und `edit` schreiben Text, Haken und Preis zusammen unter derselben Precondition; ein `edit` ohne `price` entfernt den Preis, ein veralteter Write ändert nichts (409). Undo und Ergebnisdatensätze bewahren ihn mit: der Request-Digest umfasst `price` (dieselbe Operation-ID mit anderem Preis ist ein Konflikt), Undo setzt den gelöschten Eintrag samt Preis zurück. Ungültige Preise (Bruchzahl, negativ, über dem Maximum, unbekannte Währung, Zusatzfelder, `null`, Preis an Überschrift) werden mit `400` abgelehnt. Die Auto-Erkennung (`detectPrice`) läuft **nur in der App beim Speichern** (Composer und Bearbeiten), nie auf dem Server und nie für Agenten; die Suche (`/v1/search`) bleibt reine Textsuche. Zusätzliche Felder, fehlende Checkbox oder falsche Typen werden abgelehnt; keine AJV-Typkonvertierung. Command und erwarteter Token sind unveränderlich für dieselbe Operation-ID. Der gespeicherte SHA-256-Digest bezieht sich auf `JSON.stringify` des validierten Requests einschließlich Feldreihenfolge. Identisches Wiederholen ist nur Ergebnisabruf ohne erneute Wirkung, nicht die UI-Recoverystrategie.
 
 Erfolg `200 OnlineResult`:
 

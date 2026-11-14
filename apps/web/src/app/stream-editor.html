@@ -255,6 +255,7 @@
             (pointerdown)="press($event, row.entry.entryId)"
             (pointermove)="movePress($event)"
             (pointerup)="cancelPress()"
+            (touchend)="finishTouchPress($event)"
             (pointercancel)="cancelPress()"
             (pointerleave)="cancelPress()"
             (contextmenu)="$event.preventDefault()"
@@ -285,6 +286,7 @@
             (pointerdown)="press($event, row.entry.entryId)"
             (pointermove)="movePress($event)"
             (pointerup)="cancelPress()"
+            (touchend)="finishTouchPress($event)"
             (pointercancel)="cancelPress()"
             (pointerleave)="cancelPress()"
             (contextmenu)="$event.preventDefault()"
@@ -316,6 +318,16 @@
             >
             }
           </span>
+          } @if (priceOf(row.entry); as price) {
+          <!-- #202: display only, not tappable; part of the entry for screen readers. -->
+          <p class="price-row">
+            <span class="price-chip" data-testid="price-chip"
+              ><span aria-hidden="true">{{ formatPrice(price) }}</span
+              ><span class="sr-only"
+                >Preis {{ formatPriceSpoken(price) }}</span
+              ></span
+            >
+          </p>
           }
         </div>
         @if (selecting()) {
@@ -438,6 +450,16 @@
             >{{ row.sent ? 'gesendet' : row.item.phase === 'inflight' ? 'wird
             geklärt' : 'wartet' }}</span
           >
+          @if (priceOf(row.item.command); as price) {
+          <p class="price-row">
+            <span class="price-chip" data-testid="price-chip"
+              ><span aria-hidden="true">{{ formatPrice(price) }}</span
+              ><span class="sr-only"
+                >Preis {{ formatPriceSpoken(price) }}</span
+              ></span
+            >
+          </p>
+          }
         </div>
         @if (row.item.command.type === 'item') {
         <label class="check-target">
@@ -529,7 +551,9 @@
       [checked]="draft.content.checked"
     />Erledigt im Entwurf</label
   >
-  } @else {
+  @if (draft.content.price; as price) {
+  <p>Preis im Entwurf: {{ formatPrice(price) }}</p>
+  } } @else {
   <p>Visuelle Überschrift, einzeilig und ohne Hierarchie.</p>
   }
   <button
@@ -609,7 +633,7 @@
     [class.inline-edit]="draft.kind === 'edit'"
     (focusin)="editFocusIn()"
     (focusout)="editFocusOut($event)"
-    (submit)="$event.preventDefault(); state.saveDraft()"
+    (submit)="$event.preventDefault(); saveEdit()"
   >
     <h3>
       {{ draft.type === 'heading' ? 'Überschrift bearbeiten' : 'Eintrag
@@ -636,7 +660,46 @@
         (change)="checked($event)"
       />Erledigt</label
     >
-    } @else {
+    @if (draft.kind === 'edit') {
+    <!-- #202: the only place that sets or changes a price (AC 13). -->
+    <div class="edit-price">
+      <label class="edit-price-amount"
+        >Preis
+        <input
+          #priceInput
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          enterkeyhint="done"
+          placeholder="z. B. 12,99"
+          aria-describedby="price-error"
+          [attr.aria-invalid]="state.priceField().error ? 'true' : null"
+          [disabled]="state.saving() || !!state.uncertain()"
+          [value]="state.priceField().text"
+          (input)="priceText($event)"
+          (keydown)="priceKey($event)"
+      /></label>
+      <label class="edit-price-currency"
+        >Währung
+        <select
+          [disabled]="state.saving() || !!state.uncertain()"
+          (change)="priceCurrency($event)"
+        >
+          @for (code of priceCurrencies; track code) {
+          <option
+            [value]="code"
+            [selected]="code === state.priceField().currency"
+          >
+            {{ code }}
+          </option>
+          }
+        </select>
+      </label>
+    </div>
+    <p id="price-error" class="edit-price-error" aria-live="polite">
+      {{ state.priceField().error }}
+    </p>
+    } } @else {
     <p class="edit-hint">
       Visuelle Überschrift, einzeilig und ohne Hierarchie.
     </p>
@@ -700,6 +763,12 @@
           'Abgehakt' : 'Offen' }}
         </dd>
       </div>
+      @if (priceOf(entry); as price) {
+      <div>
+        <dt>Preis</dt>
+        <dd>{{ formatPrice(price) }}</dd>
+      </div>
+      }
     </dl>
     <button
       class="details-edit"
