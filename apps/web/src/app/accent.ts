@@ -77,15 +77,18 @@ export interface ToneOf {
 }
 
 /**
- * Bubble surfaces and the open check ring (#195), in the accent hue. These
- * are the values of `--bubble-own`, `--bubble-done` and `--check-ring` in
- * styles.css; the unit test checks their contrast per colour and the E2E
- * test that the rendered tokens equal them.
+ * Bubble surfaces, the open check ring (#195) and the muted text of done
+ * entries, in the accent hue. These are the values of `--bubble-own`,
+ * `--bubble-done`, `--check-ring` and `--muted` in styles.css; the unit test
+ * checks their contrast per colour and the E2E test that the rendered tokens
+ * equal them. #199: done bubbles are a lighter tone of the open ones (same
+ * hue, some chroma) instead of near white.
  */
 export const BUBBLE_TONES = {
   bubbleOwn: { lightness: 0.928, chroma: 0.04 },
-  bubbleDone: { lightness: 0.985, chroma: 0.004 },
+  bubbleDone: { lightness: 0.965, chroma: 0.02 },
   checkRing: { lightness: 0.58, chroma: 0.09 },
+  muted: { lightness: 0.52, chroma: 0.015 },
 } as const satisfies Record<string, ToneOf>;
 
 type Rgb = readonly [number, number, number];

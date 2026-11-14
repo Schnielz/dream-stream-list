@@ -134,6 +134,23 @@ describe('accent palette (#195)', () => {
           contrastRatio(accentY, tone('bubbleDone')),
         ).toBeGreaterThanOrEqual(3);
       });
+
+      it('has muted done text (--muted) of at least 4.5:1 on the done bubble', () => {
+        expect(
+          contrastRatio(tone('muted'), tone('bubbleDone')),
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+
+      // #199: a lighter tone of the open bubble in the same hue, not white.
+      it('has a done bubble that is tinted and lighter than the open bubble', () => {
+        const { bubbleDone, bubbleOwn } = BUBBLE_TONES;
+        expect(bubbleDone.lightness).toBeGreaterThan(bubbleOwn.lightness);
+        expect(bubbleDone.lightness).toBeLessThanOrEqual(0.97);
+        expect(bubbleDone.chroma).toBeGreaterThanOrEqual(0.012);
+        expect(
+          oklchToHex(bubbleDone.lightness, bubbleDone.chroma, color.hue),
+        ).not.toBe('#FFFFFF');
+      });
     });
   }
 

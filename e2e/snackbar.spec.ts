@@ -59,7 +59,7 @@ async function setup(page: Page, undoMs: number) {
   });
 }
 
-test('undo and its expiry appear in one snackbar that disappears again', async ({
+test('the undo message disappears at the end of the period without an expiry hint (#199)', async ({
   page,
 }) => {
   await setup(page, 1_500);
@@ -73,15 +73,16 @@ test('undo and its expiry appear in one snackbar that disappears again', async (
   await expect(
     snackbar.getByRole('button', { name: /^Rückgängig/ }),
   ).toBeVisible();
-  // Expired: the hint replaces the action ...
-  await expect(snackbar).toContainText('Rückgängig-Frist abgelaufen.', {
-    timeout: 4_000,
-  });
+  // Expired: the message simply goes, no hint, also not for screen readers.
+  await expect(snackbar).toHaveCount(0, { timeout: 4_000 });
   await expect(page.getByRole('button', { name: /^Rückgängig/ })).toHaveCount(
     0,
   );
-  // ... and is gone again after a few seconds (Nils, 11.11.2026).
-  await expect(snackbar).toHaveCount(0, { timeout: 8_000 });
+  await page.waitForTimeout(500);
+  await expect(page.locator('body')).not.toContainText('abgelaufen');
+  await expect(page.locator('main > app-snackbar > [aria-live]')).toHaveText(
+    '',
+  );
 });
 
 test('a temporary message can be closed and the composer has no black focus ring', async ({

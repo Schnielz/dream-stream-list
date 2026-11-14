@@ -8,6 +8,8 @@
   border-bottom: 1px solid var(--line);
 }
 .selection-bar strong {
+  /* #199: count first, the actions grouped after it. */
+  margin-inline-end: auto;
   min-width: 0;
   overflow: hidden;
   font-size: 13px;
@@ -67,7 +69,7 @@
   }
 }
 /*
- * #195: five items (Beenden, count, Bearbeiten, Details, Löschen) need the
+ * #195: five items (count, Bearbeiten, Details, Löschen, Beenden) need the
  * icon above a small label on phones to stay on one line, 44 px tall.
  */
 @media (max-width: 420px) {

@@ -38,7 +38,6 @@ describe('Snackbar progress messages (#187)', () => {
           useValue: {
             account: signal({ accountId: 'a' }),
             undo: signal(null),
-            undoExpired: signal(false),
             undoSeconds: signal(0),
             writeMessage,
             message: signal(''),
@@ -113,5 +112,228 @@ describe('Snackbar progress messages (#187)', () => {
     expect(snackText()).toBe('Offline: Stream gewechselt.');
     advance(SNACKBAR_MS);
     expect(snackText()).toBeNull();
+  });
+});
+
+describe('Snackbar undo message (#199)', () => {
+  const undo = signal<{ deleteOperationId: string; expiresAt: string } | null>(
+    null,
+  );
+  const undoDelete = vi.fn(() => Promise.resolve());
+  let fixture: ComponentFixture<Snackbar>;
+  const host = () => fixture.nativeElement as HTMLElement;
+  const snack = () => host().querySelector('.snackbar');
+  const deleted = (id: string) => {
+    undo.set({ deleteOperationId: id, expiresAt: '2999-01-01T00:00:00Z' });
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    undo.set(null);
+    undoDelete.mockClear();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SessionState,
+          useValue: {
+            account: signal({ accountId: 'a' }),
+            undo,
+            undoSeconds: signal(5),
+            writeMessage: signal(''),
+            message: signal(''),
+            undoDelete,
+          },
+        },
+        { provide: StreamNav, useValue: { notice: signal('') } },
+        { provide: StreamAdmin, useValue: { message: signal('') } },
+      ],
+    });
+    fixture = TestBed.createComponent(Snackbar);
+    fixture.detectChanges();
+  });
+  afterEach(() => fixture.destroy());
+
+  it('offers „Meldung schließen“ next to „Rückgängig“; closing does not undo', () => {
+    deleted('op-1');
+    const close = snack()?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Meldung schließen"]',
+    );
+    expect(snack()?.textContent).toContain('Rückgängig (5 s)');
+    expect(close).toBeTruthy();
+    close!.click();
+    fixture.detectChanges();
+    expect(snack()).toBeNull();
+    expect(undoDelete).not.toHaveBeenCalled();
+  });
+
+  it('shows the message again for the next deletion after closing', () => {
+    deleted('op-1');
+    snack()!
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="Meldung schließen"]',
+      )!
+      .click();
+    fixture.detectChanges();
+    expect(snack()).toBeNull();
+    deleted('op-2');
+    expect(snack()?.textContent).toContain('Gelöscht.');
+  });
+
+  it('just disappears when the undo period ends, without an expiry hint', () => {
+    deleted('op-1');
+    undo.set(null);
+    fixture.detectChanges();
+    expect(snack()).toBeNull();
+    expect(host().textContent).not.toContain('abgelaufen');
+  });
+});
+
+describe('Snackbar × keeps focus off <body> (#199)', () => {
+  const undo = signal<{ deleteOperationId: string; expiresAt: string } | null>(
+    null,
+  );
+  const admin = signal('');
+  let fixture: ComponentFixture<Snackbar>;
+  let page: HTMLElement;
+
+  function create(scope: 'app' | 'dialog', container?: HTMLElement) {
+    fixture = TestBed.createComponent(Snackbar);
+    fixture.componentRef.setInput('scope', scope);
+    if (container) container.append(fixture.nativeElement as HTMLElement);
+    fixture.detectChanges();
+  }
+  const closeButton = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[aria-label="Meldung schließen"]',
+    )!;
+  /** Keyboard user: focus moves from `from` onto ×, then activates it. */
+  function closeFrom(from: HTMLElement | null) {
+    from?.focus();
+    closeButton().focus();
+    expect(document.activeElement).toBe(closeButton());
+    closeButton().click();
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.snackbar'),
+    ).toBeNull();
+  }
+
+  beforeEach(() => {
+    undo.set(null);
+    admin.set('');
+    page = document.createElement('main');
+    page.innerHTML = `
+      <button id="row">Zeile</button>
+      <div class="stream-scroll" tabindex="0"></div>
+      <section class="composer-input"><textarea></textarea></section>`;
+    document.body.append(page);
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SessionState,
+          useValue: {
+            account: signal({ accountId: 'a' }),
+            undo,
+            undoSeconds: signal(5),
+            writeMessage: signal(''),
+            message: signal(''),
+            undoDelete: () => Promise.resolve(),
+          },
+        },
+        { provide: StreamNav, useValue: { notice: signal('') } },
+        { provide: StreamAdmin, useValue: { message: admin } },
+      ],
+    });
+  });
+  afterEach(() => {
+    fixture.destroy();
+    page.remove();
+    document.querySelector('dialog')?.remove();
+  });
+  const deleted = () => {
+    undo.set({ deleteOperationId: 'op', expiresAt: '2999-01-01T00:00:00Z' });
+    fixture.detectChanges();
+  };
+
+  it('returns focus to the element focused before the message', () => {
+    create('app');
+    deleted();
+    const row = page.querySelector<HTMLElement>('#row')!;
+    closeFrom(row);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('falls back to the composer when the previous element is gone', () => {
+    create('app');
+    deleted();
+    const row = page.querySelector<HTMLElement>('#row')!;
+    row.focus();
+    closeButton().focus();
+    row.remove();
+    closeButton().click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(page.querySelector('textarea'));
+  });
+
+  it('falls back to the stream when the composer is disabled', () => {
+    create('app');
+    deleted();
+    page.querySelector('textarea')!.disabled = true;
+    closeFrom(null);
+    expect(document.activeElement).toBe(page.querySelector('.stream-scroll'));
+  });
+
+  it('keeps focus inside the dialog for the dialog-scoped message', () => {
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = '<button id="rename">Umbenennen</button>';
+    document.body.append(dialog);
+    dialog.setAttribute('open', '');
+    create('dialog', dialog);
+    admin.set('Stream umbenannt.');
+    fixture.detectChanges();
+    // Focus came from outside the dialog (e.g. the page behind it).
+    closeFrom(page.querySelector<HTMLElement>('#row'));
+    expect(document.activeElement).toBe(dialog.querySelector('#rename'));
+  });
+
+  it('focuses the dialog itself when no enabled control remains inside it', () => {
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = '<button disabled>Umbenennen</button>';
+    document.body.append(dialog);
+    dialog.setAttribute('open', '');
+    create('dialog', dialog);
+    admin.set('Stream umbenannt.');
+    fixture.detectChanges();
+    closeFrom(page.querySelector<HTMLElement>('#row'));
+    expect(document.activeElement).toBe(dialog);
+  });
+
+  it('does not restore body even if it was explicitly focusable before entry', () => {
+    create('app');
+    deleted();
+    document.body.tabIndex = -1;
+    try {
+      closeFrom(document.body);
+      expect(document.activeElement).toBe(page.querySelector('textarea'));
+    } finally {
+      document.body.removeAttribute('tabindex');
+    }
+  });
+
+  it('also moves focus when the message hides itself while focused', () => {
+    vi.useFakeTimers();
+    try {
+      create('dialog');
+      admin.set('Stream umbenannt.');
+      fixture.detectChanges();
+      const row = page.querySelector<HTMLElement>('#row')!;
+      row.focus();
+      closeButton().focus();
+      vi.advanceTimersByTime(SNACKBAR_MS);
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(row);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

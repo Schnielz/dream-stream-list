@@ -7,6 +7,7 @@ import {
   ElementRef,
   afterRenderEffect,
   computed,
+  effect,
   inject,
   signal,
   untracked,
@@ -78,6 +79,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-selection.css',
     './stream-editor-bubbles.css',
     './stream-editor-rows.css',
+    './stream-editor-trash.css',
   ],
   host: {
     '(document:keydown)': 'shortcut($event)',
@@ -609,6 +611,23 @@ export class StreamEditor {
   }
 
   constructor() {
+    // #199: selection and search are history layers; back closes them
+    // first, and closing them here removes their history entry again.
+    effect(() => {
+      const selecting = this.selecting();
+      untracked(() => {
+        if (selecting)
+          this.nav.openLayer('selection', () => this.exitSelection(true));
+        else this.nav.closeLayer('selection');
+      });
+    });
+    effect(() => {
+      const open = this.searchOpen();
+      untracked(() => {
+        if (open) this.nav.openLayer('search', () => this.closeSearch());
+        else this.nav.closeLayer('search');
+      });
+    });
     const stopFlip = this.state.onLocalOrderChange({
       before: () => this.armFlip(),
       // Rejected or unclear: the reload (maybe another order) just jumps.
@@ -1171,9 +1190,25 @@ export class StreamEditor {
     else next.add(id);
     this.selection.set(next);
   }
-  protected exitSelection(): void {
+  /**
+   * Ends selection mode. Focus inside the disappearing bar (or, after back,
+   * nowhere) moves to a selected row, else the filter checkbox (#199).
+   */
+  protected exitSelection(byBack = false): void {
+    const bar = this.host.nativeElement.querySelector('.selection-bar');
+    const active = document.activeElement;
+    const rescue =
+      (!!active && !!bar?.contains(active)) ||
+      (byBack && (!active || active === document.body));
+    const [first = null] = this.selection();
     this.selecting.set(false);
     this.selection.set(new Set());
+    if (!rescue) return;
+    setTimeout(() => {
+      const now = document.activeElement;
+      if (!now || now === document.body || !now.isConnected)
+        this.focusRowOrFilter(first);
+    });
   }
   /**
    * #195: the one selected entry, for „Bearbeiten“ and „Details“ in the
@@ -1262,6 +1297,10 @@ export class StreamEditor {
     // Opened from the selection bar (#195): editing ends the selection.
     if (this.selecting()) this.exitSelection();
     this.beginEdit(entry);
+  }
+  /** Closes the search (back button, #199); focus goes to its toggle. */
+  private closeSearch(): void {
+    if (this.searchOpen()) this.toggleSearch();
   }
   protected toggleSearch(): void {
     this.searchOpen.update((value) => !value);

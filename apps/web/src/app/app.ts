@@ -16,6 +16,7 @@ import { AgentTokenManager } from './agent-token-manager';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
 import { Roadmap } from './roadmap';
+import { watchOutsideTap } from './outside-tap';
 import { Snackbar } from './snackbar';
 import { StreamEditor } from './stream-editor';
 import { StreamManager } from './stream-manager';
@@ -141,6 +142,7 @@ export class App {
       });
     }
     void this.session.restore();
+    this.watchProfileMenu();
     afterNextRender(() => {
       const main = this.host.nativeElement.querySelector('main');
       const viewport = window.visualViewport;
@@ -206,7 +208,7 @@ export class App {
   protected openAgentTokens(): void {
     this.agentTokensRequests.update((count) => count + 1);
   }
-  protected profileOpen = false;
+  protected readonly profileOpen = signal(false);
   private profileTapCount = 0;
   private lastProfileTap = 0;
   private readonly roadmapDialog =
@@ -219,11 +221,58 @@ export class App {
     this.lastProfileTap = now;
     if (this.profileTapCount === 5) {
       this.profileTapCount = 0;
-      this.profileOpen = false;
+      this.profileOpen.set(false);
       this.roadmapDialog()?.nativeElement.showModal();
       return;
     }
-    this.profileOpen = !this.profileOpen;
+    this.profileOpen.update((open) => !open);
+  }
+
+  /**
+   * #199: the account menu closes on a tap/click outside (that tap does
+   * nothing else, see `watchOutsideTap`) and on Escape.
+   */
+  private watchProfileMenu(): void {
+    const stopOutsideTap = watchOutsideTap({
+      isOpen: () => this.profileOpen(),
+      isInside: (target) => this.insideProfile(target),
+      close: () => this.closeProfileFromOutside(),
+    });
+    const onKey = (event: KeyboardEvent) => this.closeProfileOnEscape(event);
+    window.addEventListener('keydown', onKey, true);
+    this.destroyRef.onDestroy(() => {
+      stopOutsideTap();
+      window.removeEventListener('keydown', onKey, true);
+    });
+  }
+
+  private insideProfile(target: EventTarget | null): boolean {
+    return (
+      target instanceof Node &&
+      !!this.host.nativeElement.querySelector('.profile')?.contains(target)
+    );
+  }
+
+  private focusAccountButton(): void {
+    this.host.nativeElement
+      .querySelector<HTMLElement>('.profile .account')
+      ?.focus({ preventScroll: true });
+  }
+
+  private closeProfileFromOutside(): void {
+    // Focus inside the closing panel would fall to <body>.
+    if (document.activeElement?.closest('.account-panel'))
+      this.focusAccountButton();
+    this.profileOpen.set(false);
+  }
+
+  private closeProfileOnEscape(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !this.profileOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    this.profileOpen.set(false);
+    this.focusAccountButton();
   }
 
   protected closeRoadmap(): void {

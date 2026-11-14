@@ -319,17 +319,13 @@ export class SessionState {
   }
   readonly undo = signal<OnlineResult['undo']>(null);
   readonly undoSeconds = signal(0);
-  readonly undoExpired = signal(false);
   readonly ready = signal(false);
   readonly online = signal(navigator.onLine);
   private undoTimer: ReturnType<typeof setInterval> | undefined;
   private resetUndo(): void {
-    // Interval (countdown) or timeout (expiry hint); both ids share a pool.
     clearInterval(this.undoTimer);
-    clearTimeout(this.undoTimer);
     this.undo.set(null);
     this.undoSeconds.set(0);
-    this.undoExpired.set(false);
   }
   private showUndo(undo: OnlineResult['undo']): void {
     this.resetUndo();
@@ -340,12 +336,8 @@ export class SessionState {
         Math.ceil((Date.parse(undo.expiresAt) - Date.now()) / 1000),
       );
       this.undoSeconds.set(remaining);
-      if (!remaining) {
-        this.resetUndo();
-        this.undoExpired.set(true);
-        // The hint is temporary (snackbar): gone after a few seconds.
-        this.undoTimer = setTimeout(() => this.undoExpired.set(false), 5_000);
-      }
+      // Expired: the undo message simply disappears (#199, no hint).
+      if (!remaining) this.resetUndo();
     };
     this.undo.set(undo);
     tick();

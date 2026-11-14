@@ -105,7 +105,7 @@ for (const width of [320, 390, 1200]) {
     }
     await expect(remove).toHaveCSS('color', await tokenColor(page, '--danger'));
 
-    // One line: exit, count and delete share a row inside the viewport.
+    // One line: count, edit, details, delete, exit (#199) in a row.
     const [exitBox, countBox, editBox, detailsBox, removeBox, barBox] =
       await Promise.all([
         exit.boundingBox(),
@@ -121,10 +121,10 @@ for (const width of [320, 390, 1200]) {
     expect(Math.abs(middle(exitBox!) - middle(removeBox!))).toBeLessThan(2);
     expect(Math.abs(middle(exitBox!) - middle(editBox!))).toBeLessThan(2);
     expect(Math.abs(middle(exitBox!) - middle(detailsBox!))).toBeLessThan(2);
-    expect(exitBox!.x).toBeLessThan(countBox!.x);
     expect(countBox!.x).toBeLessThan(editBox!.x);
     expect(editBox!.x).toBeLessThan(detailsBox!.x);
     expect(detailsBox!.x).toBeLessThan(removeBox!.x);
+    expect(removeBox!.x).toBeLessThan(exitBox!.x);
     expect(barBox!.height).toBeLessThanOrEqual(64);
     // The count is shown in full, not cut off.
     expect(
@@ -132,7 +132,7 @@ for (const width of [320, 390, 1200]) {
         .locator('strong')
         .evaluate((count) => count.scrollWidth <= count.clientWidth),
     ).toBe(true);
-    expect(removeBox!.x + removeBox!.width).toBeLessThanOrEqual(width);
+    expect(exitBox!.x + exitBox!.width).toBeLessThanOrEqual(width);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);

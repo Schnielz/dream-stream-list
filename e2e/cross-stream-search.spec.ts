@@ -192,7 +192,10 @@ for (const width of [390, 1200]) {
       page.locator('li[data-entry-id="garden-last"] mark.active-match'),
     ).toBeInViewport();
 
-    // Back to the overview keeps the query and its results.
+    // Back first closes the stream search (#199), then returns to the
+    // overview, which keeps the query and its results.
+    await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+    await expect(input).toHaveCount(0);
     await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
     await expect(box).toHaveValue('äpfel');
     await expect(hits.getByRole('button')).toHaveCount(4);

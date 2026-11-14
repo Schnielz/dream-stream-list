@@ -35,6 +35,9 @@ Nach der Anmeldung zeigt die App eine durchsuchbare **Streamliste** (`stream-lis
 
 - Zurück und Öffnen nutzen dieselbe Sperre wie Streamwechsel und -verwaltung (`SessionState.canSwitch`): bei Entwurf, laufender oder ungeklärter Speicherung und offener Prüfung bleibt man im Stream und sieht einen Hinweis; der Entwurf geht nicht verloren.
 - Nach einem Neuladen startet die Ansicht wieder auf der Liste. Der Seitentitel „Dein Stream“ entfällt bewusst.
+- **Auswahl und Suche als History-Ebene (#199):** Öffnen der Auswahl bzw. der Suche im Stream legt genau einen History-Eintrag an (`StreamNav.openLayer`). Zurück (Gerät/Browser und Kopf-Button, `StreamNav.back`) schließt zuerst die jüngste Ebene; erst das nächste Zurück führt zur Liste. Schließen per Button oder Escape entfernt den Eintrag wieder per `history.back()`, dessen `popstate` ignoriert wird; ein Wiederöffnen davor wird bis dahin zurückgestellt, sodass keine doppelten Einträge entstehen. Kam man über einen Treffer der Übersichtssuche, schließt das erste Zurück die Suche, das zweite zeigt die Übersicht mit Suchtext und Treffern. Die Sperre bei Entwurf/Speicherung gilt nur für das Verlassen des Streams.
+- Kontomenü (#199): schließt bei Tipp/Klick außerhalb und mit Escape (Fokus zurück auf den Konto-Button). Capture-Listener auf `window` schlucken die Geste außerhalb, darunter wird nichts ausgelöst.
+- Rückgängig-Meldung (#199): hat ein × („Meldung schließen“); Schließen löst kein Rückgängig aus. Nach Fristablauf verschwindet sie ohne Hinweis.
 - Umbenennen/Löschen im Dialog „Streams verwalten“ nur in der Streamansicht, „Neuer Stream“ auch aus der Liste.
 
 ## Inhaltssuche in der Übersicht (#179, ADR-27)

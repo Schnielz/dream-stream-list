@@ -1,0 +1,57 @@
+/*
+ * #199: drop zone for deleting while dragging. Large (≥ 88 px), rounded,
+ * with icon and text, inset from the edges. It lies over the composer
+ * (not needed while dragging) and stays below the list viewport, so the
+ * rows, the autoscroll edge and „Zum neuesten Eintrag“ stay free.
+ */
+.trash-drop {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 18;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 88px;
+  padding: 12px 16px;
+  border: 2px dashed var(--danger);
+  border-radius: 16px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: var(--shadow-overlay);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
+}
+.trash-drop svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Over the trash: filled red, white text, slightly larger. */
+.trash-drop.over-trash {
+  border-style: solid;
+  background: var(--danger);
+  color: #fff;
+  transform: scale(1.03);
+}
+@media (prefers-reduced-motion: reduce) {
+  .trash-drop {
+    transition: none;
+  }
+  .trash-drop.over-trash {
+    transform: none;
+  }
+}

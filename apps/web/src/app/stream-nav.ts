@@ -8,6 +8,20 @@ import {
 } from '@angular/core';
 import { SessionState } from './session-state';
 
+/**
+ * A mode inside the open stream that the back button closes first (#199):
+ * the selection and the stream search each get one history entry.
+ */
+export type NavLayer = 'selection' | 'search';
+
+interface OpenLayer {
+  readonly kind: NavLayer;
+  close: () => void;
+}
+
+const LOCKED_NOTICE =
+  'Zurück erst möglich, wenn Entwurf und Speicherung abgeschlossen sind.';
+
 export interface SearchHandoff {
   readonly streamId: string;
   readonly entryId: string;
@@ -19,6 +33,11 @@ export interface SearchHandoff {
  * The browser/phone back button leaves an open stream and returns to the
  * list, like a chat list. Leaving is refused while a draft, a pending or
  * unclear write or an unreviewed rejection exists (same gate as switching).
+ *
+ * Selection and search are layers on top of the stream (#199): opening one
+ * pushes one history entry, back (browser/phone or header) closes only the
+ * newest layer, and closing it in the UI (button, Escape) removes its entry
+ * again with a guarded `history.back()` whose popstate is ignored.
  */
 @Injectable({ providedIn: 'root' })
 export class StreamNav {
@@ -34,12 +53,29 @@ export class StreamNav {
   readonly searchHandoff = signal<SearchHandoff | null>(null);
   private pushed = false;
   private decided = false;
+  /** Open layers, oldest first; each owns one history entry. */
+  private layers: OpenLayer[] = [];
+  /** Popstates caused by our own `history.back()` of a closed layer. */
+  private ignoredPops = 0;
+  /** Layer entries to push once those own popstates have arrived. */
+  private deferredPushes = 0;
 
   constructor() {
     // A reload keeps the old history entry; forget it so the list is the base.
     history.replaceState(null, '');
     const onPop = () => {
+      if (this.ignoredPops > 0) {
+        this.ignoredPops--;
+        if (!this.ignoredPops) this.flushDeferredPushes();
+        return;
+      }
       if (this.view() !== 'stream') return;
+      const top = this.layers.pop();
+      if (top) {
+        // The browser already removed the layer's entry.
+        top.close();
+        return;
+      }
       if (this.session.canSwitch()) {
         this.pushed = false;
         this.searchHandoff.set(null);
@@ -48,9 +84,7 @@ export class StreamNav {
       } else {
         // Stay in the stream: restore the history entry the browser just popped.
         history.pushState({ dreamStream: 'stream' }, '');
-        this.notice.set(
-          'Zurück erst möglich, wenn Entwurf und Speicherung abgeschlossen sind.',
-        );
+        this.notice.set(LOCKED_NOTICE);
       }
     };
     window.addEventListener('popstate', onPop);
@@ -82,6 +116,7 @@ export class StreamNav {
         if (this.session.reconnecting()) return;
         this.decided = false;
         this.pushed = false;
+        this.resetLayers();
         this.view.set('list');
         // Never carry another account's search text or hit over.
         this.overviewQuery.set('');
@@ -138,21 +173,82 @@ export class StreamNav {
     }
   }
 
-  /** Back to the list (button or after deleting the open stream). */
+  /**
+   * The stream view opened a layer; `close` ends it when back is used. A
+   * layer that is already open only gets the new callback (no new entry).
+   */
+  openLayer(kind: NavLayer, close: () => void): void {
+    if (this.view() !== 'stream' || !this.pushed) return;
+    const open = this.layers.find((layer) => layer.kind === kind);
+    if (open) {
+      open.close = close;
+      return;
+    }
+    this.layers.push({ kind, close });
+    // A pending own back would otherwise remove this new entry.
+    if (this.ignoredPops > 0) this.deferredPushes++;
+    else history.pushState({ dreamStream: 'layer' }, '');
+  }
+
+  /** The stream view closed a layer itself (button, Escape, reset). */
+  closeLayer(kind: NavLayer): void {
+    const index = this.layers.findIndex((layer) => layer.kind === kind);
+    if (index < 0) return;
+    this.layers.splice(index, 1);
+    this.dropLayerEntry();
+  }
+
+  /**
+   * Header back button: closes the newest layer, else goes to the list
+   * like the browser back button.
+   */
+  back(): boolean {
+    const top = this.view() === 'stream' ? this.layers.pop() : undefined;
+    if (!top) return this.toList();
+    this.dropLayerEntry();
+    top.close();
+    return true;
+  }
+
+  private dropLayerEntry(): void {
+    if (this.deferredPushes > 0) {
+      this.deferredPushes--;
+      return;
+    }
+    this.ignoredPops++;
+    history.back();
+  }
+
+  private flushDeferredPushes(): void {
+    for (; this.deferredPushes > 0; this.deferredPushes--)
+      history.pushState({ dreamStream: 'layer' }, '');
+  }
+
+  private resetLayers(): void {
+    this.layers = [];
+    this.ignoredPops = 0;
+    this.deferredPushes = 0;
+  }
+
+  /**
+   * Back to the list (after deleting the open stream, or back without open
+   * layers). Open layers are dropped together with the stream's entry.
+   */
   toList(): boolean {
     if (!this.session.canSwitch()) {
-      this.notice.set(
-        'Zurück erst möglich, wenn Entwurf und Speicherung abgeschlossen sind.',
-      );
+      this.notice.set(LOCKED_NOTICE);
       return false;
     }
     this.notice.set('');
     this.searchHandoff.set(null);
     this.view.set('list');
-    if (this.pushed) {
-      this.pushed = false;
-      history.back();
-    }
+    const entries =
+      (this.pushed ? 1 : 0) + this.layers.length - this.deferredPushes;
+    this.resetLayers();
+    this.pushed = false;
+    // Any popstate from here on arrives on the list and is ignored there.
+    if (entries === 1) history.back();
+    else if (entries > 1) history.go(-entries);
     return true;
   }
 }

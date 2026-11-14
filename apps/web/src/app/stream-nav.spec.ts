@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadApi, type Stream } from './read-api';
 import { SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
@@ -162,4 +162,178 @@ it('forgets a handoff when another stream than its target is selected', async ()
   await session.select('one');
   TestBed.tick();
   expect(nav.searchHandoff()).toBeNull();
+});
+
+describe('history layers for selection and search (#199)', () => {
+  /**
+   * The real traversal is asynchronous and jsdom only partly emulates it;
+   * the tests record the calls and fire `popstate` like the browser does.
+   */
+  function spyHistory() {
+    const push = vi.spyOn(history, 'pushState');
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+    const go = vi.spyOn(history, 'go').mockImplementation(() => {});
+    const pop = () => window.dispatchEvent(new PopStateEvent('popstate'));
+    return { push, back, go, pop };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('browser back while selecting only ends the selection; the next back goes to the list', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    const close = vi.fn();
+    nav.openLayer('selection', close);
+    expect(h.push).toHaveBeenCalledTimes(1);
+    h.pop();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(nav.view()).toBe('stream');
+    h.pop();
+    expect(nav.view()).toBe('list');
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('header back while selecting only ends the selection and drops its entry', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    const close = vi.fn();
+    nav.openLayer('selection', close);
+    expect(nav.back()).toBe(true);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(nav.view()).toBe('stream');
+    expect(h.back).toHaveBeenCalledTimes(1);
+    // The popstate of that history.back() must not leave the stream.
+    h.pop();
+    expect(nav.view()).toBe('stream');
+    expect(nav.back()).toBe(true);
+    expect(nav.view()).toBe('list');
+  });
+
+  it('closing a layer in the UI (Escape, button) removes its entry without leaving the stream', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    const close = vi.fn();
+    nav.openLayer('search', close);
+    nav.closeLayer('search');
+    expect(h.back).toHaveBeenCalledTimes(1);
+    h.pop();
+    expect(nav.view()).toBe('stream');
+    expect(close).not.toHaveBeenCalled();
+    // The next real back leaves the stream as usual.
+    h.pop();
+    expect(nav.view()).toBe('list');
+  });
+
+  it('adds no duplicate entries when a layer is opened twice or opened and closed repeatedly', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    nav.openLayer('search', () => {});
+    nav.openLayer('search', () => {});
+    expect(h.push).toHaveBeenCalledTimes(1);
+    nav.closeLayer('search');
+    nav.closeLayer('search');
+    expect(h.back).toHaveBeenCalledTimes(1);
+    h.pop();
+    for (let i = 0; i < 3; i++) {
+      nav.openLayer('search', () => {});
+      nav.closeLayer('search');
+      h.pop();
+    }
+    expect(h.push.mock.calls.length).toBe(4);
+    expect(h.back.mock.calls.length).toBe(4);
+    expect(nav.view()).toBe('stream');
+  });
+
+  it('defers a reopen until the entry of the previous close is gone', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    nav.openLayer('selection', () => {});
+    nav.closeLayer('selection');
+    const close = vi.fn();
+    // Reopened before the browser delivered the popstate of the close.
+    nav.openLayer('selection', close);
+    expect(h.push).toHaveBeenCalledTimes(1);
+    h.pop();
+    expect(h.push).toHaveBeenCalledTimes(2);
+    h.pop();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(nav.view()).toBe('stream');
+  });
+
+  it('closes the newest layer first when search and selection are both open', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    const selection = vi.fn();
+    const search = vi.fn();
+    nav.openLayer('selection', selection);
+    nav.openLayer('search', search);
+    h.pop();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(selection).not.toHaveBeenCalled();
+    h.pop();
+    expect(selection).toHaveBeenCalledTimes(1);
+    expect(nav.view()).toBe('stream');
+  });
+
+  it('search from an overview hit: back closes the search, the next back shows the overview search again', async () => {
+    const { nav } = setup(2);
+    nav.overviewQuery.set('Äpfel');
+    await nav.openSearchHit('two', 'entry-7', 'Äpfel');
+    const h = spyHistory();
+    const close = vi.fn();
+    nav.openLayer('search', close);
+    h.pop();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(nav.view()).toBe('stream');
+    h.pop();
+    expect(nav.view()).toBe('list');
+    expect(nav.overviewQuery()).toBe('Äpfel');
+  });
+
+  it('keeps the lock for leaving the stream after a layer was closed by back', async () => {
+    const { session, nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    nav.openLayer('selection', () => {});
+    session.beginCreate('item');
+    session.setDraftText('Entwurf');
+    // Closing the layer is allowed with a draft: nothing is left.
+    h.pop();
+    expect(nav.view()).toBe('stream');
+    h.pop();
+    expect(nav.view()).toBe('stream');
+    expect(nav.notice()).toContain('Zurück erst möglich');
+    expect(nav.back()).toBe(false);
+    expect(session.draft()?.content.text).toBe('Entwurf');
+  });
+
+  it('ignores layers outside an open stream', () => {
+    const { nav } = setup(2);
+    const h = spyHistory();
+    nav.openLayer('search', () => {});
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it('leaving for the list with open layers removes the stream and layer entries at once', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    nav.openLayer('selection', () => {});
+    nav.openLayer('search', () => {});
+    expect(nav.toList()).toBe(true);
+    expect(h.go).toHaveBeenCalledWith(-3);
+    expect(nav.view()).toBe('list');
+    h.pop();
+    expect(nav.view()).toBe('list');
+    // Opening again starts with a clean stack.
+    await nav.open('one');
+    nav.openLayer('search', () => {});
+    h.pop();
+    expect(nav.view()).toBe('stream');
+  });
 });

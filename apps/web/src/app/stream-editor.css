@@ -106,17 +106,6 @@ mark {
   background: var(--mark);
   color: inherit;
 }
-.trash-drop {
-  border: 2px dashed var(--danger);
-  padding: 1rem;
-  text-align: center;
-  margin-block: 0.5rem;
-  font-weight: bold;
-}
-.trash-drop.over-trash {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
 textarea {
   display: block;
   width: min(100%, 42rem);
@@ -403,14 +392,6 @@ dialog::backdrop {
 }
 .heading-toggle:hover:not(:disabled) {
   text-decoration: underline;
-}
-.trash-drop {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 18;
-  background: var(--danger-soft);
 }
 .jump-bottom {
   position: absolute;

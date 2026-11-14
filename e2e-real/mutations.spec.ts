@@ -396,7 +396,9 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
   });
 }
 
-test('delete undo expires visibly after five seconds', async ({ page }) => {
+test('delete undo disappears after five seconds without an expiry hint', async ({
+  page,
+}) => {
   await enter(page, 'B2UndoExpiry');
   await create(page, 'Expires');
   await deleteRow(page.getByRole('listitem'));
@@ -405,9 +407,8 @@ test('delete undo expires visibly after five seconds', async ({ page }) => {
     0,
     { timeout: 7000 },
   );
-  await expect(page.locator('app-snackbar .snackbar')).toHaveText(
-    /Rückgängig-Frist abgelaufen\./,
-  );
+  await expect(page.locator('app-snackbar .snackbar')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('abgelaufen');
   await expect(page.getByRole('listitem')).toHaveCount(0);
 });
 

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -25,6 +26,19 @@ export const PROGRESS_MIN_MS = 1_500;
 /** Failures and locks: shown until they change or are closed (review #169). */
 const ERROR =
   /nicht |fehlgeschlagen|gesperrt|abgelehnt|unklar|erneut|Fehler|ungültig/iu;
+
+const FOCUSABLE =
+  'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/** Connected, enabled and rendered (jsdom has no layout: no check there). */
+function focusable(element: HTMLElement): boolean {
+  if (!element.isConnected || element.matches('body, html, :disabled'))
+    return false;
+  if (element.closest('[inert], [hidden]')) return false;
+  return typeof element.checkVisibility === 'function'
+    ? element.checkVisibility({ visibilityProperty: true })
+    : true;
+}
 
 interface SnackMessage {
   /** Identifies the message; a new key restarts the timer. */
@@ -52,9 +66,13 @@ interface SnackMessage {
 @Component({
   selector: 'app-snackbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(focusin)': 'rememberFocus($event)',
+    '(focusout)': 'forgetFocus($event)',
+  },
   template: `
     <!-- Live region for sources without one of their own (stream switch
-         hints, undo expiry); always present so changes are announced. -->
+         hints); always present so changes are announced. -->
     <p class="sr-only" aria-live="polite">{{ spoken() }}</p>
     @if (visible(); as message) {
       <div class="snackbar" [class.error]="message.error">
@@ -70,18 +88,19 @@ interface SnackMessage {
           >
             Rückgängig ({{ session.undoSeconds() }} s)
           </button>
-        } @else {
-          <button
-            type="button"
-            class="close"
-            aria-label="Meldung schließen"
-            (click)="dismiss(message)"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
         }
+        <!-- #199: the undo message can be closed too; closing keeps the
+             deletion and does not undo it. -->
+        <button
+          type="button"
+          class="close"
+          aria-label="Meldung schließen"
+          (click)="close(message)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       </div>
     }
   `,
@@ -108,9 +127,9 @@ interface SnackMessage {
     .snackbar {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 2px;
       min-height: 44px;
-      padding: 4px 4px 4px 16px;
+      padding: 0 0 0 16px;
       border-radius: 12px;
       background: var(--snackbar-bg);
       color: var(--snackbar-ink);
@@ -124,7 +143,7 @@ interface SnackMessage {
     }
     button {
       flex: none;
-      min-height: 36px;
+      min-height: 44px;
       border: 0;
       border-radius: 8px;
       background: transparent;
@@ -146,7 +165,8 @@ interface SnackMessage {
     .close {
       display: grid;
       place-items: center;
-      width: 36px;
+      width: 44px;
+      height: 44px;
       padding: 0;
       color: var(--snackbar-ink);
     }
@@ -175,6 +195,9 @@ export class Snackbar {
   protected readonly session = inject(SessionState);
   private readonly nav = inject(StreamNav);
   private readonly admin = inject(StreamAdmin);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Where focus was before it entered the snackbar (to return it there). */
+  private focusBefore: HTMLElement | null = null;
   /** app: everything except stream management; dialog: only that. */
   readonly scope = input<'app' | 'dialog'>('app');
   /** Disables the undo action while the editor blocks writes. */
@@ -194,19 +217,14 @@ export class Snackbar {
         return this.plain('admin', this.admin.message(), true);
       const session = this.session;
       if (!session.account()) return null;
-      if (session.undo())
+      const undo = session.undo();
+      if (undo)
         return {
-          key: 'undo',
+          // Each deletion is a new message, even after closing the last one.
+          key: `undo:${undo.deleteOperationId}`,
           text: 'Gelöscht.',
           sticky: true,
           undo: true,
-          announced: false,
-        };
-      if (session.undoExpired())
-        return {
-          key: 'undo-expired',
-          text: 'Rückgängig-Frist abgelaufen.',
-          sticky: false,
           announced: false,
         };
       const write = session.writeMessage();
@@ -276,14 +294,79 @@ export class Snackbar {
   }
 
   private show(message: SnackMessage | null, appeared = true): void {
+    if (!message) this.keepFocus();
     // A new message starts a new cycle, even with an old text.
     this.dismissed.set(null);
     if (message?.progress && appeared) this.progressSince = Date.now();
     this.shown.set(message);
   }
 
-  protected dismiss(message: SnackMessage): void {
+  private dismiss(message: SnackMessage): void {
+    this.keepFocus();
     this.dismissed.set(message.key + message.text);
+  }
+
+  /** The × button: only hides the message; the change stays. */
+  protected close(message: SnackMessage): void {
+    this.dismiss(message);
+  }
+
+  /**
+   * Focus on the message would fall to <body> when it goes (× button,
+   * timer), so it moves to a sensible place first (#199).
+   */
+  private keepFocus(): void {
+    if (this.host.nativeElement.contains(document.activeElement))
+      this.returnFocus();
+  }
+
+  protected rememberFocus(event: FocusEvent): void {
+    const from = event.relatedTarget;
+    if (from instanceof HTMLElement && !this.host.nativeElement.contains(from))
+      this.focusBefore = from;
+  }
+
+  protected forgetFocus(event: FocusEvent): void {
+    const to = event.relatedTarget;
+    if (!(to instanceof Node) || !this.host.nativeElement.contains(to))
+      this.focusBefore = null;
+  }
+
+  /**
+   * Back to where the user was if that is still there, else the composer,
+   * else the stream. Inside a dialog focus stays in the dialog.
+   */
+  private returnFocus(): void {
+    const own = this.host.nativeElement;
+    const dialog = own.closest('dialog');
+    const scope: ParentNode = dialog ?? document;
+    const before = this.focusBefore;
+    this.focusBefore = null;
+    const candidates = [
+      before && (!dialog || dialog.contains(before)) ? before : null,
+      ...(dialog
+        ? scope.querySelectorAll<HTMLElement>(FOCUSABLE)
+        : [
+            scope.querySelector<HTMLElement>('.composer-input textarea'),
+            scope.querySelector<HTMLElement>('.stream-scroll'),
+            ...scope.querySelectorAll<HTMLElement>(`main ${FOCUSABLE}`),
+          ]),
+    ];
+    for (const target of candidates) {
+      if (!target || own.contains(target) || !focusable(target)) continue;
+      target.focus({ preventScroll: true });
+      if (document.activeElement === target) return;
+    }
+    // A busy dialog may have disabled every other control. Keep focus in
+    // its region rather than moving behind the modal or losing it to body.
+    const region = dialog ?? document.querySelector<HTMLElement>('main');
+    if (region && focusable(region)) {
+      const tabindex = region.getAttribute('tabindex');
+      region.tabIndex = -1;
+      region.focus({ preventScroll: true });
+      if (tabindex === null) region.removeAttribute('tabindex');
+      else region.setAttribute('tabindex', tabindex);
+    }
   }
 
   private plain(

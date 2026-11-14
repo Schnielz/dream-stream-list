@@ -153,18 +153,9 @@
 </section>
 } } @if (selecting()) {
 <!-- #187: icon next to a short visible label (Mock V3); the accessible
-     names stay "Auswahl beenden" / "Auswahl löschen". -->
+     names stay "Auswahl beenden" / "Auswahl löschen". #199: order is count,
+     Bearbeiten, Details, Löschen, Beenden (DOM order = tab order). -->
 <div class="selection-bar" aria-label="Auswahl">
-  <button
-    type="button"
-    class="selection-action selection-exit"
-    aria-label="Auswahl beenden"
-    (click)="exitSelection()"
-  >
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" /></svg
-    >Beenden
-  </button>
   <strong>{{ selection().size }} ausgewählt</strong>
   <!-- #195: on touch the row menu is hidden; edit and details live here,
        enabled for exactly one selected entry. -->
@@ -201,6 +192,16 @@
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg
     >Löschen
+  </button>
+  <button
+    type="button"
+    class="selection-action selection-exit"
+    aria-label="Auswahl beenden"
+    (click)="exitSelection()"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" /></svg
+    >Beenden
   </button>
 </div>
 }
@@ -499,7 +500,13 @@
   [class.over-trash]="overTrash()"
   role="status"
 >
-  Papierkorb – {{ dragging().size }} Einträge löschen
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+  </svg>
+  <span
+    >Papierkorb – {{ dragging().size }} {{ dragging().size === 1 ? 'Eintrag' :
+    'Einträge' }} löschen</span
+  >
 </div>
 } @if (orphanedDraft(); as draft) {
 <section class="notice" aria-label="Entwurf für gelöschten Eintrag">

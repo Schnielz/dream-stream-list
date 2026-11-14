@@ -850,6 +850,7 @@ test.describe('accent colour (#195)', () => {
         ['--bubble-own', BUBBLE_TONES.bubbleOwn],
         ['--bubble-done', BUBBLE_TONES.bubbleDone],
         ['--check-ring', BUBBLE_TONES.checkRing],
+        ['--muted', BUBBLE_TONES.muted],
       ] as const) {
         const expected = channels(
           oklchToHex(tone.lightness, tone.chroma, color.hue),

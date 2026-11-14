@@ -21,9 +21,15 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 12. **Initial-Bundle verkleinern** ([#191](https://github.com/Schnielz/dream-stream-list/issues/191)): `contractExamples` liegen jetzt im Subpath `@dream-stream/contracts/examples`, den die Web-App per Lintregel nicht importieren darf; Initial-Bundle 547,30 kB → 541,79 kB. Weiterhin über der 500-kB-Warnschwelle (Budget unverändert); größter verbleibender Contracts-Anteil ist die TypeBox-Laufzeit (rund 100 kB).
 13. **Blasen-Design und Akzentfarbe** ([#195](https://github.com/Schnielz/dream-stream-list/issues/195)): Einträge als Blasen über die volle Breite (Spitze oben rechts, einfacher Haken unten rechts), Überschriften als Chip, ⋮/Griff nur bei Hover/Fokus bzw. im Auswahlmodus; Auswahlleiste mit Bearbeiten/Details. Akzentfarbe im Kontomenü aus sechs Farben (Lila Standard, pro Gerät, Kontrast je Farbe getestet). Rein clientseitig; zwei unabhängige Reviewrunden. Bekannte Abweichung: Datum im Chip numerisch (Suche). Folgefehler `localStorage`-Ausnahme als #197 erfasst.
 
+## UI-Nachbesserungen #199
+
+Zurück schließt zuerst Auswahl/Suche, größere runde Papierkorbfläche, Auswahlleiste in bestätigter Reihenfolge, getönte erledigte Blasen, keine Ablaufmeldung, schließbares Undo und Kontomenü ohne Durchklicken. Zwei unabhängige Reviewrunden bestanden. Gesamtprüfung vor Integration grün; nach Integration mit aktuellem Main 378 Web-, 293 Root/API/MCP- und 41 Browser-Tests grün. Geräteabnahme bleibt offen. Bekannte nicht blockierende Grenze: zusätzliche inaktive History-Einträge nach Reload/Logout.
+
 ## Offen bei Nils
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
+
+- **UI-Nachbesserungen #199 auf dem Telefon prüfen:** Zurück in Auswahl/Suche, Papierkorb, Auswahlleiste, erledigte Blasen, Undo-× und Kontomenü.
 
 - **Isolierten Restore-Test auf dem Pi ausführen** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung › Restore](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md#restore-isoliert-nie-über-die-live-datei)): neuestes Backup in ein Testverzeichnis kopieren, `PRAGMA integrity_check` und Streamzahl melden, Testkopie löschen. Hermes hat keinen Hostzugriff auf den Pi.
 - **Blasen-Design und Akzentfarbe auf dem Telefon prüfen** ([#195](https://github.com/Schnielz/dream-stream-list/issues/195)): Lesbarkeit, Abhaken, langes Drücken mit Ziehen/Bearbeiten/Details, Farbwahl im Kontomenü.

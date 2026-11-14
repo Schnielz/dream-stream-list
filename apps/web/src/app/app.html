@@ -87,34 +87,34 @@
         <button
           type="button"
           class="account"
-          [attr.aria-label]="profileOpen ? 'Konto schließen' : 'Konto öffnen'"
-          [attr.aria-expanded]="profileOpen"
+          [attr.aria-label]="profileOpen() ? 'Konto schließen' : 'Konto öffnen'"
+          [attr.aria-expanded]="profileOpen()"
           aria-controls="account-panel"
           (click)="profileTap()"
         >
           <span aria-hidden="true">{{ initials() }}</span>
         </button>
-        @if (profileOpen) {
+        @if (profileOpen()) {
         <div id="account-panel" class="account-panel">
           <strong>Konto</strong>
           <button
             type="button"
             [disabled]="session.busy()"
-            (click)="streamManager.open(); profileOpen = false"
+            (click)="streamManager.open(); profileOpen.set(false)"
           >
             Streams verwalten
           </button>
           <button
             type="button"
             [disabled]="session.busy()"
-            (click)="openAgentTokens(); profileOpen = false"
+            (click)="openAgentTokens(); profileOpen.set(false)"
           >
             Agenten-Tokens
           </button>
           <button
             type="button"
             [disabled]="session.busy()"
-            (click)="logout(); profileOpen = false"
+            (click)="logout(); profileOpen.set(false)"
           >
             Abmelden
           </button>
@@ -131,7 +131,7 @@
           class="back-button"
           aria-label="Zurück zur Streamliste"
           title="Zurück zur Streamliste"
-          (click)="nav.toList()"
+          (click)="nav.back()"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" />
