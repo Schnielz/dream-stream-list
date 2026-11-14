@@ -5,6 +5,8 @@
 **Entscheidungsgrundlage:** Issue [#180](https://github.com/Schnielz/dream-stream-list/issues/180) (Wunsch Nils, 12. November 2026: „Die Umsetzung erfolgt später; vorher ADR“), [ADR-12](ADR-12-cookie-auth-security.md), [ADR-18](ADR-18-online-mutation-results.md), [ADR-20](ADR-20-private-multiple-streams.md), [ADR-23](ADR-23-vpn-first-minimal-offline.md), [ADR-24](ADR-24-minimal-offline-outbox.md), [ADR-27](ADR-27-cross-stream-search.md); Code-Stand `main` bei `ceca951`  
 **Supersedes / Superseded by:** keine. Ergänzt ADR-12 um einen zweiten, getrennten Authentifizierungsweg; die Cookie-/CSRF-/Origin-Regeln der App bleiben unverändert.
 
+**Ergänzt durch:** [ADR-30](ADR-30-stream-sharing.md) – Tokens ohne Stream-Auswahl umfassen auch angenommene geteilte Streams; eine Auswahl wirkt nur für eine Mitgliedschaft, die spätestens bei Anlage des Tokens begann (Abschnitt 7 dort).
+
 ## Kontext
 
 Hermes („Hermann“) und andere Agenten sollen Streams lesen, durchsuchen und Einträge anlegen, abhaken, bearbeiten und löschen. Welche Rechte ein Agent hat, wird pro Token festgelegt. Nicht-Ziele laut Issue: Agent mit normalem Konto oder Passwort, direkter SQLite-Zugriff, öffentliche Erreichbarkeit, OAuth für Dritte.

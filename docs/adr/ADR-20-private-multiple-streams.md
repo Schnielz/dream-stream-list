@@ -5,6 +5,8 @@
 **Entscheidungsgrundlage:** MVP-S1 (#119), Ergänzungsplan in #1, V1-AC-02/06/07, ADR-03/17/18  
 **Supersedes / Superseded by:** keine
 
+**Ergänzt durch:** [ADR-30](ADR-30-stream-sharing.md) – Teilen per Einladungslink mit Zustimmung; Umbenennen und Löschen bleiben dem Eigentümer vorbehalten.
+
 ## Kontext
 
 Bisher legt die Registrierung genau einen Standardstream an. Die eigenständige Stream-/Mitgliedschaftsstruktur erlaubt bereits mehrere Streams, aber es gibt weder persistente Namen noch eine autorisierte Create-Route. Die bestehende UI bleibt für MVP-S1 auf den Standardstream ausgerichtet; MVP-S2 bindet die Auswahl später an.

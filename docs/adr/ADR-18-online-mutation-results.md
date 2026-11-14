@@ -5,6 +5,8 @@
 **Entscheidungsgrundlage:** V1-B2, V1-AC-02/03/06/07, ADR-17  
 **Supersedes / Superseded by:** keine; konkretisiert die blockweise Vertragsfestlegung aus ADR-17
 
+**Ergänzt durch:** [ADR-30](ADR-30-stream-sharing.md) – Phase 2 ergänzt einen opt-in Vertrag mit Konfliktumfang je Eintrag bzw. Ordnung auf eigenen Routen; die hier beschriebenen Routen und ihr stream-weiter CAS bleiben unverändert.
+
 ## Kontext
 
 Die V1 benötigt Online-CRUD ohne Lost Updates und ohne blindes Retry nach verlorener Antwort. Ein bloßes GET ohne Ergebnisdatensatz beweist bei einem noch verzögerten Originalrequest keinen Nicht-Commit. Ein zurückgespieltes SQLite-Backup kann dieselbe numerische Revision wie ein alter Client haben. Delete/Undo darf fremde Änderungen nicht überschreiben.
