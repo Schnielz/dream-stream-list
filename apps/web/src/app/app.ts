@@ -10,7 +10,7 @@ import {
   viewChild,
   inject,
 } from '@angular/core';
-import { SwUpdate } from '@angular/service-worker';
+import { AppUpdate } from './app-update';
 import { AccentPicker } from './accent-picker';
 import { AgentTokenManager } from './agent-token-manager';
 import { OfflineCache } from './offline-cache';
@@ -65,9 +65,9 @@ export class App {
   protected readonly nav = inject(StreamNav);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly updates = inject(SwUpdate, { optional: true });
+  private readonly appUpdate = inject(AppUpdate);
   /** A newer app version is installed and becomes active after a reload. */
-  protected readonly updateReady = signal(false);
+  protected readonly updateReady = this.appUpdate.ready;
   /** Banner text while the visible data comes from the offline cache. */
   protected readonly offlineLabel = computed(() => {
     const connection = this.connectionLabel();
@@ -128,19 +128,6 @@ export class App {
     document.location.reload();
   }
   constructor() {
-    if (this.updates?.isEnabled) {
-      const subscription = this.updates.versionUpdates.subscribe((event) => {
-        if (event.type === 'VERSION_READY') this.updateReady.set(true);
-      });
-      // A broken cached version can only be repaired by loading the new one.
-      const broken = this.updates.unrecoverable.subscribe(() =>
-        this.updateReady.set(true),
-      );
-      this.destroyRef.onDestroy(() => {
-        subscription.unsubscribe();
-        broken.unsubscribe();
-      });
-    }
     void this.session.restore();
     this.watchProfileMenu();
     afterNextRender(() => {

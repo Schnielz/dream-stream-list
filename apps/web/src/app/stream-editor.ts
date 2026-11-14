@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
 import type { OutboxItem } from './offline-cache';
+import { AppUpdate } from './app-update';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
 import {
@@ -93,7 +94,12 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
 export class StreamEditor {
   protected readonly state = inject(SessionState);
   private readonly nav = inject(StreamNav);
+  private readonly appUpdate = inject(AppUpdate);
   protected readonly savedMessage = SAVED_MESSAGE;
+  /** „Aktuellen Stand laden“: reads the entries and also looks for a new app version (#207). */
+  protected reloadEntries(): void {
+    void this.appUpdate.check(this.state.reloadEntries());
+  }
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** ADR-25: without a confirmed connection only the link chips show. */
   protected readonly previewsOffline = computed(

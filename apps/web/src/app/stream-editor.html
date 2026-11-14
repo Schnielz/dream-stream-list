@@ -7,7 +7,7 @@
       aria-label="Aktuellen Stand laden"
       title="Aktuellen Stand laden"
       [disabled]="state.saving() || !!state.uncertain()"
-      (click)="state.reloadEntries()"
+      (click)="reloadEntries()"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M20 11a8 8 0 1 0-2.4 6.1" />
