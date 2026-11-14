@@ -1181,6 +1181,13 @@ export class StreamEditor {
   ): Price | undefined {
     return entry.type === 'item' ? entry.content.price : undefined;
   }
+  /** #211: chip text kept free at the end of the entry text (CSS ::after). */
+  protected priceSpace(
+    entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
+  ): string | null {
+    const price = this.priceOf(entry);
+    return price ? formatPrice(price) : null;
+  }
   protected priceText(event: Event): void {
     if (event.target instanceof HTMLInputElement)
       this.state.setPriceText(event.target.value);

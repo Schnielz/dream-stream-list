@@ -282,6 +282,7 @@
             type="button"
             class="entry-text text-action"
             [disabled]="blocked() || isPending(row.entry.entryId)"
+            [attr.data-price]="priceSpace(row.entry)"
             [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
             (pointerdown)="press($event, row.entry.entryId)"
             (pointermove)="movePress($event)"
@@ -445,7 +446,11 @@
           class="entry-content"
           [class.heading-content]="row.item.command.type === 'heading'"
         >
-          <span class="entry-text">{{ row.item.command.content.text }}</span>
+          <span
+            class="entry-text"
+            [attr.data-price]="priceSpace(row.item.command)"
+            >{{ row.item.command.content.text }}</span
+          >
           <span class="pending-tag"
             >{{ row.sent ? 'gesendet' : row.item.phase === 'inflight' ? 'wird
             geklärt' : 'wartet' }}</span

@@ -196,6 +196,41 @@ const overlaps = (
   a.y < b.y + b.height - 0.5 &&
   b.y < a.y + a.height - 0.5;
 
+type Box = { x: number; y: number; width: number; height: number };
+/** One box per word (and per line of a wrapped word) of the entry text. */
+const wordBoxes = (text: Locator): Promise<Box[]> =>
+  text.evaluate((element) => {
+    const boxes: Box[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const value = node.textContent ?? '';
+      // Short URLs end in „…“: only the visible part of a clipped word counts.
+      let clip: DOMRect | null = null;
+      for (let p = node.parentElement; p && p !== element; p = p.parentElement)
+        if (getComputedStyle(p).overflowX !== 'visible') {
+          clip = p.getBoundingClientRect();
+          break;
+        }
+      for (const match of value.matchAll(/\S+/gu)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        for (const rect of range.getClientRects()) {
+          const left = Math.max(rect.left, clip?.left ?? -Infinity);
+          const right = Math.min(rect.right, clip?.right ?? Infinity);
+          if (right - left > 0)
+            boxes.push({
+              x: left,
+              y: rect.y,
+              width: right - left,
+              height: rect.height,
+            });
+        }
+      }
+    }
+    return boxes;
+  });
+
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const overflow = await page.evaluate(() =>
     [
@@ -303,12 +338,14 @@ for (const width of [320, 390, 1200]) {
         );
         // Right-aligned at the end of the content column.
         expect(chip.x + chip.width).toBeCloseTo(content.x + content.width, 0);
+        // #211: the chip shares the last text line; no word under/over it.
+        for (const word of await wordBoxes(li.locator('.entry-text')))
+          expect(overlaps(chip, word), `${id}: chip over a word`).toBe(false);
         for (const selector of [
           '.check-target',
           '.select-toggle',
           '.row-tools > button',
           '.entry-preview',
-          '.entry-text',
           '.entry-links',
         ]) {
           for (const control of await li.locator(selector).all()) {
@@ -349,6 +386,156 @@ for (const width of [320, 390, 1200]) {
     await shot(page, `chip-selecting-${width}`);
   });
 }
+
+/** #211: chip on the text line, never under/over text or controls. */
+async function expectChipBesideText(
+  li: Locator,
+  label: string,
+  options: { ownLine?: boolean } = {},
+) {
+  const chip = await box(li.getByTestId('price-chip'));
+  const bubble = await box(li.locator('.bubble'));
+  const content = await box(li.locator('.entry-content'));
+  const words = await wordBoxes(li.locator('.entry-text'));
+  expect(words.length, label).toBeGreaterThan(0);
+  expect(chip.x, label).toBeGreaterThanOrEqual(bubble.x);
+  expect(chip.y + chip.height, label).toBeLessThanOrEqual(
+    bubble.y + bubble.height + 0.5,
+  );
+  // Right-aligned at the end of the content column.
+  expect(chip.x + chip.width, label).toBeCloseTo(content.x + content.width, 0);
+  for (const word of words) {
+    expect(overlaps(chip, word), `${label}: chip over a word`).toBe(false);
+    // Text wraps before the chip, never runs beneath it.
+    expect(word.y, `${label}: word below the chip`).toBeLessThan(
+      chip.y + chip.height,
+    );
+  }
+  // Vertically on the last text line (centre inside that line's box), or –
+  // only when that line is full – on one extra line right below it.
+  const last = words.reduce((a, b) => (b.y > a.y ? b : a));
+  const centre = chip.y + chip.height / 2;
+  const lineHeight = 16 * 1.42;
+  const shift =
+    centre > last.y + last.height && options.ownLine ? lineHeight : 0;
+  expect(centre, label).toBeGreaterThan(last.y + shift);
+  expect(centre, label).toBeLessThan(last.y + last.height + shift);
+  for (const selector of [
+    '.check-target',
+    '.select-toggle',
+    '.discard-waiting',
+    '.row-tools > button',
+    '.entry-preview',
+    '.entry-links',
+    '.pending-tag',
+  ]) {
+    for (const control of await li.locator(selector).all()) {
+      if (!(await control.isVisible())) continue;
+      if ((await control.evaluate((e) => getComputedStyle(e).opacity)) === '0')
+        continue;
+      expect(
+        overlaps(chip, await box(control)),
+        `${label}: chip overlaps ${selector}`,
+      ).toBe(false);
+    }
+  }
+  return { chip, bubble, line: last };
+}
+
+function chipLineTest(width: number, touch: boolean): void {
+  test(`price chip shares the text line: no extra height and no overlaps at ${width}px${touch ? ' (touch)' : ''}`, async ({
+    page,
+  }) => {
+    await setup(page, width, [
+      item('plain', 'Kaffee'),
+      item('priced', 'Kaffee', { price: eur(500) }),
+      item('plainDone', 'Brot', { checked: true }),
+      item('pricedDone', 'Brot', { checked: true, price: eur(349) }),
+      item('long', longText, {
+        price: { amountMinor: 129_900, currency: 'USD' },
+      }),
+      item('recipe', `Rezept ausprobieren ${recipe}`, {
+        price: { amountMinor: 950, currency: 'CHF' },
+      }),
+      item('big', 'Wirklich teuer', { price: eur(99_999_999) }),
+    ]);
+    await page.goto('/');
+    await expect(row(page, 'priced').getByTestId('price-chip')).toBeVisible();
+    await expect(row(page, 'recipe').locator('.entry-preview')).toBeVisible();
+    // A single-line entry with a price is exactly as tall as one without.
+    for (const [withPrice, without] of [
+      ['priced', 'plain'],
+      ['pricedDone', 'plainDone'],
+    ] as const) {
+      const a = await box(row(page, withPrice).locator('.bubble'));
+      const b = await box(row(page, without).locator('.bubble'));
+      expect(Math.abs(a.height - b.height), `${withPrice} height`).toBeLessThan(
+        0.5,
+      );
+    }
+    // Done entries keep the muted chip.
+    await expect(row(page, 'pricedDone').getByTestId('price-chip')).toHaveCSS(
+      'font-weight',
+      '500',
+    );
+    for (const id of ['priced', 'pricedDone', 'long', 'recipe', 'big']) {
+      const li = row(page, id);
+      await li.scrollIntoViewIfNeeded();
+      // Hover devices: ⋮ and handle become visible in the bottom row.
+      if (!touch && width >= 1200) {
+        await li.locator('.entry-text').hover();
+        await expect(li.locator('.menu-trigger')).toBeVisible();
+      }
+      // Single-line entries keep the chip on their line (heights above);
+      // when a last line is full (short URL, big amount at 320 px), the
+      // chip may take one extra line, still beside no words.
+      await expectChipBesideText(li, `${id}@${width}`, {
+        ownLine: !id.startsWith('priced'),
+      });
+    }
+    await expectNoHorizontalOverflow(page);
+    await page.mouse.move(0, 0);
+    await page.locator('.stream-scroll').evaluate((e) => (e.scrollTop = 0));
+    await shot(page, `chip-line-${width}${touch ? '-touch' : ''}`);
+    await row(page, 'recipe').evaluate((e) => e.scrollIntoView());
+    await shot(page, `chip-line-preview-${width}${touch ? '-touch' : ''}`);
+  });
+}
+for (const width of [320, 390, 1200]) chipLineTest(width, false);
+test.describe('chip line on touch devices (emulated)', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  for (const width of [320, 390]) chipLineTest(width, true);
+});
+
+test('a waiting entry places the chip exactly like a saved one (#211)', async ({
+  page,
+}) => {
+  await setup(page, 390, [item('priced', 'Kaffee', { price: eur(500) })]);
+  await page.goto('/');
+  await expect(row(page, 'priced').getByTestId('price-chip')).toBeVisible();
+  // The request outcome stays unclear: the create moves into the queue.
+  await page.route('**/v1/streams/s/mutations', (route) =>
+    route.abort('internetdisconnected'),
+  );
+  const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
+  await composer.fill('Kaffee 5 €');
+  await page.getByRole('button', { name: 'Eintrag hinzufügen' }).click();
+  const waiting = page
+    .getByRole('list', { name: 'Wartende Einträge' })
+    .locator('li');
+  await expect(waiting.getByTestId('price-chip')).toContainText(`5,00${NBSP}€`);
+  await expect(waiting.locator('.entry-text')).toHaveText('Kaffee');
+  const saved = await expectChipBesideText(row(page, 'priced'), 'saved');
+  const queued = await expectChipBesideText(waiting, 'waiting');
+  // Same place on the text line and same size. (The saved text is a 44 px
+  // button that centres one line, the waiting text a plain block: < 1 px.)
+  const offset = (r: typeof saved) =>
+    r.chip.y + r.chip.height / 2 - (r.line.y + r.line.height / 2);
+  expect(Math.abs(offset(queued) - offset(saved))).toBeLessThan(1);
+  expect(queued.chip.height).toBeCloseTo(saved.chip.height, 1);
+  expect(queued.chip.width).toBeCloseTo(saved.chip.width, 1);
+  await shot(page, 'chip-waiting-390');
+});
 
 test('done entries show the chip muted and stay readable in every accent colour', async ({
   page,

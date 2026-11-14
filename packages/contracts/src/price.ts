@@ -269,12 +269,21 @@ interface Candidate {
 
 /**
  * Number with exactly two decimals: plain (`12,99`, `12.99`) or grouped
- * (`1.299,00`, `1,299.00`). The whole token between non-number characters
- * must have this shape, so dates (`13.11.2026`) and versions (`1.2.3`) fail.
+ * (`1.299,00`, `1,299.00`); #211 also a whole amount: plain (`5`) or dot
+ * grouped in threes (`1.299`, read like the price field). `1,299` stays
+ * ambiguous. The whole token between non-number characters must have this
+ * shape, so dates (`13.11.2026`) and versions (`1.2.3`) fail. Callers only
+ * accept it with a currency right behind it.
  */
 function parseDetectedNumber(
   token: string,
 ): { whole: string; cents: string } | null {
+  if (allDigits(token)) return { whole: token, cents: '' };
+  if (!token.includes(',')) {
+    const groups = token.split('.');
+    if (groups.length > 1 && isGroupedDigits(groups))
+      return { whole: groups.join(''), cents: '' };
+  }
   const lastDot = token.lastIndexOf('.');
   const lastComma = token.lastIndexOf(',');
   const lastSeparator = Math.max(lastDot, lastComma);
@@ -447,8 +456,9 @@ function trimEdges(text: string): string {
 
 /**
  * #202 AC 5–8: exactly one amount with two decimals and a currency behind it
- * is lifted out of the text. Several amounts, an amount that would leave no
- * text, or a value out of range keep everything in the text (`null`).
+ * is lifted out of the text; #211: a whole amount (`5 €`) counts as well.
+ * Several amounts, an amount that would leave no text, or a value out of
+ * range keep everything in the text (`null`).
  * Runs in linear time (hand-written scanner, no backtracking regex).
  */
 export function detectPrice(text: string): PriceDetection | null {

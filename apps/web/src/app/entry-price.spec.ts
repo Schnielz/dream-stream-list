@@ -93,10 +93,29 @@ it('lifts a price out of the text when the composer entry is added, not while ty
   });
 });
 
+it('lifts a whole amount with a currency behind it (#211)', async () => {
+  for (const [text, price] of [
+    ['Kaffee 5 €', eur(500)],
+    ['Kaffee 5€', eur(500)],
+    ['Kaffee 5 EUR', eur(500)],
+  ] as const) {
+    const { state, sent } = setup(pageOf());
+    await state.select('s');
+    state.beginCreate('item');
+    state.setDraftText(text);
+    await state.saveDraft();
+    expect(sent()).toEqual({
+      kind: 'create',
+      type: 'item',
+      content: { text: 'Kaffee', checked: false, price },
+    });
+  }
+});
+
 it('keeps text unchanged without a clear single price, with several amounts or when only the price is typed', async () => {
   for (const text of [
     'Milch',
-    'Milch 12 €',
+    '5 Äpfel',
     'Milch 1,99 € oder 2,49 €',
     '12,99 €',
     'Treffen 13.11.2026',

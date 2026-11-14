@@ -153,3 +153,57 @@ for (const width of [320, 390, 1200]) {
     await expect(bar).toHaveCount(0);
   });
 }
+
+// #211: 2 px more room between the actions than before at every breakpoint
+// (before: 7 / 4 / 2 / 0 px), still one line with 44 px targets. 560 px is
+// in the 421–600 px band where the full count fits (narrower in that band it
+// was already shortened with „…“ before #211).
+for (const { width, gap } of [
+  { width: 1200, gap: 9 },
+  { width: 560, gap: 6 },
+  { width: 390, gap: 4 },
+  { width: 320, gap: 2 },
+]) {
+  test(`selection bar actions are ${gap}px apart at ${width}px`, async ({
+    page,
+  }) => {
+    await setup(page, width);
+    await page.goto('/');
+    const row = page.locator('li[data-entry-id="a"]');
+    await row.locator('.menu-trigger').click();
+    await row.getByRole('button', { name: 'Auswählen', exact: true }).click();
+    await page.getByRole('button', { name: 'Eintrag b auswählen' }).click();
+    const bar = page.locator('.selection-bar');
+    await expect(bar.getByText('2 ausgewählt')).toBeVisible();
+    const boxes = await Promise.all(
+      (await bar.locator('.selection-action').all()).map(
+        async (action) => (await action.boundingBox())!,
+      ),
+    );
+    expect(boxes).toHaveLength(4);
+    for (const [index, next] of boxes.slice(1).entries()) {
+      const previous = boxes[index]!;
+      expect(next.x - (previous.x + previous.width)).toBeCloseTo(gap, 1);
+      expect(Math.abs(next.y - previous.y)).toBeLessThan(1);
+      expect(next.height).toBeGreaterThanOrEqual(44);
+      expect(next.width).toBeGreaterThanOrEqual(44);
+    }
+    const count = (await bar.locator('strong').boundingBox())!;
+    expect(boxes[0]!.x - (count.x + count.width)).toBeGreaterThanOrEqual(
+      gap - 0.5,
+    );
+    expect(
+      await bar
+        .locator('strong')
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
+    const last = boxes.at(-1)!;
+    expect(last.x + last.width).toBeLessThanOrEqual(width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    const dir = process.env['SHOTS_DIR'];
+    if (dir && width <= 390)
+      await bar.screenshot({ path: `${dir}/selection-bar-gap-${width}.png` });
+  });
+}

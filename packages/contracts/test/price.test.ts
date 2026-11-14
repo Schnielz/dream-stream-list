@@ -65,13 +65,97 @@ describe('detectPrice – recognised (AC 5, 8)', () => {
   });
 });
 
+describe('detectPrice – whole amounts with a currency behind (#211)', () => {
+  const cases: readonly [string, string, number, PriceCurrency][] = [
+    ['Kaffee 5 €', 'Kaffee', 500, 'EUR'],
+    ['Kaffee 5€', 'Kaffee', 500, 'EUR'],
+    ['Kaffee 5 EUR', 'Kaffee', 500, 'EUR'],
+    ['Kaffee 5 eur', 'Kaffee', 500, 'EUR'],
+    ['Kaffee 5EUR', 'Kaffee', 500, 'EUR'],
+    [`Kaffee 5${NBSP}€`, 'Kaffee', 500, 'EUR'],
+    ['Kaffee 5 $', 'Kaffee', 500, 'USD'],
+    ['Kaffee 5 USD', 'Kaffee', 500, 'USD'],
+    ['Tee 3 £', 'Tee', 300, 'GBP'],
+    ['Tee 3 gbp', 'Tee', 300, 'GBP'],
+    ['Käse 9 CHF', 'Käse', 900, 'CHF'],
+    ['Milch 12 €', 'Milch', 1200, 'EUR'],
+    ['Kaffee - 5 € (Angebot)', 'Kaffee (Angebot)', 500, 'EUR'],
+    ['5 € Kaffee', 'Kaffee', 500, 'EUR'],
+    ['5 Äpfel 3 €', '5 Äpfel', 300, 'EUR'],
+    ['Spende 2026 €', 'Spende', 202_600, 'EUR'],
+    ['Nichts 0 €', 'Nichts', 0, 'EUR'],
+    ['Lupe 999999 €', 'Lupe', 99_999_900, 'EUR'],
+    // Dot grouping with groups of exactly three digits, as in the price field.
+    ['Sofa 1.299 €', 'Sofa', 129_900, 'EUR'],
+    ['Auto 12.345 EUR', 'Auto', 1_234_500, 'EUR'],
+    ['Haus 123.456 €', 'Haus', 12_345_600, 'EUR'],
+    [
+      'Termin 13.11.2026 Eintritt 5 €',
+      'Termin 13.11.2026 Eintritt',
+      500,
+      'EUR',
+    ],
+    ['Version 1.2.3 für 5 €', 'Version 1.2.3 für', 500, 'EUR'],
+    ['Vitamin B12 5 €', 'Vitamin B12', 500, 'EUR'],
+  ];
+  it.each(cases)('%j → %j %i %s', (input, text, amountMinor, currency) => {
+    expect(detectPrice(input)).toEqual({
+      text,
+      price: { amountMinor, currency },
+    });
+  });
+
+  const none: readonly string[] = [
+    // no currency directly behind the whole number
+    '5 Äpfel',
+    'Kaffee 5',
+    '2026',
+    'Treffen 2026',
+    'Kaffee € 5',
+    'Kaffee EUR 5',
+    'Kaffee 5 Euro',
+    'Kaffee 5 €uro',
+    'Kaffee 5 EURO',
+    'Kaffee 5 €/kg',
+    'Kaffee 5,- €',
+    'Kaffee 5. €',
+    // dates, versions, letters around the digits
+    'Treffen 13.11.2026 €',
+    'Treffen 13.11. €',
+    'Version 1.2 €',
+    'Version 1.2.3 €',
+    'B12 €',
+    'Kaffee 5a €',
+    // one or three decimals, comma grouping and wrong dot grouping
+    'Kaffee 1.5 €',
+    'Kaffee 1,5 €',
+    'Kaffee 1.50 EUR 2 €',
+    'Sofa 1,299 €',
+    'Sofa 1.29.000 €',
+    'Sofa 1.2999 €',
+    'Sofa 0.123 €',
+    'Sofa 1.299.000 €',
+    // unsupported space/quote grouping stays intact
+    'Sofa 1 299 €',
+    "Sofa 1'299 €",
+    // negative, ambiguous, only a price, out of range
+    'Rabatt -5 €',
+    'Kaffee 5 € Kuchen 3 €',
+    'Kaffee 5 € oder 4,50 €',
+    '5 €',
+    '  5€ ',
+    'Villa 1000000 €',
+  ];
+  it.each(none)('keeps %j untouched', (input) => {
+    expect(detectPrice(input)).toBeNull();
+  });
+});
+
 describe('detectPrice – not recognised (AC 6, 7)', () => {
   const none: readonly string[] = [
-    // not exactly two decimals
-    'Milch 12 €',
+    // neither whole nor exactly two decimals (#211: whole amounts count)
     'Milch 12,5 €',
     'Milch 12,999 €',
-    'Milch 1.299 €',
     'Milch 12, €',
     // currency before
     'Milch € 12,99',

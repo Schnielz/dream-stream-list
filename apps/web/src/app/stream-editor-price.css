@@ -2,12 +2,42 @@
  * #202 price chip (display only) and the price field of the inline editor.
  * Own component stylesheet because of the 4 kB per file budget.
  */
-/* Own row at the end of the content column: the column already stops left of
-   the check/handle reserve and below the link preview, so nothing overlaps. */
+/* #211: the chip sits on the last text line, right-aligned in the content
+   column (WhatsApp-style time stamp): an invisible copy of its text ends the
+   entry text, so words wrap before the chip and never run beneath it; one
+   line stays one line. The column already stops left of the check/tools
+   reserve and below the link preview; tags and link chips follow below. */
+.bubble .entry-text[data-price]::after {
+  content: attr(data-price) / '';
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  visibility: hidden;
+}
+.bubble .entry-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bubble .entry-content > .entry-text,
+.price-row {
+  grid-row: 1;
+  grid-column: 1;
+}
+.bubble .entry-content > .pending-tag {
+  justify-self: start;
+}
 .price-row {
   display: flex;
-  justify-content: flex-end;
+  align-self: end;
+  justify-self: end;
+  max-width: 100%;
   margin: 0;
+  /* The text's bottom padding: the chip centres on the last text line. */
   padding-bottom: 10px;
 }
 .price-chip {

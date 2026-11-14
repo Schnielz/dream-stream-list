@@ -83,3 +83,22 @@ test('detects, shows, edits and removes a price on the real server', async ({
       .getByTestId('price-chip'),
   ).toHaveCount(0);
 });
+
+test('detects a whole amount without decimals on the real server (#211)', async ({
+  page,
+}) => {
+  await enter(page, 'EntryPriceWhole');
+  const composer = page.getByRole('region', { name: 'Composer' });
+  await composer.locator('textarea').fill('Kaffee 5 €');
+  await composer.locator('.composer-add').click();
+  await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
+  await page.reload();
+  const row = page
+    .getByRole('list', { name: 'Bestätigte Einträge' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Kaffee' });
+  await expect(row.locator('.entry-text')).toHaveText('Kaffee');
+  await expect(row.getByTestId('price-chip').locator('.sr-only')).toHaveText(
+    'Preis 5,00 Euro',
+  );
+});
