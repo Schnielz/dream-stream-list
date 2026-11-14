@@ -4,9 +4,12 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
+  effect,
   signal,
+  untracked,
   viewChild,
   inject,
 } from '@angular/core';
@@ -15,6 +18,8 @@ import { AccentPicker } from './accent-picker';
 import { AgentTokenManager } from './agent-token-manager';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
+import { ShareHandoff } from './share-handoff';
+import { ShareView } from './share-view';
 import { Roadmap } from './roadmap';
 import { watchOutsideTap } from './outside-tap';
 import { Snackbar } from './snackbar';
@@ -54,6 +59,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     NgTemplateOutlet,
     Snackbar,
     AccentPicker,
+    ShareView,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
@@ -63,8 +69,10 @@ export class App {
   protected readonly session = inject(SessionState);
   private readonly cache = inject(OfflineCache);
   protected readonly nav = inject(StreamNav);
+  protected readonly share = inject(ShareHandoff);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly appUpdate = inject(AppUpdate);
   /** A newer app version is installed and becomes active after a reload. */
   protected readonly updateReady = this.appUpdate.ready;
@@ -129,6 +137,27 @@ export class App {
   }
   constructor() {
     void this.session.restore();
+    // #216: when the share view closes, focus must not fall to <body>.
+    let shareShown = this.share.visible();
+    effect(() => {
+      const shown = this.share.visible();
+      if (shown === shareShown) return;
+      shareShown = shown;
+      if (!shown)
+        untracked(() =>
+          afterNextRender(
+            () => {
+              if (
+                document.activeElement &&
+                document.activeElement !== document.body
+              )
+                return;
+              this.focusAccountButton();
+            },
+            { injector: this.injector },
+          ),
+        );
+    });
     this.watchProfileMenu();
     afterNextRender(() => {
       const main = this.host.nativeElement.querySelector('main');

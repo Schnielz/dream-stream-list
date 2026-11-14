@@ -27,3 +27,9 @@
 .auth-actions button {
   min-height: 44px;
 }
+
+/* #216: a shared link waits for the login. */
+.share-waiting {
+  margin: 0 0 12px;
+  color: var(--ink-2);
+}

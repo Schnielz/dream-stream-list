@@ -1,0 +1,325 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  OnlineMutationRequest,
+  StreamEntriesResponse,
+} from '@dream-stream/contracts';
+import { ApiFailure, ReadApi, type Stream } from './read-api';
+import { SessionState } from './session-state';
+import { SHARE_STORAGE_KEY, ShareHandoff } from './share-handoff';
+import { StreamNav } from './stream-nav';
+
+const page: StreamEntriesResponse = {
+  precondition: 'p1',
+  revision: '0',
+  orderRevision: '0',
+  entries: [],
+  order: [],
+};
+const stream = (streamId: string, name: string): Stream => ({
+  streamId,
+  name,
+  createdAt: '2030-01-01T00:00:00Z',
+  role: 'owner',
+  revision: '0',
+  orderRevision: '0',
+});
+const account = (accountId: string) => ({
+  accountId,
+  defaultStreamId: 'one',
+  authenticationGeneration: '1',
+  sessionExpiresAt: '2999-01-01',
+});
+const applied = (_stream: string, input: OnlineMutationRequest) =>
+  Promise.resolve({
+    operationId: input.operationId,
+    outcome: 'applied',
+    precondition: 'p2',
+    undo: null,
+  });
+const SHARE_URL =
+  '/share?title=Kuchen&text=https%3A%2F%2Fexample.com%2Fkuchen&url=';
+
+function setup(
+  options: {
+    url?: string | null;
+    streams?: number;
+    loggedIn?: boolean;
+    mutate?: ReturnType<typeof vi.fn>;
+  } = {},
+) {
+  if (options.url !== null)
+    history.replaceState(null, '', options.url ?? SHARE_URL);
+  TestBed.resetTestingModule();
+  const mutate = options.mutate ?? vi.fn(applied);
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: ReadApi,
+        useValue: { entries: vi.fn().mockResolvedValue(page), mutate },
+      },
+    ],
+  });
+  const session = TestBed.inject(SessionState);
+  const share = TestBed.inject(ShareHandoff);
+  const nav = TestBed.inject(StreamNav);
+  if (options.loggedIn !== false) session.account.set(account('a'));
+  session.streams.set(
+    [stream('one', 'Einkauf'), stream('two', 'Arbeit')].slice(
+      0,
+      options.streams ?? 2,
+    ),
+  );
+  TestBed.tick();
+  return { session, share, nav, mutate };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.stubGlobal('navigator', {
+    onLine: true,
+    locks: { request: (_n: string, cb: () => Promise<unknown>) => cb() },
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+});
+
+describe('ShareHandoff (#216)', () => {
+  it('takes over the parameters once and removes them from the address bar', () => {
+    const { share } = setup();
+    expect(location.pathname + location.search).toBe('/');
+    expect(share.state()).toEqual({ kind: 'edit' });
+    expect(share.text()).toBe('Kuchen\nhttps://example.com/kuchen');
+  });
+
+  it('shows a friendly state for unusable shares and creates nothing', () => {
+    const { share, mutate } = setup({
+      url: '/share?url=javascript%3Aalert(1)',
+    });
+    expect(share.state()).toEqual({ kind: 'empty' });
+    expect(share.canConfirm()).toBe(false);
+    void share.confirm();
+    expect(mutate).not.toHaveBeenCalled();
+    share.dismiss();
+    expect(share.visible()).toBe(false);
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('preselects nothing among several streams, the only one otherwise', async () => {
+    const { share, mutate } = setup();
+    expect(share.target()).toBe('');
+    expect(share.canConfirm()).toBe(false);
+    await share.confirm();
+    expect(mutate).not.toHaveBeenCalled();
+    share.choose('two');
+    expect(share.canConfirm()).toBe(true);
+    const single = setup({ streams: 1 });
+    expect(single.share.target()).toBe('one');
+    expect(single.share.canConfirm()).toBe(true);
+  });
+
+  it('creates the entry only after confirming, once, and offers the stream', async () => {
+    const { share, session, nav, mutate } = setup();
+    share.choose('two');
+    share.setText('Kuchen backen\nhttps://example.com/kuchen');
+    expect(mutate).not.toHaveBeenCalled();
+    const first = share.confirm();
+    // A second tap while saving must not create a second entry.
+    void share.confirm();
+    await first;
+    expect(mutate).toHaveBeenCalledOnce();
+    const [streamId, input] = mutate.mock.calls[0] as [
+      string,
+      OnlineMutationRequest,
+    ];
+    expect(streamId).toBe('two');
+    expect(input.command).toMatchObject({
+      kind: 'create',
+      type: 'item',
+      content: { text: 'Kuchen backen\nhttps://example.com/kuchen' },
+    });
+    expect(share.state()).toMatchObject({ kind: 'saved', streamId: 'two' });
+    expect(share.message()).toContain('Gespeichert in „Arbeit“');
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
+    expect(session.draft()).toBeNull();
+    share.openTarget();
+    expect(share.visible()).toBe(false);
+    expect(nav.view()).toBe('stream');
+    expect(session.selected()).toBe('two');
+  });
+
+  it('keeps the shared content while offline and does not create silently', async () => {
+    const { share, session, mutate } = setup({ streams: 1 });
+    session.online.set(false);
+    TestBed.tick();
+    expect(share.blocker()).toContain('Offline');
+    expect(share.canConfirm()).toBe(false);
+    await share.confirm();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).not.toBeNull();
+    session.online.set(true);
+    TestBed.tick();
+    expect(share.canConfirm()).toBe(true);
+  });
+
+  it('shows an unclear outcome and never sends again by itself', async () => {
+    const mutate = vi.fn().mockRejectedValue(new Error('ACK lost'));
+    const { share, session } = setup({ streams: 1, mutate });
+    await share.confirm();
+    expect(mutate).toHaveBeenCalledOnce();
+    expect(share.state()).toMatchObject({ kind: 'problem' });
+    expect(share.message()).toContain('Ausgang unklar');
+    expect(share.message()).not.toContain('Gespeichert');
+    expect(session.draft()?.content.text).toContain('example.com/kuchen');
+    await share.confirm();
+    expect(mutate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the text as a reviewable draft when the server rejects it', async () => {
+    const mutate = vi.fn().mockRejectedValue(new ApiFailure(409));
+    const { share, session } = setup({ streams: 1, mutate });
+    await share.confirm();
+    expect(share.state()).toMatchObject({ kind: 'problem' });
+    expect(share.message()).toContain('Nicht gespeichert');
+    expect(session.draft()).not.toBeNull();
+  });
+
+  it('discards a late answer after the session ended (logout, 401)', async () => {
+    let release: (() => void) | undefined;
+    const mutate = vi.fn(
+      (stream: string, input: OnlineMutationRequest) =>
+        new Promise((resolve) => {
+          release = () => resolve(applied(stream, input));
+        }),
+    );
+    const { share, session } = setup({ streams: 1, mutate });
+    const pending = share.confirm();
+    await vi.waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(share.state()).toEqual({ kind: 'saving' });
+    // The session ends while the request is in flight (a 401 elsewhere).
+    expect(session.rejectSession(session.sessionGeneration())).toBe(true);
+    TestBed.tick();
+    release?.();
+    await pending;
+    expect(share.state()).toBeNull();
+    expect(share.message()).toBe('');
+    expect(session.account()).toBeNull();
+  });
+
+  it('discards a late answer after an account switch', async () => {
+    let release: (() => void) | undefined;
+    const mutate = vi.fn(
+      (stream: string, input: OnlineMutationRequest) =>
+        new Promise((resolve) => {
+          release = () => resolve(applied(stream, input));
+        }),
+    );
+    const { share, session } = setup({ streams: 1, mutate });
+    const pending = share.confirm();
+    await vi.waitFor(() => expect(mutate).toHaveBeenCalled());
+    session.account.set(account('b'));
+    TestBed.tick();
+    expect(share.state()).toBeNull();
+    release?.();
+    await pending;
+    expect(share.state()).toBeNull();
+    expect(share.message()).toBe('');
+  });
+
+  it('a 401 on the create ends the session and shows no success', async () => {
+    const mutate = vi.fn().mockRejectedValue(new ApiFailure(401));
+    const { share, session } = setup({ streams: 1, mutate });
+    await share.confirm();
+    TestBed.tick();
+    expect(session.account()).toBeNull();
+    expect(share.state()).toBeNull();
+    expect(share.message()).not.toContain('Gespeichert');
+  });
+
+  it('waits for the login and keeps the content until then', () => {
+    const { share, session } = setup({ loggedIn: false });
+    expect(share.visible()).toBe(true);
+    expect(share.canConfirm()).toBe(false);
+    session.account.set(account('a'));
+    TestBed.tick();
+    expect(share.state()).toEqual({ kind: 'edit' });
+    expect(share.text()).toContain('example.com/kuchen');
+  });
+
+  it('drops an adopted share on logout, so another account never sees it', () => {
+    const { share, session } = setup();
+    expect(share.state()).toEqual({ kind: 'edit' });
+    session.account.set(null);
+    TestBed.tick();
+    expect(share.state()).toBeNull();
+    expect(share.content()).toBeNull();
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
+    session.account.set(account('b'));
+    TestBed.tick();
+    expect(share.visible()).toBe(false);
+    expect(share.text()).toBe('');
+  });
+
+  it('drops an adopted share on a direct account switch', () => {
+    const { share, session } = setup();
+    session.account.set(account('b'));
+    TestBed.tick();
+    expect(share.visible()).toBe(false);
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('drops a share adopted after login once that account logs out', () => {
+    const { share, session } = setup({ loggedIn: false });
+    session.account.set(account('a'));
+    TestBed.tick();
+    expect(share.state()).toEqual({ kind: 'edit' });
+    session.account.set(null);
+    TestBed.tick();
+    session.account.set(account('b'));
+    TestBed.tick();
+    expect(share.visible()).toBe(false);
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('shows a logged-out share to whichever account logs in', () => {
+    const { share, session } = setup({ loggedIn: false });
+    session.account.set(account('b'));
+    TestBed.tick();
+    expect(share.state()).toEqual({ kind: 'edit' });
+  });
+
+  it('treats /share/ with a trailing slash like /share', () => {
+    const { share } = setup({
+      url: '/share/?text=https%3A%2F%2Fexample.com%2Fkuchen',
+    });
+    expect(location.pathname + location.search).toBe('/');
+    expect(share.state()).toEqual({ kind: 'edit' });
+  });
+
+  it('survives a reload through sessionStorage until cancelled', () => {
+    setup();
+    const again = setup({ url: null });
+    expect(again.share.state()).toEqual({ kind: 'edit' });
+    expect(again.share.text()).toContain('example.com/kuchen');
+    again.share.dismiss();
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
+    expect(setup({ url: null }).share.visible()).toBe(false);
+  });
+
+  it('ignores tampered stored data', () => {
+    sessionStorage.setItem(SHARE_STORAGE_KEY, '{"text":42}');
+    expect(setup({ url: null }).share.visible()).toBe(false);
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('cancel creates nothing', async () => {
+    const { share, mutate } = setup({ streams: 1 });
+    share.dismiss();
+    await share.confirm();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(share.visible()).toBe(false);
+  });
+});

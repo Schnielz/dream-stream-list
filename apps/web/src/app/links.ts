@@ -27,7 +27,7 @@ const URL_PATTERN = /\b(?:https?:\/\/|(?<![@.\w])www\.)[^\s<>"]+/giu;
 /** Control and format characters (newlines, bidi overrides) never shown. */
 const INVISIBLE = /[\p{Cc}\p{Cf}]/gu;
 
-function trimTrailing(raw: string): string {
+export function trimTrailing(raw: string): string {
   let url = raw;
   for (
     let last = url.at(-1);

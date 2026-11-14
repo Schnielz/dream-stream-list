@@ -92,9 +92,11 @@ const server = createHttpsServer(
       return;
     }
     const pathname = new URL(req.url ?? '/', origin).pathname;
+    // App-shell fallback for client URLs without a file extension (/share,
+    // #216), like nginx `try_files $uri $uri/ /index.html`.
     const file = resolve(
       root,
-      `.${pathname === '/' ? '/index.html' : pathname}`,
+      `.${pathname === '/' || !extname(pathname) ? '/index.html' : pathname}`,
     );
     if (!file.startsWith(root + sep)) {
       res.writeHead(403).end();

@@ -1,0 +1,69 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
+import { ShareHandoff } from './share-handoff';
+import { SHARE_TEXT_LIMIT } from './share-target';
+
+/**
+ * Share confirmation (#216): pick the stream, check or edit the text,
+ * confirm. All state lives in `ShareHandoff`; shared text is only ever
+ * rendered through Angular bindings (no innerHTML).
+ */
+@Component({
+  selector: 'app-share-view',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './share-view.html',
+  styleUrl: './share-view.css',
+})
+export class ShareView {
+  protected readonly share = inject(ShareHandoff);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  protected readonly limit = SHARE_TEXT_LIMIT;
+
+  constructor() {
+    // Focus never falls to <body>: each state moves it to its main control.
+    effect(() => {
+      const kind = this.share.state()?.kind;
+      if (!kind) return;
+      untracked(() =>
+        afterNextRender(() => this.focus(), { injector: this.injector }),
+      );
+    });
+    // Leaving (open, cancel, logout, destroy) drops a finished result.
+    inject(DestroyRef).onDestroy(() => {
+      const kind = this.share.state()?.kind;
+      if (kind === 'saved' || kind === 'problem') this.share.dismiss();
+    });
+  }
+
+  private focus(): void {
+    const root = this.host.nativeElement;
+    const target =
+      root.querySelector<HTMLElement>('[data-initial-focus]:not(:disabled)') ??
+      root.querySelector<HTMLElement>('h2');
+    target?.focus({ preventScroll: true });
+  }
+
+  protected pick(streamId: string): void {
+    this.share.choose(streamId);
+  }
+
+  protected input(event: Event): void {
+    if (event.target instanceof HTMLTextAreaElement)
+      this.share.setText(event.target.value);
+  }
+
+  protected submit(event: Event): void {
+    event.preventDefault();
+    void this.share.confirm();
+  }
+}

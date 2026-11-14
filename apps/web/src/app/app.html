@@ -15,7 +15,12 @@
   </p>
   }
   <section aria-label="Konto">
-    @if (!session.account() && !session.locked() && !session.restoring()) {
+    @if (!session.account() && !session.locked() && !session.restoring()) { @if
+    (share.visible()) {
+    <p class="share-waiting">
+      Geteilter Inhalt wartet. Nach der Anmeldung wählst du den Stream.
+    </p>
+    }
     <form class="auth-form" (submit)="$event.preventDefault(); submit('login')">
       <label
         >Benutzername
@@ -123,7 +128,9 @@
         }
       </div>
     </ng-template>
-    @if (nav.view() === 'stream') {
+    @if (share.visible()) {
+    <app-share-view />
+    } @else if (nav.view() === 'stream') {
     <app-stream-editor>
       <div streams class="stream-picker">
         <button
