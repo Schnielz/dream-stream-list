@@ -1,8 +1,4 @@
-<dialog
-  #dialog
-  aria-labelledby="stream-manager-title"
-  (close)="confirmingDelete.set(false)"
->
+<dialog #dialog aria-labelledby="stream-manager-title" (close)="closed()">
   <div class="manager-header">
     <h2 id="stream-manager-title">Streams verwalten</h2>
     <button
@@ -20,7 +16,7 @@
       Verwalten ist gesperrt, solange ein Entwurf, eine Speicherung oder eine
       Prüfung offen ist. Bitte zuerst abschließen.
     </p>
-    } @if (nav.view() === 'stream') {
+    } @if (nav.view() === 'stream' && isOwner()) {
     <form (submit)="rename($event)">
       <label>
         Name des aktiven Streams
@@ -65,7 +61,10 @@
       </button>
     </form>
 
-    @if (nav.view() === 'stream') { @if (isDefault()) {
+    @if (nav.view() === 'stream' && current(); as stream) { @if (opened()) {
+    @defer (on immediate) {
+    <app-sharing-section [stream]="stream" />
+    } } } @if (nav.view() === 'stream' && isOwner()) { @if (isDefault()) {
     <p class="hint">Der Standardstream kann nicht gelöscht werden.</p>
     } @else if (confirmingDelete()) {
     <div class="confirm" role="alertdialog" aria-labelledby="delete-question">
@@ -74,6 +73,13 @@
         wirklich löschen? Der Stream verschwindet sofort aus der Anwendung. Ein
         Wiederherstellen ist hier nicht möglich.
       </p>
+      @if (memberNames(); as names) {
+      <p data-testid="delete-members">
+        „{{ current()?.name }}“ wird auch für {{ names }} gelöscht. {{
+        memberCount() === 1 ? 'Diese Person verliert' : 'Sie verlieren' }}
+        sofort den Zugriff.
+      </p>
+      }
       <div class="row">
         <button
           type="button"

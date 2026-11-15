@@ -31,7 +31,10 @@
       <span class="avatar" aria-hidden="true"
         >{{ item.label.slice(0, 1).toLocaleUpperCase('de') }}</span
       >
-      <span class="name">{{ item.label }}</span>
+      <span class="name-block"
+        ><span class="name">{{ item.label }}</span
+        ><app-shared-marker [stream]="item.stream"
+      /></span>
       @if (item.isDefault) {
       <span class="tag">Standard</span>
       }
@@ -84,8 +87,11 @@
         (click)="openHit(row.hit)"
       >
         <span class="hit-meta"
-          ><span class="hit-stream">{{ row.hit.streamName }}</span
-          ><span class="hit-kind">{{ row.kindLabel }}</span></span
+          ><span class="hit-stream">{{ row.hit.streamName }}</span>@if
+          (row.stream; as stream) {<app-shared-marker [stream]="stream" />}<span
+            class="hit-kind"
+            >{{ row.kindLabel }}</span
+          ></span
         >
         <span class="snippet"
           >@if (row.snippet.cutStart) {…}@for (segment of row.snippet.segments;

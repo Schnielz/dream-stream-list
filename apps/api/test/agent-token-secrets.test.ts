@@ -4,11 +4,12 @@ import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
 /**
- * ADR-28 §7 / Verifikation 6: tests, fixtures and docs only use tokens that
- * are generated at runtime or obviously invalid. No tracked or new file may
- * contain the shape of a real token.
+ * ADR-28 §7 / Verifikation 6 and ADR-30 „Logs“: tests, fixtures and docs
+ * only use agent tokens and invitation links that are generated at runtime
+ * or obviously invalid. No tracked or new file may contain the shape of a
+ * real one.
  */
-it('keeps real-looking agent tokens out of the repository', () => {
+it('keeps real-looking agent and invitation tokens out of the repository', () => {
   const root = resolve(import.meta.dirname, '../../..');
   const files = execFileSync(
     'git',
@@ -18,7 +19,7 @@ it('keeps real-looking agent tokens out of the repository', () => {
     .split('\0')
     .filter(Boolean);
   expect(files.length).toBeGreaterThan(100);
-  const realToken = /dsl_at_[A-Za-z0-9_-]{43}/u;
+  const realToken = /dsl_(?:at|inv)_[A-Za-z0-9_-]{43}/u;
   const offenders = files.filter((file) => {
     const path = resolve(root, file);
     let size: number;
@@ -31,7 +32,7 @@ it('keeps real-looking agent tokens out of the repository', () => {
     const text = readFileSync(path, 'latin1');
     // An all-`x` body is the documented synthetic example, not a token.
     return [...text.matchAll(new RegExp(realToken, 'gu'))].some(
-      (match) => !/^dsl_at_x{43}$/u.test(match[0]),
+      (match) => !/^dsl_(?:at|inv)_x{43}$/u.test(match[0]),
     );
   });
   expect(offenders).toEqual([]);

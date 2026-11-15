@@ -15,8 +15,10 @@ import {
   streamLabel,
   type CrossSearchResult,
 } from './cross-search';
+import type { Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
+import { SharedMarker } from './shared-marker';
 import { StreamNav } from './stream-nav';
 
 /** Wait after the last keystroke before the content search runs (AC 5). */
@@ -27,6 +29,8 @@ type ContentState =
 
 interface ContentRow {
   readonly hit: SearchHit;
+  /** For the shared marker (ADR-30 §7: hits name stream and symbol). */
+  readonly stream: Stream | undefined;
   readonly snippet: Snippet;
   readonly kindLabel: 'Überschrift' | 'Erledigt' | 'Eintrag';
 }
@@ -38,6 +42,7 @@ interface ContentRow {
  */
 @Component({
   selector: 'app-stream-list',
+  imports: [SharedMarker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-list.html',
   styleUrl: './stream-list.css',
@@ -71,8 +76,12 @@ export class StreamList {
     const state = this.content();
     if (state.kind !== 'online' && state.kind !== 'offline') return [];
     const query = this.searchedQuery();
+    const streams = new Map(
+      this.session.streams().map((stream) => [stream.streamId, stream]),
+    );
     return state.hits.map((hit) => ({
       hit,
+      stream: streams.get(hit.streamId),
       snippet: buildSnippet(hit.text, query),
       kindLabel:
         hit.type === 'heading'

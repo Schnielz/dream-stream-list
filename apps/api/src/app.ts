@@ -59,6 +59,13 @@ import {
 } from './agent-routes.js';
 import { MissingScopeError } from './storage/agent-writes.js';
 import {
+  InvitationInvalidError,
+  InvitationLimitError,
+  MemberLimitError,
+  OwnerCannotLeaveError,
+} from './storage/sharing.js';
+import { registerSharingRoutes } from './sharing-routes.js';
+import {
   PreviewUnavailable,
   type LinkPreviewBackend,
 } from './link-preview/backend.js';
@@ -203,6 +210,22 @@ export function buildApp(options: BuildAppOptions) {
       return reply.code(409).send({
         error: { code: 'CONFLICT', message: error.message },
       });
+    if (error instanceof InvitationInvalidError)
+      return reply.code(404).send({
+        error: { code: 'INVITATION_INVALID', message: error.message },
+      });
+    if (error instanceof InvitationLimitError)
+      return reply.code(409).send({
+        error: { code: 'INVITATION_LIMIT', message: error.message },
+      });
+    if (error instanceof MemberLimitError)
+      return reply.code(409).send({
+        error: { code: 'MEMBER_LIMIT', message: error.message },
+      });
+    if (error instanceof OwnerCannotLeaveError)
+      return reply.code(409).send({
+        error: { code: 'CONFLICT', message: error.message },
+      });
     if (error instanceof OnlineAccessError)
       return reply.code(error.status).send({
         error: {
@@ -220,6 +243,8 @@ export function buildApp(options: BuildAppOptions) {
       });
     }
     if (error instanceof RateLimitedError) {
+      if (error.retryAfterSeconds !== undefined)
+        reply.header('Retry-After', String(error.retryAfterSeconds));
       return reply.code(429).send({
         error: { code: 'RATE_LIMITED', message: error.message },
       });
@@ -699,6 +724,10 @@ export function buildApp(options: BuildAppOptions) {
   };
   registerAgentTokenRoutes(app, agentRouteDependencies);
   registerAgentApiRoutes(app, agentRouteDependencies);
+  registerSharingRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
 
   app.addHook('onClose', () => options.storage.close());
 

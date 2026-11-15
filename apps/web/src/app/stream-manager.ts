@@ -1,3 +1,5 @@
+import { SharingSection } from './sharing-section';
+import { SharingState } from './sharing-state';
 import { Snackbar } from './snackbar';
 import {
   ChangeDetectionStrategy,
@@ -16,7 +18,7 @@ import { StreamNav } from './stream-nav';
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
   selector: 'app-stream-manager',
-  imports: [Snackbar],
+  imports: [Snackbar, SharingSection],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-manager.html',
   styleUrl: './stream-manager.css',
@@ -25,6 +27,7 @@ export class StreamManager {
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(StreamAdmin);
   protected readonly nav = inject(StreamNav);
+  private readonly sharing = inject(SharingState);
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly confirmingDelete = signal(false);
@@ -35,6 +38,22 @@ export class StreamManager {
   protected readonly current = computed(() =>
     this.session.streams().find((s) => s.streamId === this.session.selected()),
   );
+  /** ADR-30 §3: rename and delete only for the owner (server checks too). */
+  protected readonly isOwner = computed(() => this.current()?.role === 'owner');
+  /** The sharing section is created (lazily) only once the dialog opened. */
+  protected readonly opened = signal(false);
+  private releaseRefresh: (() => void) | null = null;
+  private readonly members = computed(
+    () => this.sharing.sharing(this.session.selected())?.members ?? [],
+  );
+  protected readonly memberCount = computed(() => this.members().length);
+  /** „Anna und Ben“ for the delete confirmation of a shared stream. */
+  protected readonly memberNames = computed(() => {
+    const names = this.members();
+    if (!names.length) return '';
+    if (names.length === 1) return names[0]!;
+    return `${names.slice(0, -1).join(', ')} und ${names.at(-1)!}`;
+  });
   protected readonly isDefault = computed(
     () => this.session.account()?.defaultStreamId === this.session.selected(),
   );
@@ -55,6 +74,10 @@ export class StreamManager {
 
   open(): void {
     this.admin.syncSession();
+    this.opened.set(true);
+    // A dialog keeps background refreshes back (ADR-30 §5).
+    this.releaseRefresh ??= this.session.holdBackgroundRefresh();
+    void this.sharing.refresh();
     this.confirmingDelete.set(false);
     this.renameValue.set(this.current()?.name ?? '');
     this.createValue.set('');
@@ -65,6 +88,17 @@ export class StreamManager {
     this.confirmedPrecondition = null;
     const element = this.dialog().nativeElement;
     if (element.open) element.close();
+    this.closed();
+  }
+  /**
+   * Dialog closed (button, Escape, session end). Removing the sharing
+   * section also drops a shown invitation link (ADR-30 §2).
+   */
+  protected closed(): void {
+    this.confirmingDelete.set(false);
+    this.opened.set(false);
+    this.releaseRefresh?.();
+    this.releaseRefresh = null;
   }
   protected askDelete(): void {
     // Freeze the state the user is shown; a later reload demands a new confirmation.

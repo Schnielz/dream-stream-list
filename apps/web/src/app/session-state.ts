@@ -450,6 +450,7 @@ export class SessionState {
   beginEdit(entry: Entry): void {
     if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
       return;
+    this.editBase = JSON.stringify(entry.content);
     this.resetPriceField(entry);
     this.draft.set(
       entry.type === 'item'
@@ -476,11 +477,66 @@ export class SessionState {
     if (!this.saving() && !this.uncertain()) {
       this.draft.set(null);
       this.needsReview.set(false);
+      this.retryAvailable.set(false);
     }
   }
   reviewDraft(): void {
-    if (this.precondition && !this.saving() && !this.uncertain())
+    if (this.precondition && !this.saving() && !this.uncertain()) {
       this.needsReview.set(false);
+      this.retryAvailable.set(false);
+    }
+  }
+  /**
+   * ADR-30 §4 Phase 1: after a 409 whose target is unchanged in the freshly
+   * loaded state, the user may confirm the same change once more. It is
+   * sent against the fresh precondition; nothing is retried automatically.
+   */
+  readonly retryAvailable = signal(false);
+  /** Content of the entry when its edit began, to detect foreign changes. */
+  private editBase: string | null = null;
+  async retrySave(): Promise<void> {
+    if (
+      !this.retryAvailable() ||
+      !this.needsReview() ||
+      !this.precondition ||
+      this.saving() ||
+      this.uncertain()
+    )
+      return;
+    this.retryAvailable.set(false);
+    this.needsReview.set(false);
+    if (this.draft()) await this.saveDraft();
+    else if (this.actionDraft()) await this.saveAction();
+  }
+  /** The rejected command's target is still as the user saw it. */
+  private targetUnchanged(command: OnlineCommand): boolean {
+    const entries = this.entries();
+    const byId = new Map(entries.map((entry) => [entry.entryId, entry]));
+    switch (command.kind) {
+      case 'create':
+        return !!this.draft();
+      case 'edit': {
+        const entry = byId.get(command.entryId);
+        return (
+          !!this.draft() &&
+          !!entry &&
+          entry.type === command.type &&
+          this.editBase === JSON.stringify(entry.content)
+        );
+      }
+      case 'reorder':
+        return (
+          !!this.actionDraft() &&
+          command.order.length === entries.length &&
+          command.order.every((id) => byId.has(id))
+        );
+      case 'deleteMany':
+        return (
+          !!this.actionDraft() && command.entryIds.every((id) => byId.has(id))
+        );
+      default:
+        return false;
+    }
   }
   async saveDraft(): Promise<void> {
     const draft = this.draft();
@@ -586,6 +642,9 @@ export class SessionState {
       precondition: this.precondition,
       command,
     };
+    // A background refresh started before this write must not land after it.
+    this.writeSeq++;
+    this.retryAvailable.set(false);
     this.saving.set(true);
     this.resetUndo();
     this.writeMessage.set('Speicherung ausstehend …');
@@ -604,12 +663,29 @@ export class SessionState {
           this.expireSession();
           return;
         }
+        if (command.kind === 'undo' && error.status === 409) {
+          // ADR-30 §4 Phase 1: someone changed the stream since the delete.
+          this.resetUndo();
+          await this.loadEntries(stream);
+          if (this.current(generation))
+            this.writeMessage.set(
+              'Nicht mehr möglich: Stream wurde inzwischen geändert',
+            );
+          return;
+        }
         this.needsReview.set(true);
         await this.loadEntries(stream);
-        if (this.current(generation))
-          this.writeMessage.set(
-            'Änderung abgelehnt. Aktuellen Stand und erhaltenen Entwurf prüfen; kein automatischer Merge.',
-          );
+        if (!this.current(generation)) return;
+        // ADR-30 §4 Phase 1: offer a deliberate „Erneut speichern“ when the
+        // target is unchanged in the fresh state; never sent automatically.
+        this.retryAvailable.set(
+          error.status === 409 && this.ready() && this.targetUnchanged(command),
+        );
+        this.writeMessage.set(
+          this.retryAvailable()
+            ? 'Änderung abgelehnt: Der Stream wurde inzwischen geändert. Dein Ziel ist unverändert – „Erneut speichern“ sendet deinen Entwurf bewusst noch einmal.'
+            : 'Änderung abgelehnt. Aktuellen Stand und erhaltenen Entwurf prüfen; kein automatischer Merge.',
+        );
       } else if (await this.queueUnclear(command, input, stream, generation)) {
         // Resolved later by the queue (ADR-24 §3); the stream stays usable.
       } else {
@@ -698,6 +774,7 @@ export class SessionState {
     if (!input || this.saving() || !this.current(this.generation)) return;
     const generation = this.generation;
     const stream = this.selected();
+    this.writeSeq++;
     this.saving.set(true);
     this.writeMessage.set('Ergebnisaufklärung ausstehend …');
     try {
@@ -786,6 +863,14 @@ export class SessionState {
     this.streamsFromCache = false;
     this.toggling = null;
     this.checkSaving.set(null);
+    this.retryAvailable.set(false);
+    this.editBase = null;
+    this.loadedRevision = null;
+    this.refreshDeferred = false;
+    this.knownNames.clear();
+    this.listSeq++;
+    this.storedList = null;
+    this.lostAccess.set(null);
     void this.outbox.attach(null);
   }
   /**
@@ -871,6 +956,7 @@ export class SessionState {
         if (!this.current(generation)) return;
         this.expireSession();
       },
+      streamName: (streamId) => this.knownNames.get(streamId),
     });
   }
   /**
@@ -937,19 +1023,54 @@ export class SessionState {
     this.writeMessage.set('');
     void this.flushOutbox();
   }
+  /**
+   * Bumped whenever the stream list or the selection changes here; a poll
+   * that read the list before is dropped (review #212: a late answer must
+   * not end access to a stream created or joined meanwhile).
+   */
+  private listSeq = 0;
+  /** Account and list last written to the cache; unchanged lists skip it. */
+  private storedList: string | null = null;
   /** Adopts a fresh stream list from the server and stores it for offline use. */
   setConfirmedStreams(streams: Stream[]): void {
-    this.streams.set(streams);
+    this.listSeq++;
+    const json = JSON.stringify(streams);
+    if (this.streamsFromCache || JSON.stringify(this.streams()) !== json)
+      this.streams.set(streams);
     this.streamsFromCache = false;
+    for (const stream of streams)
+      this.knownNames.set(stream.streamId, stream.name);
     const account = this.account();
-    if (account && !this.offlineUnconfirmed())
+    if (account && !this.offlineUnconfirmed()) {
+      // Polls every 5 s: an unchanged list is neither stored nor scanned.
+      const stored = `${account.accountId}\n${json}`;
+      if (stored === this.storedList) return;
+      this.storedList = stored;
       void this.cache.saveStreams(account.accountId, streams);
+      // ADR-30 §7: forget cached entries of streams no longer listed.
+      void this.cache.retainStreams(
+        account.accountId,
+        streams.map((stream) => stream.streamId),
+      );
+    }
+  }
+  /**
+   * Local change of the list after a confirmed create, rename or delete
+   * (`StreamAdmin`); not stored, the next fresh list replaces it.
+   */
+  updateStreams(change: (streams: Stream[]) => Stream[]): void {
+    this.listSeq++;
+    const streams = change(this.streams());
+    for (const stream of streams)
+      this.knownNames.set(stream.streamId, stream.name);
+    this.streams.set(streams);
   }
   /** Replaces a cached stream list with a fresh one after reconnecting. */
   private async refreshStreams(generation: number): Promise<void> {
+    const seq = this.listSeq;
     try {
       const result = await this.api.streams();
-      if (!this.current(generation)) return;
+      if (!this.current(generation) || seq !== this.listSeq) return;
       this.setConfirmedStreams(result.streams);
       if (this.ready()) this.offlineSince.set(null);
       const account = this.account();
@@ -1249,9 +1370,12 @@ export class SessionState {
     // Require explicit review before any preserved draft uses the fresh token.
     if (this.draft() || this.actionDraft()) this.needsReview.set(true);
     this.precondition = null;
+    this.loadedRevision = null;
+    this.refreshDeferred = false;
     this.ready.set(false);
     const generation = this.generation;
     const selection = ++this.selection;
+    this.listSeq++;
     if (this.selected() !== id) this.entries.set([]);
     this.selected.set(id);
     this.message.set('Einträge werden geladen …');
@@ -1265,6 +1389,11 @@ export class SessionState {
       const entries = this.validEntries(page, id);
       this.entries.set(entries);
       this.precondition = page.precondition;
+      this.loadedRevision = {
+        streamId: id,
+        revision: page.revision,
+        orderRevision: page.orderRevision,
+      };
       // Fresh entries alone are not enough while the list is the cached copy.
       if (!this.streamsFromCache) this.offlineSince.set(null);
       else void this.refreshStreams(generation);
@@ -1296,6 +1425,215 @@ export class SessionState {
       this.message.set('Einträge konnten nicht geladen werden.');
     }
   }
+  // ADR-30 §5: others' changes appear without reload. Polling lives in
+  // `BackgroundSync`; the refresh here never touches `ready`, the
+  // precondition before it applies, `needsReview` or any status message.
+
+  /** Revision of the entries on screen, as read with them. */
+  private loadedRevision: {
+    streamId: string;
+    revision: string;
+    orderRevision: string;
+  } | null = null;
+  /** Own writes started; a refresh that saw an older value is dropped. */
+  private writeSeq = 0;
+  /** Background refreshes started; only the newest may apply. */
+  private refreshSeq = 0;
+  /** A refresh was due while something was open; run it when it closes. */
+  private refreshDeferred = false;
+  /** Names of streams seen this session, also after access ended. */
+  private readonly knownNames = new Map<string, string>();
+  /** Holds registered by the view (drag, dialogs); see `holdBackgroundRefresh`. */
+  private readonly refreshHolds = signal(0);
+  /** Counts foreign changes applied in the background (polite announcement). */
+  readonly externalChanges = signal(0);
+  /**
+   * ADR-30 §6: the open stream disappeared from a fresh list. The name and a
+   * kept draft text stay visible (copyable) until dismissed.
+   */
+  readonly lostAccess = signal<{
+    readonly streamName: string;
+    readonly draftText: string | null;
+  } | null>(null);
+  dismissLostAccess(): void {
+    this.lostAccess.set(null);
+  }
+  /**
+   * While a draft, drag, dialog or write is open, a fresh state would
+   * silently move it onto a new token: refreshes wait until it closes.
+   */
+  readonly refreshBlocked = computed(
+    () =>
+      !this.account() ||
+      !this.ready() ||
+      this.busy() ||
+      this.offlineSince() !== null ||
+      this.offlineUnconfirmed() ||
+      !!this.draft() ||
+      !!this.actionDraft() ||
+      this.saving() ||
+      !!this.uncertain() ||
+      this.needsReview() ||
+      this.refreshHolds() > 0,
+  );
+  /** A refresh is waiting for `refreshBlocked` to end. */
+  refreshPending(): boolean {
+    return this.refreshDeferred;
+  }
+  /** Keeps background refreshes back until the returned release is called. */
+  holdBackgroundRefresh(): () => void {
+    this.refreshHolds.update((count) => count + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.refreshHolds.update((count) => Math.max(0, count - 1));
+    };
+  }
+
+  /**
+   * Reads the open stream again and swaps entries, precondition and cache in
+   * one step. Dropped when the session, the user's stream selection, a newer
+   * refresh or an own write changed meanwhile.
+   */
+  async refreshInBackground(): Promise<void> {
+    const account = this.account();
+    const id = this.selected();
+    if (!account || !id) return;
+    if (this.refreshBlocked()) {
+      this.refreshDeferred = true;
+      return;
+    }
+    this.refreshDeferred = false;
+    const generation = this.generation;
+    const selection = this.selection;
+    const writes = this.writeSeq;
+    const refresh = ++this.refreshSeq;
+    const page = await this.api.entries(id);
+    const stillCurrent = () =>
+      this.current(generation) &&
+      selection === this.selection &&
+      writes === this.writeSeq &&
+      refresh === this.refreshSeq &&
+      this.selected() === id;
+    if (!stillCurrent()) return;
+    const entries = this.validEntries(page, id);
+    if (this.refreshBlocked()) {
+      // Opened meanwhile: keep the newest state for later, never apply now.
+      this.refreshDeferred = true;
+      return;
+    }
+    const before = this.loadedRevision;
+    const changed =
+      before?.streamId !== id ||
+      before.revision !== page.revision ||
+      before.orderRevision !== page.orderRevision;
+    this.entries.set(entries);
+    this.precondition = page.precondition;
+    this.loadedRevision = {
+      streamId: id,
+      revision: page.revision,
+      orderRevision: page.orderRevision,
+    };
+    void this.cache.saveEntries(account.accountId, id, entries);
+    if (changed) this.externalChanges.update((count) => count + 1);
+  }
+
+  /**
+   * One poll of `GET /v1/streams`: adopts the fresh list, ends a lost
+   * stream's view and refreshes the open stream if its revisions moved.
+   * An answer read before the list or selection changed here (create,
+   * join, leave, switch) is dropped; a stream only counts as gone once a
+   * second fresh list confirms it. Throws on transport or server errors
+   * (the poller backs off).
+   */
+  async pollStreams(): Promise<void> {
+    const account = this.account();
+    if (!account || this.offlineUnconfirmed() || this.busy()) return;
+    const generation = this.generation;
+    const stillCurrent = (seq: number) =>
+      this.current(generation) &&
+      this.account() === account &&
+      seq === this.listSeq &&
+      !this.busy() &&
+      !this.offlineUnconfirmed();
+    let seq = this.listSeq;
+    let result = await this.api.streams();
+    if (!stillCurrent(seq)) return;
+    if (this.missingStreams(result.streams).length) {
+      // One list may predate a create or join seen by another request.
+      seq = this.listSeq;
+      result = await this.api.streams();
+      if (!stillCurrent(seq)) return;
+    }
+    const gone = this.missingStreams(result.streams);
+    this.setConfirmedStreams(result.streams);
+    if (this.offlineSince() !== null && this.ready())
+      this.offlineSince.set(null);
+    // ADR-30 §7: queued changes of a stream that is gone are sorted into
+    // „Nicht übernommen“ (never sent) and „Ausgang unklar“ (sent).
+    for (const streamId of gone)
+      if (this.outbox.items().some((item) => item.streamId === streamId))
+        void this.outbox.streamGone(streamId);
+    const id = this.selected();
+    if (!id) return;
+    const open = result.streams.find((stream) => stream.streamId === id);
+    if (!open) {
+      await this.loseAccess(id, account, generation);
+      return;
+    }
+    const seen = this.loadedRevision;
+    if (
+      this.refreshDeferred ||
+      (seen?.streamId === id &&
+        (seen.revision !== open.revision ||
+          seen.orderRevision !== open.orderRevision))
+    )
+      await this.refreshInBackground();
+  }
+
+  /** Open or queued streams that a list does not contain. */
+  private missingStreams(streams: readonly Stream[]): string[] {
+    const listed = new Set(streams.map((stream) => stream.streamId));
+    const watched = new Set([
+      this.selected(),
+      ...this.outbox.items().map((item) => item.streamId),
+    ]);
+    return [...watched].filter((id) => !!id && !listed.has(id));
+  }
+
+  /** ADR-30 §6: the open stream is gone (left, removed, deleted). */
+  private async loseAccess(
+    id: string,
+    account: AuthResponse,
+    generation: number,
+  ): Promise<void> {
+    if (this.saving() || this.uncertain()) return;
+    const name = this.knownNames.get(id) ?? 'diesen Stream';
+    const draft = this.draft();
+    const text = draft?.content.text.trim() ? draft.content.text : null;
+    this.lostAccess.set({ streamName: name, draftText: text });
+    // Nothing can be saved there any more; the text stays visible above.
+    this.draft.set(null);
+    this.actionDraft.set(null);
+    this.actionPreview.set([]);
+    this.needsReview.set(false);
+    this.retryAvailable.set(false);
+    this.resetUndo();
+    this.settleLocalOrder(false);
+    void this.cache.removeStream(account.accountId, id);
+    const next =
+      this.streams().find((s) => s.streamId === account.defaultStreamId) ??
+      this.streams()[0];
+    if (next) await this.loadEntries(next.streamId);
+    else {
+      this.selected.set('');
+      this.entries.set([]);
+    }
+    if (this.current(generation))
+      this.message.set(`Kein Zugriff mehr auf ‚${name}‘`);
+  }
+
   async logout(keepLocal = false): Promise<void> {
     if (this.busy()) return;
     if (this.saving() || this.uncertain()) {

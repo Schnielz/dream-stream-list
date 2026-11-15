@@ -1,0 +1,147 @@
+<section class="sharing" aria-labelledby="sharing-title">
+  @if (isOwner()) {
+  <h3 id="sharing-title">Teilen</h3>
+  <p class="hint">
+    Mitglieder können die Einträge lesen und bearbeiten wie du. Mitglieder
+    können auch ihre Agenten-Tokens für diesen Stream nutzen.
+  </p>
+  <button
+    #createButton
+    type="button"
+    class="primary"
+    [disabled]="locked()"
+    (click)="createLink()"
+  >
+    Einladungslink erstellen
+  </button>
+  @if (link(); as created) {
+  <div class="created" role="group" aria-labelledby="link-label">
+    <p class="warning" id="link-warning">
+      Nur direkt an die Person senden. Wer den Link hat, kann beitreten. Er wird
+      nicht erneut angezeigt.
+    </p>
+    <label id="link-label"
+      >Einladungslink (gültig bis {{ created.expiresAt | date: 'dd.MM.yyyy' }})
+      <input
+        readonly
+        aria-describedby="link-warning"
+        [value]="created.url"
+        (focus)="$any($event.target).select()"
+    /></label>
+    <div class="row">
+      <button type="button" (click)="copy(created.url)">Link kopieren</button>
+      @if (canShare) {
+      <button type="button" (click)="share(created.url)">Teilen</button>
+      }
+      <button type="button" (click)="admin.forgetLink()">Ausblenden</button>
+    </div>
+  </div>
+  }
+  <p class="status" aria-live="polite">{{ copyStatus() }}</p>
+  <h4>Offene Links</h4>
+  @if (shared()?.openInvitations?.length) {
+  <ul>
+    @for (open of shared()?.openInvitations ?? []; track open.invitationId) {
+    <li>
+      <span
+        >Erstellt {{ open.createdAt | date: 'dd.MM.yyyy, HH:mm' }}, läuft ab am
+        {{ open.expiresAt | date: 'dd.MM.yyyy' }}</span
+      >
+      <button
+        type="button"
+        [disabled]="locked()"
+        (click)="admin.revoke(stream().streamId, open.invitationId)"
+      >
+        Zurückziehen
+      </button>
+    </li>
+    }
+  </ul>
+  } @else {
+  <p class="hint">Keine offenen Links.</p>
+  }
+  <h4>Mitglieder</h4>
+  @if (shared()?.members?.length) {
+  <ul>
+    @for (member of shared()?.members ?? []; track member) {
+    <li>
+      @if (removing() === member) {
+      <div class="confirm" role="alertdialog" aria-labelledby="remove-question">
+        <p id="remove-question">
+          {{ member }} entfernen? Der Zugriff endet sofort, auch für Agenten.
+        </p>
+        <label class="check"
+          ><input
+            type="checkbox"
+            [checked]="revokeOpen()"
+            (change)="setRevokeOpen($event)"
+          />Offene Links zurückziehen</label
+        >
+        <div class="row">
+          <button
+            type="button"
+            class="danger"
+            [disabled]="locked()"
+            (click)="confirmRemove()"
+          >
+            Entfernen
+          </button>
+          <button type="button" (click)="cancelRemove()">Abbrechen</button>
+        </div>
+      </div>
+      } @else {
+      <span class="member">{{ member }}</span>
+      <button
+        type="button"
+        [disabled]="locked()"
+        [attr.aria-label]="member + ' entfernen'"
+        (click)="askRemove(member)"
+      >
+        Entfernen
+      </button>
+      }
+    </li>
+    }
+  </ul>
+  } @else {
+  <p class="hint">Noch niemand ist beigetreten.</p>
+  } } @else {
+  <h3 id="sharing-title">Geteilt</h3>
+  <p>Eigentümer: <strong>{{ shared()?.ownerName ?? '…' }}</strong></p>
+  @if (shared()?.members?.length) {
+  <h4>Mitglieder</h4>
+  <ul>
+    @for (member of shared()?.members ?? []; track member) {
+    <li><span class="member">{{ member }}</span></li>
+    }
+  </ul>
+  } @if (confirmingLeave()) {
+  <div class="confirm" role="alertdialog" aria-labelledby="leave-question">
+    <p id="leave-question">
+      ‚{{ stream().name }}‘ verlassen? Du verlierst sofort den Zugriff, auch
+      deine Agenten-Tokens. Zurück nur mit einem neuen Einladungslink.
+    </p>
+    <div class="row">
+      <button
+        type="button"
+        class="danger"
+        [disabled]="locked()"
+        (click)="confirmLeave()"
+      >
+        Verlassen
+      </button>
+      <button type="button" (click)="cancelLeave()">Abbrechen</button>
+    </div>
+  </div>
+  } @else {
+  <button
+    #leaveButton
+    type="button"
+    class="danger"
+    [disabled]="locked()"
+    (click)="confirmingLeave.set(true)"
+  >
+    Stream verlassen …
+  </button>
+  } }
+</section>

@@ -36,9 +36,17 @@ export class AgentRateLimitedError extends Error {
   }
 }
 
-/** 256 random bits, recognizable prefix for secret scanners (ADR-28 §1). */
+/**
+ * 256 random bits behind a prefix that secret scanners recognize. Shared by
+ * agent tokens (`dsl_at_`, ADR-28 §1) and invitation links (`dsl_inv_`,
+ * ADR-30 §2).
+ */
+export function createPrefixedSecret(prefix: string): string {
+  return `${prefix}${randomBytes(32).toString('base64url')}`;
+}
+
 export function createAgentTokenPlaintext(): string {
-  return `${AGENT_TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`;
+  return createPrefixedSecret(AGENT_TOKEN_PREFIX);
 }
 
 /** Public, non-secret identifier. */
@@ -46,7 +54,10 @@ export function createAgentTokenId(): string {
   return `tok_${randomBytes(16).toString('base64url')}`;
 }
 
-/** Same scheme as sessions: SHA-256, base64url; no slow hash for 256 bits. */
+/**
+ * Same scheme as sessions: SHA-256, base64url; no slow hash for 256 bits.
+ * Used for agent tokens and invitation links alike.
+ */
 export function hashAgentToken(token: string): string {
   return createHash('sha256').update(token).digest('base64url');
 }

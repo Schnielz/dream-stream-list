@@ -118,7 +118,7 @@ describe('SQLite storage migrations', () => {
     try {
       const storage = openStorage({ databasePath });
       try {
-        expect(storage.schemaVersion).toBe(5);
+        expect(storage.schemaVersion).toBe(6);
         expect(storage.journalMode).toBe('wal');
         expect(storage.foreignKeysEnabled).toBe(true);
       } finally {
@@ -127,7 +127,7 @@ describe('SQLite storage migrations', () => {
 
       const reopened = openStorage({ databasePath });
       try {
-        expect(reopened.schemaVersion).toBe(5);
+        expect(reopened.schemaVersion).toBe(6);
       } finally {
         reopened.close();
       }
@@ -175,7 +175,7 @@ describe('SQLite storage migrations', () => {
       let previousToken: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
         const storage = openStorage({ databasePath });
-        expect(storage.schemaVersion).toBe(5);
+        expect(storage.schemaVersion).toBe(6);
         storage.close();
         const database = new Database(databasePath);
         try {
@@ -225,7 +225,7 @@ describe('SQLite storage migrations', () => {
   it('rolls every migration back when one migration fails', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const failingMigration: Migration = {
-      version: 6,
+      version: 7,
       name: 'deliberately-failing-test-migration',
       apply(database) {
         database.exec('CREATE TABLE should_not_persist (id TEXT PRIMARY KEY)');
@@ -855,7 +855,7 @@ describe('SQLite storage migrations', () => {
   it('opens and reopens a valid future version-six database', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const laterMigration: Migration = {
-      version: 6,
+      version: 7,
       name: 'known-later-schema-for-version-sequencing-test',
       apply(database) {
         database.exec(`
@@ -871,14 +871,14 @@ describe('SQLite storage migrations', () => {
     try {
       const migrated = openStorage({ databasePath, migrations });
       try {
-        expect(migrated.schemaVersion).toBe(6);
+        expect(migrated.schemaVersion).toBe(7);
       } finally {
         migrated.close();
       }
 
       const reopened = openStorage({ databasePath, migrations });
       try {
-        expect(reopened.schemaVersion).toBe(6);
+        expect(reopened.schemaVersion).toBe(7);
       } finally {
         reopened.close();
       }
@@ -890,7 +890,7 @@ describe('SQLite storage migrations', () => {
   it('rejects a version-six entries CHECK with uppercase type literals before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const versionSixMigration: Migration = {
-      version: 6,
+      version: 7,
       name: 'version-two-state-for-check-literal-preflight-test',
       apply(database) {
         database.exec(`
@@ -936,7 +936,7 @@ describe('SQLite storage migrations', () => {
   it('rejects a version-six database with foreign schema objects before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const versionSixMigration: Migration = {
-      version: 6,
+      version: 7,
       name: 'version-two-state-for-exact-preflight-test',
       apply(database) {
         database.exec(`
@@ -986,7 +986,7 @@ describe('SQLite storage migrations', () => {
   it('rejects an altered version-six known table before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const versionSixMigration: Migration = {
-      version: 6,
+      version: 7,
       name: 'version-two-state-for-known-table-test',
       apply(database) {
         database.exec(`
@@ -1036,7 +1036,7 @@ describe('SQLite storage migrations', () => {
   it('validates a stored version-one schema before applying a future migration', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const futureMigration: Migration = {
-      version: 6,
+      version: 7,
       name: 'future-migration-after-version-one-preflight-test',
       apply(database) {
         database.exec(

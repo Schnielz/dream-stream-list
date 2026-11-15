@@ -1,0 +1,109 @@
+.sharing {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+h3,
+h4,
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+h3 {
+  font-size: 16px;
+}
+h4 {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.hint,
+.status {
+  color: var(--muted);
+  font-size: 14px;
+}
+.status:empty {
+  display: none;
+}
+ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+li > span {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.member {
+  font-weight: 600;
+}
+.created,
+.confirm {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+}
+.created {
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+}
+.confirm {
+  flex: 1 1 100%;
+  border: 1px solid var(--danger-line);
+  background: var(--danger-soft);
+}
+.warning {
+  color: var(--warn-ink);
+  font-weight: 600;
+}
+label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+label.check input {
+  width: 20px;
+  height: 20px;
+}
+input[readonly] {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button {
+  min-height: 44px;
+  padding: 0 14px;
+}
+.danger {
+  color: var(--danger);
+}

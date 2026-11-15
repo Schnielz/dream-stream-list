@@ -53,6 +53,11 @@ export interface OutboxNotice {
   readonly reason: string;
   /** Present for rejected creations, so the user can add them again. */
   readonly command?: Extract<OnlineCommand, { kind: 'create' }>;
+  /**
+   * ADR-30 §7: sent, but access ended before the outcome was known; shown
+   * under „Ausgang unklar“, never with „add again“.
+   */
+  readonly unclear?: true;
 }
 
 /**
@@ -252,6 +257,33 @@ export class OfflineCache {
             },
             accountId,
           );
+      };
+    });
+  }
+
+  /**
+   * ADR-30 §7: after every fresh stream list, cached entries of streams that
+   * are no longer listed (left, removed, deleted) are dropped.
+   */
+  async retainStreams(
+    accountId: string,
+    streamIds: readonly string[],
+  ): Promise<void> {
+    const keep = new Set(
+      streamIds.map((id) => OfflineCache.entriesKey(accountId, id)),
+    );
+    const prefix = OfflineCache.entriesKey(accountId, '');
+    await this.run(['entries'], 'readwrite', (tx) => {
+      const store = tx.objectStore('entries');
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => {
+        for (const key of keys.result)
+          if (
+            typeof key === 'string' &&
+            key.startsWith(prefix) &&
+            !keep.has(key)
+          )
+            store.delete(key);
       };
     });
   }

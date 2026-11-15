@@ -21,7 +21,7 @@ STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
 
 def app_schema(db, version=2):
     source = STORAGE.read_text()
-    for name in ('One', 'Two', 'Three', 'Four', 'Five')[:version]:
+    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six')[:version]:
         sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
         db.executescript(sql)
     db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
@@ -139,13 +139,33 @@ class BackupSnapshotTest(unittest.TestCase):
                 self.assertEqual(copy.execute('SELECT schema_version FROM schema_meta').fetchone(), (5,))
                 self.assertEqual(copy.execute('SELECT price_amount_minor, price_currency FROM entries').fetchone(), (199, 'EUR'))
 
+    def test_snapshot_accepts_real_version_six_sharing_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db, version=6)
+                db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01')")
+                db.execute("INSERT INTO users VALUES ('ben', 'Ben', 'ben', 'fixture', 1, NULL, '2026-01-01')")
+                db.execute("INSERT INTO streams (id, creator_user_id, created_at, name) VALUES ('stream', 'owner', '2026-01-01', 'Films')")
+                db.execute("INSERT INTO stream_members VALUES ('stream', 'owner', 'owner', '2026-01-01')")
+                db.execute("INSERT INTO stream_members VALUES ('stream', 'ben', 'editor', '2026-01-02')")
+                db.execute("INSERT INTO stream_invitations (id, stream_id, inviter_user_id, token_hash, status, created_at, expires_at, redeemed_by_user_id, decided_at) "
+                           "VALUES ('inv_a', 'stream', 'owner', 'fixture-hash', 'accepted', '2026-01-01', '2026-01-15', 'ben', '2026-01-02')")
+                db.commit()
+            backup_snapshot.snapshot(source, target)
+            with closing(sqlite3.connect(target)) as copy:
+                self.assertEqual(copy.execute('SELECT schema_version FROM schema_meta').fetchone(), (6,))
+                self.assertEqual(copy.execute('SELECT status, redeemed_by_user_id FROM stream_invitations').fetchone(), ('accepted', 'ben'))
+                self.assertEqual(copy.execute("SELECT role FROM stream_members WHERE user_id = 'ben'").fetchone(), ('editor',))
+
     def test_snapshot_rejects_unknown_newer_schema_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
             with closing(sqlite3.connect(source)) as db:
-                app_schema(db, version=5)
-                db.execute('UPDATE schema_meta SET schema_version = 6')
+                app_schema(db, version=6)
+                db.execute('UPDATE schema_meta SET schema_version = 7')
                 db.commit()
             with self.assertRaises(ValueError):
                 backup_snapshot.snapshot(source, target)

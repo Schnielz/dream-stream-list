@@ -68,6 +68,10 @@ Delete liefert statt `null` `{ "deleteOperationId": "client-generated-unique-id"
 
 Beide Befehle nutzen dieselbe Autorisierung, CAS- und Ergebnisaufklärung wie B2. Die UI verändert die bestätigte Liste nicht vor Serverbestätigung. Bei Ablehnung oder unklarem Ausgang bleibt eine sichtbare Aktionsvorschau erhalten. Wiederholtes Laden entsperrt die Aktion nicht; erneutes Speichern erfordert ausdrückliche Prüfung. Neue IDs nach einem Fremdwrite werden nicht still in einen alten Ordnungsentwurf eingefügt: verwerfen und bewusst neu anordnen.
 
+## Geteilte Streams (ADR-30 Phase 1)
+
+Der stream-weite CAS bleibt unverändert: Mitglieder eines geteilten Streams schreiben mit demselben Vertrag, ein Write eines anderen Kontos rotiert den Token für alle. Die App hält ihn per Polling frisch (alle 5 s bei sichtbarer App, sofort bei Fokus/Online; Hintergrund-Refresh ohne Ladezustand, zurückgestellt bei offenem Entwurf, Drag, Dialog oder Write). Nach `409` lädt die App wie bisher neu; ist das Ziel im frischen Stand unverändert (Eintrag gleich, alle Einträge eines Reorder/`deleteMany` noch vorhanden, `create`), bietet sie „Erneut speichern“ als bewusste Bestätigung an – nie automatisches Senden. Ein Undo nach einer Fremdänderung meldet „Nicht mehr möglich: Stream wurde inzwischen geändert“. Ergebnisse, `resolve` und Undo bleiben je Konto und Akteur gebunden; ohne Mitgliedschaft antworten sie `403`. Phase 2 (engerer Konfliktumfang auf eigenen Routen) ist nicht Teil dieses Vertrags.
+
 ## Aufklärung statt blindem Retry
 
 Bei Netzwerkfehler, Timeout, verlorenem ACK, 5xx oder nicht eindeutig validierbarer Antwort bleibt die Operation unbestätigt. Keine weitere kollidierende Mutation und kein automatisches Replay beim Wiederverbinden.
@@ -89,7 +93,7 @@ Entwürfe und unklare Schreiboperationen liegen **nur im Tab-Speicher**, nicht i
 | --------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | 400 / 413             | `INVALID_REQUEST`                            | Schema/Größe abgelehnt, keine Mutation                                                                                         |
 | 401                   | `UNAUTHENTICATED`                            | Kein gültiges Cookie, widerrufen/abgelaufen oder falsche Sitzungsgeneration                                                    |
-| 403                   | `FORBIDDEN`                                  | Origin/CSRF, fremder Stream oder keine Schreibrolle                                                                            |
+| 403                   | `FORBIDDEN`                                  | Origin/CSRF, fremder Stream, beendete Mitgliedschaft oder keine Schreibrolle                                                   |
 | 409                   | `CONFLICT`                                   | Stale Token, unerlaubter Typwechsel, fehlender/gelöschter Eintrag, ID-Reuse oder unzulässiges Undo; atomar ohne Domainänderung |
 | 500 / Transportfehler | `INTERNAL_ERROR` / kein belastbares Ergebnis | Ausgang nicht aus dem Fehler ableiten; aufklären                                                                               |
 

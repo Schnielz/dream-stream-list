@@ -33,6 +33,8 @@ export interface OutboxContext {
   readonly isCurrent: () => boolean;
   /** The server rejected the session (401); the queue stays on the device. */
   readonly onUnauthorized?: () => void;
+  /** Last known name of a stream, also after access to it ended (ADR-30). */
+  readonly streamName?: (streamId: string) => string | undefined;
 }
 
 type Step = 'done' | 'next' | 'stop';
@@ -410,12 +412,17 @@ export class Outbox {
         const list = await this.api.streams();
         if (!context.isCurrent()) return 'stop';
         const stream = list.streams.find((s) => s.streamId === item.streamId);
-        if (!stream || stream.role === 'viewer') {
+        if (!stream) {
+          gone.add(item.streamId);
+          await this.rejectLostStream(context, item.streamId);
+          return 'next';
+        }
+        if (stream.role === 'viewer') {
           gone.add(item.streamId);
           await this.rejectStream(
             context,
             item.streamId,
-            stream ? 'Keine Schreibrechte mehr' : 'Stream nicht mehr verfügbar',
+            'Keine Schreibrechte mehr',
           );
           return 'next';
         }
@@ -432,6 +439,47 @@ export class Outbox {
         : 'unclear',
     );
     return 'stop';
+  }
+
+  /**
+   * ADR-30 §7: access to a stream ended (left, removed, deleted; a fresh
+   * list no longer shows it). Never-sent changes can be added again
+   * elsewhere; sent ones with an open outcome cannot be checked any more
+   * (`resolve` needs membership) and get neither „add again“ nor a retry.
+   */
+  async streamGone(streamId: string): Promise<void> {
+    const context = this.context;
+    if (!context || !context.isCurrent()) return;
+    await this.rejectLostStream(context, streamId);
+    await this.refresh();
+  }
+
+  private async rejectLostStream(
+    context: OutboxContext,
+    streamId: string,
+  ): Promise<void> {
+    const name = context.streamName?.(streamId);
+    const stream = name ? `‚${name}‘` : 'diesen Stream';
+    const items = await this.cache.outboxList(context.accountId);
+    for (const item of items.filter((i) => i.streamId === streamId)) {
+      if (item.seq === undefined) continue;
+      const notice: OutboxNotice =
+        item.phase === 'inflight'
+          ? {
+              ...withoutReadd(this.noticeFor(this.toPending(item), '')),
+              reason: `Kein Zugriff mehr auf ${stream} – ob die Änderung angekommen ist, lässt sich nicht mehr prüfen`,
+              unclear: true,
+            }
+          : this.noticeFor(item, `kein Zugriff mehr auf ${stream}`);
+      await this.cache.outboxSwap(
+        context.accountId,
+        item.seq,
+        (current) => sameStep(current, item),
+        null,
+        notice,
+      );
+    }
+    this.changed();
   }
 
   private async rejectStream(

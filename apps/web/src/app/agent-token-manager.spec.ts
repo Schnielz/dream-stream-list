@@ -45,8 +45,12 @@ function setup(
     tokens?: AgentTokenSummary[];
     create?: (body: AgentTokenCreateRequest) => Promise<unknown>;
     creatable?: readonly (typeof AGENT_TOKEN_SCOPES)[number][];
+    sharing?: unknown;
   } = {},
 ) {
+  const sharing = vi.fn(() =>
+    Promise.resolve(options.sharing ?? { streams: [] }),
+  );
   const agentTokens = vi.fn(() =>
     Promise.resolve({ agentTokens: options.tokens ?? [] }),
   );
@@ -80,6 +84,7 @@ function setup(
           createAgentToken,
           revokeAgentToken,
           revokeAllAgentTokens,
+          sharing,
         },
       },
       ...(options.creatable
@@ -222,12 +227,49 @@ describe('AgentTokenManager', () => {
     expect(items[0]).toContain('Alle Streams (auch künftige)');
     expect(items[0]).toContain('Kein Ablaufdatum');
     expect(items[0]).toMatch(/Zuletzt benutzt: 12\.11\.2026, \d\d:15/);
-    expect(items[1]).toContain('Filme, gelöschter Stream');
+    expect(items[1]).toContain('Filme, kein Zugriff');
     expect(items[1]).toContain('Läuft ab am 11.05.2099');
     expect(items[1]).toContain('Noch nie benutzt');
     expect(items[2]).toContain('Darf löschen');
     expect(items[2]).toContain('Abgelaufen am 01.01.2001');
     expect(t.host.textContent).not.toContain('dsl_at_');
+  });
+
+  it('names streams without access and a selection made before re-joining (ADR-30 §7)', async () => {
+    const t = setup({
+      tokens: [
+        summary({
+          tokenId: 'tok_old',
+          name: 'Alt',
+          streamIds: ['films', 'shared', 'left'],
+          createdAt: '2026-11-01T10:00:00.000Z',
+        }),
+        summary({
+          tokenId: 'tok_new',
+          name: 'Neu',
+          streamIds: ['shared'],
+          createdAt: '2026-11-06T10:00:00.000Z',
+        }),
+      ],
+      sharing: {
+        streams: [{ streamId: 'shared', ownerName: 'anna', members: ['ben'] }],
+        joined: [{ streamId: 'shared', joinedAt: '2026-11-05T10:00:00.000Z' }],
+      },
+    });
+    t.session.streams.set([
+      stream('home', 'Einkauf'),
+      stream('films', 'Filme'),
+      { ...stream('shared', 'Garten'), role: 'editor' },
+    ]);
+    await t.open();
+    const lists = [...t.host.querySelectorAll('ul.tokens li dd')].map((node) =>
+      node.textContent?.trim(),
+    );
+    expect(lists).toContain(
+      'Filme, Garten (nach Wiederbeitritt neuen Token anlegen), kein Zugriff',
+    );
+    expect(lists).toContain('Garten');
+    expect(t.host.textContent).not.toContain('gelöschter Stream');
   });
 
   it('offers every scope in phase 2, only read preselected, delete off, and suggests 180 days', async () => {

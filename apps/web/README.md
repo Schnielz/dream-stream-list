@@ -29,6 +29,17 @@ Cookie-setzende Login-/Logout-Fetches dieser App werden per originweitem Web Loc
 - Ein Anlegen oder Löschen mit unklarem Ausgang wird nicht wiederholt: weitere Anlage ist gesperrt, bis die Streamliste neu geladen wurde. Umbenennen ist idempotent.
 - Antworten nach Abmeldung oder Kontowechsel werden verworfen.
 
+## Streams teilen (#212, ADR-30 Phase 1)
+
+- **Einladung:** Der Eigentümer erstellt im Dialog „Streams verwalten“ › „Teilen“ (`sharing-section.*`, eigener Lazy-Chunk) einen Link `/einladung#<token>`. Er wird einmal angezeigt (Kopieren/Teilen, Hinweis „Wer den Link hat, kann beitreten“), nie gespeichert. Offene Links mit Ablaufdatum lassen sich zurückziehen, Mitglieder entfernen (Kontrollkästchen „Offene Links zurückziehen“, standardmäßig an).
+- **Link öffnen:** `main.ts` nimmt den Token vor dem App-Start aus dem Fragment und entfernt ihn sofort per `history.replaceState` (`invitation-inbox.ts`). Er liegt nur im Speicher, wartet bei Bedarf auf die Anmeldung und wird bei Abmeldung, Sitzungsende oder Kontowechsel verworfen. Das Panel (`invitation-panel.ts`, Lazy-Chunk, `<dialog>` mit Fokus und `polite`-Live-Region) zeigt Streamname und Einladenden mit „Annehmen“/„Ablehnen“; der Token geht nur im POST-Body an `/v1/invitations/*`.
+- **Kennzeichnung:** `SharingState` liest `GET /v1/sharing` (alle 60 s und bei Fokus). `app-shared-marker` zeigt Personen-Symbol (`aria-hidden`) plus Text „geteilt von Anna“ bzw. „mit N Personen geteilt“ in Streamliste, Streamkopf und Suchtreffern.
+- **Rollen:** Mitglieder sehen Eigentümer, Mitglieder und „Stream verlassen“, kein Umbenennen/Löschen. Löschen eines geteilten Streams nennt die Mitglieder in der Bestätigung.
+- **Fremdänderungen:** `BackgroundSync` pollt `GET /v1/streams` alle 5 s bei sichtbarer App (sofort bei Sichtbarkeit, Fokus, Online; Backoff 10/20/40/60 s). Nur bei geänderter Revision liest `SessionState.refreshInBackground` die Einträge und ersetzt Einträge, Precondition und Cache in einem Schritt, ohne Ladezustand oder Meldung (Ansage „Änderungen von anderen geladen.“). Bei Entwurf, Drag, offenem Dialog oder Write wird zurückgestellt; späte Antworten nach Logout, Streamwechsel, neuerem Refresh oder eigenem Write werden verworfen.
+- **Zugriff endet:** Fehlt der offene Stream in der Liste, wechselt die App auf den Standardstream („Kein Zugriff mehr auf ‚…‘“, Entwurf bleibt kopierbar sichtbar). Gecachte Einträge nicht mehr gelisteter Streams werden nach jeder frischen Liste entfernt. Wartende Änderungen: nie gesendete → „Nicht übernommen“ mit „Erneut hinzufügen“, bereits gesendete (`create` und Haken) → „Ausgang unklar“ ohne Wiederholung.
+- **Konflikt:** Nach `409` mit unverändertem Ziel bietet die App „Erneut speichern“ an (bewusste Bestätigung).
+- Echter Zwei-Konten-Test: `e2e-real/sharing.spec.ts` (`npm run test:e2e:real`).
+
 ## Streamliste und Zurück (Entscheidung Nils, 9. November 2026)
 
 Nach der Anmeldung zeigt die App eine durchsuchbare **Streamliste** (`stream-list.*`, wie eine Chatliste). Ein Tipp öffnet den Stream (`StreamNav.open`); der Zurück-Pfeil im Kopf und die Zurück-Taste des Geräts führen zurück zur Liste (History-API). Bei genau einem Stream öffnet die App diesen direkt.

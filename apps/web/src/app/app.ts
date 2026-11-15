@@ -16,6 +16,10 @@ import {
 import { AppUpdate } from './app-update';
 import { AccentPicker } from './accent-picker';
 import { AgentTokenManager } from './agent-token-manager';
+import { BackgroundSync } from './background-sync';
+import { InvitationInbox } from './invitation-inbox';
+import { InvitationPanel } from './invitation-panel';
+import { SharedMarker } from './shared-marker';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
 import { ShareHandoff } from './share-handoff';
@@ -59,6 +63,8 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     NgTemplateOutlet,
     Snackbar,
     AccentPicker,
+    SharedMarker,
+    InvitationPanel,
     ShareView,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +73,8 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
 })
 export class App {
   protected readonly session = inject(SessionState);
+  /** ADR-30: an opened invitation link (memory only). */
+  protected readonly invitation = inject(InvitationInbox);
   private readonly cache = inject(OfflineCache);
   protected readonly nav = inject(StreamNav);
   protected readonly share = inject(ShareHandoff);
@@ -136,6 +144,8 @@ export class App {
     document.location.reload();
   }
   constructor() {
+    // ADR-30 §5: others' changes appear while the app is visible.
+    inject(BackgroundSync);
     void this.session.restore();
     // #216: when the share view closes, focus must not fall to <body>.
     let shareShown = this.share.visible();
@@ -207,6 +217,11 @@ export class App {
           .slice(0, 2)
       : '●';
   });
+  protected readonly currentStream = computed(() =>
+    this.session
+      .streams()
+      .find((item) => item.streamId === this.session.selected()),
+  );
   protected readonly currentStreamName = computed(() => {
     const streams = this.session.streams();
     const index = streams.findIndex(

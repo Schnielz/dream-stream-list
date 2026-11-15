@@ -116,6 +116,16 @@
   Die Änderung wurde nicht übernommen. Vergleiche den aktuellen Eintrag und die
   bestätigte Reihenfolge mit deinem Entwurf. Keine automatische Zusammenführung.
 </p>
+@if (state.retryAvailable()) {
+<button
+  type="button"
+  class="primary"
+  [disabled]="state.saving() || !state.ready()"
+  (click)="state.retrySave()"
+>
+  Erneut speichern
+</button>
+}
 <button
   type="button"
   [disabled]="state.saving() || !state.ready()"
@@ -123,6 +133,18 @@
 >
   Aktuellen Stand geprüft – Entwurf erneut bearbeiten
 </button>
+} @if (state.lostAccess(); as lost) {
+<section class="notice" aria-label="Kein Zugriff mehr">
+  <h3>Kein Zugriff mehr auf ‚{{ lost.streamName }}‘</h3>
+  @if (lost.draftText !== null) {
+  <p>Dein Entwurf wurde nicht gespeichert. Hier kannst du ihn kopieren.</p>
+  <label
+    >Entwurfstext
+    <textarea readonly [value]="lost.draftText"></textarea>
+  </label>
+  }
+  <button type="button" (click)="state.dismissLostAccess()">Verwerfen</button>
+</section>
 } @if (state.actionDraft(); as action) { @if (!state.saving()) {
 <!-- Hidden while the reorder/delete is being saved, so a normal drop does
      not flash it (Nils, 11.11.2026); shown when it stays unconfirmed
@@ -509,6 +531,20 @@
         Erneut hinzufügen
       </button>
       }
+      <button type="button" (click)="state.outbox.dismissNotice(notice)">
+        Verwerfen
+      </button>
+    </li>
+    }
+  </ul>
+</section>
+} @if (unclearNotices().length) {
+<section class="notice rejected" aria-label="Ausgang unklar">
+  <h3>Ausgang unklar</h3>
+  <ul>
+    @for (notice of unclearNotices(); track notice.id) {
+    <li>
+      <span>{{ notice.text }} – {{ notice.reason }}</span>
       <button type="button" (click)="state.outbox.dismissNotice(notice)">
         Verwerfen
       </button>

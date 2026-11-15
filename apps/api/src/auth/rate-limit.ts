@@ -10,7 +10,8 @@ export interface LoginAttemptLimiterOptions {
 }
 
 export class RateLimitedError extends Error {
-  constructor() {
+  /** Set by limiters that announce `Retry-After` (ADR-30 sharing routes). */
+  constructor(readonly retryAfterSeconds?: number) {
     super('Too many requests.');
     this.name = 'RateLimitedError';
   }
@@ -42,6 +43,26 @@ export class LoginAttemptLimiter {
     }
     current.push(now);
     this.attempts.set(key, current);
+  }
+
+  /**
+   * Like `consume`, but the error names when the oldest counted attempt
+   * leaves the window (for a `Retry-After` header).
+   */
+  consumeWithRetryAfter(key: string): void {
+    try {
+      this.consume(key);
+    } catch (error) {
+      if (!(error instanceof RateLimitedError)) throw error;
+      const now = this.clock.now().getTime();
+      const oldest = this.attempts.get(key)?.[0] ?? now;
+      throw new RateLimitedError(
+        Math.max(
+          1,
+          Math.ceil((oldest + this.options.windowMilliseconds - now) / 1_000),
+        ),
+      );
+    }
   }
 
   trackedKeyCount(): number {

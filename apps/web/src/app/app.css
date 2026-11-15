@@ -197,6 +197,16 @@ main > section[aria-label='Konto'] p:empty {
   stroke-linejoin: round;
 }
 
+.title-block {
+  display: grid;
+  min-width: 0;
+}
+
+.invitation-hint {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
 .stream-title {
   min-width: 0;
   overflow: hidden;

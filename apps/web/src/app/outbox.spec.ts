@@ -115,6 +115,7 @@ class FakeQueueCache {
   saveEntries = vi.fn(() => Promise.resolve());
   readEntries = vi.fn(() => Promise.resolve(null));
   removeStream = vi.fn(() => Promise.resolve());
+  retainStreams = vi.fn(() => Promise.resolve());
   wipe = vi.fn(() => Promise.resolve());
   foreignQueued = vi.fn(() => Promise.resolve(0));
   add(value: Record<string, unknown>) {
@@ -476,9 +477,11 @@ describe('outbox sender (ADR-24 phase 2)', () => {
       Promise.reject(new ApiFailure(403)),
     );
     await outbox.flush();
+    // ADR-30 §7: never sent, so it can be added again elsewhere.
     expect([...cache.notices.values()][0]).toMatchObject({
       text: 'Alt',
-      reason: 'Stream nicht mehr verfügbar',
+      reason: 'kein Zugriff mehr auf diesen Stream',
+      command: create('Alt'),
     });
     expect(server.entries.map((e) => e.content.text)).toEqual(['Neu']);
   });

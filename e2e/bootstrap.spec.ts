@@ -16,6 +16,10 @@ test('boots the production shell and the browser-safe contracts export', async (
   await page.route('**/v1/streams', (route) =>
     route.fulfill({ json: { streams: [] } }),
   );
+  // ADR-30: the signed-in app also reads the sharing overview.
+  await page.route('**/v1/sharing', (route) =>
+    route.fulfill({ json: { streams: [] } }),
+  );
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {

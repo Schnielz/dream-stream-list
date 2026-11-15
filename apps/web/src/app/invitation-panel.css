@@ -1,0 +1,54 @@
+/* Same dialog look as the stream manager (bubble design, accent colour). */
+.invitation {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow-overlay);
+}
+.invitation::backdrop {
+  background: oklch(18% 0.03 var(--accent-hue) / 0.3);
+}
+.panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px 20px;
+  outline: none;
+}
+.panel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.question,
+.hint,
+.status {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.hint,
+.status {
+  color: var(--muted);
+  font-size: 14px;
+}
+.status:empty {
+  display: none;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.actions button {
+  min-height: 44px;
+  padding: 0 14px;
+}

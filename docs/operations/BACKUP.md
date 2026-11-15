@@ -6,8 +6,8 @@ Läuft **auf dem Pi** (Host), nicht im Container. Einrichtung und Cronjob macht 
 - Format: `dream-stream-<UTC-Zeitstempel>.sqlite`, erzeugt mit der SQLite-Backup-API (WAL-konsistent), danach Integritäts- und Schemaprüfung; überschreibt nie.
 - Aufbewahrung: 7 Tage (`KEEP_DAYS`), gelöscht werden nur Dateien mit genau diesem Namensmuster; das neue Backup bleibt immer.
 - Das Skript bricht ab, wenn der NFS-Mountpunkt (`NAS_MOUNT`, Standard `/mnt/immich_nas`) nicht gemountet ist, sonst würde die lokale Platte gefüllt. Mountpunkt prüfen: `findmnt /mnt/immich_nas`; liegt er tiefer, `NAS_MOUNT` setzen.
-- Die Backups enthalten Nutzerdaten, Passwort-Hashes und die SHA-256-Hashes der Agenten-Tokens (nie deren Klartext, [ADR-28](../adr/ADR-28-agent-tokens-mcp.md)): Der Share darf nur für vertrauenswürdige Konten lesbar sein.
-- Die Schemaprüfung kennt die Migrationen 1–5 (Schema 4 = Agenten-Tokens, Schema 5 = Eintragspreis, #202). Ein Backup eines neueren, unbekannten Schemas wird abgelehnt; neue Migrationen müssen in `scripts/backup_snapshot.py` (Versionsliste und Migrationsnamen) und `scripts/test_backup_snapshot.py` eingetragen werden, sonst scheitert das nächtliche Backup. Schema 5 ist vorwärts-only: vor dem Ausrollen ein Backup machen, ein Schema-4-Binary startet nicht gegen Schema 5.
+- Die Backups enthalten Nutzerdaten, Passwort-Hashes und die SHA-256-Hashes der Agenten-Tokens und Einladungslinks (nie deren Klartext, [ADR-28](../adr/ADR-28-agent-tokens-mcp.md), [ADR-30](../adr/ADR-30-stream-sharing.md)): Der Share darf nur für vertrauenswürdige Konten lesbar sein.
+- Die Schemaprüfung kennt die Migrationen 1–6 (Schema 4 = Agenten-Tokens, Schema 5 = Eintragspreis, #202, Schema 6 = Streams teilen mit Einladungslinks, #212/ADR-30). Ein Backup eines neueren, unbekannten Schemas wird abgelehnt; neue Migrationen müssen in `scripts/backup_snapshot.py` (Versionsliste und Migrationsnamen) und `scripts/test_backup_snapshot.py` eingetragen werden, sonst scheitert das nächtliche Backup. Jede Migration ist vorwärts-only: vor dem Ausrollen ein Backup machen; ein Schema-5-Binary startet nicht gegen Schema 6. **Schema 6:** direkt nach dem Ausrollen das Repo-Checkout auf dem Pi aktualisieren, sonst lehnt das nächtliche Backup Schema 6 ab (fail-closed).
 
 ## Einrichten
 
@@ -47,3 +47,12 @@ Ein Restore auf einen Stand vor einem Widerruf macht widerrufene Agenten-Tokens 
 2. Benötigte Tokens neu anlegen (ein Token je Agent, Passwort erforderlich) und beim jeweiligen Agenten (z. B. Hermes) ersetzen. Alte Tokens bleiben ungültig.
 
 Dieser Schritt gilt für jeden Restore in die Produktion, auch wenn seit dem Backup kein Token widerrufen wurde. Ein isolierter Restore-Test (oben) braucht ihn nicht, weil dort keine API läuft.
+
+### Pflichtschritt direkt nach jedem Produktiv-Restore: Mitglieder und offene Links prüfen (Schema 6)
+
+Ein Restore stellt den **Freigabestand des Backups** her ([ADR-30](../adr/ADR-30-stream-sharing.md) §1): Seit dem Backup entfernte Mitglieder und zurückgezogene Einladungslinks sind wieder wirksam, seither angenommene Einladungen fehlen. Deshalb **direkt nach jedem Produktiv-Restore**, zusammen mit „Alle Tokens widerrufen“:
+
+1. Jeder Eigentümer eines geteilten Streams öffnet Konto-Menü › **Streams verwalten** › **Teilen** und prüft die Mitgliederliste und die offenen Links.
+2. Seit dem Backup vorgenommene Entfernungen wiederholen („Entfernen“, mit „Offene Links zurückziehen“) und unbekannte oder nicht mehr gewollte offene Links zurückziehen. Fehlende Mitglieder brauchen einen neuen Link.
+
+Begrenzend wirken die beim Anlegen gespeicherte 14-Tage-Frist der Links und die beim Writerstart rotierten Preconditions.

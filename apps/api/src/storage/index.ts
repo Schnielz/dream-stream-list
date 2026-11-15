@@ -35,6 +35,18 @@ import {
   readStreamStateForAgent,
   resolveOnlineForAgent,
 } from './agent-writes.js';
+import {
+  acceptInvitation,
+  createInvitation,
+  declineInvitation,
+  endSharingForDeletedStream,
+  leaveStream,
+  previewInvitation,
+  removeMember,
+  revokeInvitation,
+  sharingOverview,
+  type CreateInvitationInput,
+} from './sharing.js';
 
 export type DatabaseConnection = Database.Database;
 
@@ -101,6 +113,7 @@ export interface AuthenticatedSession {
 export type StorageTable =
   | 'entries'
   | 'sessions'
+  | 'stream_invitations'
   | 'stream_members'
   | 'streams'
   | 'sync_writers'
@@ -346,12 +359,52 @@ const migrationFive: Migration = {
             AND entry_type = 'item'));`);
   },
 };
+/**
+ * ADR-30 schema 6, additive and forward-only: invitation links (one row per
+ * link, only the SHA-256 of the token) and at most one owner per stream.
+ * Membership itself stays the existing `stream_members` row; ending it
+ * deletes that row and records `ended_at`/`end_reason` on the accepted link.
+ * SQLite treats a CHECK that evaluates to NULL as satisfied, so every rule
+ * over a nullable column states `IS NULL`/`IS NOT NULL` explicitly.
+ */
+const migrationSix: Migration = {
+  version: 6,
+  name: 'stream-sharing-invitations',
+  apply(database) {
+    database.exec(`CREATE TABLE stream_invitations (
+        id TEXT PRIMARY KEY,
+        stream_id TEXT NOT NULL REFERENCES streams(id),
+        inviter_user_id TEXT NOT NULL REFERENCES users(id),
+        token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash) > 0),
+        status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'revoked')),
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        redeemed_by_user_id TEXT REFERENCES users(id),
+        decided_at TEXT,
+        ended_at TEXT,
+        end_reason TEXT CHECK (end_reason IS NULL OR end_reason IN ('left', 'removed', 'stream_deleted')),
+        CHECK (expires_at > created_at),
+        CHECK ((status = 'pending' AND decided_at IS NULL)
+          OR (status <> 'pending' AND decided_at IS NOT NULL)),
+        CHECK ((status IN ('accepted', 'declined') AND redeemed_by_user_id IS NOT NULL)
+          OR (status IN ('pending', 'revoked') AND redeemed_by_user_id IS NULL)),
+        CHECK ((ended_at IS NULL AND end_reason IS NULL)
+          OR (ended_at IS NOT NULL AND end_reason IS NOT NULL)),
+        CHECK (end_reason IS NULL OR status = 'accepted')
+      );
+      CREATE INDEX stream_invitations_by_stream ON stream_invitations (stream_id, status, expires_at);
+      CREATE UNIQUE INDEX stream_invitations_one_active_membership
+        ON stream_invitations (stream_id, redeemed_by_user_id) WHERE status = 'accepted' AND ended_at IS NULL;
+      CREATE UNIQUE INDEX stream_members_one_owner ON stream_members (stream_id) WHERE role = 'owner';`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
   migrationThree,
   migrationFour,
   migrationFive,
+  migrationSix,
 ];
 
 export class Storage {
@@ -432,6 +485,75 @@ export class Storage {
 
   readStreamStateForAgent(tokenHash: string, now: string, streamId: string) {
     return readStreamStateForAgent(this.database, tokenHash, now, streamId);
+  }
+
+  // ADR-30: invitation links and membership; cookie sessions only.
+
+  createInvitationForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    input: CreateInvitationInput,
+  ) {
+    return createInvitation(this.database, sessionHash, now, streamId, input);
+  }
+
+  previewInvitationForSession(
+    sessionHash: string,
+    now: string,
+    tokenHash: string,
+  ) {
+    return previewInvitation(this.database, sessionHash, now, tokenHash);
+  }
+
+  acceptInvitationForSession(
+    sessionHash: string,
+    now: string,
+    tokenHash: string,
+  ) {
+    return acceptInvitation(this.database, sessionHash, now, tokenHash);
+  }
+
+  declineInvitationForSession(
+    sessionHash: string,
+    now: string,
+    tokenHash: string,
+  ): void {
+    declineInvitation(this.database, sessionHash, now, tokenHash);
+  }
+
+  revokeInvitationForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    invitationId: string,
+  ): void {
+    revokeInvitation(this.database, sessionHash, now, streamId, invitationId);
+  }
+
+  removeMemberForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    usernameNormalized: string,
+    revokeOpen: boolean,
+  ): void {
+    removeMember(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      usernameNormalized,
+      revokeOpen,
+    );
+  }
+
+  leaveStreamForSession(sessionHash: string, now: string, streamId: string) {
+    leaveStream(this.database, sessionHash, now, streamId);
+  }
+
+  sharingOverviewForSession(sessionHash: string, now: string) {
+    return sharingOverview(this.database, sessionHash, now);
   }
 
   close(): void {
@@ -941,7 +1063,7 @@ export class Storage {
   }
 
   /**
-   * Soft-deletes a confirmed owned stream. The standard stream is protected;
+   * Soft-deletes a confirmed owned stream (owner only, ADR-30 §3). The standard stream is protected;
    * the confirmed precondition must still be current, and rotating it makes
    * every in-flight entry write against the stream fail.
    */
@@ -973,6 +1095,8 @@ export class Storage {
             'UPDATE streams SET deleted_at = ?, precondition = ? WHERE id = ?',
           )
           .run(now, randomUUID(), streamId);
+        // ADR-30 §3: gone for everyone; memberships end, open links revoked.
+        endSharingForDeletedStream(this.database, streamId, now);
         return { deleted: true as const, streamId };
       })
       .immediate();

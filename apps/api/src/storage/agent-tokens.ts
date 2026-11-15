@@ -27,8 +27,10 @@ export interface AgentPrincipal {
   readonly name: string;
   readonly scopes: readonly AgentTokenScope[];
   /**
-   * `null` = all streams of the account, including future ones. Otherwise the
-   * selected streams that are still visible: not deleted and still a member.
+   * `null` = all streams the account is a member of (own and accepted
+   * shared ones), including future ones. Otherwise the selected streams that
+   * are still visible: not deleted, still a member, and the membership began
+   * no later than the token (ADR-30 §7).
    */
   readonly streamIds: readonly string[] | null;
   readonly expiresAt: string | null;
@@ -54,10 +56,20 @@ export function streamScopeOf(principal: AgentPrincipal): StreamScope {
 /**
  * SQL condition on `streams.id` for a `StreamScope`; parameters are
  * `[allStreams ? 1 : 0, tokenId]`. List, entries and search share it, so
- * every read path filters identically (ADR-28 §3 „Streams“).
+ * every read path filters identically (ADR-28 §3 „Streams“). Every user
+ * joins `stream_members` of the token's account in the outer query.
+ *
+ * ADR-30 §7: a selected stream only counts for a membership that began no
+ * later than the token was created (`stream_members.created_at` is the
+ * membership start; leaving deletes the row, re-joining creates a new one),
+ * so an old selection stays ineffective after leaving and re-joining. A
+ * token without selection short-circuits and sees every member stream,
+ * including shared ones accepted later.
  */
 export const STREAM_SCOPE_SQL = `(? = 1 OR EXISTS (SELECT 1 FROM agent_token_streams
-  WHERE agent_token_streams.token_id = ? AND agent_token_streams.stream_id = streams.id))`;
+  JOIN agent_tokens ON agent_tokens.id = agent_token_streams.token_id
+  WHERE agent_token_streams.token_id = ? AND agent_token_streams.stream_id = streams.id
+    AND stream_members.created_at <= agent_tokens.created_at))`;
 export function streamScopeParameters(scope: StreamScope): [number, string] {
   return [scope.allStreams ? 1 : 0, scope.tokenId ?? ''];
 }
@@ -134,7 +146,10 @@ function selectedStreams(db: DatabaseConnection, tokenId: string): string[] {
   ).map((row) => row.stream_id);
 }
 
-/** Selected streams the account still sees, same filter as the stream list. */
+/**
+ * Selected streams the account still sees, same filter as the stream list
+ * including the membership-start rule of `STREAM_SCOPE_SQL` (ADR-30 §7).
+ */
 function visibleSelectedStreams(
   db: DatabaseConnection,
   tokenId: string,
@@ -144,10 +159,12 @@ function visibleSelectedStreams(
     db
       .prepare(
         `SELECT agent_token_streams.stream_id FROM agent_token_streams
+         JOIN agent_tokens ON agent_tokens.id = agent_token_streams.token_id
          JOIN streams ON streams.id = agent_token_streams.stream_id
          JOIN stream_members ON stream_members.stream_id = streams.id
          WHERE agent_token_streams.token_id = ? AND stream_members.user_id = ?
            AND streams.deleted_at IS NULL
+           AND stream_members.created_at <= agent_tokens.created_at
          ORDER BY agent_token_streams.rowid`,
       )
       .all(tokenId, userId) as { stream_id: string }[]
@@ -178,7 +195,25 @@ export interface CreateAgentTokenInput {
 }
 
 /**
- * Session, generation, stream ownership, active-token cap and insert share
+ * ADR-30 §7: `max(now, newest membership start of the account)`, so a clock
+ * set back cannot make a new selection silently ineffective; only
+ * `created_at` moves, the expiry still counts from `now`.
+ */
+function tokenCreationTime(
+  db: DatabaseConnection,
+  userId: string,
+  now: string,
+): string {
+  const { newest } = db
+    .prepare(
+      'SELECT MAX(created_at) AS newest FROM stream_members WHERE user_id = ?',
+    )
+    .get(userId) as { newest: string | null };
+  return newest !== null && newest > now ? newest : now;
+}
+
+/**
+ * Session, generation, stream membership, active-token cap and insert share
  * one `BEGIN IMMEDIATE` transaction; the password was verified before.
  */
 export function createAgentTokenForSession(
@@ -212,6 +247,7 @@ export function createAgentTokenForSession(
         .get(account.userId, now) as { active: number };
       if (active >= AGENT_TOKEN_LIMITS.maxActive)
         throw new AgentTokenLimitReachedError();
+      const createdAt = tokenCreationTime(db, account.userId, now);
       db.prepare(
         `INSERT INTO agent_tokens (id, user_id, name, token_hash, scopes, all_streams,
            auth_generation, created_at, expires_at, revoked_at, last_used_at)
@@ -224,7 +260,7 @@ export function createAgentTokenForSession(
         JSON.stringify(input.scopes),
         input.streamIds ? 0 : 1,
         account.authGeneration,
-        now,
+        createdAt,
         input.expiresAt,
       );
       const link = db.prepare(
@@ -237,7 +273,7 @@ export function createAgentTokenForSession(
         name: input.name,
         scopes: [...input.scopes],
         streamIds: input.streamIds ? [...input.streamIds] : null,
-        createdAt: now,
+        createdAt,
         expiresAt: input.expiresAt,
         lastUsedAt: null,
       };

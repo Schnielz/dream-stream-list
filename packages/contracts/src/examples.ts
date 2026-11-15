@@ -3,7 +3,12 @@
  * (`@dream-stream/contracts/examples`) so the web app never bundles them
  * (#191). Contract and server tests import them from here.
  */
-import type { AgentTokenSummary, ContractExample, RouteId } from './index.js';
+import type {
+  AgentTokenSummary,
+  ContractExample,
+  InvitationSummary,
+  RouteId,
+} from './index.js';
 
 const exampleAgentToken = {
   tokenId: 'tok_example',
@@ -14,6 +19,12 @@ const exampleAgentToken = {
   expiresAt: '2030-07-01T00:00:00.000Z',
   lastUsedAt: '2030-01-02T08:15:00.000Z',
 } as const satisfies AgentTokenSummary;
+
+const exampleInvitation = {
+  invitationId: 'inv_example',
+  createdAt: '2030-01-01T00:00:00.000Z',
+  expiresAt: '2030-01-15T00:00:00.000Z',
+} as const satisfies InvitationSummary;
 
 /**
  * Executable examples are intentionally synthetic. They document validation
@@ -339,6 +350,74 @@ export const contractExamples = {
       precondition: 'version-1',
       undo: null,
     },
+  },
+  // ADR-30: synthetic invitation token (all `x`), never a real-looking one.
+  'sharing.overview': {
+    validRequest: {},
+    invalidRequest: { streamId: 'stream-1' },
+    validResponse: {
+      streams: [
+        {
+          streamId: 'stream-1',
+          ownerName: 'anna',
+          members: ['ben'],
+          openInvitations: [exampleInvitation],
+        },
+        { streamId: 'stream-2', ownerName: 'carla', members: ['anna'] },
+      ],
+      joined: [{ streamId: 'stream-2', joinedAt: '2030-01-02T00:00:00.000Z' }],
+    },
+  },
+  'invitations.create': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: 'stream-1', invitee: 'ben' },
+    validResponse: {
+      invitation: exampleInvitation,
+      token: `dsl_inv_${'x'.repeat(43)}`,
+    },
+  },
+  'invitations.revoke': {
+    validRequest: { streamId: 'stream-1', invitationId: 'inv_example' },
+    invalidRequest: { streamId: 'stream-1', invitationId: 'tok_example' },
+    validResponse: null,
+  },
+  'invitations.preview': {
+    validRequest: { token: `dsl_inv_${'x'.repeat(43)}` },
+    invalidRequest: { token: 'dsl_inv_short' },
+    validResponse: {
+      streamName: 'Einkauf',
+      inviterName: 'anna',
+      expiresAt: '2030-01-15T00:00:00.000Z',
+      relation: 'invitee',
+    },
+  },
+  'invitations.accept': {
+    validRequest: { token: `dsl_inv_${'x'.repeat(43)}` },
+    invalidRequest: { token: `dsl_at_${'x'.repeat(43)}` },
+    validResponse: { outcome: 'joined', streamId: 'stream-1' },
+  },
+  'invitations.decline': {
+    validRequest: { token: `dsl_inv_${'x'.repeat(43)}` },
+    invalidRequest: {},
+    validResponse: null,
+  },
+  'members.remove': {
+    validRequest: {
+      streamId: 'stream-1',
+      username: 'ben',
+      revokeOpenInvitations: '1',
+    },
+    invalidRequest: {
+      streamId: 'stream-1',
+      username: 'ben',
+      revokeOpenInvitations: 'true',
+    },
+    validResponse: null,
+  },
+  'streams.leave': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: '' },
+    validResponse: null,
   },
   'sync.push': {
     validRequest: {

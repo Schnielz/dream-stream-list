@@ -886,8 +886,10 @@ export const agentTokenPlaintextSchema = Type.String({
 export const agentTokenNameSchema = streamNameSchema;
 /**
  * Management view of a token. Never contains the token, its hash or any part
- * of it. `streamIds: null` = all streams of the account, including future
- * ones. Revoked tokens are not listed.
+ * of it. `streamIds: null` = all streams the account is a member of (own and
+ * accepted shared ones, ADR-30 §7), including future ones. A selection is
+ * stored unchanged; it only takes effect for memberships that began no later
+ * than the token was created. Revoked tokens are not listed.
  */
 export const agentTokenSummarySchema = Type.Object(
   {
@@ -951,7 +953,7 @@ export const agentTokenCreateRequestSchema = withMetadata(
           uniqueItems: true,
         },
       ),
-      /** `null` = all streams, including streams created later. */
+      /** `null` = all streams the account is a member of, including later ones. */
       streamIds: Type.Union([
         Type.Null(),
         Type.Array(identifierSchema, {
@@ -1032,7 +1034,8 @@ export function isAgentTokenRevokeAllResponse(
 }
 /**
  * `GET /v1/agent/whoami`: the calling token's identity and rights, never the
- * token or its hash. `streamIds: null` = all streams. Otherwise only the
+ * token or its hash. `streamIds: null` = all streams the account is a member
+ * of (own and accepted shared ones, ADR-30 §7). Otherwise only the
  * selected streams the agent can still read, filtered like
  * `GET /v1/agent/streams` (deleted streams and lost memberships are omitted);
  * the list may therefore be empty.
@@ -1090,6 +1093,259 @@ export function isAgentStreamStateResponse(
   return Value.Check(agentStreamStateResponseSchema, value);
 }
 
+/**
+ * ADR-30: sharing a stream through a one-time invitation link with explicit
+ * consent. All routes are cookie-only (CSRF/Origin like every app write);
+ * agent tokens never reach them. Existing schemas stay byte-identical: the
+ * sharing information comes from the separate `GET /v1/sharing`.
+ */
+export const SHARING_LIMITS = {
+  /** Open (`pending` and not expired) links per stream. */
+  maxOpenInvitations: 20,
+  /** Members per stream including the owner (checked again at accept). */
+  maxMembers: 20,
+  /** Stored at creation as `expires_at`; a later change never extends old links. */
+  invitationTtlDays: 14,
+  /** Link creations per account and hour. */
+  createPerHour: 30,
+  /** `preview`, `accept` and `decline` together per account and 15 minutes. */
+  redeemPer15Minutes: 20,
+  /** `dsl_inv_` + 32 random bytes as base64url (256 bit). */
+  tokenPattern: '^dsl_inv_[A-Za-z0-9_-]{43}$',
+} as const;
+/** The one-time secret of an invitation link; only its SHA-256 is stored. */
+export const invitationTokenSchema = Type.String({
+  minLength: 51,
+  maxLength: 51,
+  pattern: SHARING_LIMITS.tokenPattern,
+});
+/** Public, non-secret identifier of one link. */
+const invitationIdSchema = Type.String({
+  minLength: 5,
+  maxLength: 64,
+  pattern: '^inv_[A-Za-z0-9_-]+$',
+});
+/** An open link as the owner sees it: never the token or its hash. */
+export const invitationSummarySchema = Type.Object(
+  {
+    invitationId: invitationIdSchema,
+    createdAt: isoInstantSchema,
+    expiresAt: isoInstantSchema,
+  },
+  { additionalProperties: false },
+);
+export type InvitationSummary = Static<typeof invitationSummarySchema>;
+/** Path parameters; the HTTP body is the empty object. */
+export const invitationCreateRequestSchema = withMetadata(
+  'invitation-create-request',
+  Type.Object({ streamId: identifierSchema }, { additionalProperties: false }),
+);
+/** The only response that ever contains the plaintext link token. */
+export const invitationCreateResponseSchema = withMetadata(
+  'invitation-create-response',
+  Type.Object(
+    { invitation: invitationSummarySchema, token: invitationTokenSchema },
+    { additionalProperties: false },
+  ),
+);
+export type InvitationCreateResponse = Static<
+  typeof invitationCreateResponseSchema
+>;
+/** Preview, accept and decline carry the token in the body, never in a URL. */
+export const invitationTokenRequestSchema = withMetadata(
+  'invitation-token-request',
+  Type.Object(
+    { token: invitationTokenSchema },
+    { additionalProperties: false },
+  ),
+);
+export type InvitationTokenRequest = Static<
+  typeof invitationTokenRequestSchema
+>;
+/**
+ * What the opener may learn before consenting: stream name and inviter, no
+ * stream ID, entries or member list. `relation`: `invitee` may accept or
+ * decline; `member` already belongs to the stream; `owner` opened a link to
+ * the own stream (nothing to do).
+ */
+export const invitationPreviewResponseSchema = withMetadata(
+  'invitation-preview-response',
+  Type.Object(
+    {
+      streamName: streamNameSchema,
+      inviterName: usernameSchema,
+      expiresAt: isoInstantSchema,
+      relation: Type.Union([
+        Type.Literal('invitee'),
+        Type.Literal('member'),
+        Type.Literal('owner'),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type InvitationPreviewResponse = Static<
+  typeof invitationPreviewResponseSchema
+>;
+export const invitationAcceptResponseSchema = withMetadata(
+  'invitation-accept-response',
+  Type.Object(
+    {
+      outcome: Type.Union([
+        Type.Literal('joined'),
+        Type.Literal('alreadyMember'),
+      ]),
+      streamId: identifierSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type InvitationAcceptResponse = Static<
+  typeof invitationAcceptResponseSchema
+>;
+/** `204 No Content`: decline, revoke, remove and leave carry no body. */
+export const noContentResponseSchema = withMetadata(
+  'no-content-response',
+  Type.Null(),
+);
+export const invitationRevokeRequestSchema = withMetadata(
+  'invitation-revoke-request',
+  Type.Object(
+    { streamId: identifierSchema, invitationId: invitationIdSchema },
+    { additionalProperties: false },
+  ),
+);
+/**
+ * Removal answers the owner uniformly with 204, whatever `username` names.
+ * `revokeOpenInvitations: '1'` (query) revokes every open link of the stream
+ * in the same transaction.
+ */
+export const memberRemoveRequestSchema = withMetadata(
+  'member-remove-request',
+  Type.Object(
+    {
+      streamId: identifierSchema,
+      username: usernameSchema,
+      revokeOpenInvitations: Type.Optional(Type.Literal('1')),
+    },
+    { additionalProperties: false },
+  ),
+);
+export const memberRemoveQuerySchema = Type.Object(
+  { revokeOpenInvitations: Type.Optional(Type.Literal('1')) },
+  { additionalProperties: false },
+);
+export const streamLeaveRequestSchema = withMetadata(
+  'stream-leave-request',
+  Type.Object({ streamId: identifierSchema }, { additionalProperties: false }),
+);
+/**
+ * One shared stream the account belongs to. `members` are the usernames of
+ * every member except the owner (role `editor`, the caller included) in
+ * joining order; the owner is `ownerName`. `openInvitations` is present
+ * only for the owner.
+ */
+export const sharedStreamSchema = Type.Object(
+  {
+    streamId: identifierSchema,
+    ownerName: usernameSchema,
+    members: Type.Array(usernameSchema, {
+      maxItems: SHARING_LIMITS.maxMembers - 1,
+      uniqueItems: true,
+    }),
+    openInvitations: Type.Optional(
+      Type.Array(invitationSummarySchema, {
+        maxItems: SHARING_LIMITS.maxOpenInvitations,
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type SharedStream = Static<typeof sharedStreamSchema>;
+/**
+ * Start of the caller's current membership in a stream they joined (role
+ * `editor`). An agent token's stream selection made before it has no
+ * effect (ADR-30 §7); the app names that in the token list.
+ */
+export const joinedStreamSchema = Type.Object(
+  { streamId: identifierSchema, joinedAt: isoInstantSchema },
+  { additionalProperties: false },
+);
+export type JoinedStream = Static<typeof joinedStreamSchema>;
+/**
+ * `GET /v1/sharing`: every non-deleted stream of the account that has other
+ * members, or (owner only) open links. Streams without either are omitted.
+ * `joined` (optional, cookie route only) lists the membership start of
+ * every joined stream.
+ */
+export const sharingOverviewResponseSchema = withMetadata(
+  'sharing-overview-response',
+  Type.Object(
+    {
+      streams: Type.Array(sharedStreamSchema),
+      joined: Type.Optional(Type.Array(joinedStreamSchema)),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type SharingOverviewResponse = Static<
+  typeof sharingOverviewResponseSchema
+>;
+/**
+ * Error envelope of the sharing routes: the common codes plus
+ * `INVITATION_INVALID` (uniform 404 for unknown, expired, revoked, used and
+ * foreign links, deleted streams and the owner's own link),
+ * `INVITATION_LIMIT` and `MEMBER_LIMIT` (409). `apiErrorSchema` itself stays
+ * unchanged for older clients.
+ */
+export const sharingApiErrorSchema = withMetadata(
+  'sharing-api-error',
+  Type.Object(
+    {
+      error: Type.Object(
+        {
+          code: Type.Union([
+            ...apiErrorSchema.properties.error.properties.code.anyOf,
+            Type.Literal('INVITATION_INVALID'),
+            Type.Literal('INVITATION_LIMIT'),
+            Type.Literal('MEMBER_LIMIT'),
+          ]),
+          message: Type.String({ minLength: 1, maxLength: 256 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type SharingApiError = Static<typeof sharingApiErrorSchema>;
+export function isInvitationCreateResponse(
+  value: unknown,
+): value is InvitationCreateResponse {
+  return Value.Check(invitationCreateResponseSchema, value);
+}
+export function isInvitationPreviewResponse(
+  value: unknown,
+): value is InvitationPreviewResponse {
+  return Value.Check(invitationPreviewResponseSchema, value);
+}
+export function isInvitationAcceptResponse(
+  value: unknown,
+): value is InvitationAcceptResponse {
+  return Value.Check(invitationAcceptResponseSchema, value);
+}
+export function isSharingOverviewResponse(
+  value: unknown,
+): value is SharingOverviewResponse {
+  return Value.Check(sharingOverviewResponseSchema, value);
+}
+export function isInvitationToken(value: unknown): value is string {
+  return Value.Check(invitationTokenSchema, value);
+}
+export function isSharingApiError(value: unknown): value is SharingApiError {
+  return Value.Check(sharingApiErrorSchema, value);
+}
+
 export type RouteId =
   | 'health'
   | 'auth.register'
@@ -1117,6 +1373,14 @@ export type RouteId =
   | 'agent.state'
   | 'agent.mutate'
   | 'agent.resolve'
+  | 'sharing.overview'
+  | 'invitations.create'
+  | 'invitations.revoke'
+  | 'invitations.preview'
+  | 'invitations.accept'
+  | 'invitations.decline'
+  | 'members.remove'
+  | 'streams.leave'
   | 'sync.push'
   | 'sync.pull';
 
@@ -1127,7 +1391,8 @@ export interface RouteContract<Id extends RouteId = RouteId> {
   readonly path: string;
   readonly requestSchema: TSchema;
   readonly responseSchema: TSchema;
-  readonly errorResponseSchema: typeof apiErrorSchema;
+  readonly errorResponseSchema:
+    typeof apiErrorSchema | typeof sharingApiErrorSchema;
 }
 
 /** ADR-25: preview metadata for one http(s) URL, fetched by the Pi. */
@@ -1438,6 +1703,78 @@ export const routeContracts = [
     requestSchema: onlineResolveRequestSchema,
     responseSchema: onlineResultSchema,
     errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'sharing.overview',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/sharing',
+    requestSchema: withMetadata('sharing-overview-request', emptyObjectSchema),
+    responseSchema: sharingOverviewResponseSchema,
+    errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    id: 'invitations.create',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:streamId/invitations',
+    requestSchema: invitationCreateRequestSchema,
+    responseSchema: invitationCreateResponseSchema,
+    errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    id: 'invitations.revoke',
+    implementationStatus: 'implemented',
+    method: 'DELETE',
+    path: '/v1/streams/:streamId/invitations/:invitationId',
+    requestSchema: invitationRevokeRequestSchema,
+    responseSchema: noContentResponseSchema,
+    errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    id: 'invitations.preview',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/invitations/preview',
+    requestSchema: invitationTokenRequestSchema,
+    responseSchema: invitationPreviewResponseSchema,
+    errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    id: 'invitations.accept',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/invitations/accept',
+    requestSchema: invitationTokenRequestSchema,
+    responseSchema: invitationAcceptResponseSchema,
+    errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    id: 'invitations.decline',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/invitations/decline',
+    requestSchema: invitationTokenRequestSchema,
+    responseSchema: noContentResponseSchema,
+    errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    id: 'members.remove',
+    implementationStatus: 'implemented',
+    method: 'DELETE',
+    path: '/v1/streams/:streamId/members/:username',
+    requestSchema: memberRemoveRequestSchema,
+    responseSchema: noContentResponseSchema,
+    errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    id: 'streams.leave',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:streamId/leave',
+    requestSchema: streamLeaveRequestSchema,
+    responseSchema: noContentResponseSchema,
+    errorResponseSchema: sharingApiErrorSchema,
   },
   {
     id: 'sync.push',

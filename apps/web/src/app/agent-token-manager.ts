@@ -21,6 +21,7 @@ import {
 } from '@dream-stream/contracts';
 import { AgentTokenAdmin } from './agent-token-admin';
 import { SessionState } from './session-state';
+import { SharingState } from './sharing-state';
 
 /**
  * Scopes the create form offers. Since Phase 2 of ADR-28 every scope; the
@@ -74,6 +75,7 @@ const CREATE_FIELDS: readonly CreateField[] = [
 export class AgentTokenManager {
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(AgentTokenAdmin);
+  private readonly sharing = inject(SharingState);
   private readonly creatable = inject(CREATABLE_AGENT_SCOPES);
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -213,6 +215,8 @@ export class AgentTokenManager {
     this.confirmingRevokeAll.set(false);
     this.dialog().nativeElement.showModal();
     void this.admin.load();
+    // Membership starts for the „neuen Token anlegen“ hint (ADR-30 §7).
+    void this.sharing.refresh();
   }
 
   protected close(): void {
@@ -408,13 +412,27 @@ export class AgentTokenManager {
     this.focusRequest.set(['revoke-all']);
   }
 
+  /**
+   * ADR-30 §7: the stored selection; streams without access (left,
+   * removed, deleted) as „kein Zugriff“, and a stream joined again after
+   * the token was created – where the old selection has no effect – with
+   * the hint to create a new token.
+   */
   protected streamNames(token: AgentTokenSummary): string {
     if (token.streamIds === null) return 'Alle Streams (auch künftige)';
     const names = new Map(
       this.session.streams().map((stream) => [stream.streamId, stream.name]),
     );
     return token.streamIds
-      .map((id) => names.get(id) ?? 'gelöschter Stream')
+      .map((id) => {
+        const name = names.get(id);
+        if (name === undefined) return 'kein Zugriff';
+        const joinedAt = this.sharing.joinedAt(id);
+        return joinedAt !== undefined &&
+          Date.parse(joinedAt) > Date.parse(token.createdAt)
+          ? `${name} (nach Wiederbeitritt neuen Token anlegen)`
+          : name;
+      })
       .join(', ');
   }
 

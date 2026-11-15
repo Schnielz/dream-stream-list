@@ -80,6 +80,12 @@ li {
   color: var(--accent-strong);
   font-weight: 600;
 }
+.name-block {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
 .name {
   flex: 1 1 auto;
   min-width: 0;

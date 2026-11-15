@@ -506,10 +506,26 @@ export class StreamEditor {
     this.announcement.set('');
     this.announceTimer = setTimeout(() => this.announcement.set(text));
   }
-  protected readonly streamNotices = computed(() =>
-    this.state.outbox
+  /**
+   * Notices of the open stream, plus those of streams the account lost
+   * access to (ADR-30 §7): they can no longer be opened, so they show here.
+   */
+  private readonly visibleNotices = computed(() => {
+    const listed = new Set(this.state.streams().map((s) => s.streamId));
+    const selected = this.state.selected();
+    return this.state.outbox
       .notices()
-      .filter((notice) => notice.streamId === this.state.selected()),
+      .filter(
+        (notice) =>
+          notice.streamId === selected || !listed.has(notice.streamId),
+      );
+  });
+  protected readonly streamNotices = computed(() =>
+    this.visibleNotices().filter((notice) => !notice.unclear),
+  );
+  /** Sent before access ended: outcome unknown, never „add again“. */
+  protected readonly unclearNotices = computed(() =>
+    this.visibleNotices().filter((notice) => notice.unclear),
   );
   protected setQueuedChecked(
     event: Event,
@@ -626,6 +642,30 @@ export class StreamEditor {
   }
 
   constructor() {
+    // ADR-30 §5: no background refresh while rows are dragged.
+    let releaseDrag: (() => void) | null = null;
+    effect(() => {
+      const dragging = this.dragging().size > 0;
+      untracked(() => {
+        if (dragging && !releaseDrag)
+          releaseDrag = this.state.holdBackgroundRefresh();
+        else if (!dragging && releaseDrag) {
+          releaseDrag();
+          releaseDrag = null;
+        }
+      });
+    });
+    inject(DestroyRef).onDestroy(() => releaseDrag?.());
+    // Others' changes are announced politely, never as a status message.
+    let externalChanges = this.state.externalChanges();
+    effect(() => {
+      const count = this.state.externalChanges();
+      untracked(() => {
+        if (count === externalChanges) return;
+        externalChanges = count;
+        this.announce('Änderungen von anderen geladen.');
+      });
+    });
     // #199: selection and search are history layers; back closes them
     // first, and closing them here removes their history entry again.
     effect(() => {

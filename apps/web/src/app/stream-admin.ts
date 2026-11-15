@@ -81,7 +81,7 @@ export class StreamAdmin {
       const response = await this.api.createStream(name);
       if (this.identity() !== identity) return false;
       if (!isStreamCreateResponse(response)) throw new Error('Unidentified');
-      this.session.streams.update((list) => [...list, response.stream]);
+      this.session.updateStreams((list) => [...list, response.stream]);
       await this.session.select(response.stream.streamId);
       this.message.set('Stream angelegt.');
       return true;
@@ -115,7 +115,7 @@ export class StreamAdmin {
       const response = await this.api.renameStream(streamId, name);
       if (this.identity() !== identity) return false;
       if (!isStreamRenameResponse(response)) throw new Error('Unidentified');
-      this.session.streams.update((list) =>
+      this.session.updateStreams((list) =>
         list.map((s) => (s.streamId === streamId ? response.stream : s)),
       );
       this.message.set('Umbenannt.');
@@ -163,7 +163,7 @@ export class StreamAdmin {
       if (this.identity() !== identity) return false;
       if (!isStreamDeleteResponse(response) || response.streamId !== streamId)
         throw new Error('Unidentified');
-      this.session.streams.update((list) =>
+      this.session.updateStreams((list) =>
         list.filter((s) => s.streamId !== streamId),
       );
       await this.session.select(account.defaultStreamId);

@@ -71,6 +71,12 @@ class FakeCache {
     this.entries.delete(`${id}/${sid}`);
     return Promise.resolve();
   });
+  retainStreams = vi.fn((id: string, keep: readonly string[]) => {
+    for (const key of [...this.entries.keys()])
+      if (key.startsWith(`${id}/`) && !keep.includes(key.slice(id.length + 1)))
+        this.entries.delete(key);
+    return Promise.resolve();
+  });
   wipe = vi.fn(() => {
     this.ownerValue = null;
     this.streams.clear();

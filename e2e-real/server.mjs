@@ -92,8 +92,8 @@ const server = createHttpsServer(
       return;
     }
     const pathname = new URL(req.url ?? '/', origin).pathname;
-    // App-shell fallback for client URLs without a file extension (/share,
-    // #216), like nginx `try_files $uri $uri/ /index.html`.
+    // Like nginx `try_files $uri $uri/ /index.html`: app paths without a file
+    // extension (`/einladung`, ADR-30; `/share`, #216) get the app shell.
     const file = resolve(
       root,
       `.${pathname === '/' || !extname(pathname) ? '/index.html' : pathname}`,

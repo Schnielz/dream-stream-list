@@ -285,11 +285,16 @@ it('hides a deleted stream from other members and never deletes any standard str
   const shared = await f.create(a, 'Geteilt');
   const db = new Database(f.path);
   try {
-    // Data model allows co-owners even though no sharing API exists.
+    // Schema 6 allows exactly one owner per stream (ADR-30 §1): a second
+    // owner row is rejected, so A takes over B's standard stream as owner.
     const add = db.prepare(
       "INSERT INTO stream_members (stream_id, user_id, role, created_at) SELECT ?, id, ?, '2026-01-01' FROM users WHERE username_normalized = ?",
     );
     add.run(shared.streamId, 'editor', 'coownerb');
+    expect(() => add.run(b.defaultId, 'owner', 'coownera')).toThrow(/UNIQUE/u);
+    db.prepare(
+      "UPDATE stream_members SET role = 'editor' WHERE stream_id = ?",
+    ).run(b.defaultId);
     add.run(b.defaultId, 'owner', 'coownera');
   } finally {
     db.close();

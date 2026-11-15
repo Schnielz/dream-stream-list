@@ -59,6 +59,11 @@
     <button type="button" [disabled]="session.busy()" (click)="logout()">
       Abmelden
     </button>
+    } @if (!session.account() && invitation.token()) {
+    <p class="invitation-hint">
+      Einladungslink geöffnet. Bitte anmelden – danach kannst du die Einladung
+      ansehen und annehmen.
+    </p>
     } @if (!session.account()) {
     <p role="status">{{ session.message() }}</p>
     } @else {
@@ -144,7 +149,12 @@
             <path d="M15 5l-7 7 7 7" />
           </svg>
         </button>
-        <span class="stream-title">{{ currentStreamName() }}</span>
+        <span class="title-block"
+          ><span class="stream-title">{{ currentStreamName() }}</span>@if
+          (currentStream(); as stream) {<app-shared-marker
+            [stream]="stream"
+          />}</span
+        >
       </div>
       <div profile>
         <ng-container *ngTemplateOutlet="profileTemplate" />
@@ -159,7 +169,9 @@
   <app-stream-manager #streamManager />
   @defer (when agentTokensRequests() > 0) {
   <app-agent-token-manager [openRequest]="agentTokensRequests()" />
-  }
+  } @if (invitation.token()) { @defer (on immediate) {
+  <app-invitation-panel />
+  } }
   <dialog #roadmapDialog class="roadmap-dialog" aria-labelledby="roadmap-title">
     <button
       class="roadmap-close"

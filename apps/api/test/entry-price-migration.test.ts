@@ -93,7 +93,7 @@ describe('schema 5 migration (#202)', () => {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(5);
+      expect(storage.schemaVersion).toBe(6);
       storage.close();
     }
     const after = tables.map((table) =>
@@ -127,7 +127,7 @@ describe('schema 5 migration (#202)', () => {
       db.close();
     });
     expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
-      schema_version: 5,
+      schema_version: 6,
     });
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');

@@ -19,8 +19,33 @@ export class NetworkFailure extends Error {
   }
 }
 export class ApiFailure extends Error {
-  constructor(readonly status: number) {
+  /** The error code from the JSON body, read on demand (ADR-30 codes). */
+  private codePromise: Promise<string | null> | null = null;
+  constructor(
+    readonly status: number,
+    private readonly response?: Response,
+  ) {
     super(`HTTP ${status}`);
+  }
+  code(): Promise<string | null> {
+    this.codePromise ??= (async () => {
+      try {
+        const body: unknown = await this.response?.json();
+        const error =
+          body && typeof body === 'object' && 'error' in body
+            ? body.error
+            : null;
+        return error &&
+          typeof error === 'object' &&
+          'code' in error &&
+          typeof error.code === 'string'
+          ? error.code
+          : null;
+      } catch {
+        return null;
+      }
+    })();
+    return this.codePromise;
   }
 }
 
@@ -45,7 +70,9 @@ export class ReadApi {
       if (error instanceof DOMException) throw error;
       throw new NetworkFailure(error);
     }
-    if (!response.ok) throw new ApiFailure(response.status);
+    if (!response.ok) throw new ApiFailure(response.status, response);
+    // ADR-30: decline, revoke, remove and leave answer 204 without a body.
+    if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   }
   register(credentials: RegisterRequest): Promise<unknown> {
@@ -168,6 +195,50 @@ export class ReadApi {
     return this.request(`/v1/streams/${encodeURIComponent(id)}/entries`, {
       signal: AbortSignal.timeout(10000),
     });
+  }
+  /** ADR-30: sharing overview of the account (validated by the caller). */
+  sharing(): Promise<unknown> {
+    return this.request('/v1/sharing', { signal: AbortSignal.timeout(10000) });
+  }
+  /** The answer carries the plaintext link token exactly once; never stored. */
+  createInvitation(streamId: string): Promise<unknown> {
+    return this.csrfRequest(
+      'POST',
+      `/v1/streams/${encodeURIComponent(streamId)}/invitations`,
+      {},
+    );
+  }
+  revokeInvitation(streamId: string, invitationId: string): Promise<void> {
+    return this.csrfRequest(
+      'DELETE',
+      `/v1/streams/${encodeURIComponent(streamId)}/invitations/${encodeURIComponent(invitationId)}`,
+      {},
+    );
+  }
+  /** The link token only ever travels in the POST body, never in a URL. */
+  invitation(
+    action: 'preview' | 'accept' | 'decline',
+    token: string,
+  ): Promise<unknown> {
+    return this.csrfRequest('POST', `/v1/invitations/${action}`, { token });
+  }
+  removeMember(
+    streamId: string,
+    username: string,
+    revokeOpenInvitations: boolean,
+  ): Promise<void> {
+    return this.csrfRequest(
+      'DELETE',
+      `/v1/streams/${encodeURIComponent(streamId)}/members/${encodeURIComponent(username)}${revokeOpenInvitations ? '?revokeOpenInvitations=1' : ''}`,
+      {},
+    );
+  }
+  leaveStream(streamId: string): Promise<void> {
+    return this.csrfRequest(
+      'POST',
+      `/v1/streams/${encodeURIComponent(streamId)}/leave`,
+      {},
+    );
   }
   /** ADR-27: content search across all own streams (validated by the caller). */
   search(query: string): Promise<unknown> {
