@@ -94,13 +94,16 @@ for (const width of [320, 390, 1440]) {
     });
     const profile = page.locator('button.account');
     for (let tap = 0; tap < 5; tap++) await profile.click();
-    const roadmap = page.getByRole('dialog', { name: 'Entwicklungs-Roadmap' });
-    await expect(roadmap).toBeVisible();
-    await expect(
-      roadmap.getByRole('img', { name: 'Dream Stream List', exact: true }),
-    ).toHaveAttribute('src', logo);
+    const surprise = page.getByRole('dialog', {
+      name: 'Ein Blick in die Weihnachtswerkstatt',
+    });
+    await expect(surprise).toBeVisible();
+    await expect(surprise.getByRole('img')).toHaveAttribute(
+      'src',
+      '/illustrations/santa-workshop.svg',
+    );
     await page.screenshot({
-      path: testInfo.outputPath(`branding-roadmap-${width}.png`),
+      path: testInfo.outputPath(`branding-christmas-${width}.png`),
     });
     await page.keyboard.press('Escape');
     await expect(profile).toBeFocused();

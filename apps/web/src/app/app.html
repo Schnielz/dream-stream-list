@@ -172,16 +172,33 @@
   } @if (invitation.token()) { @defer (on immediate) {
   <app-invitation-panel />
   } }
-  <dialog #roadmapDialog class="roadmap-dialog" aria-labelledby="roadmap-title">
-    <button
-      class="roadmap-close"
-      type="button"
-      aria-label="Roadmap schließen"
-      (click)="closeRoadmap()"
-    >
-      ×
-    </button>
-    <app-roadmap />
+  <dialog
+    #santaDialog
+    class="santa-dialog"
+    aria-labelledby="santa-title"
+    (close)="santaClosed()"
+  >
+    <header class="santa-header">
+      <h2 id="santa-title">Ein Blick in die Weihnachtswerkstatt</h2>
+      <button
+        class="santa-close"
+        type="button"
+        aria-label="Weihnachtsillustration schließen"
+        (click)="closeSanta()"
+        autofocus
+      >
+        ×
+      </button>
+    </header>
+    @if (santaVisible()) {
+    <img
+      class="santa-art"
+      src="/illustrations/santa-workshop.svg"
+      width="960"
+      height="1080"
+      alt="Weihnachtsmann von hinten in seiner gemütlichen Werkstatt. Über seine Schulter sehen wir das Tablet mit Dream Stream List, der Wunschliste L. Muster und dem Eintrag RuhrTop Card."
+    />
+    }
   </dialog>
   } @if (diagnosticMode) {
   <p>Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.</p>

@@ -29,11 +29,11 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:agent-assets": "python3 scripts/validate-agent-assets.py",
-    "check:baseline": "python3 scripts/check-baseline.py && python3 scripts/test-agent-rules.py && npm run check:agent-assets && npm run check:roadmap",
+    "check:baseline": "python3 scripts/check-baseline.py && python3 scripts/test-agent-rules.py && npm run check:agent-assets && npm run check:feature-list",
     "check": "npm run check:baseline && python3 -m unittest discover -s scripts -p test_backup_snapshot.py && npm run check:upstream && npm run format:check && npm run lint && npm run typecheck && npm run build && npm run build:mcp && npm test",
-    "check:roadmap": "node scripts/generate-roadmap.mjs --check",
     "check:upstream": "sha256sum --check .agents/upstream/angular-skills/SHA256SUMS",
-    "test:e2e:real": "sh e2e-real/run.sh"
+    "test:e2e:real": "sh e2e-real/run.sh",
+    "check:feature-list": "python3 scripts/check-feature-list.py"
   },
   "devDependencies": {
     "@angular/build": "22.2.4",

@@ -25,6 +25,8 @@ Playwright: Für Touch-Gesten echte Touch-Events (z. B. Chromium-CDP `Input.disp
 
 Playwright: `press()` returns before Angular renders, and `focus()` on a still disabled element fails silently. Before keyboard steps, wait for the target state (`toBeEnabled()`) and assert `toBeFocused()`; no retries or longer timeouts as a fix. The `webServer` serves `apps/web/dist` without building, so run `npm run build:web` before targeted `npx playwright test`. Deep worktree paths or a full `/tmp` need a short `TMPDIR` on the main disk. If port 4174 is taken (another worktree's server), run `npm run test:e2e:real` with `DREAM_STREAM_E2E_PORT=<free port>` instead of stopping foreign processes. The mock UI suite hard-codes port 4173; when it is taken, use an untracked local config that spreads `playwright.config.ts` and only replaces `use.baseURL` and the `webServer` command/URL port (`npx playwright test -c <override>`), never commit it.
 
+Follow the [feature-list maintenance policy](../../../docs/FEATURE-LIST.md): report requirement intake, work start, integration and acceptance facts to the authorized orchestrator for MCP update and exact read-back. Distinguish integrated/phone acceptance pending from accepted, and paused full-version backlog from active development. Hourly reconciliation is a backup, never a replacement for transition updates. No external writes by leaf agents.
+
 ## Verification
 
 Risky behavior/regressions have observed RED/GREEN evidence; trivial wiring has fitting tests, documentation has structural evidence. Deliberately broken policy fixtures must fail. [Current workflow](../../../docs/WORKTREE-REVIEW-CONVENTIONS.md) governs final checks; reusable Learnings only when meaningful.

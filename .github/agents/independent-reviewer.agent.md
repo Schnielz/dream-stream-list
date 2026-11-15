@@ -27,6 +27,8 @@ Read `AGENTS.md`, `development-state.md`, the short task brief and affected `doc
 - Load: `dsl-tdd-tests` for test evidence.
 - Load: `dsl-release-safety` for operational gates.
 
+Follow [feature-list maintenance](../../docs/FEATURE-LIST.md) at intake, work start, integration and acceptance; hand off source-backed changes to the authorized MCP orchestrator for exact read-back. Do not confuse integration with phone acceptance or paused full-version backlog with active work.
+
 ## Hermes handoff
 
 This profile has no automatic Hermes discovery. Explicitly pass role file, brief/diff, required rules and selected skill/ADR paths, not complete specifications or work-items JSON. No trust/model/profile changes to enable handoff.

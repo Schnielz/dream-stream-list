@@ -24,7 +24,7 @@ import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
 import { ShareHandoff } from './share-handoff';
 import { ShareView } from './share-view';
-import { Roadmap } from './roadmap';
+
 import { watchOutsideTap } from './outside-tap';
 import { Snackbar } from './snackbar';
 import { StreamEditor } from './stream-editor';
@@ -55,7 +55,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
   imports: [
     ScrollingModule,
     MeasuredVariableVirtualScrollDirective,
-    Roadmap,
+
     StreamEditor,
     StreamManager,
     AgentTokenManager,
@@ -120,6 +120,7 @@ export class App {
       )
     )
       return;
+    this.resetProfileSurprise();
     void this.session.logout();
   }
   private readonly connectionLabel = computed(() => {
@@ -147,6 +148,11 @@ export class App {
     // ADR-30 §5: others' changes appear while the app is visible.
     inject(BackgroundSync);
     void this.session.restore();
+    // The surprise belongs to a session, never to another account/login.
+    effect(() => {
+      this.profileSession();
+      untracked(() => this.resetProfileSurprise());
+    });
     // #216: when the share view closes, focus must not fall to <body>.
     let shareShown = this.share.visible();
     effect(() => {
@@ -242,10 +248,28 @@ export class App {
   protected readonly profileOpen = signal(false);
   private profileTapCount = 0;
   private lastProfileTap = 0;
-  private readonly roadmapDialog =
-    viewChild<ElementRef<HTMLDialogElement>>('roadmapDialog');
+  private tapSession = '';
+  private readonly profileSession = computed(() => {
+    const account = this.session.account();
+    return account
+      ? JSON.stringify([account.accountId, account.authenticationGeneration])
+      : '';
+  });
+  protected readonly santaVisible = signal(false);
+  private readonly santaDialog =
+    viewChild<ElementRef<HTMLDialogElement>>('santaDialog');
+
+  private resetProfileSurprise(): void {
+    this.profileTapCount = 0;
+    this.lastProfileTap = 0;
+    this.tapSession = this.profileSession();
+    this.profileOpen.set(false);
+    this.closeSanta();
+  }
 
   protected profileTap(): void {
+    if (this.tapSession !== this.profileSession()) this.resetProfileSurprise();
+    if (!this.session.account()) return;
     const now = Date.now();
     this.profileTapCount =
       now - this.lastProfileTap <= 4_000 ? this.profileTapCount + 1 : 1;
@@ -253,7 +277,9 @@ export class App {
     if (this.profileTapCount === 5) {
       this.profileTapCount = 0;
       this.profileOpen.set(false);
-      this.roadmapDialog()?.nativeElement.showModal();
+      this.lastProfileTap = 0;
+      this.santaVisible.set(true);
+      this.santaDialog()?.nativeElement.showModal();
       return;
     }
     this.profileOpen.update((open) => !open);
@@ -306,8 +332,15 @@ export class App {
     this.focusAccountButton();
   }
 
-  protected closeRoadmap(): void {
-    this.roadmapDialog()?.nativeElement.close();
+  protected closeSanta(): void {
+    const dialog = this.santaDialog()?.nativeElement;
+    if (dialog?.open) dialog.close();
+    this.santaVisible.set(false);
+  }
+
+  protected santaClosed(): void {
+    this.santaVisible.set(false);
+    this.focusAccountButton();
   }
 
   protected username = '';

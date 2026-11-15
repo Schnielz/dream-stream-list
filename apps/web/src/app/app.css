@@ -114,38 +114,59 @@ main {
   margin-top: 4px;
   padding: 0 10px;
 }
-.roadmap-dialog {
-  width: min(1080px, calc(100vw - 28px));
+.santa-dialog {
+  width: min(680px, calc(100vw - 24px));
   max-width: none;
-  max-height: min(92dvh, 940px);
+  max-height: calc(100dvh - 24px);
   margin: auto;
   padding: 0;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  border: 1px solid #c8aa7b;
+  border-radius: 18px;
+  background: #183038;
+  color: #fff1d8;
   box-shadow: var(--shadow-overlay);
 }
-.roadmap-dialog::backdrop {
-  background: oklch(18% 0.03 var(--accent-hue) / 0.72);
+.santa-dialog::backdrop {
+  background: #101c2bca;
 }
-.roadmap-close {
+.santa-header {
   position: sticky;
-  top: 12px;
-  float: right;
-  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 18px;
+  background: #183038;
+  z-index: 1;
+}
+.santa-header h2 {
+  margin: 0;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.santa-close {
+  flex: none;
   width: 44px;
   height: 44px;
-  margin: 12px 12px -56px 0;
-  border: 1px solid var(--accent-line);
+  padding: 0;
+  border: 1px solid #c8aa7b;
   border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: #29464b;
+  color: #fff1d8;
   font-size: 27px;
-  line-height: 1;
   cursor: pointer;
 }
-.roadmap-close:hover {
-  background: var(--accent-soft-2);
+.santa-close:hover {
+  background: #3b5d60;
+}
+.santa-art {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 main > section[aria-label='Streams und Einträge'] {

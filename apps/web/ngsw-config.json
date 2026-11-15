@@ -18,6 +18,14 @@
       }
     },
     {
+      "name": "christmas-illustration",
+      "installMode": "prefetch",
+      "updateMode": "prefetch",
+      "resources": {
+        "files": ["/illustrations/santa-workshop.svg"]
+      }
+    },
+    {
       "name": "icons",
       "installMode": "prefetch",
       "updateMode": "prefetch",

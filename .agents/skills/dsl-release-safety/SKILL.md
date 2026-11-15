@@ -22,6 +22,8 @@ Use for private HTTPS, persistence, Backup, Restore, target runtime and release 
 
 No raw live SQLite copy without consistency, no zero-RPO promise or automatic rollback claim. Never log credentials, cookies or private data. Non-target CI is not ARM64 proof; source checks are not a deployment proof. V1 minimum operations are required, not optional polish.
 
+Follow the [feature-list maintenance policy](../../../docs/FEATURE-LIST.md): report requirement intake, work start, integration and acceptance facts to the authorized orchestrator for MCP update and exact read-back. Distinguish integrated/phone acceptance pending from accepted, and paused full-version backlog from active development. Hourly reconciliation is a backup, never a replacement for transition updates. No external writes by leaf agents.
+
 ## Verification
 
 Separate private HTTPS, persisted restart, Backup, Restore, account separation and real-device evidence. Missing evidence remains a gate. No wider rights or full-version acceptance claimed; reusable Learnings only when meaningful. [Current workflow](../../../docs/WORKTREE-REVIEW-CONVENTIONS.md).

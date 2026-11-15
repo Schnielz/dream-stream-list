@@ -32,6 +32,10 @@ Einschlägige Projekt-Skills unter `.agents/skills` und Rollen unter `.github/ag
 
 Terra ist Standard für abgegrenzte Implementierung; Sol bei hoher Komplexität oder zwei erfolglosen Terra-Versuchen. Tatsächliche Modellauflösung prüfen. Delegation erhält Taskbrief und relevante Quellen, nicht den gesamten Dokumentbestand.
 
+## Featurelistenpflege
+
+Die [Featurelisten-Regeln](docs/FEATURE-LIST.md) sind verbindlich: bestehender Stream von Nils, exakte drei Abschnitte; bei Anforderung, Arbeitsbeginn, Integration und Abnahme per autorisiertem Orchestrator/MCP pflegen und exakt zurücklesen. Integriert ist nicht angenommen; offene Telefonabnahme nennen, pausierten Vollversionsbacklog nicht als laufendes MVP führen. Stündlicher Hermes-Abgleich ist ein Sicherheitsnetz, kein Ersatz der Übergangspflege; ohne Zugriff das Zugriffsproblem melden, kein blindes Retry, keine Secrets/neuen Rechte. Leaf-Agenten liefern Fakten im Handoff, ändern weder externe Listen noch globale Jobs.
+
 ## Prüfung und Integration
 
 Während Umsetzung fokussierte Tests; finale Vollsuite `npm run check` einmal am fertigen Codeblock. Nach Codekorrekturen betroffene Tests und finalen Gate erneut ausführen. Strict types, Lint, Build und Format bleiben verbindlich. Doku-only: strukturelle Checks, Format/Links und `git diff --check`, kein Produktbuild.

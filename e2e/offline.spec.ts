@@ -128,6 +128,17 @@ test('installable shell starts offline and shows the cached streams as stale', a
   ).toContainText('Offline – Anmeldung nicht geprüft – Stand von');
   // Branding belongs to the prefetched app shell, not the private read cache.
   await expect(page.locator('h1 img')).toHaveJSProperty('naturalWidth', 940);
+  // First ever opening, after installation and an offline reload: no warm image cache.
+  await expect(page.locator('.santa-art')).toHaveCount(0);
+  for (let tap = 0; tap < 5; tap++)
+    await page.locator('button.account').click();
+  const santa = page.getByRole('dialog', {
+    name: 'Ein Blick in die Weihnachtswerkstatt',
+  });
+  await expect(santa).toBeVisible();
+  await expect(santa.getByRole('img')).toHaveJSProperty('naturalWidth', 960);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('button.account')).toBeFocused();
   const offlineBranding = await page.evaluate(async () => {
     const manifestResponse = await fetch('/manifest.webmanifest');
     const manifest = (await manifestResponse.json()) as {

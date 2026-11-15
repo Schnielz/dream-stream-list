@@ -36,4 +36,4 @@ Abnahme laut #136 am echten Telefon im Mobilfunknetz: DNS-Auflösung, gültiges 
 ## Referenzen
 
 - [ADR-10](ADR-10-private-https-origin.md), [ADR-17](ADR-17-online-first-v1.md), [Architekturentwurf C2](../ARCHITECTURE.md)
-- [Roadmap](../ROADMAP.md), [Plan](../IMPLEMENTATION-PLAN.md)
+- **Teilweise abgelöst (Produktübersicht, 15. November 2026):** Die frühere Roadmap-Referenz ist durch [Featurelistenpflege](../FEATURE-LIST.md) gemäß [#219](https://github.com/Schnielz/dream-stream-list/issues/219) ersetzt. VPN-/Offline-Entscheidungen bleiben bestehen. [Plan](../IMPLEMENTATION-PLAN.md).

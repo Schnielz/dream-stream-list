@@ -18,6 +18,8 @@ description: Backend- und SQLite-Änderungen invariantenfest umsetzen.
 5. Parametrisiertes SQL; keine Hash-/Netzwerkarbeit unter DB-Schreiblock, eine Writerinstanz. Sichere Cookies, Hashing, CSRF/Originprüfung und Rate-Limit bleiben. Keine privaten Daten/Secrets loggen.
 6. Inhalt/Existenz/Ordnung getrennt; kein pauschales Stream-Upsert oder Wiederbeleben durch Edit. Online-Undo darf fremde Änderungen nicht still überschreiben. Keine Offline-/Replayengine ohne separaten Auftrag.
 
+7. [Featurelistenpflege](../../../docs/FEATURE-LIST.md) beachten: Anforderung, Arbeitsbeginn, Integration und Abnahme mit Quellen an den autorisierten MCP-Orchestrator zur Pflege und zum exakten Read-back übergeben. Offene Telefonabnahme und pausierten Vollversionsbacklog klar unterscheiden; stündlicher Abgleich ersetzt keine Übergangspflege. Keine externen Writes durch Leaf-Agenten.
+
 ## Pitfalls
 
 Vorab-Autorisierung allein schützt nicht gegen konkurrierenden Sitzungs-/Rechtewechsel. Stale-Write-Schutz muss auch nach Restore gelten. Kein neues ORM, Runtime-/Paketupdate oder Hostzugriff als beiläufige Vereinfachung. Jede neue Migration auch in `scripts/backup_snapshot.py` (Versionsliste, Migrationsnamen) und dessen Test eintragen, sonst lehnt das nächtliche Backup das neue Schema ab. SQLite wertet `CHECK` mit Ergebnis `NULL` als erfüllt: Nullbare Spalten in Bedingungen ausdrücklich mit `IS NOT NULL` absichern. Best-effort-Schreibzugriffe neben Lesepfaden (z. B. „zuletzt benutzt“) mit `busy_timeout = 0` ausführen und Fehler verwerfen; better-sqlite3 wartet sonst bis zu 5 s auf die Schreibsperre.

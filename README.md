@@ -81,3 +81,5 @@ npm run start -w @dream-stream/web
 ## Mitarbeit
 
 Vor Änderungen [AGENTS.md](AGENTS.md), [development-state.md](development-state.md) und das betreffende GitHub-Issue samt Kommentaren lesen. Pro vertikalem Funktionsblock einen eigenen Branch/Worktree verwenden, Verträge zuerst ändern, risikobasiert testen und ein unabhängiges Review einholen (reine Statusdocs ausgenommen). Keine Secrets, privaten Roh-Notion-Exporte, `node_modules`, `dist`, `.env` oder temporären Screenshots einchecken.
+
+Die Produktübersicht ist die bestehende [Featureliste „Dream Stream List“](docs/FEATURE-LIST.md), nicht eine generierte Momentaufnahme. Pflege bei Anforderung, Arbeitsbeginn, Integration und Abnahme; stündlicher Hermes-Abgleich als Sicherheitsnetz. `npm run check:feature-list` prüft Pflegepflicht und verhindert die Rückkehr aktiver Altartefakte.

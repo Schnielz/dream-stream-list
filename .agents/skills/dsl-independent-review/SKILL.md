@@ -21,6 +21,8 @@ One independent reviewer per vertical block/PR, including rule/architecture chan
 
 Self-check is not independent review. Mock/CI/Emulation is not a real-device or private HTTPS/Backup/Restore proof. Do not turn a suggestion into new scope or apply all 42 historical ACs to V1. A reviewer prompt is not a sandbox.
 
+Follow the [feature-list maintenance policy](../../../docs/FEATURE-LIST.md): report requirement intake, work start, integration and acceptance facts to the authorized orchestrator for MCP update and exact read-back. Distinguish integrated/phone acceptance pending from accepted, and paused full-version backlog from active development. Hourly reconciliation is a backup, never a replacement for transition updates. No external writes by leaf agents.
+
 ## Verification
 
 One fresh-context verdict on the actual diff, independently run relevant checks, blockers separate from notes, no claimed unexecuted product evidence. [Current workflow](../../../docs/WORKTREE-REVIEW-CONVENTIONS.md).
