@@ -7,12 +7,12 @@ Die Produktübersicht ist der vorhandene Dream-Stream-Stream **„Dream Stream L
 Der autorisierte Orchestrator pflegt die Liste per bestehendem Dream-Stream-MCP bei **neuer Anforderung**, **Arbeitsbeginn**, **Integration** und **Abnahme**; Implementierer und Reviewer geben die nötigen Fakten im Handoff mit. Leaf-Agenten ändern keine externen Listen oder Hermes-Jobs. GitHub-Issue/Kommentare, tatsächlich integrierter Main-Commit/PR und Nils' explizite Abnahme sind die Nachweise, nicht ein altes Planungslabel. `development-state.md` dokumentiert technische Grenzen und offene Aufgaben bei Nils, ersetzt aber nicht die Featureliste.
 
 - **Fertige Features:** integriert und ausdrücklich angenommen. Quellen (Issue/PR, gegebenenfalls Abnahmedatum) erhalten.
-- **Laufende Entwicklung:** tatsächlich begonnene Arbeit; integrierte, noch nicht auf dem Telefon abgenommene Features ausdrücklich **„integriert – Telefonabnahme offen“** kennzeichnen, nicht als angenommen darstellen.
+- **Laufende Entwicklung:** tatsächlich begonnene Arbeit; integrierte Features mit offener Telefonabnahme kurz **„Abnahme offen“** kennzeichnen, nicht als angenommen darstellen. Die Einzelheiten stehen im verlinkten Issue („Telefonabnahme offen“).
 - **Geplante Features:** akzeptierte, noch nicht begonnene Anforderungen und späterer Vollversionsbacklog. Pausiertes ausdrücklich **„pausiert“** nennen. Historische DSL-Pakete sind kein laufendes MVP; V1-Teilumfang schließt kein Vollversions-Issue automatisch.
 
 Vor dem Schreiben den exakten Zielstream und alle vorhandenen Einträge lesen. Bestehende Eintrags-IDs, fremde Ergänzungen und Quellen erhalten; vorhandenes Feature anhand seiner Quellen zuordnen statt doppelt anlegen. Nur begründete Status-/Text-/Positionsänderungen und neue Anforderungen schreiben, keine stillen Löschungen und keine Änderungen an fremden Streams. Bei unklarer Zuordnung Nils fragen. Nach jedem Schreiben den **exakten Zielstream zurücklesen** und Inhalt/Reihenfolge kontrollieren. Keine private Listeninhalte als Repository-Fixture oder Log kopieren.
 
-Pro Feature ein kurzer Absatz mit höchstens zwei kurzen Sätzen plus passendem direktem GitHub-Link als Quelle: nur Nutzen und entscheidende Statusgrenze, technische Details, CI-Nachweise und Chronik gehören ins Issue.
+Pro Feature nur einen prägnanten Funktionstitel mit **bevorzugt 3–4, maximal 8 Wörtern ohne URL**, dazu genau einen passenden direkten GitHub-Link. Keine Beschreibungssätze oder Fortschrittsabsätze. Status möglichst durch den Abschnitt ausdrücken; nur entscheidende Kurzlabels wie „pausiert“ oder „Abnahme offen“ innerhalb der acht Wörter ergänzen. Technische Details, CI-Nachweise und Chronik gehören ins Issue. Nach dem Read-back URLs entfernen und Wortzahl per Whitespace-Trennung programmatisch prüfen; auch der stündliche Abgleich darf das Limit nicht überschreiten.
 
 ## Stündlicher Sicherheitsabgleich
 
