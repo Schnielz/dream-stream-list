@@ -136,7 +136,28 @@ test('installable shell starts offline and shows the cached streams as stale', a
     name: 'Ein Blick in die Weihnachtswerkstatt',
   });
   await expect(santa).toBeVisible();
-  await expect(santa.getByRole('img')).toHaveJSProperty('naturalWidth', 960);
+  await expect(santa.getByRole('img')).toHaveJSProperty('complete', true);
+  await expect(santa.getByRole('img')).toHaveJSProperty('naturalWidth', 941);
+  await expect(santa.getByRole('img')).toHaveJSProperty('naturalHeight', 1672);
+  const offlineImage = await page.evaluate(async () => {
+    const response = await fetch('/illustrations/santa-workshop.png');
+    const bytes = await response.arrayBuffer();
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return {
+      ok: response.ok,
+      type: response.headers.get('content-type'),
+      bytes: bytes.byteLength,
+      sha256: Array.from(new Uint8Array(hash), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join(''),
+    };
+  });
+  expect(offlineImage).toEqual({
+    ok: true,
+    type: 'image/png',
+    bytes: 2142821,
+    sha256: 'a3eb63d0de6f10f400cd0fc9730793b44e3124446178e10a0d76f4091c2c454d',
+  });
   await page.keyboard.press('Escape');
   await expect(page.locator('button.account')).toBeFocused();
   const offlineBranding = await page.evaluate(async () => {

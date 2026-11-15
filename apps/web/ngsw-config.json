@@ -22,7 +22,7 @@
       "installMode": "prefetch",
       "updateMode": "prefetch",
       "resources": {
-        "files": ["/illustrations/santa-workshop.svg"]
+        "files": ["/illustrations/santa-workshop.png"]
       }
     },
     {

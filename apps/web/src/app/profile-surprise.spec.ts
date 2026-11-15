@@ -49,7 +49,7 @@ describe('profile Christmas surprise', () => {
     expect(show).toHaveBeenCalledOnce();
     expect(host.querySelector('.account-panel')).toBeNull();
     expect(
-      host.querySelector('img[src="/illustrations/santa-workshop.svg"]'),
+      host.querySelector('img[src="/illustrations/santa-workshop.png"]'),
     ).not.toBeNull();
     host
       .querySelector<HTMLButtonElement>(

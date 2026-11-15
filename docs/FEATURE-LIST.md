@@ -12,6 +12,8 @@ Der autorisierte Orchestrator pflegt die Liste per bestehendem Dream-Stream-MCP 
 
 Vor dem Schreiben den exakten Zielstream und alle vorhandenen Einträge lesen. Bestehende Eintrags-IDs, fremde Ergänzungen und Quellen erhalten; vorhandenes Feature anhand seiner Quellen zuordnen statt doppelt anlegen. Nur begründete Status-/Text-/Positionsänderungen und neue Anforderungen schreiben, keine stillen Löschungen und keine Änderungen an fremden Streams. Bei unklarer Zuordnung Nils fragen. Nach jedem Schreiben den **exakten Zielstream zurücklesen** und Inhalt/Reihenfolge kontrollieren. Keine private Listeninhalte als Repository-Fixture oder Log kopieren.
 
+Pro Feature ein kurzer Absatz mit höchstens zwei kurzen Sätzen plus passendem direktem GitHub-Link als Quelle: nur Nutzen und entscheidende Statusgrenze, technische Details, CI-Nachweise und Chronik gehören ins Issue.
+
 ## Stündlicher Sicherheitsabgleich
 
 Der bisherige Hermes-Snapshot-Job wird **ersetzt, nicht dupliziert**: stündlich die obigen drei Abschnitte gegen GitHub/Main/Abnahmen abgleichen. Übergangspflege bleibt primär; der Job ist nur der Sicherheitsabgleich, kein Echtzeitdienst. Die Konfiguration und ihr Read-back gehören zum autorisierten Orchestrator außerhalb des Repositories. Kein neuer Token, keine erweiterten Rechte und keine Secrets im Repository. Fehlt Zugriff, Abgleich als **blockiert** melden; bei unklarem Schreibausgang zuerst gezielt zurücklesen, kein blindes Retry und keine falsche Erfolgsmeldung. Ein Job-Exit allein belegt keinen erfolgreichen Listenabgleich.

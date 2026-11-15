@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 async function openApp(page: import('@playwright/test').Page) {
@@ -76,28 +77,44 @@ for (const width of [320, 390, 1200]) {
     });
     await expect(close).toBeFocused();
     const image = dialog.getByRole('img');
-    await expect(image).toHaveJSProperty('naturalWidth', 960);
+    await expect(image).toHaveAttribute(
+      'src',
+      '/illustrations/santa-workshop.png',
+    );
+    await expect(image).toHaveJSProperty('complete', true);
+    await expect(image).toHaveJSProperty('naturalWidth', 941);
+    await expect(image).toHaveJSProperty('naturalHeight', 1672);
     await expect(image).toHaveAttribute(
       'alt',
-      /Weihnachtsmann von hinten.*L\. Muster.*RuhrTop Card/,
+      /Weihnachtsmann von hinten.*Wunschliste.*RuhrTop Card/,
     );
-    const svg = await (
-      await page.request.get('/illustrations/santa-workshop.svg')
-    ).text();
-    const labels = await page.evaluate((source) => {
-      const document = new DOMParser().parseFromString(source, 'image/svg+xml');
-      return [...document.querySelectorAll('text')].map(
-        (node) => node.textContent,
-      );
-    }, svg);
-    expect(labels).toEqual(
-      expect.arrayContaining([
-        'Dream Stream List',
-        'L. Muster',
-        'RuhrTop Card',
-      ]),
+    const response = await page.request.get(
+      '/illustrations/santa-workshop.png',
     );
-    expect(svg).not.toMatch(/<image\b|<script\b|https?:\/\/(?!www\.w3\.org)/);
+    expect(response.ok()).toBe(true);
+    expect(response.headers()['content-type']).toBe('image/png');
+    const bytes = await response.body();
+    expect(bytes.byteLength).toBe(2142821);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(
+      'a3eb63d0de6f10f400cd0fc9730793b44e3124446178e10a0d76f4091c2c454d',
+    );
+    expect(bytes.readUInt32BE(16)).toBe(941);
+    expect(bytes.readUInt32BE(20)).toBe(1672);
+    const imageBox = (await image.boundingBox())!;
+    expect(imageBox.width / imageBox.height).toBeCloseTo(941 / 1672, 3);
+    // The original portrait stays intact; a tall dialog scrolls to its bottom.
+    await dialog.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    const imageBottom = (await image.boundingBox())!;
+    const dialogBottom = (await dialog.boundingBox())!;
+    expect(imageBottom.y + imageBottom.height).toBeLessThanOrEqual(
+      dialogBottom.y + dialogBottom.height,
+    );
+    await expect(close).toBeInViewport();
+    await dialog.evaluate((element) => {
+      element.scrollTop = 0;
+    });
     const box = await dialog.evaluate((element) => {
       const { left, right, top, bottom } = element.getBoundingClientRect();
       return {

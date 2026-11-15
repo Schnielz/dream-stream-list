@@ -100,7 +100,7 @@ for (const width of [320, 390, 1440]) {
     await expect(surprise).toBeVisible();
     await expect(surprise.getByRole('img')).toHaveAttribute(
       'src',
-      '/illustrations/santa-workshop.svg',
+      '/illustrations/santa-workshop.png',
     );
     await page.screenshot({
       path: testInfo.outputPath(`branding-christmas-${width}.png`),
