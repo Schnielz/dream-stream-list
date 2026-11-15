@@ -6,11 +6,13 @@ import {
   mutateOnline,
   resolveOnline,
 } from './online.js';
+import { createScopedTokens, mutateScoped } from './scoped.js';
 import { collectSearchHits } from '../search.js';
 import type {
   AgentTokenSummary,
   OnlineMutationRequest,
   PriceCurrency,
+  ScopedOnlineMutationRequest,
   StreamSummary,
 } from '@dream-stream/contracts';
 import {
@@ -411,6 +413,8 @@ export class Storage {
   readonly schemaVersion: number;
   readonly journalMode: string;
   readonly foreignKeysEnabled: boolean;
+  /** ADR-30 Phase 2: epoch and MAC key random per writer start, never stored. */
+  private readonly scopedTokens = createScopedTokens();
 
   constructor(private readonly database: DatabaseConnection) {
     this.schemaVersion = readSchemaVersion(database);
@@ -439,6 +443,23 @@ export class Storage {
     input: OnlineMutationRequest,
   ) {
     return mutateOnline(this.database, sessionHash, now, streamId, input);
+  }
+
+  /** ADR-30 §4 Phase 2: precondition per entry or order (opt-in route). */
+  mutateScopedOnline(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    input: ScopedOnlineMutationRequest,
+  ) {
+    return mutateScoped(
+      this.database,
+      this.scopedTokens,
+      sessionHash,
+      now,
+      streamId,
+      input,
+    );
   }
 
   resolveOnline(
@@ -658,6 +679,62 @@ export class Storage {
       if (!session) return { kind: 'unauthenticated' as const };
       return this.readEntries(session.user_id, streamId, ALL_MEMBER_STREAMS);
     })();
+  }
+
+  /**
+   * ADR-30 §4 Phase 2: the classic page plus epoch, order token and one
+   * token per live entry, all from the same read transaction.
+   */
+  readScopedStreamEntriesForSession(
+    sessionTokenHash: string,
+    now: string,
+    streamId: string,
+  ) {
+    const read = this.database.transaction(() => {
+      const page = this.readStreamEntriesForSession(
+        sessionTokenHash,
+        now,
+        streamId,
+      );
+      if (page.kind !== 'ok') return page;
+      const stream = this.database
+        .prepare('SELECT order_revision FROM streams WHERE id = ?')
+        .get(streamId) as { order_revision: number };
+      const rows = this.database
+        .prepare(
+          'SELECT id, changed_revision FROM entries WHERE stream_id = ? AND is_deleted = 0',
+        )
+        .all(streamId) as { id: string; changed_revision: number }[];
+      const changed = new Map(
+        rows.map((row) => [row.id, row.changed_revision]),
+      );
+      const revisions = page.value.order.map((entryId) => {
+        const revision = changed.get(entryId);
+        if (revision === undefined) throw new Error('Invalid stream order');
+        return [entryId, revision] as const;
+      });
+      return {
+        kind: 'ok' as const,
+        page: page.value,
+        orderRevision: stream.order_revision,
+        revisions,
+      };
+    })();
+    if (read.kind !== 'ok') return read;
+    // Token MACs after the read transaction, from the revisions read in it.
+    const tokens = this.scopedTokens;
+    const entryPreconditions: Record<string, string> = {};
+    for (const [entryId, revision] of read.revisions)
+      entryPreconditions[entryId] = tokens.entry(streamId, entryId, revision);
+    return {
+      kind: 'ok' as const,
+      value: {
+        ...read.page,
+        epoch: tokens.epoch,
+        orderPrecondition: tokens.order(streamId, read.orderRevision),
+        entryPreconditions,
+      },
+    };
   }
 
   private readEntries(userId: string, streamId: string, scope: StreamScope) {

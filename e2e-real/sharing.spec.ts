@@ -56,6 +56,19 @@ const confirmed = (page: Page) =>
 const row = (page: Page, text: string) =>
   confirmed(page).getByRole('listitem').filter({ hasText: text });
 
+async function beginEdit(page: Page, text: string): Promise<Locator> {
+  await row(page, text)
+    .getByRole('button', { name: /^Menü für/u })
+    .click();
+  await page
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Bearbeiten', exact: true })
+    .click();
+  const editor = page.getByLabel('Text bearbeiten');
+  await expect(editor).toBeFocused();
+  return editor;
+}
+
 async function noHorizontalScroll(page: Page) {
   expect(
     await page.evaluate(
@@ -146,30 +159,65 @@ test('owner shares a stream by link; both work in parallel; member leaves, owner
   await createEntry(anna, 'Käse');
   await expect(row(ben, 'Käse')).toBeVisible(POLL);
 
-  // Parallel work: Ben edits „Brot“ while Anna changes „Milch“. Ben's save
-  // gets 409; his target is unchanged, so „Erneut speichern“ is offered.
-  await row(ben, 'Brot')
-    .getByRole('button', { name: /^Menü für/u })
-    .click();
-  await ben
-    .getByRole('group', { name: 'Eintragsaktionen' })
-    .getByRole('button', { name: 'Bearbeiten', exact: true })
-    .click();
-  const editor = ben.getByLabel('Text bearbeiten');
-  await expect(editor).toBeFocused();
+  // ADR-30 Phase 2 (#223): parallel edits of different entries both save
+  // without 409 – Ben edits „Brot“ while Anna checks „Milch“.
+  const editor = await beginEdit(ben, 'Brot');
   await editor.fill('Vollkornbrot');
-  await row(anna, 'Milch')
-    .locator('input[type="checkbox"][aria-label]')
-    .click();
+  const milk = row(anna, 'Milch').locator('input[type="checkbox"][aria-label]');
+  await milk.click();
+  await expect(milk).toBeChecked();
   await expect(anna.getByTestId('write-status')).toContainText('Gespeichert');
   await editor.press('Enter');
+  await expect(ben.getByTestId('write-status')).toContainText('Gespeichert');
+  await expect(
+    ben.getByRole('button', { name: 'Erneut speichern' }),
+  ).toHaveCount(0);
+  await expect(row(anna, 'Vollkornbrot')).toBeVisible(POLL);
+  await expect(
+    row(ben, 'Milch').locator('input[type="checkbox"][aria-label]'),
+  ).toBeChecked(POLL);
+
+  // The same entry is still a conflict: Anna checks and unchecks „Käse“
+  // while Ben edits it. Ben's save gets 409; the text he started from is
+  // unchanged, so „Erneut speichern“ is offered as a deliberate step.
+  const cheeseEditor = await beginEdit(ben, 'Käse');
+  await cheeseEditor.fill('Bergkäse');
+  const cheese = row(anna, 'Käse').locator(
+    'input[type="checkbox"][aria-label]',
+  );
+  await cheese.click();
+  await expect(cheese).toBeChecked();
+  await cheese.click();
+  await expect(cheese).not.toBeChecked();
+  await expect(anna.getByTestId('write-status')).toContainText('Gespeichert');
+  await cheeseEditor.press('Enter');
   const retry = ben.getByRole('button', { name: 'Erneut speichern' });
   await expect(retry).toBeVisible();
   await retry.click();
   await expect(ben.getByTestId('write-status')).toContainText('Gespeichert');
-  await expect(row(anna, 'Vollkornbrot')).toBeVisible(POLL);
+  await expect(row(anna, 'Bergkäse')).toBeVisible(POLL);
+
+  // Undo stays possible while the other member changes another entry.
+  await row(anna, 'Vollkornbrot')
+    .getByRole('button', { name: /^Menü für/u })
+    .click();
+  await anna
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Löschen', exact: true })
+    .click();
+  const undo = anna.getByRole('button', { name: /^Rückgängig/u });
+  await expect(undo).toBeVisible();
+  const bergkaese = row(ben, 'Bergkäse').locator(
+    'input[type="checkbox"][aria-label]',
+  );
+  await bergkaese.click();
+  await expect(bergkaese).toBeChecked();
+  await expect(ben.getByTestId('write-status')).toContainText('Gespeichert');
+  await undo.click();
+  await expect(row(anna, 'Vollkornbrot')).toBeVisible();
+  await expect(anna.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(
-    row(ben, 'Milch').locator('input[type="checkbox"][aria-label]'),
+    row(anna, 'Bergkäse').locator('input[type="checkbox"][aria-label]'),
   ).toBeChecked(POLL);
 
   // Roles: Ben can neither rename nor delete; Anna sees the member.

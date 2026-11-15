@@ -3,12 +3,13 @@ import type {
   AgentTokenCreateRequest,
   AuthResponse,
   LinkPreviewResponse,
+  ScopedStreamEntriesResponse,
   StreamEntriesResponse,
   StreamsListResponse,
-  OnlineMutationRequest,
   OnlineResult,
   RegisterRequest,
 } from '@dream-stream/contracts';
+import { isScopedRequest, type MutationRequest } from './scoped-writes';
 
 export type Stream = StreamsListResponse['streams'][number];
 export type EntryPage = StreamEntriesResponse;
@@ -107,14 +108,30 @@ export class ReadApi {
       body: '{}',
     });
   }
-  mutate(
+  /**
+   * ADR-30 §4 Phase 2: the opt-in routes are used until an older server
+   * answers 404; from then on the classic routes, for the page's lifetime.
+   */
+  private scopedRoutes = true;
+  /** Classic or scoped request, each over its own route. */
+  async mutate(
     streamId: string,
-    input: OnlineMutationRequest,
+    input: MutationRequest,
   ): Promise<OnlineResult> {
-    return this.mutationPost(
-      `/v1/streams/${encodeURIComponent(streamId)}/mutations`,
-      input,
-    );
+    const stream = encodeURIComponent(streamId);
+    if (!isScopedRequest(input))
+      return this.mutationPost(`/v1/streams/${stream}/mutations`, input);
+    try {
+      return await this.mutationPost<OnlineResult>(
+        `/v1/streams/${stream}/scoped-mutations`,
+        input,
+      );
+    } catch (error) {
+      // No such route: nothing was written; the caller reads again.
+      if (error instanceof ApiFailure && error.status === 404)
+        this.scopedRoutes = false;
+      throw error;
+    }
   }
   resolveMutation(
     streamId: string,
@@ -191,8 +208,20 @@ export class ReadApi {
   streams(): Promise<{ streams: Stream[] }> {
     return this.request('/v1/streams', { signal: AbortSignal.timeout(10000) });
   }
-  entries(id: string): Promise<EntryPage> {
-    return this.request(`/v1/streams/${encodeURIComponent(id)}/entries`, {
+  /** Validated by the caller (`readFreshPage`): classic or scoped page. */
+  async entries(id: string): Promise<EntryPage | ScopedStreamEntriesResponse> {
+    const stream = encodeURIComponent(id);
+    if (this.scopedRoutes)
+      try {
+        return await this.request<ScopedStreamEntriesResponse>(
+          `/v1/streams/${stream}/scoped-entries`,
+          { signal: AbortSignal.timeout(10000) },
+        );
+      } catch (error) {
+        if (!(error instanceof ApiFailure && error.status === 404)) throw error;
+        this.scopedRoutes = false;
+      }
+    return this.request(`/v1/streams/${stream}/entries`, {
       signal: AbortSignal.timeout(10000),
     });
   }

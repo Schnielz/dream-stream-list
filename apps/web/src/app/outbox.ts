@@ -8,13 +8,9 @@ import {
 import type {
   Entry,
   OnlineCommand,
-  OnlineMutationRequest,
   OnlineResult,
 } from '@dream-stream/contracts';
-import {
-  isOnlineResult,
-  isStreamEntriesResponse,
-} from '@dream-stream/contracts';
+import { isOnlineResult } from '@dream-stream/contracts';
 import {
   OUTBOX_FORMAT,
   OfflineCache,
@@ -22,6 +18,7 @@ import {
   type OutboxNotice,
 } from './offline-cache';
 import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
+import { buildMutation, readFreshPage } from './scoped-writes';
 
 /** Why the sender stopped before the queue was empty. */
 export type OutboxStop =
@@ -606,19 +603,21 @@ export class Outbox {
     }
     for (let attempt = 0; attempt < MAX_CONFLICT_RETRIES; attempt++) {
       // 2. Fresh read: token, text and checkbox come from the same answer.
-      let page: unknown;
+      let answer: unknown;
       try {
-        page = await this.api.entries(item.streamId);
+        answer = await this.api.entries(item.streamId);
       } catch (error) {
         return context.isCurrent()
           ? this.failure(context, item, error, gone)
           : 'stop';
       }
       if (!context.isCurrent()) return 'stop';
-      if (!isStreamEntriesResponse(page)) {
+      const fresh = readFreshPage(answer);
+      if (!fresh) {
         this.stopReason.set('unclear');
         return 'stop';
       }
+      const { page } = fresh;
       let command: OnlineCommand;
       if (item.kind === 'create') command = item.command;
       else {
@@ -655,11 +654,14 @@ export class Outbox {
       if (!(await this.swap(context, item, inflight))) return 'next';
       item = inflight;
       if (!context.isCurrent()) return 'stop';
-      const input: OnlineMutationRequest = {
+      // ADR-30 §4 Phase 2: a create needs only the epoch, a check the
+      // token of its entry from this same read (classic against old servers).
+      const input = buildMutation(
         operationId,
-        precondition: page.precondition,
         command,
-      };
+        page.precondition,
+        fresh.scoped,
+      );
       let result: OnlineResult | null;
       try {
         result = this.validResult(
@@ -668,8 +670,12 @@ export class Outbox {
         );
       } catch (error) {
         if (!context.isCurrent()) return 'stop';
-        if (error instanceof ApiFailure && error.status === 409) {
-          // Rejected atomically: nothing was written. Rebase and try again.
+        // 409 rejected atomically; 404: an older server without the scoped
+        // route (the next read falls back). Nothing was written: rebase.
+        if (
+          error instanceof ApiFailure &&
+          (error.status === 409 || error.status === 404)
+        ) {
           const pending = this.toPending(item);
           if (!(await this.swap(context, item, pending))) return 'next';
           item = pending;

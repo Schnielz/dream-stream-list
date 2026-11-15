@@ -4,6 +4,9 @@ import type {
   OnlineMutationRequest,
 } from '@dream-stream/contracts';
 import { expect, test, type Page, type Locator } from '@playwright/test';
+// The app writes over `scoped-mutations` (ADR-30 Phase 2) and only
+// falls back to `mutations` against an older server; both are writes.
+const MUTATIONS = /\/v1\/streams\/[^/]+\/(?:scoped-)?mutations$/u;
 async function enter(page: Page, username: string) {
   await page.goto('/');
   await page.getByLabel('Benutzername').fill(username);
@@ -52,7 +55,7 @@ test('lost commit ACK is resolved by the queue exactly once; undo stays explicit
   page,
 }) => {
   await enter(page, 'B2LostAck');
-  await page.route('**/mutations', async (route) => {
+  await page.route(MUTATIONS, async (route) => {
     await route.fetch();
     await route.abort('failed');
   });
@@ -77,7 +80,7 @@ test('lost commit ACK is resolved by the queue exactly once; undo stays explicit
   await row.locator('input[type="checkbox"][aria-label]').click();
   await expect(row.locator('input[type="checkbox"][aria-label]')).toBeChecked();
   await expect(row.getByText('wartet')).toHaveCount(0);
-  await page.unroute('**/mutations');
+  await page.unroute(MUTATIONS);
   await page.reload();
   const reloaded = page
     .getByRole('list', { name: 'Bestätigte Einträge' })
@@ -90,7 +93,7 @@ test('lost commit ACK is resolved by the queue exactly once; undo stays explicit
   // Undo is not queued: an unclear undo still needs explicit resolution.
   await deleteRow(reloaded);
   await expect(page.getByRole('button', { name: /^Rückgängig/ })).toBeVisible();
-  await page.route('**/mutations', async (route) => {
+  await page.route(MUTATIONS, async (route) => {
     await route.fetch();
     await route.abort('failed');
   });
@@ -98,7 +101,7 @@ test('lost commit ACK is resolved by the queue exactly once; undo stays explicit
   await expect(page.getByTestId('write-status')).toContainText(
     'Ausgang unklar',
   );
-  await page.unroute('**/mutations');
+  await page.unroute(MUTATIONS);
   await page.getByRole('button', { name: 'Ergebnis aufklären' }).click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(reloaded).toHaveCount(1);
@@ -125,7 +128,7 @@ test('offline entries and a loss before commit are sent exactly once after recon
   await expect(waiting).toHaveCount(0);
   // Lost before commit: queued with its id, resolve says "cancelled", the
   // retry fails too and waits; the manual retry then sends exactly once.
-  await page.route('**/mutations', (route) => route.abort('failed'));
+  await page.route(MUTATIONS, (route) => route.abort('failed'));
   await input.fill('Lost before commit');
   await composer.locator('.composer-add').click();
   await expect(
@@ -137,7 +140,7 @@ test('offline entries and a loss before commit are sent exactly once after recon
   await expect(
     page.getByRole('status').filter({ hasText: 'wartet' }),
   ).toBeVisible();
-  await page.unroute('**/mutations');
+  await page.unroute(MUTATIONS);
   await retry.click();
   await expect(
     confirmed.getByRole('listitem').filter({ hasText: 'Lost before commit' }),
@@ -299,7 +302,7 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
     expect(deleted.status).toBe(200);
     const writes: string[] = [];
     page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().endsWith('/mutations'))
+      if (request.method() === 'POST' && MUTATIONS.test(request.url()))
         writes.push(request.postData()!);
     });
     const readEntries = () =>

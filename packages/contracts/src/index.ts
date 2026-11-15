@@ -659,66 +659,76 @@ const syncPullResponseSchema = withMetadata(
   ]),
 );
 
+// Each command variant is named once so the scoped request (ADR-30 Phase 2)
+// can pair it with its precondition; the union below is unchanged.
+const createItemCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('create'),
+    type: Type.Literal('item'),
+    content: itemContentSchema,
+  },
+  { additionalProperties: false },
+);
+const createHeadingCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('create'),
+    type: Type.Literal('heading'),
+    content: headingContentSchema,
+  },
+  { additionalProperties: false },
+);
+const editItemCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('edit'),
+    entryId: identifierSchema,
+    type: Type.Literal('item'),
+    content: itemContentSchema,
+  },
+  { additionalProperties: false },
+);
+const editHeadingCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('edit'),
+    entryId: identifierSchema,
+    type: Type.Literal('heading'),
+    content: headingContentSchema,
+  },
+  { additionalProperties: false },
+);
+const deleteCommandSchema = Type.Object(
+  { kind: Type.Literal('delete'), entryId: identifierSchema },
+  { additionalProperties: false },
+);
+const reorderCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('reorder'),
+    order: Type.Array(identifierSchema, { uniqueItems: true }),
+  },
+  { additionalProperties: false },
+);
+const deleteManyCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('deleteMany'),
+    entryIds: Type.Array(identifierSchema, {
+      uniqueItems: true,
+      minItems: 1,
+    }),
+  },
+  { additionalProperties: false },
+);
+const undoCommandSchema = Type.Object(
+  { kind: Type.Literal('undo'), deleteOperationId: identifierSchema },
+  { additionalProperties: false },
+);
 export const onlineCommandSchema = Type.Union([
-  Type.Object(
-    {
-      kind: Type.Literal('create'),
-      type: Type.Literal('item'),
-      content: itemContentSchema,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      kind: Type.Literal('create'),
-      type: Type.Literal('heading'),
-      content: headingContentSchema,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      kind: Type.Literal('edit'),
-      entryId: identifierSchema,
-      type: Type.Literal('item'),
-      content: itemContentSchema,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      kind: Type.Literal('edit'),
-      entryId: identifierSchema,
-      type: Type.Literal('heading'),
-      content: headingContentSchema,
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { kind: Type.Literal('delete'), entryId: identifierSchema },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      kind: Type.Literal('reorder'),
-      order: Type.Array(identifierSchema, { uniqueItems: true }),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      kind: Type.Literal('deleteMany'),
-      entryIds: Type.Array(identifierSchema, {
-        uniqueItems: true,
-        minItems: 1,
-      }),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    { kind: Type.Literal('undo'), deleteOperationId: identifierSchema },
-    { additionalProperties: false },
-  ),
+  createItemCommandSchema,
+  createHeadingCommandSchema,
+  editItemCommandSchema,
+  editHeadingCommandSchema,
+  deleteCommandSchema,
+  reorderCommandSchema,
+  deleteManyCommandSchema,
+  undoCommandSchema,
 ]);
 export type OnlineCommand = Static<typeof onlineCommandSchema>;
 export const onlineMutationRequestSchema = Type.Object(
@@ -757,6 +767,153 @@ export function isStreamEntriesResponse(
   value: unknown,
 ): value is StreamEntriesResponse {
   return Value.Check(streamEntriesResponseSchema, value);
+}
+
+/**
+ * ADR-30 §4 Phase 2: opt-in routes with a narrower conflict scope. The
+ * classic schemas above stay byte-identical; these are separate. Tokens are
+ * opaque: the process epoch changes on every writer start, an entry token
+ * also covers the entry's last change, the order token the order revision.
+ */
+const scopedTokenSchema = identifierSchema;
+const entryPreconditionsSchema = Type.Record(
+  Type.String({ pattern: '^[A-Za-z0-9_-]+$' }),
+  scopedTokenSchema,
+  { additionalProperties: false },
+);
+export const scopedStreamEntriesResponseSchema = withMetadata(
+  'scoped-stream-entries-response',
+  Type.Object(
+    {
+      revision: decimalCounterSchema,
+      precondition: identifierSchema,
+      orderRevision: decimalCounterSchema,
+      order: Type.Array(identifierSchema, { uniqueItems: true }),
+      entries: Type.Array(entrySchema),
+      epoch: scopedTokenSchema,
+      orderPrecondition: scopedTokenSchema,
+      /** Exactly the IDs of `order`, each with its entry token. */
+      entryPreconditions: entryPreconditionsSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ScopedStreamEntriesResponse = Static<
+  typeof scopedStreamEntriesResponseSchema
+>;
+export const scopedEpochPreconditionSchema = Type.Object(
+  { scope: Type.Literal('epoch'), epoch: scopedTokenSchema },
+  { additionalProperties: false },
+);
+export const scopedEntriesPreconditionSchema = Type.Object(
+  {
+    scope: Type.Literal('entries'),
+    entries: Type.Record(
+      Type.String({ pattern: '^[A-Za-z0-9_-]+$' }),
+      scopedTokenSchema,
+      {
+        minProperties: 1,
+        maxProperties: CONTRACT_LIMITS.batch.maxItems,
+        additionalProperties: false,
+      },
+    ),
+  },
+  { additionalProperties: false },
+);
+export const scopedOrderPreconditionSchema = Type.Object(
+  { scope: Type.Literal('order'), order: scopedTokenSchema },
+  { additionalProperties: false },
+);
+/**
+ * The precondition must fit the command (otherwise 400): `create`/`undo`
+ * carry the epoch, `edit`/`delete`/`deleteMany` the tokens of exactly the
+ * affected entries (see `scopedPreconditionFitsCommand`), `reorder` the
+ * order token.
+ */
+export const scopedOnlineMutationRequestSchema = withMetadata(
+  'scoped-online-mutation-request',
+  Type.Union([
+    Type.Object(
+      {
+        operationId: identifierSchema,
+        precondition: scopedEpochPreconditionSchema,
+        command: Type.Union([
+          createItemCommandSchema,
+          createHeadingCommandSchema,
+          undoCommandSchema,
+        ]),
+      },
+      { additionalProperties: false },
+    ),
+    Type.Object(
+      {
+        operationId: identifierSchema,
+        precondition: scopedEntriesPreconditionSchema,
+        command: Type.Union([
+          editItemCommandSchema,
+          editHeadingCommandSchema,
+          deleteCommandSchema,
+          deleteManyCommandSchema,
+        ]),
+      },
+      { additionalProperties: false },
+    ),
+    Type.Object(
+      {
+        operationId: identifierSchema,
+        precondition: scopedOrderPreconditionSchema,
+        command: reorderCommandSchema,
+      },
+      { additionalProperties: false },
+    ),
+  ]),
+);
+export type ScopedOnlineMutationRequest = Static<
+  typeof scopedOnlineMutationRequestSchema
+>;
+/** IDs whose entry tokens an entries-scoped command must carry. */
+export function scopedAffectedEntryIds(
+  command: OnlineCommand,
+): readonly string[] | null {
+  if (command.kind === 'edit' || command.kind === 'delete')
+    return [command.entryId];
+  if (command.kind === 'deleteMany') return command.entryIds;
+  return null;
+}
+/**
+ * The schema pairs scope and command kind; this adds what JSON Schema
+ * cannot say: the token keys are exactly the affected entry IDs.
+ */
+export function scopedPreconditionFitsCommand(
+  request: ScopedOnlineMutationRequest,
+): boolean {
+  const { precondition, command } = request;
+  if (precondition.scope !== 'entries') return true;
+  const ids = scopedAffectedEntryIds(command);
+  const keys = Object.keys(precondition.entries);
+  return (
+    !!ids &&
+    keys.length === ids.length &&
+    ids.every((id) => Object.hasOwn(precondition.entries, id))
+  );
+}
+export function isScopedOnlineMutationRequest(
+  value: unknown,
+): value is ScopedOnlineMutationRequest {
+  return (
+    Value.Check(scopedOnlineMutationRequestSchema, value) &&
+    scopedPreconditionFitsCommand(value)
+  );
+}
+export function isScopedStreamEntriesResponse(
+  value: unknown,
+): value is ScopedStreamEntriesResponse {
+  if (!Value.Check(scopedStreamEntriesResponseSchema, value)) return false;
+  const keys = Object.keys(value.entryPreconditions);
+  return (
+    keys.length === value.order.length &&
+    value.order.every((id) => Object.hasOwn(value.entryPreconditions, id))
+  );
 }
 
 /**
@@ -1360,6 +1517,8 @@ export type RouteId =
   | 'streams.entries'
   | 'streams.mutate'
   | 'streams.resolve'
+  | 'streams.scopedEntries'
+  | 'streams.scopedMutate'
   | 'links.preview'
   | 'search.entries'
   | 'agentTokens.list'
@@ -1458,6 +1617,30 @@ export const routeContracts = [
     method: 'POST',
     path: '/v1/streams/:streamId/mutations/resolve',
     requestSchema: onlineResolveRequestSchema,
+    responseSchema: onlineResultSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'streams.scopedEntries',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/streams/:streamId/scoped-entries',
+    requestSchema: withMetadata(
+      'scoped-stream-entries-request',
+      Type.Object(
+        { streamId: identifierSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: scopedStreamEntriesResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'streams.scopedMutate',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:streamId/scoped-mutations',
+    requestSchema: scopedOnlineMutationRequestSchema,
     responseSchema: onlineResultSchema,
     errorResponseSchema: apiErrorSchema,
   },

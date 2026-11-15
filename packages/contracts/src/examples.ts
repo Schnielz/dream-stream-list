@@ -66,6 +66,62 @@ export const contractExamples = {
       undo: null,
     },
   },
+  'streams.scopedEntries': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: 'stream-1', precondition: 'version-1' },
+    validResponse: {
+      precondition: 'version-1',
+      revision: '2',
+      orderRevision: '1',
+      order: ['entry-1'],
+      entries: [
+        {
+          entryId: 'entry-1',
+          streamId: 'stream-1',
+          type: 'item',
+          createdAt: '2030-01-01T00:00:00.000Z',
+          content: { text: 'Milch', checked: false },
+        },
+      ],
+      epoch: 'epoch-1',
+      orderPrecondition: '1-Q2xhc3NpY09yZGVyVG9rZW',
+      entryPreconditions: { 'entry-1': '2-RW50cnlUb2tlbkV4YW1wbG' },
+    },
+  },
+  'streams.scopedMutate': {
+    validRequest: {
+      operationId: 'op-2',
+      precondition: {
+        scope: 'entries',
+        entries: { 'entry-1': '2-RW50cnlUb2tlbkV4YW1wbG' },
+      },
+      command: {
+        kind: 'edit',
+        entryId: 'entry-1',
+        type: 'item',
+        content: { text: 'Hafermilch', checked: true },
+      },
+    },
+    // A create carries only the epoch; an entry token does not fit it.
+    invalidRequest: {
+      operationId: 'op-2',
+      precondition: {
+        scope: 'entries',
+        entries: { 'entry-1': '2-RW50cnlUb2tlbkV4YW1wbG' },
+      },
+      command: {
+        kind: 'create',
+        type: 'item',
+        content: { text: 'Brot', checked: false },
+      },
+    },
+    validResponse: {
+      operationId: 'op-2',
+      outcome: 'applied',
+      precondition: 'version-3',
+      undo: null,
+    },
+  },
   health: {
     validRequest: {},
     invalidRequest: { unexpected: true },

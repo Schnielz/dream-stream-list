@@ -1,9 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type {
-  Entry,
-  OnlineMutationRequest,
-  OnlineResult,
-} from '@dream-stream/contracts';
+import type { Entry, OnlineResult } from '@dream-stream/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   OUTBOX_FORMAT,
@@ -13,6 +9,7 @@ import {
 } from './offline-cache';
 import { Outbox } from './outbox';
 import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
+import { isScopedRequest, type MutationRequest } from './scoped-writes';
 import { SessionState } from './session-state';
 
 const item = (
@@ -136,7 +133,11 @@ class FakeServer {
   token = 0;
   entries: Entry[] = [];
   receipts = new Map<string, OnlineResult['outcome']>();
-  posts: OnlineMutationRequest[] = [];
+  posts: MutationRequest[] = [];
+  /** ADR-30 Phase 2: answer `scoped-entries` and check scoped tokens. */
+  scoped = false;
+  entryToken = (entry: Entry) =>
+    `${entry.entryId}-${entry.type === 'item' ? Number(entry.content.checked) : 0}-${entry.content.text.length}`;
   failNextPost: Error | null = null;
   conflictsLeft = 0;
   entriesCalls = 0;
@@ -146,15 +147,27 @@ class FakeServer {
     entries: vi.fn(() => {
       this.entriesCalls++;
       if (this.entriesFail) return Promise.reject(this.entriesFail);
-      return Promise.resolve({
+      const page = {
         precondition: `t${this.token}`,
         revision: String(this.token),
         orderRevision: String(this.token),
         entries: this.entries,
         order: this.entries.map((e) => e.entryId),
-      });
+      };
+      return Promise.resolve(
+        this.scoped
+          ? {
+              ...page,
+              epoch: 'E',
+              orderPrecondition: `o${this.token}`,
+              entryPreconditions: Object.fromEntries(
+                this.entries.map((e) => [e.entryId, this.entryToken(e)]),
+              ),
+            }
+          : page,
+      );
     }),
-    mutate: vi.fn((_s: string, input: OnlineMutationRequest) => {
+    mutate: vi.fn((_s: string, input: MutationRequest) => {
       this.posts.push(input);
       if (this.failNextPost) {
         const error = this.failNextPost;
@@ -166,7 +179,19 @@ class FakeServer {
         this.token++;
         return Promise.reject(new ApiFailure(409));
       }
-      if (input.precondition !== `t${this.token}`)
+      if (isScopedRequest(input)) {
+        const { precondition } = input;
+        const stale =
+          precondition.scope === 'epoch'
+            ? precondition.epoch !== 'E'
+            : precondition.scope === 'entries'
+              ? Object.entries(precondition.entries).some(([id, token]) => {
+                  const entry = this.entries.find((e) => e.entryId === id);
+                  return !entry || this.entryToken(entry) !== token;
+                })
+              : precondition.order !== `o${this.token}`;
+        if (stale) return Promise.reject(new ApiFailure(409));
+      } else if (input.precondition !== `t${this.token}`)
         return Promise.reject(new ApiFailure(409));
       const command = input.command;
       if (command.kind === 'create')
@@ -668,6 +693,58 @@ describe('outbox sender (ADR-24 phase 2)', () => {
       reason: 'Keine Schreibrechte mehr (Ausgang unklar)',
     });
     expect(outbox.notices()[0]?.command).toBeUndefined();
+  });
+
+  it('sends a queued creation with only the epoch and a tick with its entry token from the same read (ADR-30 Phase 2)', async () => {
+    const server = new FakeServer();
+    server.scoped = true;
+    const bread = item('s', 'e2', 'Brot');
+    server.entries = [item('s', 'e1', 'Milch'), bread];
+    const { outbox } = await attached(undefined, server);
+    await outbox.enqueueCreate('s', create('Käse'));
+    await outbox.enqueueCheck('s', bread, undefined, true);
+    // Another member edits a different entry between read and send.
+    const read = server.api.entries.getMockImplementation()!;
+    server.api.entries.mockImplementation(async () => {
+      const page = await read();
+      server.token++;
+      server.entries = server.entries.map((e) =>
+        e.entryId === 'e1' ? item('s', 'e1', 'Hafermilch') : e,
+      );
+      return page;
+    });
+    expect(await outbox.flush()).toBe(true);
+    expect(server.posts.map((p) => p.precondition)).toEqual([
+      { scope: 'epoch', epoch: 'E' },
+      { scope: 'entries', entries: { e2: 'e2-0-4' } },
+    ]);
+    expect(server.entries.map((e) => e.content.text)).toEqual([
+      'Hafermilch',
+      'Brot',
+      'Käse',
+    ]);
+    expect(server.entries[1]).toMatchObject({ content: { checked: true } });
+    expect(outbox.count()).toBe(0);
+    expect(outbox.stopReason()).toBeNull();
+  });
+
+  it('rebases on a fresh read after a 404 of the scoped route (older server), never twice the same id', async () => {
+    const server = new FakeServer();
+    server.scoped = true;
+    const { outbox } = await attached(undefined, server);
+    await outbox.enqueueCreate('s', create('Milch'));
+    server.api.mutate.mockImplementationOnce((_s, input) => {
+      server.posts.push(input);
+      server.scoped = false;
+      return Promise.reject(new ApiFailure(404));
+    });
+    expect(await outbox.flush()).toBe(true);
+    expect(server.posts.map((p) => p.precondition)).toEqual([
+      { scope: 'epoch', epoch: 'E' },
+      't0',
+    ]);
+    expect(server.posts[0]!.operationId).not.toBe(server.posts[1]!.operationId);
+    expect(server.entries.map((e) => e.content.text)).toEqual(['Milch']);
   });
 
   it('never sends items of an unknown format', async () => {

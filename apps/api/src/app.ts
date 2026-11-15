@@ -7,6 +7,8 @@ import {
   healthResponseSchema,
   routeContracts,
   type OnlineMutationRequest,
+  type ScopedOnlineMutationRequest,
+  scopedPreconditionFitsCommand,
   type StreamCreateRequest,
   streamDeleteBodySchema,
   streamRenameBodySchema,
@@ -588,6 +590,84 @@ export function buildApp(options: BuildAppOptions) {
       const token = request.cookies[SESSION_COOKIE_NAME];
       if (!token) throw new OnlineAccessError(401);
       return options.storage.mutateOnline(
+        hashSessionToken(token),
+        sessionClock.now().toISOString(),
+        request.params.streamId,
+        request.body,
+      );
+    },
+  );
+
+  // ADR-30 §4 Phase 2: opt-in routes with a narrower conflict scope; the
+  // classic routes above stay unchanged for old PWAs and the MCP server.
+  const scopedEntriesRoute = getRoute('streams.scopedEntries');
+  app.get<{ Params: { streamId: string } }>(
+    scopedEntriesRoute.path,
+    {
+      schema: {
+        params: scopedEntriesRoute.requestSchema,
+        response: {
+          200: scopedEntriesRoute.responseSchema,
+          401: apiErrorSchema,
+          403: apiErrorSchema,
+        },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      const result =
+        token === undefined
+          ? { kind: 'unauthenticated' as const }
+          : options.storage.readScopedStreamEntriesForSession(
+              hashSessionToken(token),
+              sessionClock.now().toISOString(),
+              request.params.streamId,
+            );
+      if (result.kind === 'unauthenticated')
+        return reply.code(401).send({
+          error: {
+            code: 'UNAUTHENTICATED',
+            message: 'Authentication is required.',
+          },
+        });
+      if (result.kind === 'forbidden')
+        return reply.code(403).send({
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Stream access is not permitted.',
+          },
+        });
+      return reply.send(result.value);
+    },
+  );
+
+  const scopedMutationRoute = getRoute('streams.scopedMutate');
+  app.post<{
+    Params: { streamId: string };
+    Body: ScopedOnlineMutationRequest;
+  }>(
+    scopedMutationRoute.path,
+    {
+      schema: {
+        params: entriesRoute.requestSchema,
+        body: scopedMutationRoute.requestSchema,
+        response: { 200: scopedMutationRoute.responseSchema },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      // Like a schema error: the entry tokens must name exactly the
+      // affected IDs (JSON Schema cannot express it).
+      if (!scopedPreconditionFitsCommand(request.body))
+        throw new InvalidRequestError('Precondition does not fit the command.');
+      assertCsrfToken(
+        request.cookies[CSRF_COOKIE_NAME],
+        request.headers['x-dream-stream-csrf'],
+      );
+      const token = request.cookies[SESSION_COOKIE_NAME];
+      if (!token) throw new OnlineAccessError(401);
+      return options.storage.mutateScopedOnline(
         hashSessionToken(token),
         sessionClock.now().toISOString(),
         request.params.streamId,

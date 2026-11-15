@@ -39,6 +39,9 @@ async function create(page: Page, text: string) {
   await expect(input).toHaveValue('');
   await expect(input).toBeEnabled();
 }
+// The app writes over `scoped-mutations` (ADR-30 Phase 2) and only
+// falls back to `mutations` against an older server; both are writes.
+const MUTATIONS = /\/v1\/streams\/[^/]+\/(?:scoped-)?mutations$/u;
 const rows = (page: Page) => page.locator('li[data-entry-id]');
 
 test('composer capture records internal state and survives reload', async ({
@@ -122,7 +125,7 @@ test('create waits for its own save and composer reset', async ({ page }) => {
   const gate = new Promise<void>((resolve) => (release = resolve));
   let entered!: () => void;
   const requestSeen = new Promise<void>((resolve) => (entered = resolve));
-  await page.route('**/v1/streams/*/mutations', async (route) => {
+  await page.route(MUTATIONS, async (route) => {
     entered();
     await gate;
     await route.continue();
@@ -182,7 +185,7 @@ test('inline edit respects composition, Shift-Enter and focus, and reload preser
   const before = await viewport.evaluate((element) => element.scrollTop);
   expect(before).toBeGreaterThan(0);
   const response = page.waitForResponse((response) =>
-    response.url().endsWith('/entries'),
+    /\/(?:scoped-)?entries$/u.test(response.url()),
   );
   await page
     .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
@@ -274,8 +277,7 @@ test('pointer single and multi-drag retain stream order and pointer cancellation
   await page.getByRole('button', { name: 'Auswahl beenden' }).click();
   let writes = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/mutations'))
-      writes++;
+    if (request.method() === 'POST' && MUTATIONS.test(request.url())) writes++;
   });
   const handle = row(page, 'First').getByRole('button', {
     name: 'First verschieben',

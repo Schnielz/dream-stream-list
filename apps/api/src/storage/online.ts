@@ -42,11 +42,49 @@ export interface OnlineAccess {
   /** Rights that depend on stored data: after the precondition matched. */
   readonly checkCurrent?: (command: OnlineCommand) => void;
 }
-interface UndoSnapshot {
+export interface UndoSnapshot {
   // Existing B2 receipts remain readable without a schema migration.
   entryId?: string;
   entryIds?: string[];
   order: string[];
+  /** ADR-30 Phase 2: set only by a delete over the scoped route. */
+  epoch?: string;
+  orderRevisionAfter?: number;
+}
+/**
+ * How one route checks a request against the stored state (ADR-18 classic
+ * stream token, ADR-30 Phase 2 scoped tokens). Everything else of a write –
+ * access, receipts, domain rules and undo window – is shared.
+ */
+export interface MutationGuard {
+  /** Request digest, computed before the write lock. */
+  readonly digest: string;
+  /** After the receipt lookup; throws `OnlineConflict` when stale. */
+  readonly checkPrecondition: (access: OnlineAccess) => void;
+  /** Whether the stored delete may still be undone (window checked apart). */
+  readonly undoAllowed: (
+    deletion: OnlineResult,
+    snapshot: UndoSnapshot,
+    access: OnlineAccess,
+  ) => boolean;
+  /** Fields stored with a delete's undo snapshot. */
+  readonly undoSnapshotExtra: () => Pick<
+    UndoSnapshot,
+    'epoch' | 'orderRevisionAfter'
+  >;
+}
+/** ADR-18: the opaque stream token, rotated by every write. */
+function classicGuard(input: OnlineMutationRequest): MutationGuard {
+  return {
+    digest: requestDigest(input),
+    checkPrecondition: (access) => {
+      if (access.precondition !== input.precondition)
+        throw new OnlineConflict('Stale precondition');
+    },
+    undoAllowed: (deletion, _snapshot, access) =>
+      deletion.precondition === access.precondition,
+    undoSnapshotExtra: () => ({}),
+  };
 }
 
 /**
@@ -85,10 +123,28 @@ export function applyOnlineMutation(
   input: OnlineMutationRequest,
   authorize: () => OnlineAccess,
 ): OnlineResult {
+  return applyGuardedMutation(
+    db,
+    now,
+    streamId,
+    input,
+    classicGuard(input),
+    authorize,
+  );
+}
+/** The shared write path behind every route; `guard` decides staleness. */
+export function applyGuardedMutation(
+  db: DatabaseConnection,
+  now: string,
+  streamId: string,
+  input: { readonly operationId: string; readonly command: OnlineCommand },
+  guard: MutationGuard,
+  authorize: () => OnlineAccess,
+): OnlineResult {
   return db
     .transaction(() => {
       const access = authorize();
-      const { userId, precondition, order, actor } = access;
+      const { userId, order, actor } = access;
       access.checkCommand?.(input.command);
       const existing = readResult(
         db,
@@ -100,13 +156,12 @@ export function applyOnlineMutation(
       if (existing) {
         if (
           existing.request_digest !== null &&
-          existing.request_digest !== requestDigest(input)
+          existing.request_digest !== guard.digest
         )
           throw new OnlineConflict('Operation ID reused');
         return JSON.parse(existing.result_json) as OnlineResult;
       }
-      if (precondition !== input.precondition)
-        throw new OnlineConflict('Stale precondition');
+      guard.checkPrecondition(access);
       access.checkCurrent?.(input.command);
       const command = input.command;
       const next = randomUUID();
@@ -167,7 +222,11 @@ export function applyOnlineMutation(
           ids.some((id) => !order.includes(id))
         )
           throw new OnlineConflict('Entry unavailable');
-        snapshot = { entryIds: ids, order: [...order] };
+        snapshot = {
+          entryIds: ids,
+          order: [...order],
+          ...guard.undoSnapshotExtra(),
+        };
         const remove = db.prepare(
           `UPDATE entries SET is_deleted = 1, deleted_at = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND is_deleted = 0`,
         );
@@ -198,11 +257,12 @@ export function applyOnlineMutation(
         if (
           !stored?.undo_json ||
           !deletion?.undo ||
-          deletion.precondition !== precondition ||
           Date.parse(deletion.undo.expiresAt) <= Date.parse(now)
         )
           throw new OnlineConflict('Undo unavailable');
         const deleted = JSON.parse(stored.undo_json) as UndoSnapshot;
+        if (!guard.undoAllowed(deletion, deleted, access))
+          throw new OnlineConflict('Undo unavailable');
         const ids =
           deleted.entryIds ?? (deleted.entryId ? [deleted.entryId] : []);
         if (!ids.length) throw new OnlineConflict('Undo unavailable');
@@ -237,7 +297,7 @@ export function applyOnlineMutation(
         actor.key,
         actor.tokenId,
         input.operationId,
-        requestDigest(input),
+        guard.digest,
         JSON.stringify(result),
         snapshot ? JSON.stringify(snapshot) : null,
         command.kind,
@@ -309,7 +369,7 @@ function readResult(
     )
     .get(userId, streamId, actor.key, operationId) as StoredResult | undefined;
 }
-function authorizeSession(
+export function authorizeSession(
   db: DatabaseConnection,
   sessionHash: string,
   now: string,

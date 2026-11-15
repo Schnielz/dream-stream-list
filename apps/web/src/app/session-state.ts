@@ -10,7 +10,6 @@ import type {
   Entry,
   RegisterRequest,
   OnlineCommand,
-  OnlineMutationRequest,
   OnlineResult,
 } from '@dream-stream/contracts';
 import {
@@ -19,7 +18,6 @@ import {
   formatPriceInputAmount,
   isAuthResponse,
   isOnlineResult,
-  isStreamEntriesResponse,
   parseMoneyInput,
   type MoneyParseError,
   type Price,
@@ -29,6 +27,14 @@ import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
 import { OfflineCache } from './offline-cache';
 import { LinkPreviews } from './link-previews';
 import { Outbox } from './outbox';
+import {
+  buildMutation,
+  isScopedRequest,
+  readFreshPage,
+  type FreshPage,
+  type MutationRequest,
+  type ScopedTokens,
+} from './scoped-writes';
 
 /** Transport-level failure: no reachable server answer (offline, VPN off, timeout, 5xx). */
 export function isUnreachable(error: unknown): boolean {
@@ -302,10 +308,17 @@ export class SessionState {
     this.needsReview.set(false);
   }
   readonly saving = signal(false);
-  readonly uncertain = signal<OnlineMutationRequest | null>(null);
+  readonly uncertain = signal<MutationRequest | null>(null);
   readonly needsReview = signal(false);
   readonly writeMessage = signal('');
   private precondition: string | null = null;
+  /**
+   * ADR-30 §4 Phase 2: tokens of the same read as `precondition`; null
+   * against an older server (classic routes only).
+   */
+  private scopedTokens: ScopedTokens | null = null;
+  /** The shown Undo belongs to a delete sent over the classic route. */
+  private undoClassic = false;
   private createChecked = false;
   beginCreate(type: 'item' | 'heading'): void {
     if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
@@ -637,11 +650,15 @@ export class SessionState {
     }
     const generation = this.generation;
     const stream = this.selected();
-    const input: OnlineMutationRequest = {
-      operationId: crypto.randomUUID(),
-      precondition: this.precondition,
+    // ADR-30 §4 Phase 2: precondition per entry/order where possible; an
+    // undo always takes the route of its delete.
+    const input = buildMutation(
+      crypto.randomUUID(),
       command,
-    };
+      this.precondition,
+      this.scopedTokens,
+      command.kind === 'undo' && this.undoClassic,
+    );
     // A background refresh started before this write must not land after it.
     this.writeSeq++;
     this.retryAvailable.set(false);
@@ -656,7 +673,9 @@ export class SessionState {
       if (!this.current(generation)) return;
       if (
         error instanceof ApiFailure &&
-        [400, 401, 403, 409, 413].includes(error.status)
+        // 404: the scoped route is unknown to an older server; nothing was
+        // written and the reload below falls back to the classic routes.
+        [400, 401, 403, 404, 409, 413].includes(error.status)
       ) {
         this.settleLocalOrder(false);
         if (error.status === 401) {
@@ -700,7 +719,7 @@ export class SessionState {
   }
   private async acceptResult(
     result: unknown,
-    input: OnlineMutationRequest,
+    input: MutationRequest,
     stream: string,
     generation: number,
   ): Promise<void> {
@@ -713,6 +732,7 @@ export class SessionState {
       this.actionPreview.set([]);
       this.needsReview.set(false);
       this.showUndo(result.undo);
+      this.undoClassic = !isScopedRequest(input);
     } else this.needsReview.set(true);
     const applied = result.outcome === 'applied';
     const localOrder = this.settleLocalOrder(applied);
@@ -736,7 +756,7 @@ export class SessionState {
    */
   private async queueUnclear(
     command: OnlineCommand,
-    input: OnlineMutationRequest,
+    input: MutationRequest,
     stream: string,
     generation: number,
   ): Promise<boolean> {
@@ -851,6 +871,7 @@ export class SessionState {
     this.needsReview.set(false);
     this.writeMessage.set('');
     this.precondition = null;
+    this.scopedTokens = null;
     this.ready.set(false);
     this.resetUndo();
     this.selection++;
@@ -1336,7 +1357,16 @@ export class SessionState {
   }
   /** Validates an entry page and returns its entries in server order. */
   private validEntries(page: unknown, id: string): Entry[] {
-    if (!isStreamEntriesResponse(page)) throw new Error('Invalid entry page');
+    return this.validPage(page, id).entries;
+  }
+  /** Classic or scoped page (ADR-30 Phase 2), checked strictly either way. */
+  private validPage(
+    value: unknown,
+    id: string,
+  ): FreshPage & { readonly entries: Entry[] } {
+    const fresh = readFreshPage(value);
+    if (!fresh) throw new Error('Invalid entry page');
+    const { page } = fresh;
     const byId = new Map(page.entries.map((entry) => [entry.entryId, entry]));
     if (
       page.order.length !== page.entries.length ||
@@ -1345,7 +1375,10 @@ export class SessionState {
       page.entries.some((entry) => entry.streamId !== id)
     )
       throw new Error('Invalid entry page');
-    return page.order.map((entryId) => byId.get(entryId)!);
+    return {
+      ...fresh,
+      entries: page.order.map((entryId) => byId.get(entryId)!),
+    };
   }
   /** Shows the cached copy of a stream after a failed read; false if none. */
   private async showCachedEntries(
@@ -1370,6 +1403,7 @@ export class SessionState {
     // Require explicit review before any preserved draft uses the fresh token.
     if (this.draft() || this.actionDraft()) this.needsReview.set(true);
     this.precondition = null;
+    this.scopedTokens = null;
     this.loadedRevision = null;
     this.refreshDeferred = false;
     this.ready.set(false);
@@ -1384,11 +1418,12 @@ export class SessionState {
       // Unconfirmed offline view or no network at all: read the cache only.
       if (this.offlineUnconfirmed() || navigator.onLine === false)
         throw new NetworkFailure('offline');
-      const page = await this.api.entries(id);
+      const answer = await this.api.entries(id);
       if (!this.current(generation) || selection !== this.selection) return;
-      const entries = this.validEntries(page, id);
+      const { page, scoped, entries } = this.validPage(answer, id);
       this.entries.set(entries);
       this.precondition = page.precondition;
+      this.scopedTokens = scoped;
       this.loadedRevision = {
         streamId: id,
         revision: page.revision,
@@ -1509,7 +1544,7 @@ export class SessionState {
     const selection = this.selection;
     const writes = this.writeSeq;
     const refresh = ++this.refreshSeq;
-    const page = await this.api.entries(id);
+    const answer = await this.api.entries(id);
     const stillCurrent = () =>
       this.current(generation) &&
       selection === this.selection &&
@@ -1517,7 +1552,7 @@ export class SessionState {
       refresh === this.refreshSeq &&
       this.selected() === id;
     if (!stillCurrent()) return;
-    const entries = this.validEntries(page, id);
+    const { page, scoped, entries } = this.validPage(answer, id);
     if (this.refreshBlocked()) {
       // Opened meanwhile: keep the newest state for later, never apply now.
       this.refreshDeferred = true;
@@ -1528,8 +1563,10 @@ export class SessionState {
       before?.streamId !== id ||
       before.revision !== page.revision ||
       before.orderRevision !== page.orderRevision;
+    // Entries, stream token and scoped tokens change in one step.
     this.entries.set(entries);
     this.precondition = page.precondition;
+    this.scopedTokens = scoped;
     this.loadedRevision = {
       streamId: id,
       revision: page.revision,

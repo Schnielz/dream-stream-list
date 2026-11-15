@@ -1,10 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type {
-  OnlineMutationRequest,
-  StreamEntriesResponse,
-} from '@dream-stream/contracts';
+import type { StreamEntriesResponse } from '@dream-stream/contracts';
 import { ApiFailure, ReadApi } from './read-api';
+import type { MutationRequest } from './scoped-writes';
 import { SessionState } from './session-state';
 const page: StreamEntriesResponse = {
   precondition: 'p1',
@@ -135,7 +133,7 @@ it('blocks a stale draft after manual reload until explicit review of text and c
     ],
   };
   const entries = vi.fn().mockResolvedValue(original);
-  const mutate = vi.fn((_stream: string, input: OnlineMutationRequest) =>
+  const mutate = vi.fn((_stream: string, input: MutationRequest) =>
     Promise.resolve({
       operationId: input.operationId,
       outcome: 'applied' as const,
@@ -224,7 +222,7 @@ it('preserves a rejected order intent across reloads and only resends after expl
   await state.saveAction();
   expect(mutate).toHaveBeenCalledOnce();
   state.reviewDraft();
-  mutate.mockImplementation((_s: string, input: OnlineMutationRequest) =>
+  mutate.mockImplementation((_s: string, input: MutationRequest) =>
     Promise.resolve({
       operationId: input.operationId,
       outcome: 'applied',
