@@ -278,10 +278,9 @@ for (const width of [320, 390, 1200]) {
       longBubble.x + longBubble.width,
       0,
     );
-    expect(checkBox.y + checkBox.height).toBeCloseTo(
-      longBubble.y + longBubble.height,
-      0,
-    );
+    // #237: the check sits top right (was bottom right in #195).
+    expect(checkBox.y).toBeCloseTo(longBubble.y, 0);
+    expect(longBubble.height).toBeGreaterThan(checkBox.height + 20);
     // Right edge of the visible glyphs (hanging spaces of pre-wrap excluded).
     const textRight = await text.evaluate((element) => {
       const rights: number[] = [];
@@ -374,7 +373,13 @@ for (const width of [320, 390, 1200]) {
     expect(previewBox.y + previewBox.height).toBeLessThanOrEqual(
       (await box(recipeRow.locator('.entry-text'))).y + 1,
     );
-    expect(previewBox.width).toBeGreaterThan(recipeBubble.width - 30);
+    // #237: the card ends at the check column (top right), not 8 px from
+    // the edge: nearly full width, never under the check.
+    expect(previewBox.width).toBeGreaterThan(recipeBubble.width - 60);
+    const recipeCheck = await box(recipeRow.locator('.check-target'));
+    expect(previewBox.x + previewBox.width).toBeLessThanOrEqual(
+      recipeCheck.x + 0.5,
+    );
     // AC 11: nothing overflows sideways.
     await expectNoHorizontalOverflow(page);
     await shot(page, `list-${width}`);
@@ -849,6 +854,8 @@ test.describe('accent colour (#195)', () => {
       for (const [token, tone] of [
         ['--bubble-own', BUBBLE_TONES.bubbleOwn],
         ['--bubble-done', BUBBLE_TONES.bubbleDone],
+        ['--bubble-foreign', BUBBLE_TONES.bubbleForeign],
+        ['--bubble-foreign-done', BUBBLE_TONES.bubbleForeignDone],
         ['--check-ring', BUBBLE_TONES.checkRing],
         ['--muted', BUBBLE_TONES.muted],
       ] as const) {

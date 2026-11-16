@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   NO_FOREIGN_CREATORS,
   foreignCreatorsOf,
+  ownCreatorNameOf,
   readCachedForeignCreators,
+  readCachedOwnName,
   serializeForeignCreators,
 } from './entry-creators';
 import { OfflineCache, type CachedEntries } from './offline-cache';
@@ -281,6 +283,7 @@ class Cache {
       _stream: string,
       entries: readonly Entry[],
       foreign: ReadonlyMap<string, string> = NO_FOREIGN_CREATORS,
+      ownName: string | null = null,
     ) => {
       this.saved = {
         entries,
@@ -289,6 +292,7 @@ class Cache {
           foreign,
           entries.map((entry) => entry.entryId),
         ),
+        ...(ownName === null ? {} : { ownName }),
       };
       return Promise.resolve();
     },
@@ -402,5 +406,208 @@ describe('SessionState creators (#232)', () => {
     expect(session.foreignCreators().size).toBe(1);
     await session.select('home');
     expect(session.foreignCreators().size).toBe(0);
+  });
+});
+
+describe('own creator name (#237)', () => {
+  it('reads the own name from a self creator; none without one', () => {
+    expect(ownCreatorNameOf({ e1: ben, e2: own })).toBe('nils');
+    expect(ownCreatorNameOf({ e1: ben })).toBeNull();
+    const page = attributed([item('e1', 'Milch')], { e1: own });
+    expect(readFreshPage(page)).toMatchObject({
+      attributed: true,
+      ownName: 'nils',
+    });
+    expect(readFreshPage(plain(page))).toMatchObject({
+      attributed: false,
+      ownName: null,
+    });
+  });
+
+  it('ignores missing or malformed cached own names', () => {
+    expect(readCachedOwnName('nils')).toBe('nils');
+    for (const value of [undefined, null, '', 42, 'x'.repeat(33), {}])
+      expect(readCachedOwnName(value)).toBeNull();
+  });
+
+  it('keeps the own name with the creators, in the cache and offline', async () => {
+    const { session, cache } = await setup();
+    expect(session.ownCreatorName()).toBe('nils');
+    expect(cache.saved?.ownName).toBe('nils');
+    online = false;
+    await session.select('home');
+    await session.select('shared');
+    expect(session.offlineSince()).toBe('2030-01-01T09:30:00Z');
+    expect(session.ownCreatorName()).toBe('nils');
+  });
+
+  it('falls back to the account name when the page has no own entry', async () => {
+    const { session } = await setup((server) => {
+      server.entries = [item('e2', 'Brot')];
+    });
+    expect(session.ownCreatorName()).toBeNull();
+    session.account.set({ ...account, username: 'nils' });
+    await session.select('home');
+    await session.select('shared');
+    expect(session.ownCreatorName()).toBe('nils');
+  });
+
+  it('names nobody without creators: older server or an older cache copy', async () => {
+    const { session, cache } = await setup((server) => {
+      server.old = true;
+    });
+    expect(session.ownCreatorName()).toBeNull();
+    expect(cache.saved).not.toHaveProperty('ownName');
+    // A copy saved before #237 (creators, but no own name).
+    cache.saved = {
+      entries: [item('e1', 'Milch')].map((entry) => ({
+        ...entry,
+        streamId: 'shared',
+      })),
+      savedAt: '2030-01-01T09:30:00Z',
+      creators: {},
+    };
+    online = false;
+    await session.select('home');
+    await session.select('shared');
+    expect(session.offlineSince()).toBe('2030-01-01T09:30:00Z');
+    expect(session.ownCreatorName()).toBeNull();
+  });
+});
+
+describe('own creator name across accounts (#237)', () => {
+  const accountA = { ...account, accountId: 'a', username: 'nils' };
+  const accountB = { ...account, accountId: 'b', username: 'ben' };
+
+  /** Read cache keyed by account and stream, like the real one. */
+  class KeyedCache {
+    readonly copies = new Map<string, CachedEntries>();
+    saveEntries = vi.fn(
+      (
+        accountId: string,
+        streamId: string,
+        entries: readonly Entry[],
+        foreign: ReadonlyMap<string, string> = NO_FOREIGN_CREATORS,
+        ownName: string | null = null,
+      ) => {
+        this.copies.set(`${accountId}/${streamId}`, {
+          entries,
+          savedAt: '2030-01-01T09:30:00Z',
+          creators: serializeForeignCreators(
+            foreign,
+            entries.map((entry) => entry.entryId),
+          ),
+          ...(ownName === null ? {} : { ownName }),
+        });
+        return Promise.resolve();
+      },
+    );
+    readEntries = vi.fn((accountId: string, streamId: string) =>
+      Promise.resolve(this.copies.get(`${accountId}/${streamId}`) ?? null),
+    );
+    wipe = vi.fn(() => {
+      this.copies.clear();
+      return Promise.resolve();
+    });
+    foreignQueued = vi.fn(() => Promise.resolve(0));
+    claim = vi.fn(() => Promise.resolve());
+    saveStreams = vi.fn(() => Promise.resolve());
+    retainStreams = vi.fn(() => Promise.resolve());
+    removeStream = vi.fn(() => Promise.resolve());
+    outboxList = vi.fn(() => Promise.resolve([]));
+    noticeList = vi.fn(() => Promise.resolve([]));
+  }
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  /** Account A reads `shared` with an own entry; B's read stays open. */
+  async function signInA() {
+    const pageB = deferred<unknown>();
+    const cache = new KeyedCache();
+    const sharedPage = attributed([item('e1', 'Milch'), item('e2', 'Brot')], {
+      e1: own,
+      e2: ben,
+    });
+    const api = {
+      login: vi
+        .fn()
+        .mockResolvedValueOnce(accountA)
+        .mockResolvedValueOnce(accountB),
+      logout: vi.fn(() => Promise.resolve({ loggedOut: true })),
+      streams: vi.fn(() =>
+        Promise.resolve({ streams: [stream('shared', '1')] }),
+      ),
+      entries: vi
+        .fn()
+        .mockResolvedValueOnce(sharedPage)
+        .mockReturnValueOnce(pageB.promise),
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ReadApi, useValue: api },
+        { provide: OfflineCache, useValue: cache },
+      ],
+    });
+    const session = TestBed.inject(SessionState);
+    await session.login({ username: 'nils', password: 'x' });
+    expect(session.account()?.accountId).toBe('a');
+    expect(session.ownCreatorName()).toBe('nils');
+    expect(cache.copies.get('a/shared')?.ownName).toBe('nils');
+    return { session, cache, api, pageB };
+  }
+
+  /** B signs in; A's name must be gone before and after B's data. */
+  async function signInB({
+    session,
+    cache,
+    api,
+    pageB,
+  }: Awaited<ReturnType<typeof signInA>>) {
+    const login = session.login({ username: 'ben', password: 'x' });
+    await vi.waitFor(() => expect(api.entries).toHaveBeenCalledTimes(2));
+    expect(session.account()?.accountId).toBe('b');
+    // B's entries are still on the way: nothing of A on screen.
+    expect(session.ownCreatorName()).toBeNull();
+    expect(session.entries()).toEqual([]);
+    // B's read fails; the cache copy of B (none) must not yield A's name.
+    pageB.reject(new NetworkFailure('offline'));
+    await login;
+    expect(cache.readEntries).toHaveBeenLastCalledWith('b', 'shared');
+    expect(session.ownCreatorName()).toBeNull();
+    expect(session.entries()).toEqual([]);
+  }
+
+  it('drops the own name of A on logout before B signs in', async () => {
+    const signedIn = await signInA();
+    await signedIn.session.logout();
+    expect(signedIn.session.account()).toBeNull();
+    expect(signedIn.session.ownCreatorName()).toBeNull();
+    await signInB(signedIn);
+  });
+
+  it('drops the own name of A when another tab switches the session', async () => {
+    const signedIn = await signInA();
+    // Another tab logged out or in (no logout in this tab, cache kept).
+    localStorage.setItem('dream-stream-session-change', 'other-tab');
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'dream-stream-session-change',
+        newValue: 'other-tab',
+      }),
+    );
+    expect(signedIn.session.account()).toBeNull();
+    expect(signedIn.session.ownCreatorName()).toBeNull();
+    // A's copy (with its own name) is still stored, but only under A.
+    expect(signedIn.cache.copies.get('a/shared')?.ownName).toBe('nils');
+    await signInB(signedIn);
   });
 });

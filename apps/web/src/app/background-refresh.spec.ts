@@ -154,6 +154,8 @@ describe('background refresh (ADR-30 §5)', () => {
       'shared',
       session.entries(),
       new Map(),
+      // #237: no creators in this answer, so no own name either.
+      null,
     );
   });
 

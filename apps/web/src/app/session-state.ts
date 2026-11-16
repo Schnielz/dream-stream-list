@@ -28,6 +28,7 @@ import { OfflineCache } from './offline-cache';
 import {
   NO_FOREIGN_CREATORS,
   readCachedForeignCreators,
+  readCachedOwnName,
   type ForeignCreators,
 } from './entry-creators';
 import { LinkPreviews } from './link-previews';
@@ -214,6 +215,12 @@ export class SessionState {
    * own (also optimistic and queued creates).
    */
   readonly foreignCreators = signal<ForeignCreators>(NO_FOREIGN_CREATORS);
+  /**
+   * #237: own username for own bubbles in shared streams; set together with
+   * `foreignCreators`. Null when the read carried no creators (older server
+   * or cache copy): then nobody is named.
+   */
+  readonly ownCreatorName = signal<string | null>(null);
   readonly selected = signal('');
   /**
    * Set while the visible entries come from the offline read cache: ISO time
@@ -1130,9 +1137,15 @@ export class SessionState {
       if (!this.current(generation) || navigator.onLine === false) return;
       try {
         const page = await this.api.entries(id);
-        const { entries, foreign } = this.validPage(page, id);
+        const fresh = this.validPage(page, id);
         if (!this.current(generation)) return;
-        await this.cache.saveEntries(account.accountId, id, entries, foreign);
+        await this.cache.saveEntries(
+          account.accountId,
+          id,
+          fresh.entries,
+          fresh.foreign,
+          this.ownNameOf(fresh),
+        );
       } catch {
         // Prefetch is best effort; a missing stream simply is not cached.
       }
@@ -1391,6 +1404,12 @@ export class SessionState {
   private showNoEntries(): void {
     this.entries.set([]);
     this.foreignCreators.set(NO_FOREIGN_CREATORS);
+    this.ownCreatorName.set(null);
+  }
+  /** #237: own name of a fresh read; the account's name if no own entry. */
+  private ownNameOf(fresh: FreshPage): string | null {
+    if (!fresh.attributed) return null;
+    return fresh.ownName ?? this.account()?.username ?? null;
   }
   /** Shows the cached copy of a stream after a failed read; false if none. */
   private async showCachedEntries(
@@ -1411,6 +1430,7 @@ export class SessionState {
         cached.entries.map((entry) => entry.entryId),
       ),
     );
+    this.ownCreatorName.set(readCachedOwnName(cached.ownName));
     this.offlineSince.set(cached.savedAt);
     this.message.set('');
     return true;
@@ -1438,9 +1458,12 @@ export class SessionState {
         throw new NetworkFailure('offline');
       const answer = await this.api.entries(id);
       if (!this.current(generation) || selection !== this.selection) return;
-      const { page, scoped, entries, foreign } = this.validPage(answer, id);
+      const fresh = this.validPage(answer, id);
+      const { page, scoped, entries, foreign } = fresh;
+      const ownName = this.ownNameOf(fresh);
       this.entries.set(entries);
       this.foreignCreators.set(foreign);
+      this.ownCreatorName.set(ownName);
       this.precondition = page.precondition;
       this.scopedTokens = scoped;
       this.loadedRevision = {
@@ -1454,7 +1477,13 @@ export class SessionState {
       this.ready.set(true);
       this.message.set('');
       if (account)
-        void this.cache.saveEntries(account.accountId, id, entries, foreign);
+        void this.cache.saveEntries(
+          account.accountId,
+          id,
+          entries,
+          foreign,
+          ownName,
+        );
       this.outbox.streamRead(id);
       this.restoreStashedDraft(id);
     } catch (error) {
@@ -1572,7 +1601,8 @@ export class SessionState {
       refresh === this.refreshSeq &&
       this.selected() === id;
     if (!stillCurrent()) return;
-    const { page, scoped, entries, foreign } = this.validPage(answer, id);
+    const fresh = this.validPage(answer, id);
+    const { page, scoped, entries, foreign } = fresh;
     if (this.refreshBlocked()) {
       // Opened meanwhile: keep the newest state for later, never apply now.
       this.refreshDeferred = true;
@@ -1584,8 +1614,10 @@ export class SessionState {
       before.revision !== page.revision ||
       before.orderRevision !== page.orderRevision;
     // Entries, stream token and scoped tokens change in one step.
+    const ownName = this.ownNameOf(fresh);
     this.entries.set(entries);
     this.foreignCreators.set(foreign);
+    this.ownCreatorName.set(ownName);
     this.precondition = page.precondition;
     this.scopedTokens = scoped;
     this.loadedRevision = {
@@ -1593,7 +1625,13 @@ export class SessionState {
       revision: page.revision,
       orderRevision: page.orderRevision,
     };
-    void this.cache.saveEntries(account.accountId, id, entries, foreign);
+    void this.cache.saveEntries(
+      account.accountId,
+      id,
+      entries,
+      foreign,
+      ownName,
+    );
     if (changed) this.externalChanges.update((count) => count + 1);
   }
 

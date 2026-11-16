@@ -87,6 +87,13 @@ export interface ToneOf {
 export const BUBBLE_TONES = {
   bubbleOwn: { lightness: 0.928, chroma: 0.04 },
   bubbleDone: { lightness: 0.965, chroma: 0.02 },
+  /**
+   * #237: bubbles another account added (`--bubble-foreign`,
+   * `--bubble-foreign-done`): same hue, lighter and more neutral (lower
+   * chroma) than own ones; done is lighter still, like own done bubbles.
+   */
+  bubbleForeign: { lightness: 0.972, chroma: 0.014 },
+  bubbleForeignDone: { lightness: 0.993, chroma: 0.003 },
   checkRing: { lightness: 0.58, chroma: 0.09 },
   muted: { lightness: 0.52, chroma: 0.015 },
 } as const satisfies Record<string, ToneOf>;

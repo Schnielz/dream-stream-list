@@ -25,6 +25,7 @@ import {
 import type { OutboxItem } from './offline-cache';
 import { AppUpdate } from './app-update';
 import { SAVED_MESSAGE, SessionState } from './session-state';
+import { SharingState } from './sharing-state';
 import { StreamNav } from './stream-nav';
 import {
   moveByKey,
@@ -104,6 +105,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
 export class StreamEditor {
   protected readonly state = inject(SessionState);
   private readonly nav = inject(StreamNav);
+  private readonly sharing = inject(SharingState);
   private readonly appUpdate = inject(AppUpdate);
   protected readonly savedMessage = SAVED_MESSAGE;
   /** „Aktuellen Stand laden“: reads the entries and also looks for a new app version (#207). */
@@ -1231,6 +1233,27 @@ export class StreamEditor {
     return entry.type === 'item'
       ? (this.state.foreignCreators().get(entry.entryId) ?? null)
       : null;
+  }
+  /**
+   * #237: the open stream counts as shared when the sharing state says so
+   * (own stream with at least one member, or someone else's stream) or as
+   * soon as it shows foreign entries.
+   */
+  protected readonly sharedStream = computed(() => {
+    if (this.state.foreignCreators().size > 0) return true;
+    const id = this.state.selected();
+    const stream = this.state.streams().find((each) => each.streamId === id);
+    return stream !== undefined && this.sharing.isShared(stream);
+  });
+  /**
+   * #237: own username bottom right on own items of a shared stream; null
+   * in private streams, for headings and foreign items, and without
+   * creator information (older server or cache copy, AC 7).
+   */
+  protected ownName(entry: Entry): string | null {
+    if (entry.type !== 'item' || !this.sharedStream()) return null;
+    if (this.state.foreignCreators().has(entry.entryId)) return null;
+    return this.state.ownCreatorName();
   }
   /** #232: "Hinzugefügt von" in the details of any foreign entry. */
   protected addedBy(entry: Entry): string | null {

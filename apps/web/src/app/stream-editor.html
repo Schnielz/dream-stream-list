@@ -255,6 +255,7 @@
       [class.done]="row.entry.type === 'item' && checkedOf(row.entry)"
       [class.pending]="isPending(row.entry.entryId)"
       [class.foreign]="foreignName(row.entry) !== null"
+      [class.own-named]="ownName(row.entry) !== null"
       [class.dragging]="dragging().has(row.entry.entryId)"
       [class.drop-before]="drop()?.id === row.entry.entryId && !drop()?.after"
       [class.drop-after]="drop()?.id === row.entry.entryId && drop()?.after"
@@ -363,6 +364,10 @@
             [id]="'creator-' + row.entry.entryId"
             ><span class="sr-only">von </span>{{ name }}</span
           >
+          } @if (ownName(row.entry); as name) {
+          <!-- #237: own name bottom right in shared streams; decorative, own
+               entries need no hint for screen readers. -->
+          <span class="own-name" aria-hidden="true">{{ name }}</span>
           }
         </div>
         @if (selecting()) {
@@ -380,7 +385,7 @@
         </button>
         } @else if (row.entry.type === 'item') {
         <!-- #195: a real checkbox (name = entry text), drawn as a thin ring
-             (open) or a single tick (done), 44 × 44 px at the bottom right. -->
+             (open) or a single tick (done), 44 × 44 px; #237: top right. -->
         <label class="check-target">
           <input
             type="checkbox"

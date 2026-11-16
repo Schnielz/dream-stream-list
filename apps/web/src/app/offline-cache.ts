@@ -20,6 +20,11 @@ export interface CachedEntries {
    * copies saved before (nothing marked until the next fresh read).
    */
   readonly creators?: Readonly<Record<string, string>>;
+  /**
+   * #237: own username, only in copies of an answer with creators. Missing
+   * (older copies or servers): own entries show no name.
+   */
+  readonly ownName?: string;
 }
 export interface CachedStreams {
   readonly streams: readonly Stream[];
@@ -227,6 +232,7 @@ export class OfflineCache {
     streamId: string,
     entries: readonly Entry[],
     foreign: ForeignCreators = NO_FOREIGN_CREATORS,
+    ownName: string | null = null,
   ): Promise<void> {
     const value: CachedEntries = {
       entries,
@@ -235,6 +241,7 @@ export class OfflineCache {
         foreign,
         entries.map((entry) => entry.entryId),
       ),
+      ...(ownName === null ? {} : { ownName }),
     };
     await this.putOwned(
       accountId,

@@ -57,6 +57,15 @@ export class SharingState {
   }
 
   /**
+   * #237: shared with at least one other person: an own stream with
+   * members, or a stream of someone else the account joined.
+   */
+  isShared(stream: Pick<Stream, 'streamId' | 'role'>): boolean {
+    if (stream.role !== 'owner') return true;
+    return (this.sharing(stream.streamId)?.members.length ?? 0) > 0;
+  }
+
+  /**
    * Visible text of the shared marker: „geteilt von Anna“ for a joined
    * stream, „mit 2 Personen geteilt“ for an own one with members, else
    * empty (not shared). The icon next to it is decorative.

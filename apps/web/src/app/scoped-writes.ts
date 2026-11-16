@@ -11,6 +11,7 @@ import {
 import {
   NO_FOREIGN_CREATORS,
   foreignCreatorsOf,
+  ownCreatorNameOf,
   type ForeignCreators,
 } from './entry-creators';
 
@@ -38,6 +39,13 @@ export interface FreshPage {
    * server sent no creators (older server: nothing is marked).
    */
   readonly foreign: ForeignCreators;
+  /**
+   * #237: whether the answer carried creators at all; without them nobody
+   * is named, not even the own account (AC 7).
+   */
+  readonly attributed: boolean;
+  /** #237: the own username from a `self` creator, if the page has one. */
+  readonly ownName: string | null;
 }
 
 /**
@@ -52,6 +60,8 @@ export function readFreshPage(value: unknown): FreshPage | null {
       page,
       scoped: { epoch, orderPrecondition, entryPreconditions },
       foreign: foreignCreatorsOf(creators),
+      attributed: true,
+      ownName: ownCreatorNameOf(creators),
     };
   }
   if (isScopedStreamEntriesResponse(value)) {
@@ -60,10 +70,18 @@ export function readFreshPage(value: unknown): FreshPage | null {
       page,
       scoped: { epoch, orderPrecondition, entryPreconditions },
       foreign: NO_FOREIGN_CREATORS,
+      attributed: false,
+      ownName: null,
     };
   }
   return isStreamEntriesResponse(value)
-    ? { page: value, scoped: null, foreign: NO_FOREIGN_CREATORS }
+    ? {
+        page: value,
+        scoped: null,
+        foreign: NO_FOREIGN_CREATORS,
+        attributed: false,
+        ownName: null,
+      }
     : null;
 }
 

@@ -190,6 +190,68 @@ describe('accent palette (#195)', () => {
         ).toBeGreaterThanOrEqual(4.5);
       });
 
+      // #237: foreign bubbles (open/done) keep every text, name, link and
+      // check readable; own bubbles are covered above and here for the text.
+      it('has text, names, links and checks readable on own and foreign, open and done bubbles', () => {
+        const ink = relativeLuminance(
+          oklchToLinearSrgb(0.24, 0.015, color.hue),
+        );
+        const name = relativeLuminance(
+          oklchToLinearSrgb(
+            CREATOR_NAME_TONE.lightness,
+            CREATOR_NAME_TONE.chroma,
+            color.hue,
+          ),
+        );
+        for (const open of ['bubbleOwn', 'bubbleForeign'] as const) {
+          expect(contrastRatio(ink, tone(open))).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrastRatio(tone('checkRing'), tone(open)),
+          ).toBeGreaterThanOrEqual(3);
+        }
+        for (const done of ['bubbleDone', 'bubbleForeignDone'] as const) {
+          expect(
+            contrastRatio(tone('muted'), tone(done)),
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(accentY, tone(done))).toBeGreaterThanOrEqual(3);
+        }
+        for (const bubble of [
+          'bubbleOwn',
+          'bubbleDone',
+          'bubbleForeign',
+          'bubbleForeignDone',
+        ] as const) {
+          expect(contrastRatio(name, tone(bubble))).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(strongY, tone(bubble))).toBeGreaterThanOrEqual(
+            4.5,
+          );
+        }
+      });
+
+      it('has foreign bubbles lighter and more neutral than own ones, done still lighter, never white', () => {
+        const { bubbleOwn, bubbleDone, bubbleForeign, bubbleForeignDone } =
+          BUBBLE_TONES;
+        expect(bubbleForeign.lightness).toBeGreaterThan(bubbleOwn.lightness);
+        expect(bubbleForeign.chroma).toBeLessThan(bubbleOwn.chroma / 2);
+        expect(bubbleForeignDone.lightness).toBeGreaterThan(
+          bubbleForeign.lightness,
+        );
+        expect(bubbleForeignDone.chroma).toBeLessThan(bubbleDone.chroma);
+        // Visibly different from each other (OKLab distance).
+        const distance = (
+          a: { lightness: number; chroma: number },
+          b: { lightness: number; chroma: number },
+        ) => Math.hypot(a.lightness - b.lightness, a.chroma - b.chroma);
+        expect(distance(bubbleForeign, bubbleOwn)).toBeGreaterThan(0.04);
+        expect(distance(bubbleForeign, bubbleForeignDone)).toBeGreaterThan(
+          0.015,
+        );
+        for (const tone of [bubbleForeign, bubbleForeignDone])
+          expect(oklchToHex(tone.lightness, tone.chroma, color.hue)).not.toBe(
+            '#FFFFFF',
+          );
+      });
+
       // #199: a lighter tone of the open bubble in the same hue, not white.
       it('has a done bubble that is tinted and lighter than the open bubble', () => {
         const { bubbleDone, bubbleOwn } = BUBBLE_TONES;

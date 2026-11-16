@@ -136,15 +136,17 @@ li.pending.selected > .bubble {
 .bubble > .entry-preview {
   display: block;
   max-width: none;
-  /* Bubble width up to 8 px from the edge; the bottom-row controls stay
-     below it (the text button is at least 44 px tall). */
-  margin: 8px calc(8px - var(--reserve)) 0 -6px;
+  /* Into the reserve up to the check column (#237: the check sits top
+     right, beside the card); the bottom-row controls stay below it (the
+     text button is at least 44 px tall). */
+  margin: 8px min(0px, calc(44px - var(--reserve))) 0 -6px;
   --preview-bg: oklch(100% 0 0 / 0.55);
   --preview-border: transparent;
   --preview-link: var(--accent-strong);
 }
 
-/* Check: a ring when open, a single tick when done (real checkbox). */
+/* Check: a ring when open, a single tick when done (real checkbox); #237:
+   always top right. Select toggle and discard stay in the bottom row. */
 .check-target,
 .bubble > .select-toggle,
 .bubble > .discard-waiting {
@@ -156,6 +158,10 @@ li.pending.selected > .bubble {
   width: 44px;
   height: 44px;
   border-radius: 12px;
+}
+.check-target {
+  top: 0;
+  bottom: auto;
 }
 .check-target input {
   position: absolute;

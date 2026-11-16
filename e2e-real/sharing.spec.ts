@@ -298,9 +298,25 @@ const tail = (item: Locator) =>
     return { side, radius: getComputedStyle(bubble).borderRadius };
   });
 const OWN_TAIL = { side: 'right', radius: '16px 3px 16px 16px' };
+/** #237: the check sits 44 × 44 at the top right corner of every item bubble. */
+async function expectCheckTopRight(item: Locator) {
+  const bubble = await box(item.locator('.bubble'));
+  const check = await box(item.locator('.check-target'));
+  expect(check.width).toBeGreaterThanOrEqual(44);
+  expect(check.height).toBeGreaterThanOrEqual(44);
+  expect(Math.abs(check.y - bubble.y)).toBeLessThan(1);
+  expect(
+    Math.abs(check.x + check.width - (bubble.x + bubble.width)),
+  ).toBeLessThan(1);
+}
+/** Painted background of an item bubble. */
+const background = (item: Locator) =>
+  item
+    .locator('.bubble')
+    .evaluate((bubble) => getComputedStyle(bubble).backgroundColor);
 const FOREIGN_TAIL = { side: 'left', radius: '3px 16px 16px' };
 
-test('#232: foreign entries show the tail left and the creator; own and private entries stay as before', async ({
+test('#232/#237: foreign entries show the tail left, their creator and a lighter tone; own entries their own name in shared streams; checks top right, private streams unnamed', async ({
   browser,
 }) => {
   test.setTimeout(180_000);
@@ -344,6 +360,16 @@ test('#232: foreign entries show the tail left and the creator; own and private 
   await expect(milk.locator('input[type="checkbox"]')).not.toHaveAttribute(
     'aria-describedby',
   );
+  // #237: in the shared stream her own entry carries her name bottom right,
+  // hidden from screen readers; Ben's bubble has its own lighter tone.
+  const ownName = milk.locator('.own-name');
+  await expect(ownName).toHaveText('AnnaForeign');
+  await expect(ownName).toHaveAttribute('aria-hidden', 'true');
+  await expect(
+    milk.locator('input[type="checkbox"]'),
+  ).toHaveAccessibleDescription('');
+  const ownOpen = await background(milk);
+  expect(await background(butter)).not.toBe(ownOpen);
 
   // Checked (tinted) and at every width: the name is cut with an ellipsis
   // and never meets the check or the price chip.
@@ -358,6 +384,20 @@ test('#232: foreign entries show the tail left and the creator; own and private 
       false,
     );
     expect(overlaps(nameBox, await box(butter.getByTestId('price-chip')))).toBe(
+      false,
+    );
+    // #237: foreign name left, own name right, both checks top right.
+    for (const item of [butter, milk]) await expectCheckTopRight(item);
+    const ownBox = await box(ownName);
+    const milkContent = await box(milk.locator('.entry-content'));
+    expect(
+      Math.abs(ownBox.x + ownBox.width - (milkContent.x + milkContent.width)),
+    ).toBeLessThan(1);
+    expect(nameBox.x).toBeCloseTo(
+      (await box(butter.locator('.entry-content'))).x,
+      0,
+    );
+    expect(overlaps(ownBox, await box(milk.locator('.check-target')))).toBe(
       false,
     );
     expect(
@@ -385,9 +425,11 @@ test('#232: foreign entries show the tail left and the creator; own and private 
   await expect(details).toContainText(`Hinzugefügt von${longName}`);
   await details.getByRole('button', { name: 'Details schließen' }).click();
 
-  // Ben sees it the other way round.
+  // Ben sees it the other way round (#237: his own name on his entry).
   await expect(row(ben, 'Butter')).not.toHaveClass(/\bforeign\b/u);
   expect(await tail(row(ben, 'Butter'))).toEqual(OWN_TAIL);
+  await expect(row(ben, 'Butter').locator('.own-name')).toHaveText(longName);
+  await expect(row(ben, 'Milch').locator('.own-name')).toHaveCount(0);
   await expect(row(ben, 'Milch').locator('.creator-name')).toHaveText(
     'von AnnaForeign',
   );
@@ -400,7 +442,16 @@ test('#232: foreign entries show the tail left and the creator; own and private 
     .click();
   await expect(row(anna, 'Privat')).toBeVisible();
   expect(await tail(row(anna, 'Privat'))).toEqual(OWN_TAIL);
-  await expect(anna.locator('li.foreign, .creator-name')).toHaveCount(0);
+  await expect(
+    anna.locator('li.foreign, .creator-name, li.own-named, .own-name'),
+  ).toHaveCount(0);
+  // #237: the check is top right in private streams too, own colour.
+  expect(await background(row(anna, 'Privat'))).toBe(ownOpen);
+  for (const width of [320, 390, 1200]) {
+    await anna.setViewportSize({ width, height: 800 });
+    await expectCheckTopRight(row(anna, 'Privat'));
+  }
+  await anna.setViewportSize({ width: 390, height: 844 });
 
   // Ben leaves; his name stays at his entry.
   dialog = await openManager(ben);

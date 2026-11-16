@@ -128,11 +128,14 @@ describe('scoped request building', () => {
       orderPrecondition: 'O1',
       entryPreconditions: { a: 'Ta' },
     };
-    // #232: neither carries creators, so nothing is marked as foreign.
+    // #232: neither carries creators, so nothing is marked as foreign
+    // (#237: and nobody is named).
     expect(readFreshPage(classic)).toEqual({
       page: classic,
       scoped: null,
       foreign: new Map(),
+      attributed: false,
+      ownName: null,
     });
     expect(readFreshPage(scoped)).toEqual({
       page: classic,
@@ -142,6 +145,8 @@ describe('scoped request building', () => {
         entryPreconditions: { a: 'Ta' },
       },
       foreign: new Map(),
+      attributed: false,
+      ownName: null,
     });
     expect(readFreshPage({ ...scoped, entryPreconditions: {} })).toBeNull();
     expect(readFreshPage({ ...classic, epoch: 'E1' })).toBeNull();

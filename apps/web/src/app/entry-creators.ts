@@ -21,6 +21,28 @@ export function foreignCreatorsOf(
   return foreign;
 }
 
+/**
+ * #237: the own username as the server names it in a `creators` answer
+ * (any `self` creator), null when the page has no own entry.
+ */
+export function ownCreatorNameOf(
+  creators: Readonly<Record<string, EntryCreator>>,
+): string | null {
+  for (const creator of Object.values(creators))
+    if (creator.self) return creator.name;
+  return null;
+}
+
+/**
+ * #237: own name of a cached copy; missing in copies saved without creator
+ * information (older server or app), then own entries show no name.
+ */
+export function readCachedOwnName(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 && value.length <= 32
+    ? value
+    : null;
+}
+
 /** Plain object for IndexedDB; only entries still on the page. */
 export function serializeForeignCreators(
   foreign: ForeignCreators,
