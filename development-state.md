@@ -32,6 +32,7 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
 
+- **ADR-32 Fälligkeitsdatum entscheiden** ([#125](https://github.com/Schnielz/dream-stream-list/issues/125), [ADR-32](docs/adr/ADR-32-entry-due-date.md), Proposed): fünf Entscheidungen E1–E5 mit Empfehlung im Issue; Umsetzung erst danach, Merge (Schema-Migration) erst nach Go.
 - **Isolierten Restore-Test auf dem Pi ausführen** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung › Restore](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md#restore-isoliert-nie-über-die-live-datei)): neuestes Backup in ein Testverzeichnis kopieren, `PRAGMA integrity_check` und Streamzahl melden, Testkopie löschen. Hermes hat keinen Hostzugriff auf den Pi.
 - **Fremde Einträge #232 auf dem Telefon prüfen** (zwei Konten, geteilter Stream): Spitze links und Name unten links nur bei Einträgen des anderen; eigene unverändert.
 
