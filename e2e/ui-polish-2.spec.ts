@@ -107,6 +107,9 @@ test('the composer never turns read-only while a new entry is saved', async ({
   await setup(page, 400);
   await page.goto('/');
   const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
+  // Typed before the stream is ready, text is cleared on purpose (#134);
+  // the composer is aria-busy until then.
+  await expect(composer).not.toHaveAttribute('aria-busy', 'true');
   await composer.fill('Milch');
   // Record every readOnly change: toggling it closes the phone keyboard.
   await composer.evaluate((field) => {

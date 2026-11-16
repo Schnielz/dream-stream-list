@@ -82,6 +82,9 @@ for (const via of ['tap send', 'enter'] as const) {
     await setup(page);
     await page.goto('/');
     const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
+    // Typed before the stream is ready, text is cleared on purpose (#134);
+    // the composer is aria-busy until then.
+    await expect(composer).not.toHaveAttribute('aria-busy', 'true');
     await composer.tap();
     await composer.fill('Milch');
     const blurs = await watchBlur(page);

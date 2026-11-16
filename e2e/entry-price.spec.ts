@@ -611,6 +611,9 @@ test('adds an entry with the price lifted out of the text, only on add', async (
   const { posts } = await setup(page, 390);
   await page.goto('/');
   const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
+  // Typed before the stream is ready, text is cleared on purpose (#134);
+  // the composer is aria-busy until then.
+  await expect(composer).not.toHaveAttribute('aria-busy', 'true');
   await composer.fill('Hafermilch - 1,29 € (Angebot)');
   // Nothing happens while typing or pasting.
   await expect(composer).toHaveValue('Hafermilch - 1,29 € (Angebot)');
