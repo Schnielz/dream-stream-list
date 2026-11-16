@@ -274,3 +274,147 @@ test('owner shares a stream by link; both work in parallel; member leaves, owner
   await anna.context().close();
   await ben.context().close();
 });
+
+/** Box of an element in viewport coordinates. */
+const box = async (locator: Locator) => {
+  const rect = await locator.boundingBox();
+  if (!rect) throw new Error('not visible');
+  return rect;
+};
+const overlaps = (
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+) =>
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;
+/** Which side the bubble tail sits on (`::after` 7 px outside) and the radii. */
+const tail = (item: Locator) =>
+  item.locator('.bubble').evaluate((bubble) => {
+    const after = getComputedStyle(bubble, '::after');
+    const side =
+      after.right === '-7px' ? 'right' : after.left === '-7px' ? 'left' : null;
+    return { side, radius: getComputedStyle(bubble).borderRadius };
+  });
+const OWN_TAIL = { side: 'right', radius: '16px 3px 16px 16px' };
+const FOREIGN_TAIL = { side: 'left', radius: '3px 16px 16px' };
+
+test('#232: foreign entries show the tail left and the creator; own and private entries stay as before', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  // 32 characters: the longest possible username, ellipsised at 320 px.
+  const longName = 'BenMitEinemSehrLangenNamen123456';
+  const anna = await account(browser, 'AnnaForeign');
+  const ben = await account(browser, longName);
+
+  // A private entry in Anna's standard stream (never shared).
+  await createEntry(anna, 'Privat');
+  let dialog = await openManager(anna);
+  await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill('Einkauf');
+  await dialog.getByRole('button', { name: 'Anlegen' }).click();
+  await expect(anna.locator('.stream-title')).toHaveText('Einkauf');
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await createEntry(anna, 'Milch');
+  await acceptLink(ben, await createLink(anna), 'AnnaForeign');
+
+  // Ben adds an entry with a price; Anna checks it later (tinted bubble).
+  await createEntry(ben, 'Butter 2,49 €');
+  const butter = row(anna, 'Butter');
+  await expect(butter).toBeVisible(POLL);
+
+  // Anna: Ben's entry is foreign – tail top left, his name bottom left,
+  // named for screen readers; her own entry is unchanged.
+  await expect(butter).toHaveClass(/\bforeign\b/u);
+  expect(await tail(butter)).toEqual(FOREIGN_TAIL);
+  const name = butter.locator('.creator-name');
+  await expect(name).toHaveText(`von ${longName}`);
+  await expect(name).toHaveAttribute('aria-hidden', 'true');
+  const check = butter.locator('input[type="checkbox"]');
+  await expect(check).toHaveAccessibleName('Butter');
+  await expect(check).toHaveAccessibleDescription(`von ${longName}`);
+  await expect(
+    butter.getByRole('button', { name: /^Butter/u }).first(),
+  ).toHaveAccessibleDescription(`von ${longName}`);
+  const milk = row(anna, 'Milch');
+  await expect(milk).not.toHaveClass(/\bforeign\b/u);
+  await expect(milk.locator('.creator-name')).toHaveCount(0);
+  expect(await tail(milk)).toEqual(OWN_TAIL);
+  await expect(milk.locator('input[type="checkbox"]')).not.toHaveAttribute(
+    'aria-describedby',
+  );
+
+  // Checked (tinted) and at every width: the name is cut with an ellipsis
+  // and never meets the check or the price chip.
+  await check.click();
+  await expect(check).toBeChecked();
+  await expect(anna.getByTestId('write-status')).toContainText('Gespeichert');
+  await expect(butter).toHaveClass(/\bdone\b/u);
+  for (const width of [320, 390, 1200]) {
+    await anna.setViewportSize({ width, height: 800 });
+    const nameBox = await box(name);
+    expect(overlaps(nameBox, await box(butter.locator('.check-target')))).toBe(
+      false,
+    );
+    expect(overlaps(nameBox, await box(butter.getByTestId('price-chip')))).toBe(
+      false,
+    );
+    expect(
+      await name.evaluate((element) => getComputedStyle(element).whiteSpace),
+    ).toBe('nowrap');
+    await noHorizontalScroll(anna);
+  }
+  await anna.setViewportSize({ width: 320, height: 800 });
+  expect(
+    await name.evaluate(
+      (element) =>
+        element.scrollWidth > element.clientWidth &&
+        getComputedStyle(element).textOverflow === 'ellipsis',
+    ),
+  ).toBe(true);
+  await anna.setViewportSize({ width: 390, height: 844 });
+
+  // Details name the creator of a foreign entry only.
+  await butter.getByRole('button', { name: /^Menü für/u }).click();
+  await anna
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Details anzeigen' })
+    .click();
+  const details = anna.getByRole('dialog', { name: 'Eintragsdetails' });
+  await expect(details).toContainText(`Hinzugefügt von${longName}`);
+  await details.getByRole('button', { name: 'Details schließen' }).click();
+
+  // Ben sees it the other way round.
+  await expect(row(ben, 'Butter')).not.toHaveClass(/\bforeign\b/u);
+  expect(await tail(row(ben, 'Butter'))).toEqual(OWN_TAIL);
+  await expect(row(ben, 'Milch').locator('.creator-name')).toHaveText(
+    'von AnnaForeign',
+  );
+
+  // The private stream shows no foreign marking at all.
+  await anna.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await anna
+    .getByRole('list', { name: 'Streams' })
+    .getByRole('button', { name: /Standardstream/u })
+    .click();
+  await expect(row(anna, 'Privat')).toBeVisible();
+  expect(await tail(row(anna, 'Privat'))).toEqual(OWN_TAIL);
+  await expect(anna.locator('li.foreign, .creator-name')).toHaveCount(0);
+
+  // Ben leaves; his name stays at his entry.
+  dialog = await openManager(ben);
+  await dialog.getByRole('button', { name: 'Stream verlassen …' }).click();
+  await dialog.getByRole('button', { name: 'Verlassen', exact: true }).click();
+  await anna.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await anna
+    .getByRole('list', { name: 'Streams' })
+    .getByRole('button', { name: /Einkauf/u })
+    .click();
+  await expect(row(anna, 'Butter').locator('.creator-name')).toHaveText(
+    `von ${longName}`,
+  );
+
+  await anna.context().close();
+  await ben.context().close();
+});

@@ -128,7 +128,12 @@ describe('scoped request building', () => {
       orderPrecondition: 'O1',
       entryPreconditions: { a: 'Ta' },
     };
-    expect(readFreshPage(classic)).toEqual({ page: classic, scoped: null });
+    // #232: neither carries creators, so nothing is marked as foreign.
+    expect(readFreshPage(classic)).toEqual({
+      page: classic,
+      scoped: null,
+      foreign: new Map(),
+    });
     expect(readFreshPage(scoped)).toEqual({
       page: classic,
       scoped: {
@@ -136,6 +141,7 @@ describe('scoped request building', () => {
         orderPrecondition: 'O1',
         entryPreconditions: { a: 'Ta' },
       },
+      foreign: new Map(),
     });
     expect(readFreshPage({ ...scoped, entryPreconditions: {} })).toBeNull();
     expect(readFreshPage({ ...classic, epoch: 'E1' })).toBeNull();
@@ -174,7 +180,7 @@ describe('scoped routes with fallback (ReadApi)', () => {
       buildMutation('op', commands['create']!, 'p', null),
     );
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-      '/v1/streams/s%201/scoped-entries',
+      '/v1/streams/s%201/scoped-entries?include=creators',
       '/v1/streams/s%201/scoped-mutations',
       '/v1/streams/s%201/mutations',
     ]);
@@ -195,7 +201,7 @@ describe('scoped routes with fallback (ReadApi)', () => {
     });
     await api.entries('s');
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-      '/v1/streams/s/scoped-entries',
+      '/v1/streams/s/scoped-entries?include=creators',
       '/v1/streams/s/entries',
       '/v1/streams/s/entries',
     ]);
@@ -224,7 +230,7 @@ describe('scoped routes with fallback (ReadApi)', () => {
     expect(await api.entries('s')).toEqual({ path: '/v1/streams/s/entries' });
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
       '/v1/streams/s/scoped-mutations',
-      '/v1/streams/s/scoped-entries',
+      '/v1/streams/s/scoped-entries?include=creators',
       '/v1/streams/s/scoped-mutations',
       '/v1/streams/s/entries',
     ]);

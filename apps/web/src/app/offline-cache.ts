@@ -5,11 +5,21 @@ import type {
   OnlineCommand,
 } from '@dream-stream/contracts';
 import type { Stream } from './read-api';
+import {
+  NO_FOREIGN_CREATORS,
+  serializeForeignCreators,
+  type ForeignCreators,
+} from './entry-creators';
 
 /** Read-only copy of a stream as last confirmed by the server (ADR-24 §2). */
 export interface CachedEntries {
   readonly entries: readonly Entry[];
   readonly savedAt: string;
+  /**
+   * #232: entry ID → username of entries other accounts added. Missing in
+   * copies saved before (nothing marked until the next fresh read).
+   */
+  readonly creators?: Readonly<Record<string, string>>;
 }
 export interface CachedStreams {
   readonly streams: readonly Stream[];
@@ -216,8 +226,16 @@ export class OfflineCache {
     accountId: string,
     streamId: string,
     entries: readonly Entry[],
+    foreign: ForeignCreators = NO_FOREIGN_CREATORS,
   ): Promise<void> {
-    const value: CachedEntries = { entries, savedAt: new Date().toISOString() };
+    const value: CachedEntries = {
+      entries,
+      savedAt: new Date().toISOString(),
+      creators: serializeForeignCreators(
+        foreign,
+        entries.map((entry) => entry.entryId),
+      ),
+    };
     await this.putOwned(
       accountId,
       'entries',

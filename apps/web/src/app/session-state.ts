@@ -25,6 +25,11 @@ import {
 } from '@dream-stream/contracts';
 import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
 import { OfflineCache } from './offline-cache';
+import {
+  NO_FOREIGN_CREATORS,
+  readCachedForeignCreators,
+  type ForeignCreators,
+} from './entry-creators';
 import { LinkPreviews } from './link-previews';
 import { Outbox } from './outbox';
 import {
@@ -203,6 +208,12 @@ export class SessionState {
   readonly account = signal<AuthResponse | null>(null);
   readonly streams = signal<Stream[]>([]);
   readonly entries = signal<Entry[]>([]);
+  /**
+   * #232: entries of the open stream that another account added, with that
+   * account's username; always set together with `entries`. Missing means
+   * own (also optimistic and queued creates).
+   */
+  readonly foreignCreators = signal<ForeignCreators>(NO_FOREIGN_CREATORS);
   readonly selected = signal('');
   /**
    * Set while the visible entries come from the offline read cache: ISO time
@@ -877,7 +888,7 @@ export class SessionState {
     this.selection++;
     this.account.set(null);
     this.streams.set([]);
-    this.entries.set([]);
+    this.showNoEntries();
     this.selected.set('');
     this.offlineSince.set(null);
     this.offlineUnconfirmed.set(false);
@@ -1119,9 +1130,9 @@ export class SessionState {
       if (!this.current(generation) || navigator.onLine === false) return;
       try {
         const page = await this.api.entries(id);
-        const entries = this.validEntries(page, id);
+        const { entries, foreign } = this.validPage(page, id);
         if (!this.current(generation)) return;
-        await this.cache.saveEntries(account.accountId, id, entries);
+        await this.cache.saveEntries(account.accountId, id, entries, foreign);
       } catch {
         // Prefetch is best effort; a missing stream simply is not cached.
       }
@@ -1355,10 +1366,6 @@ export class SessionState {
     else if (!this.saving() && !this.uncertain())
       await this.loadEntries(this.selected());
   }
-  /** Validates an entry page and returns its entries in server order. */
-  private validEntries(page: unknown, id: string): Entry[] {
-    return this.validPage(page, id).entries;
-  }
   /** Classic or scoped page (ADR-30 Phase 2), checked strictly either way. */
   private validPage(
     value: unknown,
@@ -1380,6 +1387,11 @@ export class SessionState {
       entries: page.order.map((entryId) => byId.get(entryId)!),
     };
   }
+  /** No entries on screen, and so no creators either. */
+  private showNoEntries(): void {
+    this.entries.set([]);
+    this.foreignCreators.set(NO_FOREIGN_CREATORS);
+  }
   /** Shows the cached copy of a stream after a failed read; false if none. */
   private async showCachedEntries(
     generation: number,
@@ -1393,6 +1405,12 @@ export class SessionState {
     if (!cached || !this.current(generation) || selection !== this.selection)
       return false;
     this.entries.set([...cached.entries]);
+    this.foreignCreators.set(
+      readCachedForeignCreators(
+        cached.creators,
+        cached.entries.map((entry) => entry.entryId),
+      ),
+    );
     this.offlineSince.set(cached.savedAt);
     this.message.set('');
     return true;
@@ -1410,7 +1428,7 @@ export class SessionState {
     const generation = this.generation;
     const selection = ++this.selection;
     this.listSeq++;
-    if (this.selected() !== id) this.entries.set([]);
+    if (this.selected() !== id) this.showNoEntries();
     this.selected.set(id);
     this.message.set('Einträge werden geladen …');
     const account = this.account();
@@ -1420,8 +1438,9 @@ export class SessionState {
         throw new NetworkFailure('offline');
       const answer = await this.api.entries(id);
       if (!this.current(generation) || selection !== this.selection) return;
-      const { page, scoped, entries } = this.validPage(answer, id);
+      const { page, scoped, entries, foreign } = this.validPage(answer, id);
       this.entries.set(entries);
+      this.foreignCreators.set(foreign);
       this.precondition = page.precondition;
       this.scopedTokens = scoped;
       this.loadedRevision = {
@@ -1434,7 +1453,8 @@ export class SessionState {
       else void this.refreshStreams(generation);
       this.ready.set(true);
       this.message.set('');
-      if (account) void this.cache.saveEntries(account.accountId, id, entries);
+      if (account)
+        void this.cache.saveEntries(account.accountId, id, entries, foreign);
       this.outbox.streamRead(id);
       this.restoreStashedDraft(id);
     } catch (error) {
@@ -1446,7 +1466,7 @@ export class SessionState {
       if (error instanceof ApiFailure && error.status === 403) {
         // No access any more: never keep showing its (cached) entries.
         if (account) void this.cache.removeStream(account.accountId, id);
-        this.entries.set([]);
+        this.showNoEntries();
         // A cached list stays marked until a fresh list replaces it.
         if (this.streamsFromCache) void this.refreshStreams(generation);
         else this.offlineSince.set(null);
@@ -1552,7 +1572,7 @@ export class SessionState {
       refresh === this.refreshSeq &&
       this.selected() === id;
     if (!stillCurrent()) return;
-    const { page, scoped, entries } = this.validPage(answer, id);
+    const { page, scoped, entries, foreign } = this.validPage(answer, id);
     if (this.refreshBlocked()) {
       // Opened meanwhile: keep the newest state for later, never apply now.
       this.refreshDeferred = true;
@@ -1565,6 +1585,7 @@ export class SessionState {
       before.orderRevision !== page.orderRevision;
     // Entries, stream token and scoped tokens change in one step.
     this.entries.set(entries);
+    this.foreignCreators.set(foreign);
     this.precondition = page.precondition;
     this.scopedTokens = scoped;
     this.loadedRevision = {
@@ -1572,7 +1593,7 @@ export class SessionState {
       revision: page.revision,
       orderRevision: page.orderRevision,
     };
-    void this.cache.saveEntries(account.accountId, id, entries);
+    void this.cache.saveEntries(account.accountId, id, entries, foreign);
     if (changed) this.externalChanges.update((count) => count + 1);
   }
 
@@ -1665,7 +1686,7 @@ export class SessionState {
     if (next) await this.loadEntries(next.streamId);
     else {
       this.selected.set('');
-      this.entries.set([]);
+      this.showNoEntries();
     }
     if (this.current(generation))
       this.message.set(`Kein Zugriff mehr auf ‚${name}‘`);

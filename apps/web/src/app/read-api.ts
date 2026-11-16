@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import type {
   AgentTokenCreateRequest,
+  AttributedStreamEntriesResponse,
   AuthResponse,
   LinkPreviewResponse,
   ScopedStreamEntriesResponse,
@@ -208,9 +209,41 @@ export class ReadApi {
   streams(): Promise<{ streams: Stream[] }> {
     return this.request('/v1/streams', { signal: AbortSignal.timeout(10000) });
   }
-  /** Validated by the caller (`readFreshPage`): classic or scoped page. */
-  async entries(id: string): Promise<EntryPage | ScopedStreamEntriesResponse> {
+  /**
+   * #232: ask for creators until the server rejects the opt-in with 400
+   * while the plain scoped read succeeds; from then on the plain scoped
+   * read, for the page's lifetime. A 400 the plain read shares (or any
+   * other failure) keeps the opt-in. A server that ignores the parameter
+   * answers the plain page (nothing marked).
+   */
+  private creatorsOptIn = true;
+  /** Validated by the caller (`readFreshPage`): classic, scoped or attributed. */
+  async entries(
+    id: string,
+  ): Promise<
+    EntryPage | ScopedStreamEntriesResponse | AttributedStreamEntriesResponse
+  > {
     const stream = encodeURIComponent(id);
+    if (this.scopedRoutes && this.creatorsOptIn)
+      try {
+        return await this.request<AttributedStreamEntriesResponse>(
+          `/v1/streams/${stream}/scoped-entries?include=creators`,
+          { signal: AbortSignal.timeout(10000) },
+        );
+      } catch (error) {
+        if (!(error instanceof ApiFailure)) throw error;
+        if (error.status === 404) this.scopedRoutes = false;
+        else if (error.status === 400) {
+          // Only a plain read that succeeds shows the opt-in itself was
+          // rejected; its failure goes to the caller, the opt-in stays.
+          const page = await this.request<ScopedStreamEntriesResponse>(
+            `/v1/streams/${stream}/scoped-entries`,
+            { signal: AbortSignal.timeout(10000) },
+          );
+          this.creatorsOptIn = false;
+          return page;
+        } else throw error;
+      }
     if (this.scopedRoutes)
       try {
         return await this.request<ScopedStreamEntriesResponse>(

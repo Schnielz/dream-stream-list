@@ -3,6 +3,7 @@ import {
   ACCENT_COLORS,
   ACCENT_STORAGE_KEY,
   BUBBLE_TONES,
+  CREATOR_NAME_TONE,
   DEFAULT_ACCENT,
   PRICE_CHIP_TONES,
   accentLightness,
@@ -160,6 +161,27 @@ describe('accent palette (#195)', () => {
         expect(
           contrastRatio(accentY, tone('bubbleDone')),
         ).toBeGreaterThanOrEqual(3);
+      });
+
+      // #232: smaller and a bit lighter than the text, still AA on open and
+      // tinted done bubbles.
+      it('has a creator name of at least 4.5:1 on open and done bubbles, below the text contrast', () => {
+        const name = relativeLuminance(
+          oklchToLinearSrgb(
+            CREATOR_NAME_TONE.lightness,
+            CREATOR_NAME_TONE.chroma,
+            color.hue,
+          ),
+        );
+        const ink = relativeLuminance(
+          oklchToLinearSrgb(0.24, 0.015, color.hue),
+        );
+        for (const bubble of ['bubbleOwn', 'bubbleDone'] as const) {
+          expect(contrastRatio(name, tone(bubble))).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(name, tone(bubble))).toBeLessThan(
+            contrastRatio(ink, tone(bubble)),
+          );
+        }
       });
 
       it('has muted done text (--muted) of at least 4.5:1 on the done bubble', () => {

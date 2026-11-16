@@ -212,3 +212,14 @@ export const PRICE_CHIP_TONES = {
   chipOpen: { lightness: 0.975, chroma: 0.016 },
   inkDone: { lightness: 0.52, chroma: 0.015 },
 } as const satisfies Record<string, ToneOf>;
+
+/**
+ * #232: username of the creator in foreign bubbles, the colour of
+ * `.creator-name` in stream-editor-foreign.css. Lower contrast than the
+ * entry text (`--ink`), unit-tested per colour for at least 4.5:1 on open
+ * and done bubbles.
+ */
+export const CREATOR_NAME_TONE = {
+  lightness: 0.47,
+  chroma: 0.02,
+} as const satisfies ToneOf;

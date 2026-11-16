@@ -917,6 +917,62 @@ export function isScopedStreamEntriesResponse(
 }
 
 /**
+ * #232: who added each entry, only on explicit request
+ * (`GET scoped-entries?include=creators`). Without the parameter the answer
+ * stays a `ScopedStreamEntriesResponse` byte for byte: cached PWAs check it
+ * strictly. No account IDs: `self` marks entries of the signed-in account
+ * (also those its agent tokens created), `name` is the creator's username,
+ * kept after the creator left the stream.
+ */
+export const SCOPED_ENTRIES_INCLUDE_CREATORS = 'creators';
+export const scopedEntriesQuerySchema = withMetadata(
+  'scoped-stream-entries-query',
+  Type.Object(
+    { include: Type.Optional(Type.Literal(SCOPED_ENTRIES_INCLUDE_CREATORS)) },
+    { additionalProperties: false },
+  ),
+);
+export const entryCreatorSchema = Type.Object(
+  { self: Type.Boolean(), name: usernameSchema },
+  { additionalProperties: false },
+);
+export type EntryCreator = Static<typeof entryCreatorSchema>;
+export const attributedStreamEntriesResponseSchema = withMetadata(
+  'attributed-stream-entries-response',
+  Type.Object(
+    {
+      ...scopedStreamEntriesResponseSchema.properties,
+      /** Exactly the IDs of `order`, each with its creator. */
+      creators: Type.Record(
+        Type.String({ pattern: '^[A-Za-z0-9_-]+$' }),
+        entryCreatorSchema,
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type AttributedStreamEntriesResponse = Static<
+  typeof attributedStreamEntriesResponseSchema
+>;
+export function isAttributedStreamEntriesResponse(
+  value: unknown,
+): value is AttributedStreamEntriesResponse {
+  if (!Value.Check(attributedStreamEntriesResponseSchema, value)) return false;
+  const tokens = Object.keys(value.entryPreconditions);
+  const creators = Object.keys(value.creators);
+  return (
+    tokens.length === value.order.length &&
+    creators.length === value.order.length &&
+    value.order.every(
+      (id) =>
+        Object.hasOwn(value.entryPreconditions, id) &&
+        Object.hasOwn(value.creators, id),
+    )
+  );
+}
+
+/**
  * ADR-27: `GET /v1/search?q=` – the query is already trimmed by the client
  * (no leading/trailing whitespace) and matched literally, case-insensitive.
  */
@@ -1518,6 +1574,7 @@ export type RouteId =
   | 'streams.mutate'
   | 'streams.resolve'
   | 'streams.scopedEntries'
+  | 'streams.attributedEntries'
   | 'streams.scopedMutate'
   | 'links.preview'
   | 'search.entries'
@@ -1633,6 +1690,26 @@ export const routeContracts = [
       ),
     ),
     responseSchema: scopedStreamEntriesResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    // #232: the same route with `?include=creators` (opt-in); the request
+    // schema joins path parameter and query. Registered once by the API.
+    id: 'streams.attributedEntries',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/streams/:streamId/scoped-entries',
+    requestSchema: withMetadata(
+      'attributed-stream-entries-request',
+      Type.Object(
+        {
+          streamId: identifierSchema,
+          include: Type.Literal(SCOPED_ENTRIES_INCLUDE_CREATORS),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: attributedStreamEntriesResponseSchema,
     errorResponseSchema: apiErrorSchema,
   },
   {

@@ -2,9 +2,11 @@ import cookie from '@fastify/cookie';
 import { OnlineAccessError, OnlineConflict } from './storage/online.js';
 import Fastify, { type FastifyError, type FastifyRequest } from 'fastify';
 import {
+  SCOPED_ENTRIES_INCLUDE_CREATORS,
   apiErrorSchema,
   createHealthResponse,
   healthResponseSchema,
+  scopedEntriesQuerySchema,
   routeContracts,
   type OnlineMutationRequest,
   type ScopedOnlineMutationRequest,
@@ -601,11 +603,19 @@ export function buildApp(options: BuildAppOptions) {
   // ADR-30 §4 Phase 2: opt-in routes with a narrower conflict scope; the
   // classic routes above stay unchanged for old PWAs and the MCP server.
   const scopedEntriesRoute = getRoute('streams.scopedEntries');
-  app.get<{ Params: { streamId: string } }>(
+  // #232: `?include=creators` adds who created each entry. Only then is the
+  // attributed schema used; without it the answer stays byte-identical
+  // (cached PWAs check it strictly). Any other query is a 400.
+  const attributedEntriesRoute = getRoute('streams.attributedEntries');
+  app.get<{
+    Params: { streamId: string };
+    Querystring: { include?: 'creators' };
+  }>(
     scopedEntriesRoute.path,
     {
       schema: {
         params: scopedEntriesRoute.requestSchema,
+        querystring: scopedEntriesQuerySchema,
         response: {
           200: scopedEntriesRoute.responseSchema,
           401: apiErrorSchema,
@@ -616,14 +626,22 @@ export function buildApp(options: BuildAppOptions) {
     (request, reply) => {
       reply.header('Cache-Control', 'no-store');
       const token = request.cookies[SESSION_COOKIE_NAME];
+      const attributed =
+        request.query.include === SCOPED_ENTRIES_INCLUDE_CREATORS;
       const result =
         token === undefined
           ? { kind: 'unauthenticated' as const }
-          : options.storage.readScopedStreamEntriesForSession(
-              hashSessionToken(token),
-              sessionClock.now().toISOString(),
-              request.params.streamId,
-            );
+          : attributed
+            ? options.storage.readAttributedStreamEntriesForSession(
+                hashSessionToken(token),
+                sessionClock.now().toISOString(),
+                request.params.streamId,
+              )
+            : options.storage.readScopedStreamEntriesForSession(
+                hashSessionToken(token),
+                sessionClock.now().toISOString(),
+                request.params.streamId,
+              );
       if (result.kind === 'unauthenticated')
         return reply.code(401).send({
           error: {
@@ -638,6 +656,14 @@ export function buildApp(options: BuildAppOptions) {
             message: 'Stream access is not permitted.',
           },
         });
+      if (attributed)
+        reply
+          .type('application/json; charset=utf-8')
+          .serializer(
+            reply.compileSerializationSchema(
+              attributedEntriesRoute.responseSchema,
+            ),
+          );
       return reply.send(result.value);
     },
   );

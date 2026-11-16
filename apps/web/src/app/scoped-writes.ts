@@ -1,4 +1,5 @@
 import {
+  isAttributedStreamEntriesResponse,
   isScopedStreamEntriesResponse,
   isStreamEntriesResponse,
   scopedAffectedEntryIds,
@@ -7,6 +8,11 @@ import {
   type ScopedOnlineMutationRequest,
   type StreamEntriesResponse,
 } from '@dream-stream/contracts';
+import {
+  NO_FOREIGN_CREATORS,
+  foreignCreatorsOf,
+  type ForeignCreators,
+} from './entry-creators';
 
 /**
  * ADR-30 §4 Phase 2: the app reads `scoped-entries` and writes over
@@ -27,15 +33,38 @@ export interface ScopedTokens {
 export interface FreshPage {
   readonly page: StreamEntriesResponse;
   readonly scoped: ScopedTokens | null;
+  /**
+   * #232: entries of other accounts with their names; empty when the
+   * server sent no creators (older server: nothing is marked).
+   */
+  readonly foreign: ForeignCreators;
 }
 
-/** Accepts a classic or a scoped answer, strictly by its own schema. */
+/**
+ * Accepts a classic, scoped or attributed (#232) answer, strictly by its
+ * own schema.
+ */
 export function readFreshPage(value: unknown): FreshPage | null {
+  if (isAttributedStreamEntriesResponse(value)) {
+    const { epoch, orderPrecondition, entryPreconditions, creators, ...page } =
+      value;
+    return {
+      page,
+      scoped: { epoch, orderPrecondition, entryPreconditions },
+      foreign: foreignCreatorsOf(creators),
+    };
+  }
   if (isScopedStreamEntriesResponse(value)) {
     const { epoch, orderPrecondition, entryPreconditions, ...page } = value;
-    return { page, scoped: { epoch, orderPrecondition, entryPreconditions } };
+    return {
+      page,
+      scoped: { epoch, orderPrecondition, entryPreconditions },
+      foreign: NO_FOREIGN_CREATORS,
+    };
   }
-  return isStreamEntriesResponse(value) ? { page: value, scoped: null } : null;
+  return isStreamEntriesResponse(value)
+    ? { page: value, scoped: null, foreign: NO_FOREIGN_CREATORS }
+    : null;
 }
 
 /**

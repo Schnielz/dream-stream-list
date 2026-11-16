@@ -153,6 +153,7 @@ describe('background refresh (ADR-30 §5)', () => {
       'a',
       'shared',
       session.entries(),
+      new Map(),
     );
   });
 

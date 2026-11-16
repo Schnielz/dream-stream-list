@@ -25,9 +25,10 @@ it('bounds an entry read and rejects when its timeout aborts the request', async
 
   const request = new ReadApi().entries('stream');
   expect(timeout).toHaveBeenCalledWith(10000);
-  // ADR-30 Phase 2: the scoped read comes first (classic only after 404).
+  // ADR-30 Phase 2: the scoped read comes first (classic only after 404),
+  // #232: with the creators opt-in.
   expect(fetchMock).toHaveBeenCalledWith(
-    '/v1/streams/stream/scoped-entries',
+    '/v1/streams/stream/scoped-entries?include=creators',
     expect.objectContaining({ signal: controller.signal }),
   );
   const rejected = expect(request).rejects.toBeDefined();

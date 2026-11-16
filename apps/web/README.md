@@ -48,6 +48,15 @@ Cookie-setzende Login-/Logout-Fetches dieser App werden per originweitem Web Loc
 - **UI:** unverändert; `409` am selben Eintrag bzw. an der Ordnung führt wie in Phase 1 zu Neuladen, Prüfung und ggf. „Erneut speichern“.
 - Echter Zwei-Konten-Test: `e2e-real/sharing.spec.ts` (`npm run test:e2e:real`).
 
+## Fremde Einträge in geteilten Streams (#232)
+
+- **Lesen:** `ReadApi.entries` fragt `GET …/scoped-entries?include=creators` (Opt-in). Antwortet der Server darauf mit `400`, liest die App für die Lebensdauer der Seite ohne Parameter; `404` führt wie bisher direkt zu den klassischen Routen. Ein Server, der den Parameter nicht kennt, liefert die bisherige Antwort – dann ist nichts markiert. `readFreshPage` (`scoped-writes.ts`) prüft die Antwort streng gegen ihr eigenes Schema.
+- **Zustand:** `SessionState.foreignCreators` (Map Eintrags-ID → Benutzername, nur fremde Einträge, `entry-creators.ts`) wird immer zusammen mit `entries` gesetzt (Laden, Hintergrund-Refresh, Lesecache, Streamwechsel, Logout). Fehlt eine ID, gilt der Eintrag als eigen – auch wartende und gerade bestätigte eigene Neuanlagen. Keine Konto-IDs im Client; der Lesecache speichert nur die Namen (`CachedEntries.creators`, ältere Kopien ohne Namen zeigen nichts an).
+- **Darstellung (`stream-editor-foreign.css`):** fremde Items (`li.foreign`) haben die Spitze oben links (gespiegelt) und unten links den Benutzernamen (12 px, `oklch(47 % 0.02 hue)`, `CREATOR_NAME_TONE` in `accent.ts`; ≥ 5,47 : 1 auf offenen, ≥ 6,12 : 1 auf erledigten Blasen in allen Akzentfarben, gemessen gerendert). Der Name liegt über dem unteren Rand des Textbuttons (`pointer-events: none`), sodass Tippen, langes Drücken und Ziehen unverändert bleiben; Button und Preis-Chip halten 28 px statt 10 px frei, lange Namen enden mit Ellipse vor der Abhakspalte. Eigene Einträge und Überschriften bleiben unverändert (pixelgleich geprüft).
+- **Screenreader/Details:** Textbutton und Checkbox beschreiben fremde Items per `aria-describedby` als „von <Name>“; die Details zeigen „Hinzugefügt von <Name>“ (auch bei fremden Überschriften).
+- **Grenzen:** Ein ehemaliges Mitglied behält seinen Namen (Server-Join auf `users`); hat ein Item zusätzliche Linkchips, steht der Name unter dem Text und über den Chips. Es gibt kein dunkles Farbschema; „dunkel“ sieht aus wie hell.
+- Tests: `entry-creators.spec.ts`, `stream-editor-foreign.spec.ts`, `accent.spec.ts`, `e2e-real/sharing.spec.ts` (#232).
+
 ## Streamliste und Zurück (Entscheidung Nils, 9. November 2026)
 
 Nach der Anmeldung zeigt die App eine durchsuchbare **Streamliste** (`stream-list.*`, wie eine Chatliste). Ein Tipp öffnet den Stream (`StreamNav.open`); der Zurück-Pfeil im Kopf und die Zurück-Taste des Geräts führen zurück zur Liste (History-API). Bei genau einem Stream öffnet die App diesen direkt.

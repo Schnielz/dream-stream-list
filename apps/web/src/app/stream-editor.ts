@@ -89,6 +89,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-bubbles.css',
     './stream-editor-rows.css',
     './stream-editor-price.css',
+    './stream-editor-foreign.css',
     './stream-editor-trash.css',
   ],
   host: {
@@ -1220,6 +1221,20 @@ export class StreamEditor {
     entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
   ): Price | undefined {
     return entry.type === 'item' ? entry.content.price : undefined;
+  }
+  /**
+   * #232: username of the account that added a foreign item (mirrored
+   * tail, name bottom left); null for own entries and for headings, which
+   * stay unchanged.
+   */
+  protected foreignName(entry: Entry): string | null {
+    return entry.type === 'item'
+      ? (this.state.foreignCreators().get(entry.entryId) ?? null)
+      : null;
+  }
+  /** #232: "Hinzugefügt von" in the details of any foreign entry. */
+  protected addedBy(entry: Entry): string | null {
+    return this.state.foreignCreators().get(entry.entryId) ?? null;
   }
   /** #211: chip text kept free at the end of the entry text (CSS ::after). */
   protected priceSpace(

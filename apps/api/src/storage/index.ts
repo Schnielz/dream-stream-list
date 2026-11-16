@@ -10,9 +10,11 @@ import { createScopedTokens, mutateScoped } from './scoped.js';
 import { collectSearchHits } from '../search.js';
 import type {
   AgentTokenSummary,
+  EntryCreator,
   OnlineMutationRequest,
   PriceCurrency,
   ScopedOnlineMutationRequest,
+  StreamEntriesResponse,
   StreamSummary,
 } from '@dream-stream/contracts';
 import {
@@ -677,7 +679,12 @@ export class Storage {
         )
         .get(sessionTokenHash, now) as { user_id: string } | undefined;
       if (!session) return { kind: 'unauthenticated' as const };
-      return this.readEntries(session.user_id, streamId, ALL_MEMBER_STREAMS);
+      const page = this.readEntries(
+        session.user_id,
+        streamId,
+        ALL_MEMBER_STREAMS,
+      );
+      return page.kind === 'ok' ? { ...page, userId: session.user_id } : page;
     })();
   }
 
@@ -690,7 +697,37 @@ export class Storage {
     now: string,
     streamId: string,
   ) {
-    const read = this.database.transaction(() => {
+    const read = this.readScopedPage(sessionTokenHash, now, streamId, false);
+    if (read.kind !== 'ok') return read;
+    return { kind: 'ok' as const, value: this.scopedPage(streamId, read) };
+  }
+
+  /**
+   * #232: the scoped page plus the creator of every live entry, from the
+   * same read transaction. `self` compares with the session's account (an
+   * agent token writes as its account); the username stays after the
+   * creator left. Never an account ID.
+   */
+  readAttributedStreamEntriesForSession(
+    sessionTokenHash: string,
+    now: string,
+    streamId: string,
+  ) {
+    const read = this.readScopedPage(sessionTokenHash, now, streamId, true);
+    if (read.kind !== 'ok') return read;
+    return {
+      kind: 'ok' as const,
+      value: { ...this.scopedPage(streamId, read), creators: read.creators },
+    };
+  }
+
+  private readScopedPage(
+    sessionTokenHash: string,
+    now: string,
+    streamId: string,
+    withCreators: boolean,
+  ) {
+    return this.database.transaction(() => {
       const page = this.readStreamEntriesForSession(
         sessionTokenHash,
         now,
@@ -718,23 +755,59 @@ export class Storage {
         page: page.value,
         orderRevision: stream.order_revision,
         revisions,
+        creators: withCreators
+          ? this.readCreators(page.userId, streamId, page.value.order)
+          : {},
       };
     })();
-    if (read.kind !== 'ok') return read;
-    // Token MACs after the read transaction, from the revisions read in it.
+  }
+
+  /** Token MACs after the read transaction, from the revisions read in it. */
+  private scopedPage(
+    streamId: string,
+    read: {
+      page: StreamEntriesResponse;
+      orderRevision: number;
+      revisions: readonly (readonly [string, number])[];
+    },
+  ) {
     const tokens = this.scopedTokens;
     const entryPreconditions: Record<string, string> = {};
     for (const [entryId, revision] of read.revisions)
       entryPreconditions[entryId] = tokens.entry(streamId, entryId, revision);
     return {
-      kind: 'ok' as const,
-      value: {
-        ...read.page,
-        epoch: tokens.epoch,
-        orderPrecondition: tokens.order(streamId, read.orderRevision),
-        entryPreconditions,
-      },
+      ...read.page,
+      epoch: tokens.epoch,
+      orderPrecondition: tokens.order(streamId, read.orderRevision),
+      entryPreconditions,
     };
+  }
+
+  /** Creator per live entry in `order`; `users` rows are never deleted. */
+  private readCreators(
+    userId: string,
+    streamId: string,
+    order: readonly string[],
+  ): Record<string, EntryCreator> {
+    const rows = this.database
+      .prepare(
+        `SELECT entries.id, entries.creator_user_id = ? AS self, users.username
+        FROM entries INNER JOIN users ON users.id = entries.creator_user_id
+        WHERE entries.stream_id = ? AND entries.is_deleted = 0`,
+      )
+      .all(userId, streamId) as {
+      id: string;
+      self: number;
+      username: string;
+    }[];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const creators: Record<string, EntryCreator> = {};
+    for (const entryId of order) {
+      const row = byId.get(entryId);
+      if (!row) throw new Error('Invalid stream order');
+      creators[entryId] = { self: row.self === 1, name: row.username };
+    }
+    return creators;
   }
 
   private readEntries(userId: string, streamId: string, scope: StreamScope) {

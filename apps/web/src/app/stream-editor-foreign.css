@@ -1,0 +1,41 @@
+/*
+ * #232: items another account added (shared streams). Same bubble, tail top
+ * left instead of top right, and the creator's username bottom left. Own
+ * entries never get `li.foreign`, so nothing here applies to them.
+ */
+li.foreign > .bubble {
+  border-radius: 3px 16px 16px 16px;
+}
+li.foreign > .bubble::after {
+  right: auto;
+  left: -7px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+/*
+ * The name lies over the bottom of the text button (pointer-events: none),
+ * so tapping, long-press and drag behave exactly as on own entries. The
+ * button and the price chip keep 28 px free below the last text line
+ * instead of 10 px: the chip stays on that line, the name never meets it,
+ * and the check sits in its own reserved column.
+ */
+li.foreign .bubble .entry-content > .entry-text,
+li.foreign .bubble .price-row {
+  padding-bottom: 28px;
+}
+.creator-name {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: end;
+  justify-self: start;
+  max-width: 100%;
+  padding-bottom: 8px;
+  overflow: hidden;
+  /* Smaller, slightly lower contrast than the text; ≥ 4.5:1 on open and
+     done bubbles in every accent colour (CREATOR_NAME_TONE, accent.ts). */
+  color: oklch(47% 0.02 var(--accent-hue));
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}

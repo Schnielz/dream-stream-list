@@ -254,6 +254,7 @@
       [class.selected]="selection().has(row.entry.entryId)"
       [class.done]="row.entry.type === 'item' && checkedOf(row.entry)"
       [class.pending]="isPending(row.entry.entryId)"
+      [class.foreign]="foreignName(row.entry) !== null"
       [class.dragging]="dragging().has(row.entry.entryId)"
       [class.drop-before]="drop()?.id === row.entry.entryId && !drop()?.after"
       [class.drop-after]="drop()?.id === row.entry.entryId && drop()?.after"
@@ -305,6 +306,7 @@
             class="entry-text text-action"
             [disabled]="blocked() || isPending(row.entry.entryId)"
             [attr.data-price]="priceSpace(row.entry)"
+            [attr.aria-describedby]="foreignName(row.entry) !== null ? 'creator-' + row.entry.entryId : null"
             [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
             (pointerdown)="press($event, row.entry.entryId)"
             (pointermove)="movePress($event)"
@@ -351,6 +353,16 @@
               ></span
             >
           </p>
+          } @if (foreignName(row.entry); as name) {
+          <!-- #232: who added a foreign item, bottom left; the text button
+               and the checkbox name it as their description, so the span
+               itself is hidden (read once, not again as its own line). -->
+          <span
+            class="creator-name"
+            aria-hidden="true"
+            [id]="'creator-' + row.entry.entryId"
+            ><span class="sr-only">von </span>{{ name }}</span
+          >
           }
         </div>
         @if (selecting()) {
@@ -373,6 +385,7 @@
           <input
             type="checkbox"
             [attr.aria-label]="row.entry.content.text"
+            [attr.aria-describedby]="foreignName(row.entry) !== null ? 'creator-' + row.entry.entryId : null"
             [checked]="checkedOf(row.entry)"
             [disabled]="checkDisabled(row.entry)"
             (change)="toggle($event, row.entry)"
@@ -808,6 +821,11 @@
       <div>
         <dt>Preis</dt>
         <dd>{{ formatPrice(price) }}</dd>
+      </div>
+      } @if (addedBy(entry); as name) {
+      <div>
+        <dt>Hinzugefügt von</dt>
+        <dd>{{ name }}</dd>
       </div>
       }
     </dl>

@@ -185,7 +185,7 @@ test('inline edit respects composition, Shift-Enter and focus, and reload preser
   const before = await viewport.evaluate((element) => element.scrollTop);
   expect(before).toBeGreaterThan(0);
   const response = page.waitForResponse((response) =>
-    /\/(?:scoped-)?entries$/u.test(response.url()),
+    /\/(?:scoped-)?entries$/u.test(new URL(response.url()).pathname),
   );
   await page
     .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })

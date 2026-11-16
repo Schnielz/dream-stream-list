@@ -88,6 +88,42 @@ export const contractExamples = {
       entryPreconditions: { 'entry-1': '2-RW50cnlUb2tlbkV4YW1wbG' },
     },
   },
+  'streams.attributedEntries': {
+    validRequest: { streamId: 'stream-1', include: 'creators' },
+    invalidRequest: { streamId: 'stream-1', include: 'creatorIds' },
+    validResponse: {
+      precondition: 'version-1',
+      revision: '3',
+      orderRevision: '2',
+      order: ['entry-1', 'entry-2'],
+      entries: [
+        {
+          entryId: 'entry-1',
+          streamId: 'stream-1',
+          type: 'item',
+          createdAt: '2030-01-01T00:00:00.000Z',
+          content: { text: 'Milch', checked: false },
+        },
+        {
+          entryId: 'entry-2',
+          streamId: 'stream-1',
+          type: 'item',
+          createdAt: '2030-01-01T00:01:00.000Z',
+          content: { text: 'Brot', checked: true },
+        },
+      ],
+      epoch: 'epoch-1',
+      orderPrecondition: '2-Q2xhc3NpY09yZGVyVG9rZW',
+      entryPreconditions: {
+        'entry-1': '2-RW50cnlUb2tlbkV4YW1wbG',
+        'entry-2': '3-RW50cnlUb2tlbkV4YW1wbG',
+      },
+      creators: {
+        'entry-1': { self: true, name: 'nils' },
+        'entry-2': { self: false, name: 'anna' },
+      },
+    },
+  },
   'streams.scopedMutate': {
     validRequest: {
       operationId: 'op-2',

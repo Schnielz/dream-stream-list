@@ -59,6 +59,12 @@ const UNCHANGED_SCHEMAS = {
     '158e8b079cfe898db141d1a223fe0624e872a7d743195a14bcb0639d88744206',
   onlineResolveRequestSchema:
     'f5397ae2b63a36c7acfa9e7f6e8001bc0b7aa7927c4c132e72ee89c2e4448c08',
+  // #232: the deployed PWA checks the scoped answer strictly; taken from
+  // `main` (cde727e) before creator attribution.
+  scopedStreamEntriesResponseSchema:
+    '38696ddd8664b1202f217dd5849fc44d2a8a595ef1a855bc616337400277c933',
+  scopedOnlineMutationRequestSchema:
+    '53c9a6ef8afb653b4ad78659326142353eff2f394a00c153077915fdc8c9173a',
 } as const;
 
 /**
@@ -87,6 +93,11 @@ const UNCHANGED_ROUTES = {
     'e307711ce93ba6c751770541f04a2dd8d86540fb80de32907cdaf8a24afcc44a',
   'agent.resolve':
     'f23329da638367d85e87367bc0fee7248e5413cdb822a93a21cc114a89743972',
+  // #232: scoped routes as of `main` (cde727e) before creator attribution.
+  'streams.scopedEntries':
+    '9c3f95fd1f61571c4ea63bea74947098cff28c6ddf0cad16121cdeafd3008a46',
+  'streams.scopedMutate':
+    '7c1ac9bbdd5f6e890fbe7c0923fbeaafc509884f0dc2e3f741b04eabd909fc03',
 } as const;
 
 describe('ADR-30 sharing contracts', () => {
