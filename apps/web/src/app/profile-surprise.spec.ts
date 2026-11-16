@@ -1,9 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { SessionState } from './session-state';
 
 async function shell() {
+  // A signed-in shell starts the background poll (ADR-30 §5). Without a
+  // stub it reaches whatever answers on the test origin, and a 401 there
+  // signs the account out before the first tap (flaky on the CI host).
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => new Promise<Response>(() => undefined)),
+  );
   await TestBed.configureTestingModule({ imports: [App] }).compileComponents();
   const session = TestBed.inject(SessionState);
   vi.spyOn(session, 'restore').mockResolvedValue();
@@ -36,6 +43,7 @@ async function shell() {
 }
 
 describe('profile Christmas surprise', () => {
+  afterEach(() => vi.unstubAllGlobals());
   it('loads the illustration only on the fifth activation and keeps the account menu usable', async () => {
     const { fixture, host, show, tap } = await shell();
     expect(host.querySelector('img[src*="santa"]')).toBeNull();
