@@ -11,7 +11,8 @@ import {
 
 /**
  * #202: price chip in the bubble (geometry, accessibility, done state,
- * contrast), the editor's price field, auto-detection at save and the
+ * contrast), the editor's price field, auto-detection at add time (composer
+ * only, #250: never in the editor) and the
  * details dialog. UI against mocked API answers; with SHOTS_DIR set the
  * tests also save screenshots there (not committed).
  */
@@ -712,7 +713,7 @@ test('the editor has a price field: set, change, clear, invalid is rejected clea
     .toBe(true);
 });
 
-test('editing detects a price only when the price field is empty and the entry had none', async ({
+test('editing never detects a price: the amount stays text, the price field decides (#250)', async ({
   page,
 }) => {
   const { posts } = await setup(page, 1200, [
@@ -727,12 +728,11 @@ test('editing detects a price only when the price field is empty and the entry h
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]!.command.content).toEqual({
-    text: 'Alt',
+    text: 'Alt 3,00 €',
     checked: false,
-    price: eur(300),
   });
 
-  // A price that is set is never overwritten; the amount stays in the text.
+  // A set price is never overwritten; the amount stays in the text.
   await openEditor(page, 'b');
   await page
     .getByRole('textbox', { name: 'Text bearbeiten' })

@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * #247: due date detected in the composer text (like the price), and only
+ * #247: due date detected in the composer text (like the price; #250:
+ * never in the editor), and only
  * the due chip visible next to the entry text (AC 4). UI against mocked API
  * answers, browser clock fixed in Europe/Berlin; with SHOTS_DIR set the
  * tests also save screenshots there (not committed).
@@ -262,6 +263,42 @@ test('price and due are both detected in one text (#247 AC 3)', async ({
     price: { amountMinor: 2000, currency: 'EUR' },
     due: { at: '2026-11-18T13:00:00Z', zone: 'Europe/Berlin' },
   });
+});
+
+test('the editor saves „Kapitel morgen 14 Uhr 20 €“ as typed; chips stay as in the fields (#250)', async ({
+  page,
+}) => {
+  const due: Due = { date: '2026-12-01' };
+  const { posts } = await setup(page, 390, [
+    item('k', 'Kapitel', { due, price: { amountMinor: 500, currency: 'EUR' } }),
+  ]);
+  await page.goto('/');
+  await expect(row(page, 'k')).toBeVisible();
+  await row(page, 'k')
+    .getByRole('button', { name: /^Menü für/ })
+    .click();
+  await page
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Bearbeiten', exact: true })
+    .click();
+  await page
+    .getByRole('textbox', { name: 'Text bearbeiten' })
+    .fill('Kapitel morgen 14 Uhr 20 €');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]!.command.content).toEqual({
+    text: 'Kapitel morgen 14 Uhr 20 €',
+    checked: false,
+    due,
+    price: { amountMinor: 500, currency: 'EUR' },
+  });
+  await expect(row(page, 'k').locator('.entry-text')).toHaveText(
+    'Kapitel morgen 14 Uhr 20 €',
+  );
+  await expect(
+    row(page, 'k').getByTestId('due-badge').locator('span[aria-hidden]'),
+  ).toContainText('1.12.');
+  await expect(row(page, 'k').getByTestId('price-chip')).toContainText('5,00');
 });
 
 test('a waiting (queued) entry carries the detected due and shows only the chip', async ({

@@ -338,6 +338,24 @@ test('detects the due typed in the composer and lifts it out of the text (#247)'
       .locator('.entry-text')
       .evaluate((element) => getComputedStyle(element, '::after').visibility);
     expect(visibility).toBe('hidden');
+
+    // #250: the editor never detects. Writing the words back keeps them as
+    // text, with the chip unchanged; also after a reload.
+    await edit(page, 'Zahnarzt');
+    await page
+      .getByLabel('Text bearbeiten')
+      .fill('Zahnarzt morgen 14 Uhr 20 €');
+    await save(page);
+    await page.reload();
+    await expect(row(page, 'Zahnarzt').locator('.entry-text')).toHaveText(
+      'Zahnarzt morgen 14 Uhr 20 €',
+    );
+    await expect(
+      badge(page, 'Zahnarzt').locator('span[aria-hidden]'),
+    ).toHaveText('Morgen 14:00');
+    await expect(row(page, 'Zahnarzt').getByTestId('price-chip')).toHaveCount(
+      0,
+    );
   } finally {
     await ctx.close();
   }

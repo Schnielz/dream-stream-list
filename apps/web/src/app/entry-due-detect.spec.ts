@@ -16,7 +16,7 @@ import { SessionState } from './session-state';
 
 /**
  * #247: due date detected in the text at save time, like the price (#202):
- * composer, editor and queued creates. "Now" is injected (DUE_NOW) and the
+ * composer and queued creates only; #250: never in the editor. "Now" is injected (DUE_NOW) and the
  * expected instants are built in the device zone, so the suite holds in
  * any process zone (TZ=UTC, Europe/Berlin, Pacific/Kiritimati, …).
  */
@@ -242,38 +242,72 @@ it('queues a create with the detected due while offline', async () => {
   });
 });
 
-// --- Editor (AC 1, 2) -----------------------------------------------------------
+// --- Editor (#250: never detects) ------------------------------------------------
 
-it('detects a newly typed date when editing an entry without due', async () => {
-  const entry = item('e1', 'Zahnarzt');
+it('saves „Kapitel morgen 14 Uhr 20 €“ in the editor exactly as typed, due and price from the fields (#250)', async () => {
+  const due: Due = { date: '2026-12-01' };
+  const entry = item('e1', 'Kapitel', { due, price: eur(500) });
   const { state, sent } = setup(pageOf(entry));
   await state.select('s');
   state.beginEdit(entry);
-  state.setDraftText('Zahnarzt Freitag um 9:30');
+  state.setDraftText('Kapitel morgen 14 Uhr 20 €');
   await state.saveDraft();
   expect(sent()).toEqual({
     kind: 'edit',
     entryId: 'e1',
     type: 'item',
     content: {
-      text: 'Zahnarzt',
+      text: 'Kapitel morgen 14 Uhr 20 €',
       checked: false,
-      due: timed('2026-11-20', '09:30'),
+      due,
+      price: eur(500),
     },
   });
 });
 
-it('replaces an existing due with a date newly typed in the text', async () => {
-  const entry = item('e1', 'Zahnarzt', { due: { date: '2026-12-01' } });
+it('saves „Kapitel morgen 14 Uhr 20 €“ in the editor of an entry without extras unchanged (#250)', async () => {
+  const entry = item('e1', 'Kapitel');
   const { state, sent } = setup(pageOf(entry));
   await state.select('s');
   state.beginEdit(entry);
-  state.setDraftText('Zahnarzt morgen');
+  state.setDraftText('Kapitel morgen 14 Uhr 20 €');
   await state.saveDraft();
-  expect(sent()).toMatchObject({
-    content: { text: 'Zahnarzt', due: { date: '2026-11-18' } },
+  expect(sent()).toEqual({
+    kind: 'edit',
+    entryId: 'e1',
+    type: 'item',
+    content: { text: 'Kapitel morgen 14 Uhr 20 €', checked: false },
   });
 });
+
+// Formerly #247 editor detection (start-text comparison): superseded by #250.
+// Every date in the text stays text; the due comes only from the fields.
+it.each<[string, string, Due | undefined]>([
+  ['Zahnarzt', 'Zahnarzt Freitag um 9:30', undefined],
+  ['Zahnarzt', 'Zahnarzt morgen', { date: '2026-12-01' }],
+  ['Zahnarzt übermorgen', 'Zahnarzt morgen', { date: '2026-11-10' }],
+  ['Arzt 14 Uhr', 'Arzt 4 Uhr', { date: '2026-11-10' }],
+  ['Treffen 11.12.', 'Treffen 1.12.', { date: '2026-11-10' }],
+  ['Morgenmantel kaufen', 'Morgenmantel kaufen morgen', undefined],
+  ['Friseur', 'morgen um 10 Friseur', undefined],
+  ['Zahnarzt 14 Uhr', 'Zahnarzt um 14 Uhr', { date: '2026-11-10' }],
+])(
+  'keeps %j → %j as typed and the due of the fields in the editor (#250)',
+  async (before, after, due) => {
+    const entry = item('e1', before, due ? { due } : {});
+    const { state, sent } = setup(pageOf(entry));
+    await state.select('s');
+    state.beginEdit(entry);
+    state.setDraftText(after);
+    await state.saveDraft();
+    expect(sent()).toEqual({
+      kind: 'edit',
+      entryId: 'e1',
+      type: 'item',
+      content: { text: after, checked: false, ...(due ? { due } : {}) },
+    });
+  },
+);
 
 it('keeps the existing due when the text has no date', async () => {
   const due = timed('2026-12-01', '08:00');
@@ -288,104 +322,7 @@ it('keeps the existing due when the text has no date', async () => {
   });
 });
 
-it('keeps the due of the fields when the date in the text was already there before the edit', async () => {
-  // E.g. an agent set the due and left „morgen“ in the text: fixing a typo
-  // must not move the date to the day after the edit.
-  const due: Due = { date: '2026-11-10' };
-  const entry = item('e1', 'Zahnarzt morgen anrufn', { due });
-  const { state, sent } = setup(pageOf(entry));
-  await state.select('s');
-  state.beginEdit(entry);
-  state.setDraftText('Zahnarzt morgen anrufen');
-  await state.saveDraft();
-  expect(sent()).toMatchObject({
-    content: { text: 'Zahnarzt morgen anrufen', due },
-  });
-});
-
-// Review #247 P2-1: a changed date is new even when it is a substring of
-// the old one; the detections at edit start and at save are compared.
-it.each<[string, string, string, Due]>([
-  [
-    'Zahnarzt übermorgen',
-    'Zahnarzt morgen',
-    'Zahnarzt',
-    { date: '2026-11-18' },
-  ],
-  ['Arzt 14 Uhr', 'Arzt 4 Uhr', 'Arzt', timed('2026-11-18', '04:00')],
-  ['Treffen 11.12.', 'Treffen 1.12.', 'Treffen', { date: '2026-12-01' }],
-  [
-    'Termin 12:30 Uhr',
-    'Termin 2:30 Uhr',
-    'Termin',
-    timed('2026-11-18', '02:30'),
-  ],
-  [
-    'Morgenmantel kaufen',
-    'Morgenmantel kaufen morgen',
-    'Morgenmantel kaufen',
-    { date: '2026-11-18' },
-  ],
-])(
-  'detects the changed date when %j becomes %j',
-  async (before, after, text, due) => {
-    const entry = item('e1', before, { due: { date: '2026-11-10' } });
-    const { state, sent } = setup(pageOf(entry));
-    await state.select('s');
-    state.beginEdit(entry);
-    state.setDraftText(after);
-    await state.saveDraft();
-    expect(sent()).toMatchObject({ content: { text, due } });
-  },
-);
-
-it('keeps the due when only the spelling of an old date changes', async () => {
-  const due: Due = { date: '2026-11-10' };
-  const entry = item('e1', 'Zahnarzt morgen  14 Uhr', { due });
-  const { state, sent } = setup(pageOf(entry));
-  await state.select('s');
-  state.beginEdit(entry);
-  state.setDraftText('Zahnarzt Morgen 14 uhr anrufen');
-  await state.saveDraft();
-  expect(sent()).toMatchObject({
-    content: { text: 'Zahnarzt Morgen 14 uhr anrufen', due },
-  });
-});
-
-// Re-Review #247: only the resulting due counts, not its wording. The same
-// result in other words keeps text as typed and the due of the fields.
-it.each<[string, string]>([
-  ['Zahnarzt 24.12.', 'Zahnarzt 24.12.2026'],
-  ['Zahnarzt 14 Uhr', 'Zahnarzt um 14 Uhr'],
-  ['Zahnarzt Mo', 'Zahnarzt Montag'],
-  ['Zahnarzt morgen 14 Uhr', 'Zahnarzt 14:00 Uhr morgen anrufen'],
-])(
-  'keeps text and due when %j becomes %j with the same result',
-  async (before, after) => {
-    const due: Due = { date: '2026-11-10' };
-    const entry = item('e1', before, { due });
-    const { state, sent } = setup(pageOf(entry));
-    await state.select('s');
-    state.beginEdit(entry);
-    state.setDraftText(after);
-    await state.saveDraft();
-    expect(sent()).toMatchObject({ content: { text: after, due } });
-  },
-);
-
-it('detects a time newly typed next to a date (no half detection)', async () => {
-  const entry = item('e1', 'Friseur');
-  const { state, sent } = setup(pageOf(entry));
-  await state.select('s');
-  state.beginEdit(entry);
-  state.setDraftText('morgen um 10 Friseur');
-  await state.saveDraft();
-  expect(sent()).toMatchObject({
-    content: { text: 'Friseur', due: timed('2026-11-18', '10:00') },
-  });
-});
-
-it('a date typed in the text wins over the due fields', async () => {
+it('the due fields win; a date in the text stays text (#250)', async () => {
   const entry = item('e1', 'Zahnarzt');
   const { state, sent } = setup(pageOf(entry));
   await state.select('s');
@@ -394,7 +331,22 @@ it('a date typed in the text wins over the due fields', async () => {
   state.setDraftText('Zahnarzt übermorgen');
   await state.saveDraft();
   expect(sent()).toMatchObject({
-    content: { text: 'Zahnarzt', due: { date: '2026-11-19' } },
+    content: { text: 'Zahnarzt übermorgen', due: { date: '2026-12-01' } },
+  });
+});
+
+it('removes the due via the fields while a date stays in the text (#250)', async () => {
+  const entry = item('e1', 'Kapitel morgen', { due: { date: '2026-11-18' } });
+  const { state, sent } = setup(pageOf(entry));
+  await state.select('s');
+  state.beginEdit(entry);
+  state.setDueDateText('');
+  await state.saveDraft();
+  expect(sent()).toEqual({
+    kind: 'edit',
+    entryId: 'e1',
+    type: 'item',
+    content: { text: 'Kapitel morgen', checked: false },
   });
 });
 

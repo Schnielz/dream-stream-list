@@ -10,7 +10,10 @@ import type {
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 
-/** #202: price at save time, the editor's price field, checkmark and queue. */
+/**
+ * #202: price at save time (composer and queue only; #250: never in the
+ * editor), the editor's price field, checkmark and queue.
+ */
 
 const eur = (amountMinor: number): Price => ({ amountMinor, currency: 'EUR' });
 const item = (
@@ -184,7 +187,7 @@ it('keeps the price while the composer text and checkbox type change', async () 
 
 // --- Editing (AC 9, 12, 13) ------------------------------------------------
 
-it('detects a price when editing an entry that has none and an empty price field', async () => {
+it('keeps a typed amount as text when editing an entry without price (#250: no detection in the editor)', async () => {
   const { state, sent } = setup(pageOf(item('i', 'Milch')));
   await state.select('s');
   state.beginEdit(state.entries()[0]!);
@@ -194,7 +197,35 @@ it('detects a price when editing an entry that has none and an empty price field
     kind: 'edit',
     entryId: 'i',
     type: 'item',
-    content: { text: 'Milch', checked: false, price: eur(199) },
+    content: { text: 'Milch 1,99 €', checked: false },
+  });
+});
+
+it('keeps „Treffen 20 €“ as text and the existing price field unchanged (#250)', async () => {
+  const { state, sent } = setup(pageOf(item('i', 'Treffen', eur(1500))));
+  await state.select('s');
+  state.beginEdit(state.entries()[0]!);
+  state.setDraftText('Treffen 20 €');
+  await state.saveDraft();
+  expect(sent()).toEqual({
+    kind: 'edit',
+    entryId: 'i',
+    type: 'item',
+    content: { text: 'Treffen 20 €', checked: false, price: eur(1500) },
+  });
+});
+
+it('sets a price only via the price field in the editor (#250)', async () => {
+  const { state, sent } = setup(pageOf(item('i', 'Treffen 20 €')));
+  await state.select('s');
+  state.beginEdit(state.entries()[0]!);
+  state.setPriceText('20');
+  await state.saveDraft();
+  expect(sent()).toEqual({
+    kind: 'edit',
+    entryId: 'i',
+    type: 'item',
+    content: { text: 'Treffen 20 €', checked: false, price: eur(2000) },
   });
 });
 
@@ -270,7 +301,7 @@ it.each(['reload', 'conflict'] as const)(
   },
 );
 
-it('keeps original detection eligibility when a concurrent price is added before review', async () => {
+it('does not detect a price after a concurrent price change and review (#250)', async () => {
   const text = 'Milch 2,00 € Rabatt';
   const { state, entries, sent } = setup(pageOf(item('i', text)));
   await state.select('s');
@@ -279,9 +310,8 @@ it('keeps original detection eligibility when a concurrent price is added before
   await state.reloadEntries();
   state.reviewDraft();
   await state.saveDraft();
-  expect(sent()).toMatchObject({
-    content: { text: 'Milch Rabatt', checked: false, price: eur(200) },
-  });
+  expect(sent()).toMatchObject({ content: { text, checked: false } });
+  expect(sent()).not.toHaveProperty('content.price');
 });
 
 it('does not redetect after setting and explicitly clearing a price on an originally unpriced draft', async () => {
@@ -296,7 +326,7 @@ it('does not redetect after setting and explicitly clearing a price on an origin
   expect(sent()).not.toHaveProperty('content.price');
 });
 
-it('resets price detection eligibility for a new edit or composer draft', async () => {
+it('never detects in a later edit but still in a composer draft (#250)', async () => {
   const { state, entries, mutate } = setup(
     pageOf(item('i', 'Milch', eur(299))),
   );
@@ -310,8 +340,9 @@ it('resets price detection eligibility for a new edit or composer draft', async 
   state.setDraftText('Milch 2,00 €');
   await state.saveDraft();
   expect(mutate.mock.lastCall?.[1].command).toMatchObject({
-    content: { text: 'Milch', price: eur(200) },
+    content: { text: 'Milch 2,00 €', checked: false },
   });
+  expect(mutate.mock.lastCall?.[1].command).not.toHaveProperty('content.price');
   state.beginCreate('item');
   state.setDraftText('Brot 3,00 €');
   await state.saveDraft();

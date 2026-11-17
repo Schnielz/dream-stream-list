@@ -28,7 +28,6 @@ import {
   utcToZonedLocal,
   zonedLocalToUtc,
   type Due,
-  type DueDetection,
   type DueInputError,
   type ItemExtras,
   type MoneyParseError,
@@ -72,18 +71,7 @@ export function isUnreachable(error: unknown): boolean {
 }
 
 type DraftCommand = Extract<OnlineCommand, { kind: 'create' | 'edit' }>;
-
-/**
- * #247: the due a text resolves to, for comparing the text at edit start
- * with the saved one. Re-Review: only the result counts, not the wording
- * (`24.12.` → `24.12.2026`, `14 Uhr` → `um 14 Uhr`, `Mo` → `Montag`).
- */
-const dueKey = (found: DueDetection | null): string =>
-  found === null
-    ? ''
-    : 'date' in found.due
-      ? `date:${found.due.date}`
-      : `at:${found.due.at}@${found.due.zone}`;
+type CreateDraft = Extract<DraftCommand, { kind: 'create' }>;
 
 /** Clear German messages for the price field of the inline editor (#202). */
 const PRICE_ERRORS: Record<MoneyParseError | 'currency', string> = {
@@ -463,8 +451,6 @@ export class SessionState {
   }
   /** #202: state of the editor's price field (create drafts have none). */
   readonly priceField = signal<PriceField>(EMPTY_PRICE_FIELD);
-  // Draft-local intent, not derived from mutable server entries after reload.
-  private editPriceDetectionAllowed = true;
   setPriceText(text: string): void {
     this.applyPriceField(text, this.priceField().currency);
   }
@@ -496,13 +482,7 @@ export class SessionState {
       this.priceField.set({ text, currency, error });
       if (price !== undefined) this.setDraftPrice(price);
     };
-    if (text.trim() === '') {
-      // Clearing a previously filled field is deliberate even when the entry
-      // originally had no price. A currency-only change on an empty field is not.
-      if (this.priceField().text.trim() || draft.content.price)
-        this.editPriceDetectionAllowed = false;
-      return set(selected, null, null);
-    }
+    if (text.trim() === '') return set(selected, null, null);
     const parsed = parseMoneyInput(text);
     if (!parsed.ok) return set(selected, PRICE_ERRORS[parsed.error], undefined);
     // A currency typed with the amount (`12,99 $`) is taken over visibly.
@@ -643,7 +623,6 @@ export class SessionState {
   }
   private resetPriceField(entry?: Entry): void {
     const price = entry?.type === 'item' ? entry.content.price : undefined;
-    this.editPriceDetectionAllowed = !price;
     this.priceField.set(
       price
         ? {
@@ -684,7 +663,6 @@ export class SessionState {
     if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
       return;
     this.editBase = JSON.stringify(entry.content);
-    this.editBaseText = entry.content.text;
     this.resetPriceField(entry);
     this.resetDueField(entry);
     this.draft.set(
@@ -729,8 +707,6 @@ export class SessionState {
   readonly retryAvailable = signal(false);
   /** Content of the entry when its edit began, to detect foreign changes. */
   private editBase: string | null = null;
-  /** #247: text when the edit began; only newly typed dates are detected. */
-  private editBaseText = '';
   async retrySave(): Promise<void> {
     if (
       !this.retryAvailable() ||
@@ -790,21 +766,20 @@ export class SessionState {
       const text = draft.content.text.trim().replace(/\s*[\r\n]+\s*/g, ' ');
       if (text.length > 200) return;
       await this.write({ ...draft, content: { text } });
-    } else
+    } else if (draft.kind === 'create')
       await this.write(this.withDetectedDue(this.withDetectedPrice(draft)));
+    // #250: the editor never detects; text, price and due are sent exactly
+    // as typed in the text and the dedicated fields.
+    else await this.write(draft);
   }
   /**
-   * #202 AC 9: at save time, never while typing and never for a mere
-   * checkmark change. A price that is already set is never overwritten and
-   * keeps the amount in the text; clearing a price in the editor is a
-   * deliberate choice, so an entry that had one is not detected again. The
+   * #202 AC 9: at save time, never while typing; #250: only for creates
+   * from the composer (online and queued), never in the editor. The
    * detected text/price only go into the request: a rejected draft stays as
    * the person typed it.
    */
-  private withDetectedPrice(draft: DraftCommand): DraftCommand {
-    if (draft.type !== 'item' || this.toggling || draft.content.price)
-      return draft;
-    if (draft.kind === 'edit' && !this.editPriceDetectionAllowed) return draft;
+  private withDetectedPrice(draft: CreateDraft): CreateDraft {
+    if (draft.type !== 'item' || draft.content.price) return draft;
     const found = detectPrice(draft.content.text);
     if (!found) return draft;
     return {
@@ -813,28 +788,18 @@ export class SessionState {
     };
   }
   /**
-   * #247 (ADR-32 Nachtrag): like the price, at save time only, never for a
-   * mere checkmark change, only for items; the detected text/due go into
-   * the request only. In the editor a date typed in the text replaces the
-   * due of the fields; a date that was already in the text when the edit
-   * began does not (an agent may have set the due and kept the words), so
-   * text without a new date keeps the due as it is. Review #247: the text
-   * at edit start and the saved text are both detected with the same „now“
-   * and compared by their resulting due – a substring test took „morgen“ in
-   * „übermorgen“ or „4 Uhr“ in „14 Uhr“ for the old date. The same result
-   * in other words (`Mo` → `Montag`) changes nothing: text and due stay.
+   * #247 (ADR-32 Nachtrag): like the price, at save time only and only for
+   * items created from the composer (#250: never in the editor); the
+   * detected text/due go into the request only.
    */
-  private withDetectedDue(draft: DraftCommand): DraftCommand {
-    if (draft.type !== 'item' || this.toggling) return draft;
-    const now = this.dueNow();
-    const zone = deviceTimeZone();
-    const found = extractDue(draft.content.text, now, zone);
+  private withDetectedDue(draft: CreateDraft): CreateDraft {
+    if (draft.type !== 'item') return draft;
+    const found = extractDue(
+      draft.content.text,
+      this.dueNow(),
+      deviceTimeZone(),
+    );
     if (!found) return draft;
-    if (
-      draft.kind === 'edit' &&
-      dueKey(found) === dueKey(extractDue(this.editBaseText, now, zone))
-    )
-      return draft;
     return {
       ...draft,
       content: { ...draft.content, text: found.text, due: found.due },
