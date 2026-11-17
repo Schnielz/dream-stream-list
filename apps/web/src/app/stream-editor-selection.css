@@ -8,9 +8,15 @@
   background: var(--accent-soft);
   border-bottom: 1px solid var(--line);
 }
-.selection-bar strong {
-  /* #199: count first, the actions grouped after it. */
+.selection-info {
+  /* #199: count first, the actions grouped after it. #240: the sum stacks
+     under the count in this left block, the actions keep their row. */
+  display: flex;
+  flex-direction: column;
   margin-inline-end: auto;
+  min-width: 0;
+}
+.selection-bar strong {
   min-width: 0;
   overflow: hidden;
   font-size: 13px;

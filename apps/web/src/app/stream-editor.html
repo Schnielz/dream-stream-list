@@ -178,7 +178,15 @@
      names stay "Auswahl beenden" / "Auswahl löschen". #199: order is count,
      Bearbeiten, Details, Löschen, Beenden (DOM order = tab order). -->
 <div class="selection-bar" aria-label="Auswahl">
-  <strong>{{ selection().size }} ausgewählt</strong>
+  <div class="selection-info">
+    <strong>{{ selection().size }} ausgewählt</strong>
+    <!-- #240: the live region stays in the DOM, so its first text is announced. -->
+    <span class="selection-sum" role="status" data-testid="selection-sum"
+      >@if (selectionSumView(); as sum) {<span aria-hidden="true"
+        >{{ sum.text }}</span
+      ><span class="sr-only">Summe der Auswahl {{ sum.spoken }}</span>}</span
+    >
+  </div>
   <!-- #195: on touch the row menu is hidden; edit and details live here,
        enabled for exactly one selected entry. -->
   <button
@@ -301,7 +309,14 @@
               >{{ part.text }}</mark
             >} @else {<span>{{ part.text }}</span>} }</time
           >
-          } @else {
+          @if (sectionSumView(row.entry.entryId); as sum) {
+          <span class="section-sum" data-testid="section-sum"
+            ><span aria-hidden="true">{{ sum.text }}</span
+            ><span class="sr-only"
+              >Summe offener Beträge {{ sum.spoken }}</span
+            ></span
+          >
+          } } @else {
           <button
             type="button"
             class="entry-text text-action"

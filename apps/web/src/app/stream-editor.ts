@@ -71,6 +71,12 @@ import {
   type LocalMove,
 } from './row-flip';
 import { LinkPreviewCard } from './link-preview-card';
+import {
+  formatSum,
+  sectionSums,
+  selectionSum,
+  type SumView,
+} from './section-sums';
 import { entryLinks, type EntryLink } from './links';
 
 interface RenderedSnapshot extends RenderedRows {
@@ -103,6 +109,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-bubbles.css',
     './stream-editor-rows.css',
     './stream-editor-price.css',
+    './stream-editor-sums.css',
     './stream-editor-due.css',
     './stream-editor-foreign.css',
     './stream-editor-trash.css',
@@ -206,6 +213,29 @@ export class StreamEditor {
     return this.state
       .entries()
       .filter((entry) => isEntryVisible(entry, filter, this.visibility(entry)));
+  });
+  /**
+   * #240: open amounts per heading over ALL confirmed entries – deliberately
+   * not `visibleEntries`, so search and the checked filter never change them.
+   * Waiting creations are no entries yet and do not count.
+   */
+  private readonly sectionSumViews = computed(
+    () =>
+      new Map(
+        [
+          ...sectionSums(this.state.entries(), (entry) =>
+            this.checkedOf(entry),
+          ),
+        ].map(([headingId, sums]) => [headingId, formatSum(sums)]),
+      ),
+  );
+  protected sectionSumView(headingId: string): SumView | undefined {
+    return this.sectionSumViews().get(headingId);
+  }
+  /** #240: sum of the selected items (independent of the checked state). */
+  protected readonly selectionSumView = computed((): SumView | null => {
+    const sums = selectionSum(this.state.entries(), this.selection());
+    return sums.length > 0 ? formatSum(sums) : null;
   });
   protected readonly results = computed(() =>
     searchStream(this.visibleEntries(), this.query()),

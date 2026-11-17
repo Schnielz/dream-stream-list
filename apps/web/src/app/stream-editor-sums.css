@@ -1,0 +1,38 @@
+/*
+ * #240: amount sums – the heading chip's „Σ …“ right of the date and the
+ * second line of the selection bar. Own stylesheet (4 kB per file budget).
+ * Colours: --ink-2 on --paper (heading chip) and on --accent-soft (bar);
+ * contrast is unit-tested per accent in section-sums.spec.ts.
+ */
+.section-sum {
+  /* Like the date: never squeezed; a long multi-currency sum wraps inside. */
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  /* 30 px like the title line, so a wrapped sum row has the title's rhythm. */
+  padding-block: 5px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.section-sum::before {
+  content: '·' / '';
+  margin-right: 6px;
+  font-weight: 400;
+}
+.selection-sum {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  /* Several currencies wrap instead of being cut off. */
+  overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  .selection-sum {
+    font-size: 11px;
+  }
+}
