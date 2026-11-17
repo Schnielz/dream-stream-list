@@ -433,6 +433,30 @@ describe('outbox sender (ADR-24 phase 2)', () => {
     });
   });
 
+  it('keeps the due date of an entry when a waiting tick is sent (#125)', async () => {
+    const server = new FakeServer();
+    const due = { at: '2026-11-17T13:30:00Z', zone: 'Europe/Berlin' };
+    const dated: Extract<Entry, { type: 'item' }> = {
+      ...item('s', 'e1', 'Arzt'),
+      content: { text: 'Arzt', checked: false, due },
+    };
+    server.entries = [dated];
+    const { outbox } = await attached(undefined, server);
+    await outbox.enqueueCheck('s', dated);
+    await outbox.flush();
+    expect(server.posts[0]!.command).toEqual({
+      kind: 'edit',
+      entryId: 'e1',
+      type: 'item',
+      content: { text: 'Arzt', checked: true, due },
+    });
+    expect(server.entries[0]!.content).toEqual({
+      text: 'Arzt',
+      checked: true,
+      due,
+    });
+  });
+
   it('sends the price a device changed meanwhile, not the stale one', async () => {
     const server = new FakeServer();
     server.entries = [item('s', 'e1', 'Milch')];

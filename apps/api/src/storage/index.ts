@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   OnlineAccessError,
   OnlineConflict,
+  dueOfRow,
   mutateOnline,
   resolveOnline,
 } from './online.js';
@@ -402,6 +403,41 @@ const migrationSix: Migration = {
       CREATE UNIQUE INDEX stream_members_one_owner ON stream_members (stream_id) WHERE role = 'owner';`);
   },
 };
+/**
+ * #125 schema 7 (ADR-32, E1 = B), additive and forward-only: an item's due
+ * date is either a calendar day (`due_date`) or a UTC instant with seconds
+ * 00 plus the IANA zone it was entered in (`due_at` + `due_tz`), never both.
+ * Every existing entry starts NULL (nothing is rewritten). SQLite treats a
+ * CHECK that evaluates to NULL as satisfied, so each rule states `IS NULL` /
+ * `IS NOT NULL` explicitly; `date(x) IS x` and `strftime(…) IS x` reject
+ * days SQLite would normalise (2026-02-30); SQLite keeps `24:00` as a valid
+ * time, so the hour is bounded separately. The zone list
+ * itself is checked in the shared write path (contracts), not here.
+ */
+const migrationSeven: Migration = {
+  version: 7,
+  name: 'entry-due-date',
+  apply(database) {
+    database.exec(`ALTER TABLE entries ADD COLUMN due_date TEXT
+        CHECK (due_date IS NULL
+          OR (typeof(due_date) = 'text' AND entry_type = 'item'
+            AND due_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+            AND date(due_date) IS due_date
+            AND due_date BETWEEN '2000-01-01' AND '2099-12-31'));
+      ALTER TABLE entries ADD COLUMN due_at TEXT
+        CHECK (due_at IS NULL
+          OR (typeof(due_at) = 'text' AND entry_type = 'item' AND due_date IS NULL
+            AND due_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:00Z'
+            AND strftime('%Y-%m-%dT%H:%M:00Z', due_at) IS due_at
+            AND substr(due_at, 12, 2) < '24'
+            AND due_at BETWEEN '2000-01-01T00:00:00Z' AND '2099-12-31T23:59:00Z'));
+      ALTER TABLE entries ADD COLUMN due_tz TEXT
+        CHECK ((due_at IS NULL AND due_tz IS NULL)
+          OR (due_at IS NOT NULL AND due_tz IS NOT NULL AND typeof(due_tz) = 'text'
+            AND length(due_tz) BETWEEN 1 AND 64
+            AND due_tz NOT GLOB '*[^A-Za-z0-9_+/-]*'));`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -409,6 +445,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationFour,
   migrationFive,
   migrationSix,
+  migrationSeven,
 ];
 
 export class Storage {
@@ -831,7 +868,7 @@ export class Storage {
     const rows = this.database
       .prepare(
         `SELECT id, entry_type, created_at, text_content, is_completed,
-          price_amount_minor, price_currency
+          price_amount_minor, price_currency, due_date, due_at, due_tz
         FROM entries WHERE stream_id = ? AND is_deleted = 0`,
       )
       .all(streamId) as {
@@ -842,6 +879,9 @@ export class Storage {
       is_completed: number | null;
       price_amount_minor: number | null;
       price_currency: PriceCurrency | null;
+      due_date: string | null;
+      due_at: string | null;
+      due_tz: string | null;
     }[];
     const order: unknown = JSON.parse(stream.active_order_json);
     if (
@@ -871,6 +911,7 @@ export class Storage {
                     },
                   }
                 : {}),
+              ...dueOfRow(row),
             },
           }
         : {

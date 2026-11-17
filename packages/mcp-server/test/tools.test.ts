@@ -206,6 +206,7 @@ describe('write flow: fresh read, current precondition, new UUID', () => {
       checked: true,
       text: 'Item 1',
       price: null,
+      clearDue: true,
     });
     expect(answer.isError).toBe(false);
     expect(h.fake.callsTo('/state', 'GET')).toHaveLength(1);
@@ -221,7 +222,9 @@ describe('write flow: fresh read, current precondition, new UUID', () => {
         streamId: STREAM,
         entryId: 'e1',
         checked: true,
-        ...(scopes.includes('read') ? {} : { text: 'Item 1', price: null }),
+        ...(scopes.includes('read')
+          ? {}
+          : { text: 'Item 1', price: null, clearDue: true }),
       });
       expect(answer).toEqual({
         text: 'Überschriften haben keinen Haken; nichts gesendet.',

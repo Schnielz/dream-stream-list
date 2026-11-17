@@ -68,6 +68,45 @@ const UNCHANGED_SCHEMAS = {
 } as const;
 
 /**
+ * #125 (ADR-32 §2) adds the optional `due` to item content on purpose, which
+ * only the entry and mutation schemas embed. Exactly these are compared with
+ * that one property removed, which proves `due` is their only change; every
+ * other schema and route (search hits, results, the textless agent state …)
+ * is hashed as it is, so a `due` slipping into it fails here (ADR-32 §2
+ * „Unverändert“).
+ */
+const GAINED_DUE: ReadonlySet<string> = new Set([
+  'streamEntriesResponseSchema',
+  'entrySchema',
+  'onlineMutationRequestSchema',
+  'onlineCommandSchema',
+  'scopedStreamEntriesResponseSchema',
+  'scopedOnlineMutationRequestSchema',
+  'streams.entries',
+  'streams.mutate',
+  'agent.entries',
+  'agent.mutate',
+  'streams.scopedEntries',
+  'streams.scopedMutate',
+]);
+const pinnedForm = (name: string, value: unknown): string =>
+  GAINED_DUE.has(name) ? withoutDue(value) : JSON.stringify(value);
+
+function withoutDue(value: unknown): string {
+  const strip = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return;
+    const properties = (node as { properties?: Record<string, unknown> })
+      .properties;
+    if (properties && 'text' in properties && 'checked' in properties)
+      delete properties['due'];
+    for (const child of Object.values(node)) strip(child);
+  };
+  const copy: unknown = JSON.parse(JSON.stringify(value));
+  strip(copy);
+  return JSON.stringify(copy);
+}
+
+/**
  * ADR-30 §4 Phase 2: the classic entries/mutate/resolve routes and every
  * agent route (method, path and all schemas) stay byte-identical; hashes
  * from `main` before the scoped routes were added (#223).
@@ -106,7 +145,7 @@ describe('ADR-30 sharing contracts', () => {
       const schema = (contracts as Record<string, unknown>)[name];
       expect(schema, name).toBeDefined();
       const hash = createHash('sha256')
-        .update(JSON.stringify(schema))
+        .update(pinnedForm(name, schema))
         .digest('hex');
       expect(`${name}:${hash}`).toBe(`${name}:${expected}`);
     }
@@ -117,7 +156,7 @@ describe('ADR-30 sharing contracts', () => {
       const route = routeContracts.find((candidate) => candidate.id === id);
       expect(route, id).toBeDefined();
       const hash = createHash('sha256')
-        .update(JSON.stringify(route))
+        .update(pinnedForm(id, route))
         .digest('hex');
       expect(`${id}:${hash}`).toBe(`${id}:${expected}`);
     }
@@ -129,6 +168,16 @@ describe('ADR-30 sharing contracts', () => {
         .filter((id) => id.startsWith('agent.'))
         .sort(),
     );
+  });
+
+  it('strips due only where #125 really added it (ADR-32 §2)', () => {
+    for (const name of GAINED_DUE) {
+      const value =
+        (contracts as Record<string, unknown>)[name] ??
+        routeContracts.find((candidate) => candidate.id === name);
+      expect(value, name).toBeDefined();
+      expect(JSON.stringify(value), name).toContain('"due"');
+    }
   });
 
   it('declares every sharing route as an implemented cookie route with the sharing error envelope', () => {

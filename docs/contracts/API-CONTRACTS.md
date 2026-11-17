@@ -59,7 +59,7 @@ Ein erfolgreicher Login gibt Konto-, Standardstream- und Authentifizierungsgener
 
 ### Einträge und vollständiger Inhaltsstand
 
-Ein `item` hat nicht-leeren, nicht nur aus Leerraum bestehenden Text bis 2.000 Zeichen, ein verpflichtendes `checked` und optional `price: { amountMinor, currency }` (ganze Cent 0 … 99 999 999, Währung aus `PRICE_CURRENCIES`; #202, siehe [Onlinevertrag](../ONLINE-MUTATIONS.md)). Eine `heading` hat nicht-leeren, nicht nur aus Leerraum bestehenden **einzeiligen** Text bis 200 Zeichen, ohne CR oder LF, und kein `checked`.
+Ein `item` hat nicht-leeren, nicht nur aus Leerraum bestehenden Text bis 2.000 Zeichen, ein verpflichtendes `checked` und optional `price: { amountMinor, currency }` (ganze Cent 0 … 99 999 999, Währung aus `PRICE_CURRENCIES`; #202, siehe [Onlinevertrag](../ONLINE-MUTATIONS.md)) und optional `due` – entweder `{ date: 'YYYY-MM-DD' }` oder `{ at: 'YYYY-MM-DDTHH:MM:00Z', zone }` (UTC-Zeitpunkt plus IANA-Zone der Eingabe, Jahre 2000–2099; #125/ADR-32, Kalender- und Zonenprüfung im gemeinsamen Schreibpfad). Eine `heading` hat nicht-leeren, nicht nur aus Leerraum bestehenden **einzeiligen** Text bis 200 Zeichen, ohne CR oder LF, und kein `checked`.
 
 `PUT_CONTENT` ist als `entryType`-diskriminierte Variante modelliert: Bei `item` enthält `content` immer `text` **und** `checked`; bei `heading` nur `text`. Ein partielles Feld-Update und ein Server-Toggle sind nicht zulässig.
 

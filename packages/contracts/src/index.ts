@@ -1,7 +1,19 @@
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
-import { PRICE_CURRENCIES, PRICE_MAX_AMOUNT_MINOR } from './price.js';
+import {
+  DUE_DATE_PATTERN,
+  DUE_INSTANT_PATTERN,
+  DUE_ZONE_MAX_LENGTH,
+  DUE_ZONE_PATTERN,
+  type Due,
+} from './due.js';
+import {
+  PRICE_CURRENCIES,
+  PRICE_MAX_AMOUNT_MINOR,
+  type Price,
+} from './price.js';
 
+export * from './due.js';
 export * from './price.js';
 
 /**
@@ -85,18 +97,65 @@ export const priceSchema = Type.Object(
 );
 
 /**
- * Item content is written as one unit: text, checkmark and the optional
- * price share one precondition. A missing `price` means no price; headings
- * never carry one.
+ * #125 (ADR-32, E1 = B): exactly one of two shapes – a pure calendar day, or
+ * a UTC instant (seconds always 00) plus the IANA zone it was entered in.
+ * Both are closed objects with disjoint required keys, so the union accepts
+ * a value under exactly one branch (`anyOf` here behaves as `oneOf`). The
+ * patterns bound the form; calendar days and zone names are checked by
+ * `isValidDue` in the shared write path.
+ */
+export const dueSchema = Type.Union([
+  Type.Object(
+    { date: Type.String({ pattern: DUE_DATE_PATTERN }) },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      at: Type.String({ pattern: DUE_INSTANT_PATTERN }),
+      zone: Type.String({
+        minLength: 1,
+        maxLength: DUE_ZONE_MAX_LENGTH,
+        pattern: DUE_ZONE_PATTERN,
+      }),
+    },
+    { additionalProperties: false },
+  ),
+]);
+
+/**
+ * Item content is written as one unit: text, checkmark, the optional price
+ * and the optional due date share one precondition. A missing `price`/`due`
+ * means none (an edit without it removes it); headings never carry either.
  */
 const itemContentSchema = Type.Object(
   {
     text: nonBlankText(CONTRACT_LIMITS.itemText.maxLength),
     checked: Type.Boolean(),
     price: Type.Optional(priceSchema),
+    due: Type.Optional(dueSchema),
   },
   { additionalProperties: false },
 );
+
+/** The optional extras of an item besides text and checkmark. */
+export interface ItemExtras {
+  price?: Price;
+  due?: Due;
+}
+/**
+ * Copies every optional extra of read item content (#125, ADR-32 §4). Each
+ * place that rebuilds content field by field spreads this, so a tick or a
+ * text change never drops the price or the due date silently.
+ */
+export function itemExtrasOf(content: {
+  readonly price?: Price | undefined;
+  readonly due?: Due | undefined;
+}): ItemExtras {
+  return {
+    ...(content.price ? { price: content.price } : {}),
+    ...(content.due ? { due: content.due } : {}),
+  };
+}
 
 const headingTextSchema = Type.String({
   minLength: 1,

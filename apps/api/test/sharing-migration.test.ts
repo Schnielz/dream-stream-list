@@ -106,7 +106,7 @@ describe('schema 6 migration (ADR-30)', () => {
     );
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(6);
+      expect(storage.schemaVersion).toBe(7);
       expect(storage.countRows('stream_invitations')).toBe(0);
       storage.close();
     }
@@ -116,13 +116,24 @@ describe('schema 6 migration (ADR-30)', () => {
     // Opening rotates write preconditions (ADR-18); nothing else changes.
     for (const stream of [...after[1]!, ...before[1]!])
       delete stream['precondition'];
+    // Schema 7 (#125) adds the empty due columns to every entry.
+    for (const entry of after[TABLES.indexOf('entries')]!) {
+      expect([entry['due_date'], entry['due_at'], entry['due_tz']]).toEqual([
+        null,
+        null,
+        null,
+      ]);
+      delete entry['due_date'];
+      delete entry['due_at'];
+      delete entry['due_tz'];
+    }
     expect(after).toEqual(before);
     const db = new Database(path);
     cleanups.push(() => {
       db.close();
     });
     expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
-      schema_version: 6,
+      schema_version: 7,
     });
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');

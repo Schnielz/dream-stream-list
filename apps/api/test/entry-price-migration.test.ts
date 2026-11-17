@@ -93,7 +93,7 @@ describe('schema 5 migration (#202)', () => {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(6);
+      expect(storage.schemaVersion).toBe(7);
       storage.close();
     }
     const after = tables.map((table) =>
@@ -119,6 +119,15 @@ describe('schema 5 migration (#202)', () => {
     for (const entry of entries) {
       delete entry['price_amount_minor'];
       delete entry['price_currency'];
+      // Schema 7 (#125) due columns start empty as well.
+      expect([entry['due_date'], entry['due_at'], entry['due_tz']]).toEqual([
+        null,
+        null,
+        null,
+      ]);
+      delete entry['due_date'];
+      delete entry['due_at'];
+      delete entry['due_tz'];
     }
     expect(after).toEqual(before);
 
@@ -127,7 +136,7 @@ describe('schema 5 migration (#202)', () => {
       db.close();
     });
     expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
-      schema_version: 6,
+      schema_version: 7,
     });
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');

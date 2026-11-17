@@ -10,6 +10,9 @@ import {
   type Migration,
 } from '../src/storage/index.js';
 
+/** Artificial test migrations follow the real ones, whatever their count. */
+const NEXT_VERSION = DEFAULT_MIGRATIONS.length + 1;
+
 function createTemporaryDatabasePath(): {
   directory: string;
   databasePath: string;
@@ -118,7 +121,7 @@ describe('SQLite storage migrations', () => {
     try {
       const storage = openStorage({ databasePath });
       try {
-        expect(storage.schemaVersion).toBe(6);
+        expect(storage.schemaVersion).toBe(7);
         expect(storage.journalMode).toBe('wal');
         expect(storage.foreignKeysEnabled).toBe(true);
       } finally {
@@ -127,7 +130,7 @@ describe('SQLite storage migrations', () => {
 
       const reopened = openStorage({ databasePath });
       try {
-        expect(reopened.schemaVersion).toBe(6);
+        expect(reopened.schemaVersion).toBe(7);
       } finally {
         reopened.close();
       }
@@ -175,7 +178,7 @@ describe('SQLite storage migrations', () => {
       let previousToken: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
         const storage = openStorage({ databasePath });
-        expect(storage.schemaVersion).toBe(6);
+        expect(storage.schemaVersion).toBe(7);
         storage.close();
         const database = new Database(databasePath);
         try {
@@ -207,6 +210,13 @@ describe('SQLite storage migrations', () => {
             expect(entry['price_currency']).toBeNull();
             delete entry['price_amount_minor'];
             delete entry['price_currency'];
+            // Schema 7 due columns (#125) start empty as well.
+            expect(entry['due_date']).toBeNull();
+            expect(entry['due_at']).toBeNull();
+            expect(entry['due_tz']).toBeNull();
+            delete entry['due_date'];
+            delete entry['due_at'];
+            delete entry['due_tz'];
           }
           expect(after).toEqual(before);
           expect(
@@ -225,7 +235,7 @@ describe('SQLite storage migrations', () => {
   it('rolls every migration back when one migration fails', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const failingMigration: Migration = {
-      version: 7,
+      version: NEXT_VERSION,
       name: 'deliberately-failing-test-migration',
       apply(database) {
         database.exec('CREATE TABLE should_not_persist (id TEXT PRIMARY KEY)');
@@ -852,10 +862,10 @@ describe('SQLite storage migrations', () => {
     }
   });
 
-  it('opens and reopens a valid future version-six database', () => {
+  it('opens and reopens a valid future-version database', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const laterMigration: Migration = {
-      version: 7,
+      version: NEXT_VERSION,
       name: 'known-later-schema-for-version-sequencing-test',
       apply(database) {
         database.exec(`
@@ -871,14 +881,14 @@ describe('SQLite storage migrations', () => {
     try {
       const migrated = openStorage({ databasePath, migrations });
       try {
-        expect(migrated.schemaVersion).toBe(7);
+        expect(migrated.schemaVersion).toBe(NEXT_VERSION);
       } finally {
         migrated.close();
       }
 
       const reopened = openStorage({ databasePath, migrations });
       try {
-        expect(reopened.schemaVersion).toBe(7);
+        expect(reopened.schemaVersion).toBe(NEXT_VERSION);
       } finally {
         reopened.close();
       }
@@ -887,10 +897,10 @@ describe('SQLite storage migrations', () => {
     }
   });
 
-  it('rejects a version-six entries CHECK with uppercase type literals before changing its journal mode', () => {
+  it('rejects a future-version entries CHECK with uppercase type literals before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const versionSixMigration: Migration = {
-      version: 7,
+      version: NEXT_VERSION,
       name: 'version-two-state-for-check-literal-preflight-test',
       apply(database) {
         database.exec(`
@@ -933,10 +943,10 @@ describe('SQLite storage migrations', () => {
     }
   });
 
-  it('rejects a version-six database with foreign schema objects before changing its journal mode', () => {
+  it('rejects a future-version database with foreign schema objects before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const versionSixMigration: Migration = {
-      version: 7,
+      version: NEXT_VERSION,
       name: 'version-two-state-for-exact-preflight-test',
       apply(database) {
         database.exec(`
@@ -983,10 +993,10 @@ describe('SQLite storage migrations', () => {
     }
   });
 
-  it('rejects an altered version-six known table before changing its journal mode', () => {
+  it('rejects an altered future-version known table before changing its journal mode', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const versionSixMigration: Migration = {
-      version: 7,
+      version: NEXT_VERSION,
       name: 'version-two-state-for-known-table-test',
       apply(database) {
         database.exec(`
@@ -1036,7 +1046,7 @@ describe('SQLite storage migrations', () => {
   it('validates a stored version-one schema before applying a future migration', () => {
     const { directory, databasePath } = createTemporaryDatabasePath();
     const futureMigration: Migration = {
-      version: 7,
+      version: NEXT_VERSION,
       name: 'future-migration-after-version-one-preflight-test',
       apply(database) {
         database.exec(

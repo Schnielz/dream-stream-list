@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Value } from '@sinclair/typebox/value';
 import {
+  itemExtrasOf,
   onlineMutationRequestSchema,
+  type Due,
   type OnlineCommand,
   type OnlineResult,
   type Price,
@@ -15,6 +17,7 @@ export interface ViewEntry {
   readonly text?: string;
   readonly checked?: boolean;
   readonly price?: Price;
+  readonly due?: Due;
 }
 
 /** Fresh read of a stream: current precondition and entries in order. */
@@ -49,7 +52,8 @@ export async function readStreamView(
               type: 'item',
               text: entry.content.text,
               checked: entry.content.checked,
-              ...(entry.content.price ? { price: entry.content.price } : {}),
+              // Price and due travel with the text (#202, #125).
+              ...itemExtrasOf(entry.content),
             }
           : { entryId, type: 'heading', text: entry.content.text },
       );

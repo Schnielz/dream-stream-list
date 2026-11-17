@@ -1,10 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type {
-  OnlineCommand,
-  Price,
-  OnlineMutationRequest,
-  OnlineResult,
+import {
+  isTimedDue,
+  isValidDue,
+  type Due,
+  type OnlineCommand,
+  type Price,
+  type OnlineMutationRequest,
+  type OnlineResult,
 } from '@dream-stream/contracts';
+import { InvalidRequestError } from '../auth/agent-token.js';
 import type { DatabaseConnection } from './index.js';
 
 export class OnlineConflict extends Error {}
@@ -99,6 +103,47 @@ function priceColumns(
   return price ? [price.amountMinor, price.currency] : [null, null];
 }
 
+/**
+ * #125 due columns for an item's content: `[due_date, due_at, due_tz]`.
+ * Headings and items without a due store NULL for all three (schema 7).
+ */
+function dueColumns(
+  command: Extract<OnlineCommand, { kind: 'create' | 'edit' }>,
+): [string | null, string | null, string | null] {
+  const due: Due | undefined =
+    command.type === 'item' ? command.content.due : undefined;
+  if (!due) return [null, null, null];
+  return isTimedDue(due) ? [null, due.at, due.zone] : [due.date, null, null];
+}
+
+/** Read side of `dueColumns`: `{ due }` only when one is stored. */
+export function dueOfRow(row: {
+  readonly due_date: string | null;
+  readonly due_at: string | null;
+  readonly due_tz: string | null;
+}): { due?: Due } {
+  if (row.due_date !== null) return { due: { date: row.due_date } };
+  if (row.due_at !== null && row.due_tz !== null)
+    return { due: { at: row.due_at, zone: row.due_tz } };
+  return {};
+}
+
+/**
+ * ADR-32 §2: the schema bounds a due's form; real calendar days and known
+ * zones are checked here, once for every route (classic, scoped, agent),
+ * before the receipt lookup and the write transaction. The schema 7 CHECKs
+ * are only the last line and never reachable as a 500.
+ */
+function assertValidContent(command: OnlineCommand): void {
+  if (
+    (command.kind === 'create' || command.kind === 'edit') &&
+    command.type === 'item' &&
+    command.content.due !== undefined &&
+    !isValidDue(command.content.due)
+  )
+    throw new InvalidRequestError('Invalid due date.');
+}
+
 /** Session generation, write permission, CAS, domain and receipt share one lock. */
 export function mutateOnline(
   db: DatabaseConnection,
@@ -141,6 +186,7 @@ export function applyGuardedMutation(
   guard: MutationGuard,
   authorize: () => OnlineAccess,
 ): OnlineResult {
+  assertValidContent(input.command);
   return db
     .transaction(() => {
       const access = authorize();
@@ -170,8 +216,8 @@ export function applyGuardedMutation(
       if (command.kind === 'create') {
         const entryId = randomUUID();
         db.prepare(
-          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, price_amount_minor, price_currency, changed_revision, created_by_token_id, changed_by_token_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?), ?, ?)`,
+          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, price_amount_minor, price_currency, due_date, due_at, due_tz, changed_revision, created_by_token_id, changed_by_token_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?), ?, ?)`,
         ).run(
           entryId,
           streamId,
@@ -181,6 +227,7 @@ export function applyGuardedMutation(
           command.content.text,
           command.type === 'item' ? Number(command.content.checked) : null,
           ...priceColumns(command),
+          ...dueColumns(command),
           streamId,
           actor.tokenId,
           actor.tokenId,
@@ -189,12 +236,13 @@ export function applyGuardedMutation(
       } else if (command.kind === 'edit') {
         const updated = db
           .prepare(
-            `UPDATE entries SET text_content = ?, is_completed = ?, price_amount_minor = ?, price_currency = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
+            `UPDATE entries SET text_content = ?, is_completed = ?, price_amount_minor = ?, price_currency = ?, due_date = ?, due_at = ?, due_tz = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
           )
           .run(
             command.content.text,
             command.type === 'item' ? Number(command.content.checked) : null,
             ...priceColumns(command),
+            ...dueColumns(command),
             streamId,
             actor.tokenId,
             command.entryId,

@@ -307,6 +307,7 @@
             class="entry-text text-action"
             [disabled]="blocked() || isPending(row.entry.entryId)"
             [attr.data-price]="priceSpace(row.entry)"
+            [attr.data-due]="dueSpace(row.entry)"
             [attr.aria-describedby]="foreignName(row.entry) !== null ? 'creator-' + row.entry.entryId : null"
             [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
             (pointerdown)="press($event, row.entry.entryId)"
@@ -344,15 +345,47 @@
             >
             }
           </span>
-          } @if (priceOf(row.entry); as price) {
-          <!-- #202: display only, not tappable; part of the entry for screen readers. -->
+          } @if (priceOf(row.entry) || dueOf(row.entry)) {
+          <!-- #202/#125: display only, not tappable; part of the entry for
+               screen readers. Due date before price. -->
           <p class="price-row">
+            @if (dueBadgeOf(row.entry); as badge) {
+            <span
+              class="due-badge"
+              data-testid="due-badge"
+              [class.overdue]="badge.overdue"
+              >@if (badge.overdue) {<svg
+                class="due-icon"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="6.5" />
+                <path d="M8 4.5v4.2M8 11.2v.3" /></svg
+              >} @else if (badge.timed) {<svg
+                class="due-icon"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="6.5" />
+                <path d="M8 4.5V8l2.5 1.5" /></svg
+              >} @else {<svg
+                class="due-icon"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <rect x="2" y="3" width="12" height="11" rx="2" />
+                <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" /></svg
+              >}<span aria-hidden="true">{{ badge.label }}</span
+              ><span class="sr-only">{{ badge.spoken }}</span></span
+            >
+            } @if (priceOf(row.entry); as price) {
             <span class="price-chip" data-testid="price-chip"
               ><span aria-hidden="true">{{ formatPrice(price) }}</span
               ><span class="sr-only"
                 >Preis {{ formatPriceSpoken(price) }}</span
               ></span
             >
+            }
           </p>
           } @if (foreignName(row.entry); as name) {
           <!-- #232: who added a foreign item, bottom left; the text button
@@ -489,20 +522,52 @@
           <span
             class="entry-text"
             [attr.data-price]="priceSpace(row.item.command)"
+            [attr.data-due]="dueSpace(row.item.command)"
             >{{ row.item.command.content.text }}</span
           >
           <span class="pending-tag"
             >{{ row.sent ? 'gesendet' : row.item.phase === 'inflight' ? 'wird
             geklärt' : 'wartet' }}</span
           >
-          @if (priceOf(row.item.command); as price) {
+          @if (priceOf(row.item.command) || dueOf(row.item.command)) {
           <p class="price-row">
+            @if (dueBadgeOf(row.item.command); as badge) {
+            <span
+              class="due-badge"
+              data-testid="due-badge"
+              [class.overdue]="badge.overdue"
+              >@if (badge.overdue) {<svg
+                class="due-icon"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="6.5" />
+                <path d="M8 4.5v4.2M8 11.2v.3" /></svg
+              >} @else if (badge.timed) {<svg
+                class="due-icon"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="6.5" />
+                <path d="M8 4.5V8l2.5 1.5" /></svg
+              >} @else {<svg
+                class="due-icon"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <rect x="2" y="3" width="12" height="11" rx="2" />
+                <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" /></svg
+              >}<span aria-hidden="true">{{ badge.label }}</span
+              ><span class="sr-only">{{ badge.spoken }}</span></span
+            >
+            } @if (priceOf(row.item.command); as price) {
             <span class="price-chip" data-testid="price-chip"
               ><span aria-hidden="true">{{ formatPrice(price) }}</span
               ><span class="sr-only"
                 >Preis {{ formatPriceSpoken(price) }}</span
               ></span
             >
+            }
           </p>
           }
         </div>
@@ -758,6 +823,123 @@
     <p id="price-error" class="edit-price-error" aria-live="polite">
       {{ state.priceField().error }}
     </p>
+    <!-- #125: due date – type it, or pick it with the phone's own picker. -->
+    <div class="edit-due">
+      <div>
+        <label for="due-date-input">Fällig am</label>
+        <div class="due-input-row">
+          <input
+            #dueDateInput
+            id="due-date-input"
+            type="text"
+            inputmode="tel"
+            autocomplete="off"
+            enterkeyhint="done"
+            placeholder="z. B. 17.11.2026"
+            aria-describedby="due-resolved due-error"
+            maxlength="12"
+            [attr.aria-invalid]="state.dueField().errorField === 'date' ? 'true' : null"
+            [disabled]="state.saving() || !!state.uncertain()"
+            [value]="state.dueField().dateText"
+            (input)="dueDateText($event)"
+            (keydown)="priceKey($event)"
+            (focus)="revealField($event)"
+          />
+          <button
+            type="button"
+            class="due-picker-button"
+            aria-label="Datum im Kalender wählen"
+            [disabled]="state.saving() || !!state.uncertain()"
+            (click)="openDuePicker('date')"
+          >
+            <svg class="due-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="3" width="12" height="11" rx="2" />
+              <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" />
+            </svg>
+          </button>
+          <input
+            #duePickerDate
+            class="due-picker"
+            type="date"
+            tabindex="-1"
+            aria-hidden="true"
+            min="2000-01-01"
+            max="2099-12-31"
+            data-testid="due-picker-date"
+            (change)="duePicked('date', $event)"
+            (cancel)="focusDueField('date')"
+            (blur)="duePickerBlur('date', $event)"
+          />
+        </div>
+      </div>
+      <div>
+        <label for="due-time-input">Uhrzeit (optional)</label>
+        <div class="due-input-row">
+          <input
+            #dueTimeInput
+            id="due-time-input"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            enterkeyhint="done"
+            placeholder="z. B. 14:30"
+            maxlength="9"
+            aria-describedby="due-resolved due-error"
+            [attr.aria-invalid]="state.dueField().errorField === 'time' ? 'true' : null"
+            [disabled]="state.saving() || !!state.uncertain()"
+            [value]="state.dueField().timeText"
+            (input)="dueTimeText($event)"
+            (keydown)="priceKey($event)"
+            (focus)="revealField($event)"
+          />
+          <button
+            type="button"
+            class="due-picker-button"
+            aria-label="Uhrzeit wählen"
+            [disabled]="state.saving() || !!state.uncertain()"
+            (click)="openDuePicker('time')"
+          >
+            <svg class="due-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.5" />
+              <path d="M8 4.5V8l2.5 1.5" />
+            </svg>
+          </button>
+          <input
+            #duePickerTime
+            class="due-picker"
+            type="time"
+            tabindex="-1"
+            aria-hidden="true"
+            data-testid="due-picker-time"
+            (change)="duePicked('time', $event)"
+            (cancel)="focusDueField('time')"
+            (blur)="duePickerBlur('time', $event)"
+          />
+        </div>
+      </div>
+      <p
+        id="due-resolved"
+        class="edit-due-resolved"
+        data-testid="due-resolved"
+        aria-live="polite"
+      >
+        {{ state.dueField().resolved }}
+      </p>
+      <p id="due-error" class="edit-price-error" aria-live="polite">
+        {{ state.dueField().error }}
+      </p>
+      @if (state.dueField().dateText || state.dueField().timeText) {
+      <button
+        type="button"
+        class="due-remove"
+        [disabled]="state.saving() || !!state.uncertain()"
+        (click)="removeDue()"
+      >
+        Datum entfernen
+      </button>
+      }
+      <p class="sr-only" aria-live="polite">{{ dueNotice() }}</p>
+    </div>
     } } @else {
     <p class="edit-hint">
       Visuelle Überschrift, einzeilig und ohne Hierarchie.
@@ -826,6 +1008,11 @@
       <div>
         <dt>Preis</dt>
         <dd>{{ formatPrice(price) }}</dd>
+      </div>
+      } @if (dueDetails(entry); as due) {
+      <div>
+        <dt>Fällig</dt>
+        <dd data-testid="due-details">{{ due }}</dd>
       </div>
       } @if (addedBy(entry); as name) {
       <div>

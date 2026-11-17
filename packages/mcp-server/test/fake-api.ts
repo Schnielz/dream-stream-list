@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type {
   AgentTokenScope,
+  Due,
   OnlineCommand,
   OnlineMutationRequest,
   OnlineResult,
@@ -19,6 +20,7 @@ interface FakeEntry {
   type: 'item' | 'heading';
   text: string;
   checked: boolean;
+  due?: Due;
 }
 
 export interface RecordedCall {
@@ -61,6 +63,11 @@ export class FakeAgentApi {
     route: 'mutate' | 'resolve' | 'read';
     failure: Failure;
   }[] = [];
+  /**
+   * Behaves like a server before #125: its strict schema rejects any item
+   * content with a `due` key (400), and its answers never carry one.
+   */
+  legacyWithoutDue = false;
   /** Runs right before a mutation is checked (simulates a concurrent write). */
   beforeMutation: (() => void) | null = null;
   /** Runs right after a mutation commits (simulates a later foreign write). */
@@ -207,7 +214,11 @@ export class FakeAgentApi {
                 streamId: STREAM,
                 type: 'item',
                 createdAt: '2026-11-13T10:00:00.000Z',
-                content: { text: e.text, checked: e.checked },
+                content: {
+                  text: e.text,
+                  checked: e.checked,
+                  ...(e.due ? { due: e.due } : {}),
+                },
               }
             : {
                 entryId: e.entryId,
@@ -266,6 +277,13 @@ export class FakeAgentApi {
   }
 
   #mutate(request: OnlineMutationRequest): Response {
+    const { command } = request;
+    if (
+      this.legacyWithoutDue &&
+      'content' in command &&
+      'due' in command.content
+    )
+      return json(400, error('INVALID_REQUEST', 'body/command must match'));
     const known = this.#results.get(request.operationId);
     if (known) return json(200, known);
     this.beforeMutation?.();
@@ -299,12 +317,20 @@ export class FakeAgentApi {
           type: command.type,
           text: command.content.text,
           checked: command.type === 'item' ? command.content.checked : false,
+          ...(command.type === 'item' && command.content.due
+            ? { due: command.content.due }
+            : {}),
         });
         return null;
       case 'edit': {
         const entry = this.entries.find((e) => e.entryId === command.entryId)!;
         entry.text = command.content.text;
-        if (command.type === 'item') entry.checked = command.content.checked;
+        if (command.type === 'item') {
+          entry.checked = command.content.checked;
+          // An edit replaces the whole content: no due means none (ADR-18).
+          if (command.content.due) entry.due = command.content.due;
+          else delete entry.due;
+        }
         return null;
       }
       case 'reorder':

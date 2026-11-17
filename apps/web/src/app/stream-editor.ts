@@ -15,13 +15,26 @@ import {
 } from '@angular/core';
 import {
   PRICE_CURRENCIES,
+  formatDueDateInput,
   formatPrice,
   formatPriceSpoken,
   isPriceCurrency,
+  isValidDueDate,
+  parseDueDateInput,
+  parseDueTimeInput,
+  type Due,
   type Entry,
   type OnlineCommand,
   type Price,
 } from '@dream-stream/contracts';
+import { DueClock } from './due-clock';
+import {
+  deviceTimeZone,
+  dueBadge,
+  dueResolvedText,
+  needsMinuteTicks,
+  type DueBadge,
+} from './due-display';
 import type { OutboxItem } from './offline-cache';
 import { AppUpdate } from './app-update';
 import { SAVED_MESSAGE, SessionState } from './session-state';
@@ -90,6 +103,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-bubbles.css',
     './stream-editor-rows.css',
     './stream-editor-price.css',
+    './stream-editor-due.css',
     './stream-editor-foreign.css',
     './stream-editor-trash.css',
   ],
@@ -645,6 +659,21 @@ export class StreamEditor {
   }
 
   constructor() {
+    // #125: minute ticks only while an open timed due of today is shown.
+    effect(() => {
+      const clock = this.dueClock.clock();
+      const zone = this.dueZone();
+      const dues = this.state
+        .entries()
+        .flatMap((entry) =>
+          entry.type === 'item' && entry.content.due
+            ? [{ due: entry.content.due, checked: entry.content.checked }]
+            : [],
+        );
+      const minutes = needsMinuteTicks(dues, clock, zone);
+      untracked(() => this.dueClock.holdMinuteTicks(this, minutes));
+    });
+    inject(DestroyRef).onDestroy(() => this.dueClock.releaseMinuteTicks(this));
     // ADR-30 §5: no background refresh while rows are dragged.
     let releaseDrag: (() => void) | null = null;
     effect(() => {
@@ -1259,6 +1288,134 @@ export class StreamEditor {
   protected addedBy(entry: Entry): string | null {
     return this.state.foreignCreators().get(entry.entryId) ?? null;
   }
+  // #125: due badge (display only), details and the editor's due fields.
+  private readonly dueClock = inject(DueClock);
+  /** Device zone, re-read with every clock tick (travel, settings). */
+  protected readonly dueZone = computed(() => {
+    this.dueClock.clock();
+    return deviceTimeZone();
+  });
+  private readonly dueDateField =
+    viewChild<ElementRef<HTMLInputElement>>('dueDateInput');
+  private readonly dueTimeField =
+    viewChild<ElementRef<HTMLInputElement>>('dueTimeInput');
+  private readonly duePickerDate =
+    viewChild<ElementRef<HTMLInputElement>>('duePickerDate');
+  private readonly duePickerTime =
+    viewChild<ElementRef<HTMLInputElement>>('duePickerTime');
+  /** Polite notice for picker results that change no visible text field. */
+  protected readonly dueNotice = signal('');
+  protected dueOf(
+    entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
+  ): Due | undefined {
+    return entry.type === 'item' ? entry.content.due : undefined;
+  }
+  protected dueBadgeOf(
+    entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
+  ): DueBadge | null {
+    const due = this.dueOf(entry);
+    if (!due || entry.type !== 'item') return null;
+    return dueBadge(
+      due,
+      entry.content.checked,
+      this.dueClock.clock(),
+      this.dueZone(),
+    );
+  }
+  /** Reserve text for badge (+ price) at the end of the entry text. */
+  protected dueSpace(
+    entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
+  ): string | null {
+    const badge = this.dueBadgeOf(entry);
+    if (!badge) return null;
+    return this.priceOf(entry) ? `${badge.label}\u2003\u2003` : badge.label;
+  }
+  /** Details dialog: full day, local time, state and the original zone. */
+  protected dueDetails(entry: Entry): string | null {
+    const due = this.dueOf(entry);
+    const badge = this.dueBadgeOf(entry);
+    if (!due || !badge) return null;
+    return `${dueResolvedText(due, this.dueZone())}${badge.overdue ? ' – überfällig' : ''}`;
+  }
+  protected dueDateText(event: Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.state.setDueDateText(event.target.value);
+  }
+  protected dueTimeText(event: Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.state.setDueTimeText(event.target.value);
+  }
+  protected removeDue(): void {
+    this.state.clearDue();
+    this.dueNotice.set('Datum entfernt.');
+    this.dueDateField()?.nativeElement.focus({ preventScroll: true });
+  }
+  /** Keeps the focused field above the on-screen keyboard. */
+  protected revealField(event: Event): void {
+    if (event.target instanceof HTMLElement)
+      event.target.scrollIntoView?.({ block: 'nearest' });
+  }
+  /**
+   * Opens the native date/time picker of a rendered but invisible input
+   * (ADR-32 §6), prefilled with the current valid field value. Without
+   * `showPicker` or when it throws, the text field gets the focus.
+   */
+  protected openDuePicker(kind: 'date' | 'time'): void {
+    const picker = (
+      kind === 'date' ? this.duePickerDate() : this.duePickerTime()
+    )?.nativeElement;
+    if (!picker) return;
+    const field = this.state.dueField();
+    if (kind === 'date') {
+      const parsed = parseDueDateInput(
+        field.dateText,
+        this.dueClock.clock().today,
+      );
+      picker.value = parsed.ok ? parsed.date : '';
+    } else {
+      const parsed = parseDueTimeInput(field.timeText);
+      picker.value = parsed.ok ? parsed.time : '';
+    }
+    try {
+      if (typeof picker.showPicker !== 'function')
+        throw new Error('showPicker unsupported');
+      picker.showPicker();
+    } catch {
+      this.focusDueField(kind);
+    }
+  }
+  /** Picker result: read `.value` only; empty = „Löschen“ in the dialog. */
+  protected duePicked(kind: 'date' | 'time', event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const value = event.target.value;
+    if (kind === 'date') {
+      if (value === '') {
+        this.state.clearDue();
+        this.dueNotice.set('Datum entfernt.');
+      } else if (isValidDueDate(value))
+        this.state.setDueDateText(formatDueDateInput(value));
+    } else if (value === '') {
+      this.state.setDueTimeText('');
+      this.dueNotice.set('Uhrzeit entfernt.');
+    } else {
+      const parsed = parseDueTimeInput(value.slice(0, 5));
+      if (parsed.ok) this.state.setDueTimeText(parsed.time);
+    }
+    this.focusDueField(kind);
+  }
+  /**
+   * The native dialog closed without `change`/`cancel` (ADR-32 §6): focus
+   * goes back to the text field, unless the user moved it elsewhere.
+   */
+  protected duePickerBlur(kind: 'date' | 'time', event: FocusEvent): void {
+    if (event.relatedTarget === null) this.focusDueField(kind);
+  }
+  protected focusDueField(kind: 'date' | 'time'): void {
+    (kind === 'date'
+      ? this.dueDateField()
+      : this.dueTimeField()
+    )?.nativeElement.focus({ preventScroll: true });
+  }
   /** #211: chip text kept free at the end of the entry text (CSS ::after). */
   protected priceSpace(
     entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
@@ -1281,11 +1438,16 @@ export class StreamEditor {
     )
       this.state.setPriceCurrency(event.target.value);
   }
-  /** Submit of the inline editor: an invalid price keeps focus on its field. */
+  /** Submit of the inline editor: an invalid price or due keeps focus on its field. */
   protected async saveEdit(): Promise<void> {
     await this.state.saveDraft();
-    if (this.state.draft() && this.state.priceField().error)
+    if (!this.state.draft()) return;
+    if (this.state.priceField().error)
       this.priceInputField()?.nativeElement.focus({ preventScroll: true });
+    else {
+      const field = this.state.dueField().errorField;
+      if (field) this.focusDueField(field);
+    }
   }
   protected toggle(event: Event, entry: Entry): void {
     if (event.target instanceof HTMLInputElement && entry.type === 'item')

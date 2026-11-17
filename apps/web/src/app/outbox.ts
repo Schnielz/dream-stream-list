@@ -10,7 +10,7 @@ import type {
   OnlineCommand,
   OnlineResult,
 } from '@dream-stream/contracts';
-import { isOnlineResult } from '@dream-stream/contracts';
+import { isOnlineResult, itemExtrasOf } from '@dream-stream/contracts';
 import {
   OUTBOX_FORMAT,
   OfflineCache,
@@ -638,12 +638,12 @@ export class Outbox {
           kind: 'edit',
           entryId: entry.entryId,
           type: 'item',
-          // The price travels with text and checkmark (#202): the fresh
-          // read's price goes back unchanged, never dropped by a tick.
+          // Price and due travel with text and checkmark (#202, #125): the
+          // fresh read's extras go back unchanged, never dropped by a tick.
           content: {
             text: entry.content.text,
             checked: check.to,
-            ...(entry.content.price ? { price: entry.content.price } : {}),
+            ...itemExtrasOf(entry.content),
           },
         };
       }

@@ -15,14 +15,31 @@ import type {
 import {
   DEFAULT_PRICE_CURRENCY,
   detectPrice,
+  formatDueDateInput,
+  formatDueDateLong,
   formatPriceInputAmount,
   isAuthResponse,
   isOnlineResult,
+  itemExtrasOf,
+  parseDueDateInput,
+  parseDueTimeInput,
   parseMoneyInput,
+  utcToZonedLocal,
+  zonedLocalToUtc,
+  type Due,
+  type DueInputError,
+  type ItemExtras,
   type MoneyParseError,
   type Price,
   type PriceCurrency,
 } from '@dream-stream/contracts';
+import {
+  clockAt,
+  deviceTimeZone,
+  dueLocal,
+  dueResolvedText,
+} from './due-display';
+import { DUE_NOW } from './due-clock';
 import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
 import { OfflineCache } from './offline-cache';
 import {
@@ -79,6 +96,43 @@ const EMPTY_PRICE_FIELD: PriceField = {
   text: '',
   currency: DEFAULT_PRICE_CURRENCY,
   error: null,
+};
+
+/** Clear German messages for the due fields of the inline editor (#125). */
+const DUE_DATE_ERRORS: Record<DueInputError, string> = {
+  format: 'Das Datum ist ungültig. Bitte so eingeben: 17.11.2026 oder 1711',
+  invalid: 'Dieses Datum gibt es nicht.',
+  range: 'Das Datum muss zwischen 2000 und 2099 liegen.',
+};
+const DUE_TIME_ERRORS: Record<DueInputError, string> = {
+  format: 'Die Uhrzeit ist ungültig. Bitte so eingeben: 14:30 oder 1430',
+  invalid: 'Diese Uhrzeit gibt es nicht (00:00 bis 23:59).',
+  range: 'Die Uhrzeit liegt außerhalb des erlaubten Bereichs.',
+};
+const DUE_TIME_WITHOUT_DATE =
+  'Bitte auch ein Datum eingeben – eine Uhrzeit allein wird nicht gespeichert.';
+
+/**
+ * What the due fields of the inline editor hold (#125, ADR-32 §6). Like the
+ * price, the draft only ever carries a valid `due`; anything else stays here
+ * with its message and saving is refused. `resolved` is the full value the
+ * input stands for (with weekday, year and the resolved local time), shown
+ * before saving because a year-less day becomes its next occurrence.
+ */
+export interface DueField {
+  readonly dateText: string;
+  readonly timeText: string;
+  readonly error: string | null;
+  /** The field the error belongs to (its `aria-invalid`). */
+  readonly errorField: 'date' | 'time' | null;
+  readonly resolved: string | null;
+}
+const EMPTY_DUE_FIELD: DueField = {
+  dateText: '',
+  timeText: '',
+  error: null,
+  errorField: null,
+  resolved: null,
 };
 
 /** Confirmation after a server-applied write; announced, not shown (Nils, 10.11.2026). */
@@ -338,11 +392,15 @@ export class SessionState {
   /** The shown Undo belongs to a delete sent over the classic route. */
   private undoClassic = false;
   private createChecked = false;
+  /** Extras of an item create draft kept across a switch to heading. */
+  private createExtras: ItemExtras = {};
   beginCreate(type: 'item' | 'heading'): void {
     if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
       return;
     this.createChecked = false;
+    this.createExtras = {};
     this.resetPriceField();
+    this.resetDueField();
     this.draft.set(
       type === 'item'
         ? { kind: 'create', type, content: { text: '', checked: false } }
@@ -358,7 +416,10 @@ export class SessionState {
       this.needsReview()
     )
       return;
-    if (draft.type === 'item') this.createChecked = draft.content.checked;
+    if (draft.type === 'item') {
+      this.createChecked = draft.content.checked;
+      this.createExtras = itemExtrasOf(draft.content);
+    }
     this.draft.set(
       draft.type === 'item'
         ? {
@@ -369,7 +430,11 @@ export class SessionState {
         : {
             kind: 'create',
             type: 'item',
-            content: { text: draft.content.text, checked: this.createChecked },
+            content: {
+              text: draft.content.text,
+              checked: this.createChecked,
+              ...this.createExtras,
+            },
           },
     );
   }
@@ -434,9 +499,132 @@ export class SessionState {
     const draft = this.draft();
     if (draft?.type !== 'item') return;
     const { text, checked } = draft.content;
-    this.draft.set({
-      ...draft,
-      content: price ? { text, checked, price } : { text, checked },
+    // #125: every other extra (the due date) stays as it is.
+    const extras = itemExtrasOf({
+      ...draft.content,
+      price: price ?? undefined,
+    });
+    this.draft.set({ ...draft, content: { text, checked, ...extras } });
+  }
+  /** #125: state of the editor's due fields (create drafts have none). */
+  readonly dueField = signal<DueField>(EMPTY_DUE_FIELD);
+  private readonly dueNow = inject(DUE_NOW);
+  setDueDateText(text: string): void {
+    this.applyDueField(text, this.dueField().timeText);
+  }
+  setDueTimeText(text: string): void {
+    this.applyDueField(this.dueField().dateText, text);
+  }
+  /** „Datum entfernen“ and „Löschen“ in the date picker: both fields empty. */
+  clearDue(): void {
+    this.applyDueField('', '');
+  }
+  private applyDueField(dateText: string, timeText: string): void {
+    const draft = this.draft();
+    if (
+      draft?.kind !== 'edit' ||
+      draft.type !== 'item' ||
+      this.saving() ||
+      this.uncertain()
+    )
+      return;
+    const set = (
+      error: { readonly field: 'date' | 'time'; readonly text: string } | null,
+      resolved: string | null,
+      due: Due | null | undefined,
+    ) => {
+      this.dueField.set({
+        dateText,
+        timeText,
+        error: error?.text ?? null,
+        errorField: error?.field ?? null,
+        resolved,
+      });
+      if (due !== undefined) this.setDraftDue(due);
+    };
+    const dateEmpty = dateText.trim() === '';
+    const timeEmpty = timeText.trim() === '';
+    if (dateEmpty)
+      return timeEmpty
+        ? set(null, null, null)
+        : set({ field: 'date', text: DUE_TIME_WITHOUT_DATE }, null, undefined);
+    const date = parseDueDateInput(dateText, clockAt(this.dueNow()).today);
+    if (!date.ok)
+      return set(
+        {
+          field: 'date',
+          text: DUE_DATE_ERRORS[date.error === 'empty' ? 'format' : date.error],
+        },
+        null,
+        undefined,
+      );
+    if (timeEmpty)
+      return set(null, formatDueDateLong(date.date), { date: date.date });
+    const time = parseDueTimeInput(timeText);
+    if (!time.ok)
+      return set(
+        {
+          field: 'time',
+          text: DUE_TIME_ERRORS[time.error === 'empty' ? 'format' : time.error],
+        },
+        null,
+        undefined,
+      );
+    // ADR-32 §6: the prefilled day and time unchanged (also retyped as
+    // themselves) keep the stored due as it is – same instant, same zone.
+    const kept = this.dueBaseline;
+    if (kept && kept.date === date.date && kept.time === time.time)
+      return set(null, dueResolvedText(kept.due, deviceTimeZone()), kept.due);
+    // A typed time means the wall time of this device's zone (E1 = B).
+    const zone = deviceTimeZone();
+    const at = zonedLocalToUtc(date.date, time.time, zone);
+    const local = at ? utcToZonedLocal(at, zone) : null;
+    if (!at || !local)
+      return set(
+        { field: 'date', text: DUE_DATE_ERRORS.range },
+        null,
+        undefined,
+      );
+    const shift = local.time !== time.time ? ' (Zeitumstellung)' : '';
+    set(null, `${formatDueDateLong(local.date)}, ${local.time} Uhr${shift}`, {
+      at,
+      zone,
+    });
+  }
+  private setDraftDue(due: Due | null): void {
+    const draft = this.draft();
+    if (draft?.type !== 'item') return;
+    const { text, checked } = draft.content;
+    const extras = itemExtrasOf({ ...draft.content, due: due ?? undefined });
+    this.draft.set({ ...draft, content: { text, checked, ...extras } });
+  }
+  /**
+   * The stored due of the edited entry with the day and time its fields were
+   * prefilled with; as long as the fields parse to exactly these, the stored
+   * due is sent unchanged (ADR-32 §6).
+   */
+  private dueBaseline: {
+    readonly date: string;
+    readonly time: string | null;
+    readonly due: Due;
+  } | null = null;
+  /** Prefill with year (and the local time on this device), ADR-32 §6. */
+  private resetDueField(entry?: Entry): void {
+    const due = entry?.type === 'item' ? entry.content.due : undefined;
+    this.dueBaseline = null;
+    if (!due) {
+      this.dueField.set(EMPTY_DUE_FIELD);
+      return;
+    }
+    const zone = deviceTimeZone();
+    const { date, time } = dueLocal(due, zone);
+    this.dueBaseline = { date, time, due };
+    this.dueField.set({
+      dateText: formatDueDateInput(date),
+      timeText: time ?? '',
+      error: null,
+      errorField: null,
+      resolved: dueResolvedText(due, zone),
     });
   }
   private resetPriceField(entry?: Entry): void {
@@ -483,6 +671,7 @@ export class SessionState {
       return;
     this.editBase = JSON.stringify(entry.content);
     this.resetPriceField(entry);
+    this.resetDueField(entry);
     this.draft.set(
       entry.type === 'item'
         ? {
@@ -572,10 +761,12 @@ export class SessionState {
   async saveDraft(): Promise<void> {
     const draft = this.draft();
     if (!draft || !draft.content.text.trim()) return;
-    const priceError = draft.kind === 'edit' && this.priceField().error;
-    if (priceError) {
+    const fieldError =
+      draft.kind === 'edit' &&
+      (this.priceField().error ?? this.dueField().error);
+    if (fieldError) {
       // Nothing is dropped silently: the editor stays open with its message.
-      this.writeMessage.set(`Nicht gespeichert. ${priceError}`);
+      this.writeMessage.set(`Nicht gespeichert. ${fieldError}`);
       return;
     }
     if (draft.kind === 'create' && draft.type === 'heading') {

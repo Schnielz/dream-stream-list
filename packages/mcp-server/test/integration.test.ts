@@ -283,6 +283,147 @@ describe('MCP server against the real local API (stdio, HTTPS, private CA)', () 
   );
 
   it(
+    'reads, sets and preserves a due date (#125) across checkbox and text updates; check-only must match it',
+    async () => {
+      const streamId = defaultStreamId;
+      // The account allows ten active tokens: this test revokes its own.
+      const used: string[] = [];
+      const token = async (scopes: AgentTokenScope[]) => {
+        const created = await createTokenResponse(scopes);
+        used.push(created.agentToken.tokenId);
+        return created.token;
+      };
+      cleanupTokens.push(async () => {
+        for (const tokenId of used) await revokeToken(tokenId);
+      });
+      const { client } = await startClient(
+        await token(['read', 'create', 'check', 'edit']),
+      );
+      let entryId: string;
+      const timed = {
+        at: '2026-11-17T13:30:00Z',
+        zone: 'Europe/Berlin',
+      } as const;
+      try {
+        const added = await call(client, 'add_entry', {
+          streamId,
+          text: 'Arzttermin',
+          dueDate: '2026-11-17',
+          dueTime: '14:30',
+        });
+        expect(added.isError).toBe(false);
+        entryId = detail(added.text, 'entryId');
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Arzttermin',
+          checked: false,
+          due: timed,
+        });
+        const viewed = await call(client, 'get_stream', { streamId });
+        expect(viewed.text).toContain('"localTime":"14:30"');
+        expect(
+          (
+            await call(client, 'set_checked', {
+              streamId,
+              entryId,
+              checked: true,
+            })
+          ).isError,
+        ).toBe(false);
+        expect(
+          (
+            await call(client, 'edit_entry', {
+              streamId,
+              entryId,
+              text: 'Arzttermin Dr. B',
+            })
+          ).isError,
+        ).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Arzttermin Dr. B',
+          checked: true,
+          due: timed,
+        });
+        expect(
+          (
+            await call(client, 'edit_entry', {
+              streamId,
+              entryId,
+              text: 'Arzttermin Dr. B',
+              dueDate: '2026-11-18',
+            })
+          ).isError,
+        ).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Arzttermin Dr. B',
+          checked: true,
+          due: { date: '2026-11-18' },
+        });
+        const invalid = await call(client, 'edit_entry', {
+          streamId,
+          entryId,
+          text: 'Arzttermin Dr. B',
+          dueDate: '2026-11-18',
+          dueTime: '10:00',
+          timeZone: 'Mars/Base',
+        });
+        expect(invalid.isError).toBe(true);
+      } finally {
+        await client.close();
+      }
+      const checker = await startClient(await token(['check']));
+      try {
+        const wrong = await call(checker.client, 'set_checked', {
+          streamId,
+          entryId,
+          text: 'Arzttermin Dr. B',
+          checked: false,
+          price: null,
+          clearDue: true,
+        });
+        expect(wrong.isError).toBe(true);
+        expect(wrong.text).toContain('403');
+        const right = await call(checker.client, 'set_checked', {
+          streamId,
+          entryId,
+          text: 'Arzttermin Dr. B',
+          checked: false,
+          price: null,
+          dueDate: '2026-11-18',
+        });
+        expect(right.isError).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Arzttermin Dr. B',
+          checked: false,
+          due: { date: '2026-11-18' },
+        });
+      } finally {
+        await checker.client.close();
+      }
+      const editor = await startClient(await token(['read', 'edit']));
+      try {
+        expect(
+          (
+            await call(editor.client, 'edit_entry', {
+              streamId,
+              entryId,
+              text: 'Arzttermin Dr. B',
+              clearDue: true,
+            })
+          ).isError,
+        ).toBe(false);
+        expect(await entry(streamId, entryId)).toEqual({
+          text: 'Arzttermin Dr. B',
+          checked: false,
+        });
+      } finally {
+        await editor.client.close();
+        for (const cleanup of cleanupTokens.splice(0)) await cleanup();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     'supports explicit price changes and requires price intent without read permission',
     async () => {
       const streamId = defaultStreamId;
@@ -324,6 +465,7 @@ describe('MCP server against the real local API (stdio, HTTPS, private CA)', () 
           text: 'Explicit revised item',
           checked: false,
           price,
+          clearDue: true,
         });
         expect(edited.isError).toBe(false);
         expect(await entry(streamId, entryId)).toEqual({
@@ -342,6 +484,7 @@ describe('MCP server against the real local API (stdio, HTTPS, private CA)', () 
           text: 'Explicit revised item',
           checked: true,
           price,
+          clearDue: true,
         });
         expect(checked.isError).toBe(false);
         expect(await entry(streamId, entryId)).toEqual({
@@ -355,6 +498,7 @@ describe('MCP server against the real local API (stdio, HTTPS, private CA)', () 
           text: 'Explicit revised item',
           checked: false,
           price: null,
+          clearDue: true,
         });
         expect(dropped.isError).toBe(true);
         expect(await entry(streamId, entryId)).toEqual({
@@ -610,6 +754,17 @@ async function createTokenResponse(
   });
   expect(response.statusCode).toBe(201);
   return response.json<AgentTokenCreateResponse>();
+}
+
+const cleanupTokens: (() => Promise<void>)[] = [];
+async function revokeToken(tokenId: string): Promise<void> {
+  const response = await app.inject({
+    method: 'DELETE',
+    url: `/v1/account/agent-tokens/${tokenId}`,
+    headers,
+    payload: {},
+  });
+  expect(response.statusCode).toBe(200);
 }
 
 async function createToken(scopes: AgentTokenScope[]): Promise<string> {

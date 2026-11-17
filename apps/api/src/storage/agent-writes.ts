@@ -6,6 +6,7 @@ import {
   type OnlineMutationRequest,
   type OnlineResult,
   type Price,
+  duesEqual,
   pricesEqual,
 } from '@dream-stream/contracts';
 import {
@@ -21,6 +22,7 @@ import {
   OnlineAccessError,
   applyOnlineMutation,
   applyOnlineResolve,
+  dueOfRow,
   type OnlineAccess,
 } from './online.js';
 
@@ -111,7 +113,7 @@ function assertCheckOnlyEdit(
   if (command.kind !== 'edit' || scopes.includes('edit')) return;
   const stored = db
     .prepare(
-      'SELECT entry_type, text_content, price_amount_minor, price_currency FROM entries WHERE id = ? AND stream_id = ? AND is_deleted = 0',
+      'SELECT entry_type, text_content, price_amount_minor, price_currency, due_date, due_at, due_tz FROM entries WHERE id = ? AND stream_id = ? AND is_deleted = 0',
     )
     .get(command.entryId, streamId) as
     | {
@@ -119,6 +121,9 @@ function assertCheckOnlyEdit(
         text_content: string;
         price_amount_minor: number | null;
         price_currency: string | null;
+        due_date: string | null;
+        due_at: string | null;
+        due_tz: string | null;
       }
     | undefined;
   if (!stored) return;
@@ -135,7 +140,9 @@ function assertCheckOnlyEdit(
     command.type !== 'item' ||
     stored.entry_type !== 'item' ||
     stored.text_content !== command.content.text ||
-    !pricesEqual(storedPrice as Price | null, command.content.price)
+    !pricesEqual(storedPrice as Price | null, command.content.price) ||
+    // #125: the due date is content as well (ADR-32 §3, like the price).
+    !duesEqual(dueOfRow(stored).due, command.content.due)
   )
     throw new MissingScopeError('edit');
 }

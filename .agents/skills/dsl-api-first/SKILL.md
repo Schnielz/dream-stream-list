@@ -18,7 +18,7 @@ description: API-Verträge vor Server- und Clientänderungen prüfen.
 
 ## Pitfalls
 
-Keine „gespeichert“-Anzeige ohne Serverbestätigung. Kein blindes Retry nach verlorener Antwort; uneindeutige Fälle bleiben unbestätigt. Historische Replay-/Snapshotregeln erst bei ausdrücklich beauftragter Vollversionsarbeit aus [Sync-Protokoll](../../../docs/SYNC-PROTOCOL.md) laden.
+Keine „gespeichert“-Anzeige ohne Serverbestätigung. Kommt ein Feld bewusst in ein Schema mit gepinntem Hash (z. B. `sharing-contracts.test.ts`), den Pin nicht neu setzen, sondern genau dieses Feld vor dem Hashen entfernen: Der alte Hash beweist dann, dass sonst nichts driftet. Kein blindes Retry nach verlorener Antwort; uneindeutige Fälle bleiben unbestätigt. Historische Replay-/Snapshotregeln erst bei ausdrücklich beauftragter Vollversionsarbeit aus [Sync-Protokoll](../../../docs/SYNC-PROTOCOL.md) laden.
 
 ## Verifikation
 
