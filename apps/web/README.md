@@ -66,14 +66,13 @@ Cookie-setzende Login-/Logout-Fetches dieser App werden per originweitem Web Loc
 - **Linkchips:** Bei benannten Items beginnen Linkchips unterhalb der Namenszeile (sonst 4 px hinein). Der Name steht unter dem Text und über den Chips (wie #232), nicht unter den Chips.
 - Tests: `stream-editor-foreign.spec.ts`, `entry-creators.spec.ts`, `accent.spec.ts`, `e2e/bubbles-own-name.spec.ts` (320/390/1200 px Maus, 320/390 px Touch, alle Akzentfarben; Rahmen von Haken, Name, Preis, Linkchips, Vorschau und Wörtern ohne Überlappung), `e2e/bubbles-accent.spec.ts`, `e2e-real/sharing.spec.ts` (zwei Konten).
 
-## Name unter dem Haken, kräftigere Spitze (#239)
+## Name unter dem Haken (#239)
 
 - **Eigener Name unter dem Haken:** `.own-name` ist die unterste Zeile der Blase (eigene Gridzeile unter Text, Preis-Chip und Linkchips; ersetzt die #237-Lage am Ende der Textspalte). Er reicht per negativem Rand in die Reservespalte und endet 14 px vor der Blasenkante, bündig mit dem Abhakkreis; vollständig unter der 44 × 44-Checkbox. Lange Namen wachsen nach links und enden mit Ellipse. Eigene benannte Blasen halten im Text nur noch 10 px (statt 28 px) frei; einzeilige sind dadurch 68 px hoch. Fremde Blasen bleiben wie #232/#237.
 - **Maus und Auswahlmodus:** ⋮/Griff, Auswahlkreis und „verwerfen“ bleiben in der unteren Reihe ihrer Spalten, sitzen bei `li.own-named` aber 24 px höher (über der Namenszeile) – keine Überschneidung mit dem Namen.
-- **Spitze:** Nur das `::after`-Dreieck hat einen eigenen Ton, `--bubble-tail` `oklch(60 % 0,1 h)` (eigen) bzw. `--bubble-foreign-tail` `oklch(60 % 0,04 h)` (fremd), offen und erledigt gleich; Blasenfläche, Text und Namen unverändert. `BUBBLE_TONES.bubbleTail`/`bubbleForeignTail`/`chatBg`; `accent.spec.ts` prüft je Akzent ≥ 3 : 1 gegen `--chat-bg` (eigen 3,29–3,60, fremd 3,38–3,49).
-- **Kante an der Spitze:** Damit die Spitze nicht wie ein angesetztes Fähnchen wirkt, läuft ihr Ton als 1,5-px-Kante 20 px entlang der oberen und der äußeren Seitenkante weiter (35 % voll, dann ausblendend; fremd gespiegelt, auch erledigt). Die Regel steht wegen des 4-kB-Stilbudgets von `stream-editor-bubbles.css` in `stream-editor-foreign.css`.
+- **Spitze (zurückgenommen, #245):** Die kräftigere Spitzenfarbe (`--bubble-tail`/`--bubble-foreign-tail`) und die auslaufende 1,5-px-Kante an der Spitze aus #239 sind auf Wunsch von Nils (Telefontest 17.11.2026) entfernt. Die Spitze hat wieder die Farbe ihrer Blase (`var(--bubble-bg)`), eigen und fremd, offen und erledigt; ihre Lage (eigen rechts, fremd links) bleibt.
 - **Trefferfläche der Namenszeile:** Bei `li.own-named` deckt ein unsichtbares `::before` des Text-Buttons die unteren 40 px der Blase ab; Tippen, langes Drücken und Auswahl wirken dort wie auf dem Text. Haken, Auswahlkreis, ⋮, Griff, Link-Chips und Vorschau liegen darüber und bleiben eigene Ziele.
-- Tests: `accent.spec.ts`, `e2e/bubbles-own-name.spec.ts` (Name ±2 px bündig mit Haken, darunter, keine Überlappung inkl. ⋮/Griff/Auswahlkreis, langer eigener Name, Spitzenfarben), `e2e/bubbles-accent.spec.ts`, `e2e-real/sharing.spec.ts`.
+- Tests: `accent.spec.ts`, `e2e/bubbles-own-name.spec.ts` (Name ±2 px bündig mit Haken, darunter, keine Überlappung inkl. ⋮/Griff/Auswahlkreis, langer eigener Name, Spitze in Blasenfarbe), `e2e/bubbles-accent.spec.ts`, `e2e-real/sharing.spec.ts`.
 
 ## Streamliste und Zurück (Entscheidung Nils, 9. November 2026)
 

@@ -1,12 +1,12 @@
 /*
  * #232: items another account added (shared streams). Same bubble, tail top
  * left instead of top right, and the creator's username bottom left. Own
- * entries never get `li.foreign`; only the rules for `li.own-named` and the
- * tail edge (`.bubble::before`) apply to them.
+ * entries never get `li.foreign`; only the rules for `li.own-named` apply
+ * to them.
  * #237: own items of a shared stream (`li.own-named`) carry the own name;
  * foreign bubbles are a lighter, more neutral tone of the accent
- * (`--bubble-foreign`, done: `--bubble-foreign-done`). #239: the tail has a
- * stronger tone of its own (`--bubble-foreign-tail`).
+ * (`--bubble-foreign`, done: `--bubble-foreign-done`). The tail keeps the
+ * bubble's colour (#245).
  */
 li.foreign > .bubble {
   --bubble-bg: var(--bubble-foreign);
@@ -18,38 +18,7 @@ li.foreign.done > .bubble {
 li.foreign > .bubble::after {
   right: auto;
   left: -7px;
-  background: var(--bubble-foreign-tail);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
-}
-/* #239: the tail colour runs 20 px into the corner as a thin, fading edge
-   along the top and the outer side, so tail and bubble read as one shape.
-   Own bubbles here (bubbles stylesheet budget), foreign mirrored below. */
-.bubble::before {
-  --edge: var(--bubble-tail);
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 20px;
-  height: 20px;
-  border-top-right-radius: 3px;
-  background:
-    linear-gradient(to left, var(--edge) 35%, transparent) top right / 100%
-      1.5px no-repeat,
-    linear-gradient(to bottom, var(--edge) 35%, transparent) top right / 1.5px
-      100% no-repeat;
-  pointer-events: none;
-}
-li.foreign > .bubble::before {
-  --edge: var(--bubble-foreign-tail);
-  right: auto;
-  left: 0;
-  border-radius: 3px 0 0;
-  background:
-    linear-gradient(to right, var(--edge) 35%, transparent) top left / 100%
-      1.5px no-repeat,
-    linear-gradient(to bottom, var(--edge) 35%, transparent) top left / 1.5px
-      100% no-repeat;
 }
 /* Chip and preview card keep visible edges on the lighter bubble. */
 li.foreign:not(.done) .price-chip {

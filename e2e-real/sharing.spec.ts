@@ -297,20 +297,11 @@ const tail = (item: Locator) =>
       after.right === '-7px' ? 'right' : after.left === '-7px' ? 'left' : null;
     return { side, radius: getComputedStyle(bubble).borderRadius };
   });
-/** #239: the tail's painted colour and the token it must equal. */
+/** #245: the tail's painted colour, which equals its bubble's. */
 const tailColor = (item: Locator) =>
   item
     .locator('.bubble')
     .evaluate((bubble) => getComputedStyle(bubble, '::after').backgroundColor);
-const token = (page: Page, name: string) =>
-  page.evaluate((variable) => {
-    const probe = document.createElement('div');
-    probe.style.color = `var(${variable})`;
-    document.body.append(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
-  }, name);
 const OWN_TAIL = { side: 'right', radius: '16px 3px 16px 16px' };
 /** #237: the check sits 44 × 44 at the top right corner of every item bubble. */
 async function expectCheckTopRight(item: Locator) {
@@ -384,12 +375,9 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   ).toHaveAccessibleDescription('');
   const ownOpen = await background(milk);
   expect(await background(butter)).not.toBe(ownOpen);
-  // #239: stronger tails, own right and foreign left in their own tones.
-  expect(await tailColor(milk)).toBe(await token(anna, '--bubble-tail'));
-  expect(await tailColor(butter)).toBe(
-    await token(anna, '--bubble-foreign-tail'),
-  );
-  expect(await tailColor(milk)).not.toBe(ownOpen);
+  // #245: own (right) and foreign (left) tails have their bubble's colour.
+  expect(await tailColor(milk)).toBe(ownOpen);
+  expect(await tailColor(butter)).toBe(await background(butter));
 
   // Checked (tinted) and at every width: the name is cut with an ellipsis
   // and never meets the check or the price chip.
@@ -397,6 +385,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await expect(check).toBeChecked();
   await expect(anna.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(butter).toHaveClass(/\bdone\b/u);
+  expect(await tailColor(butter)).toBe(await background(butter));
   for (const width of [320, 390, 1200]) {
     await anna.setViewportSize({ width, height: 800 });
     const nameBox = await box(name);

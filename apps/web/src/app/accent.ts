@@ -95,17 +95,6 @@ export const BUBBLE_TONES = {
    */
   bubbleForeign: { lightness: 0.972, chroma: 0.014 },
   bubbleForeignDone: { lightness: 0.993, chroma: 0.003 },
-  /**
-   * #239: the tail of own (`--bubble-tail`) and foreign
-   * (`--bubble-foreign-tail`) bubbles, open and done: a stronger tone than
-   * the bubble so the tail stands out with at least 3:1 (non-text contrast)
-   * on the stream background `--chat-bg`; foreign more neutral, like the
-   * foreign bubble.
-   */
-  bubbleTail: { lightness: 0.6, chroma: 0.1 },
-  bubbleForeignTail: { lightness: 0.6, chroma: 0.04 },
-  /** `--chat-bg`, the tinted stream background around the bubbles. */
-  chatBg: { lightness: 0.952, chroma: 0.012 },
   checkRing: { lightness: 0.58, chroma: 0.09 },
   muted: { lightness: 0.52, chroma: 0.015 },
 } as const satisfies Record<string, ToneOf>;

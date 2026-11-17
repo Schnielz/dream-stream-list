@@ -6,8 +6,8 @@ import { tokenColor } from './theme.js';
 /**
  * #237, mocked API: own name bottom right in shared streams, the check
  * always top right, foreign bubbles in their own lighter tone. #239: the
- * own name is the bottom line, right-aligned under the check, and the tail
- * has a stronger tone (≥ 3:1 on the stream background). A shared
+ * own name is the bottom line, right-aligned under the check. #245: the
+ * tail has the colour of its bubble again. A shared
  * stream „Einkauf“ (own, shared with Anna) and a private stream „Privat“.
  * The real two-account proof is `e2e-real/sharing.spec.ts`.
  * With SHOTS_DIR set, the tests also save screenshots there (not committed).
@@ -393,9 +393,6 @@ for (const touch of [false, true])
         const foreign = await tokenColor(page, '--bubble-foreign');
         const foreignDone = await tokenColor(page, '--bubble-foreign-done');
         expect(new Set([own, done, foreign, foreignDone]).size).toBe(4);
-        const tail = await tokenColor(page, '--bubble-tail');
-        const foreignTail = await tokenColor(page, '--bubble-foreign-tail');
-        expect(new Set([own, done, tail, foreignTail]).size).toBe(4);
         for (const id of SHARED_ITEMS) {
           const item = row(page, id);
           await item.scrollIntoViewIfNeeded();
@@ -412,7 +409,11 @@ for (const touch of [false, true])
             await expect(item.locator('.own-name')).toHaveText('nils');
             expectOwnNameUnderCheck(id, geometry);
             expect(geometry.background, id).toBe(isDone ? done : own);
-            expect(geometry.tail, id).toEqual({ side: 'right', color: tail });
+            // #245: the tail has the colour of its bubble.
+            expect(geometry.tail, id).toEqual({
+              side: 'right',
+              color: geometry.background,
+            });
           } else {
             expect(FOREIGN).toContain(id);
             await expect(item).toHaveClass(/\bforeign\b/u);
@@ -426,7 +427,7 @@ for (const touch of [false, true])
             );
             expect(geometry.tail, id).toEqual({
               side: 'left',
-              color: foreignTail,
+              color: geometry.background,
             });
           }
         }

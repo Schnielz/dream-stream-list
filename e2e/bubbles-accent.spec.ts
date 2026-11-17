@@ -265,11 +265,11 @@ for (const width of [320, 390, 1200]) {
         background: after.backgroundColor,
       };
     });
-    // #239: the tail in its own stronger tone (≥ 3:1 on --chat-bg).
+    // #245: the tail has the colour of its bubble again.
     expect(tail).toEqual({
       content: '""',
       right: '-7px',
-      background: await tokenColor(page, '--bubble-tail'),
+      background: await tokenColor(page, '--bubble-own'),
     });
     // Full list width (inside the tinted area's padding).
     const scrollBox = await box(scroll);
@@ -866,9 +866,6 @@ test.describe('accent colour (#195)', () => {
         ['--bubble-foreign', BUBBLE_TONES.bubbleForeign],
         ['--bubble-foreign-done', BUBBLE_TONES.bubbleForeignDone],
         ['--check-ring', BUBBLE_TONES.checkRing],
-        ['--bubble-tail', BUBBLE_TONES.bubbleTail],
-        ['--bubble-foreign-tail', BUBBLE_TONES.bubbleForeignTail],
-        ['--chat-bg', BUBBLE_TONES.chatBg],
         ['--muted', BUBBLE_TONES.muted],
       ] as const) {
         const expected = channels(
