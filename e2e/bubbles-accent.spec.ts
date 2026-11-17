@@ -259,9 +259,18 @@ for (const width of [320, 390, 1200]) {
     await expect(bikeBubble).toHaveCSS('border-top-right-radius', '3px');
     const tail = await bikeBubble.evaluate((element) => {
       const after = getComputedStyle(element, '::after');
-      return { content: after.content, right: after.right };
+      return {
+        content: after.content,
+        right: after.right,
+        background: after.backgroundColor,
+      };
     });
-    expect(tail).toEqual({ content: '""', right: '-7px' });
+    // #239: the tail in its own stronger tone (≥ 3:1 on --chat-bg).
+    expect(tail).toEqual({
+      content: '""',
+      right: '-7px',
+      background: await tokenColor(page, '--bubble-tail'),
+    });
     // Full list width (inside the tinted area's padding).
     const scrollBox = await box(scroll);
     expect((await box(bikeBubble)).width).toBeGreaterThan(scrollBox.width - 40);
@@ -857,6 +866,9 @@ test.describe('accent colour (#195)', () => {
         ['--bubble-foreign', BUBBLE_TONES.bubbleForeign],
         ['--bubble-foreign-done', BUBBLE_TONES.bubbleForeignDone],
         ['--check-ring', BUBBLE_TONES.checkRing],
+        ['--bubble-tail', BUBBLE_TONES.bubbleTail],
+        ['--bubble-foreign-tail', BUBBLE_TONES.bubbleForeignTail],
+        ['--chat-bg', BUBBLE_TONES.chatBg],
         ['--muted', BUBBLE_TONES.muted],
       ] as const) {
         const expected = channels(

@@ -252,6 +252,38 @@ describe('accent palette (#195)', () => {
           );
       });
 
+      // #239: the tail of own and foreign bubbles (open and done use the
+      // same tail) stands out from the stream background with ≥ 3:1.
+      it('has bubble tails of at least 3:1 on the stream background (--chat-bg), own and foreign', () => {
+        for (const tail of ['bubbleTail', 'bubbleForeignTail'] as const) {
+          expect(
+            contrastRatio(tone(tail), tone('chatBg')),
+          ).toBeGreaterThanOrEqual(3);
+          // In sRGB gamut: the browser paints exactly this tone.
+          const { lightness, chroma } = BUBBLE_TONES[tail];
+          for (const channel of oklchToLinearSrgb(
+            lightness,
+            chroma,
+            color.hue,
+          )) {
+            expect(channel).toBeGreaterThanOrEqual(-0.0001);
+            expect(channel).toBeLessThanOrEqual(1.0001);
+          }
+        }
+        // The foreign tail is more neutral, like the foreign bubble.
+        expect(BUBBLE_TONES.bubbleForeignTail.chroma).toBeLessThan(
+          BUBBLE_TONES.bubbleTail.chroma,
+        );
+        // Only the tail is stronger: every bubble surface stays far lighter.
+        for (const bubble of [
+          'bubbleOwn',
+          'bubbleDone',
+          'bubbleForeign',
+          'bubbleForeignDone',
+        ] as const)
+          expect(contrastRatio(tone(bubble), tone('chatBg'))).toBeLessThan(1.5);
+      });
+
       // #199: a lighter tone of the open bubble in the same hue, not white.
       it('has a done bubble that is tinted and lighter than the open bubble', () => {
         const { bubbleDone, bubbleOwn } = BUBBLE_TONES;
@@ -264,6 +296,21 @@ describe('accent palette (#195)', () => {
       });
     });
   }
+
+  // #239 changed only the tails: the bubble fills keep their #199/#237 tones.
+  it('keeps the bubble fill tones unchanged', () => {
+    expect(BUBBLE_TONES.bubbleOwn).toEqual({ lightness: 0.928, chroma: 0.04 });
+    expect(BUBBLE_TONES.bubbleDone).toEqual({ lightness: 0.965, chroma: 0.02 });
+    expect(BUBBLE_TONES.bubbleForeign).toEqual({
+      lightness: 0.972,
+      chroma: 0.014,
+    });
+    expect(BUBBLE_TONES.bubbleForeignDone).toEqual({
+      lightness: 0.993,
+      chroma: 0.003,
+    });
+    expect(BUBBLE_TONES.chatBg).toEqual({ lightness: 0.952, chroma: 0.012 });
+  });
 
   it('computes WCAG contrast like the reference values', () => {
     expect(contrastRatio(1, 0)).toBeCloseTo(21, 5);

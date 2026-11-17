@@ -79,7 +79,8 @@ export interface ToneOf {
 /**
  * Bubble surfaces, the open check ring (#195) and the muted text of done
  * entries, in the accent hue. These are the values of `--bubble-own`,
- * `--bubble-done`, `--check-ring` and `--muted` in styles.css; the unit test
+ * `--bubble-done`, `--check-ring`, `--muted` and the other tokens named
+ * below in styles.css; the unit test
  * checks their contrast per colour and the E2E test that the rendered tokens
  * equal them. #199: done bubbles are a lighter tone of the open ones (same
  * hue, some chroma) instead of near white.
@@ -94,6 +95,17 @@ export const BUBBLE_TONES = {
    */
   bubbleForeign: { lightness: 0.972, chroma: 0.014 },
   bubbleForeignDone: { lightness: 0.993, chroma: 0.003 },
+  /**
+   * #239: the tail of own (`--bubble-tail`) and foreign
+   * (`--bubble-foreign-tail`) bubbles, open and done: a stronger tone than
+   * the bubble so the tail stands out with at least 3:1 (non-text contrast)
+   * on the stream background `--chat-bg`; foreign more neutral, like the
+   * foreign bubble.
+   */
+  bubbleTail: { lightness: 0.6, chroma: 0.1 },
+  bubbleForeignTail: { lightness: 0.6, chroma: 0.04 },
+  /** `--chat-bg`, the tinted stream background around the bubbles. */
+  chatBg: { lightness: 0.952, chroma: 0.012 },
   checkRing: { lightness: 0.58, chroma: 0.09 },
   muted: { lightness: 0.52, chroma: 0.015 },
 } as const satisfies Record<string, ToneOf>;

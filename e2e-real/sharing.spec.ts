@@ -297,6 +297,20 @@ const tail = (item: Locator) =>
       after.right === '-7px' ? 'right' : after.left === '-7px' ? 'left' : null;
     return { side, radius: getComputedStyle(bubble).borderRadius };
   });
+/** #239: the tail's painted colour and the token it must equal. */
+const tailColor = (item: Locator) =>
+  item
+    .locator('.bubble')
+    .evaluate((bubble) => getComputedStyle(bubble, '::after').backgroundColor);
+const token = (page: Page, name: string) =>
+  page.evaluate((variable) => {
+    const probe = document.createElement('div');
+    probe.style.color = `var(${variable})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, name);
 const OWN_TAIL = { side: 'right', radius: '16px 3px 16px 16px' };
 /** #237: the check sits 44 × 44 at the top right corner of every item bubble. */
 async function expectCheckTopRight(item: Locator) {
@@ -370,6 +384,12 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   ).toHaveAccessibleDescription('');
   const ownOpen = await background(milk);
   expect(await background(butter)).not.toBe(ownOpen);
+  // #239: stronger tails, own right and foreign left in their own tones.
+  expect(await tailColor(milk)).toBe(await token(anna, '--bubble-tail'));
+  expect(await tailColor(butter)).toBe(
+    await token(anna, '--bubble-foreign-tail'),
+  );
+  expect(await tailColor(milk)).not.toBe(ownOpen);
 
   // Checked (tinted) and at every width: the name is cut with an ellipsis
   // and never meets the check or the price chip.
@@ -388,10 +408,25 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
     );
     // #237: foreign name left, own name right, both checks top right.
     for (const item of [butter, milk]) await expectCheckTopRight(item);
+    // #239: the own name is the bottom line, its end under the check ring
+    // (14 px in from the bubble edge), entirely below the check.
     const ownBox = await box(ownName);
-    const milkContent = await box(milk.locator('.entry-content'));
+    const milkBubble = await box(milk.locator('.bubble'));
+    const ring = await box(milk.locator('.check-ring'));
+    const milkCheck = await box(milk.locator('.check-target'));
     expect(
-      Math.abs(ownBox.x + ownBox.width - (milkContent.x + milkContent.width)),
+      Math.abs(
+        ownBox.x + ownBox.width - (milkBubble.x + milkBubble.width - 14),
+      ),
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(ownBox.x + ownBox.width - (ring.x + ring.width)),
+    ).toBeLessThan(2);
+    expect(ownBox.y).toBeGreaterThanOrEqual(
+      milkCheck.y + milkCheck.height - 0.5,
+    );
+    expect(
+      milkBubble.y + milkBubble.height - (ownBox.y + ownBox.height),
     ).toBeLessThan(1);
     expect(nameBox.x).toBeCloseTo(
       (await box(butter.locator('.entry-content'))).x,

@@ -1,10 +1,12 @@
 /*
  * #232: items another account added (shared streams). Same bubble, tail top
  * left instead of top right, and the creator's username bottom left. Own
- * entries never get `li.foreign`, so nothing here applies to them.
- * #237: own items of a shared stream (`li.own-named`) carry the own name
- * bottom right; foreign bubbles are a lighter, more neutral tone of the
- * accent (`--bubble-foreign`, done: `--bubble-foreign-done`).
+ * entries never get `li.foreign`; only the rules for `li.own-named` and the
+ * tail edge (`.bubble::before`) apply to them.
+ * #237: own items of a shared stream (`li.own-named`) carry the own name;
+ * foreign bubbles are a lighter, more neutral tone of the accent
+ * (`--bubble-foreign`, done: `--bubble-foreign-done`). #239: the tail has a
+ * stronger tone of its own (`--bubble-foreign-tail`).
  */
 li.foreign > .bubble {
   --bubble-bg: var(--bubble-foreign);
@@ -16,7 +18,38 @@ li.foreign.done > .bubble {
 li.foreign > .bubble::after {
   right: auto;
   left: -7px;
+  background: var(--bubble-foreign-tail);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+/* #239: the tail colour runs 20 px into the corner as a thin, fading edge
+   along the top and the outer side, so tail and bubble read as one shape.
+   Own bubbles here (bubbles stylesheet budget), foreign mirrored below. */
+.bubble::before {
+  --edge: var(--bubble-tail);
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  border-top-right-radius: 3px;
+  background:
+    linear-gradient(to left, var(--edge) 35%, transparent) top right / 100%
+      1.5px no-repeat,
+    linear-gradient(to bottom, var(--edge) 35%, transparent) top right / 1.5px
+      100% no-repeat;
+  pointer-events: none;
+}
+li.foreign > .bubble::before {
+  --edge: var(--bubble-foreign-tail);
+  right: auto;
+  left: 0;
+  border-radius: 3px 0 0;
+  background:
+    linear-gradient(to right, var(--edge) 35%, transparent) top left / 100%
+      1.5px no-repeat,
+    linear-gradient(to bottom, var(--edge) 35%, transparent) top left / 1.5px
+      100% no-repeat;
 }
 /* Chip and preview card keep visible edges on the lighter bubble. */
 li.foreign:not(.done) .price-chip {
@@ -32,12 +65,12 @@ li.foreign .bubble > .entry-preview {
  * instead of 10 px: the chip stays on that line, the name never meets it,
  * and the check sits in its own reserved column.
  */
-li:is(.foreign, .own-named) .bubble .entry-content > .entry-text,
-li:is(.foreign, .own-named) .bubble .price-row {
+li.foreign .bubble .entry-content > .entry-text,
+li.foreign .bubble .price-row {
   padding-bottom: 28px;
 }
 /* Link chips start below the name line, not 4 px into it. */
-li:is(.foreign, .own-named) .bubble .entry-links {
+li.foreign .bubble .entry-links {
   margin-top: 0;
 }
 .creator-name,
@@ -58,6 +91,37 @@ li:is(.foreign, .own-named) .bubble .entry-links {
   text-overflow: ellipsis;
   pointer-events: none;
 }
+/*
+ * #239: the own name is the bottom line of the bubble (its own grid row,
+ * below text, price and link chips), right-aligned under the check: it
+ * reaches into the reserve up to 14 px from the edge (the ring's right
+ * edge). Controls of the bottom row (⋮ + handle, select toggle, discard)
+ * sit just above that line, so the name never meets them; a long name
+ * grows to the left and ends in an ellipsis.
+ */
 .own-name {
+  grid-row: auto;
+  align-self: auto;
   justify-self: end;
+  max-width: calc(100% + var(--reserve) - 14px);
+  margin-right: calc(14px - var(--reserve));
+}
+li.own-named > .bubble > :is(.row-tools, .select-toggle, .discard-waiting) {
+  bottom: 24px;
+}
+/*
+ * The name line belongs to the text's tap area: an invisible part of the
+ * text button (placed in the bubble) covers the bottom 40 px, i.e. the
+ * name line and the gap above it, so tap, long press and the press cancel
+ * by movement behave exactly as on the text. Link chips and the controls
+ * (positioned, later in the bubble) stay their own targets above it.
+ */
+li.own-named .bubble .text-action::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 40px;
+}
+li.own-named .bubble .entry-link {
+  position: relative;
 }

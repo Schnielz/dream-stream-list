@@ -60,7 +60,9 @@ li.drop-after::after {
   right: -7px;
   width: 8px;
   height: 10px;
-  background: var(--bubble-bg);
+  /* #239: a stronger accent tone than the bubble, ≥ 3:1 on --chat-bg;
+     its edge into the corner: stream-editor-foreign.css. */
+  background: var(--bubble-tail);
   clip-path: polygon(0 0, 100% 0, 0 100%);
 }
 li.done > .bubble {
