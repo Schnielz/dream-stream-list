@@ -142,7 +142,7 @@ test('shows the open sum per heading and hides it when nothing is open', async (
 }) => {
   await setup(page, 1200);
   await expect(sum(page, 'shop').locator('[aria-hidden="true"]')).toHaveText(
-    'Σ 1,99 €',
+    '1,99 €',
   );
   await expect(sum(page, 'shop').locator('.sr-only')).toHaveText(
     'Summe offener Beträge 1,99 Euro',
@@ -168,12 +168,12 @@ test('ticking and un-ticking updates the sum, the filter does not change it', as
   expect(posts.at(-1)?.command.kind).toBe('edit');
   await page.getByRole('checkbox', { name: 'Brot' }).click();
   await expect(sum(page, 'shop').locator('[aria-hidden="true"]')).toHaveText(
-    'Σ 3,49 €',
+    '3,49 €',
   );
   await page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }).uncheck();
   await expect(page.locator('li[data-entry-id="milk"]')).toHaveCount(0);
   await expect(sum(page, 'shop').locator('[aria-hidden="true"]')).toHaveText(
-    'Σ 3,49 €',
+    '3,49 €',
   );
   await page.getByRole('checkbox', { name: 'Brot' }).click();
   await expect(sum(page, 'shop')).toHaveCount(0);

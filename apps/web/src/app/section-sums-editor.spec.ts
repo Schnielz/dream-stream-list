@@ -193,7 +193,7 @@ describe('section sums in the editor (#240)', () => {
 
   it('shows the open sum right of the date, hidden text for screen readers', async () => {
     const host = await setup(entries());
-    expect(visibleSum(host, 'h1')).toBe('Σ 12,99\u00a0€');
+    expect(visibleSum(host, 'h1')).toBe('12,99\u00a0€');
     const sum = sumOf(host, 'h1')!;
     expect(sum.previousElementSibling?.classList.contains('created-date')).toBe(
       true,
@@ -214,24 +214,24 @@ describe('section sums in the editor (#240)', () => {
   it('follows ticking and un-ticking immediately', async () => {
     const host = await setup(entries());
     await toggle(host, 'a', true);
-    expect(visibleSum(host, 'h1')).toBe('Σ 2,99\u00a0€');
+    expect(visibleSum(host, 'h1')).toBe('2,99\u00a0€');
     await toggle(host, 'b', true);
     expect(sumOf(host, 'h1')).toBeNull();
     await toggle(host, 'd', false);
-    expect(visibleSum(host, 'h2')).toBe('Σ 7,00\u00a0€');
+    expect(visibleSum(host, 'h2')).toBe('7,00\u00a0€');
     await toggle(host, 'a', false);
-    expect(visibleSum(host, 'h1')).toBe('Σ 10,00\u00a0€');
+    expect(visibleSum(host, 'h1')).toBe('10,00\u00a0€');
   });
 
   it('is independent of the "Abgehakte anzeigen" filter', async () => {
     const host = await setup(entries(), { hideChecked: true });
     expect(host.querySelector('li[data-entry-id="c"]')).toBeNull();
-    expect(visibleSum(host, 'h1')).toBe('Σ 12,99\u00a0€');
+    expect(visibleSum(host, 'h1')).toBe('12,99\u00a0€');
   });
 
   it('adds a waiting creation only after the server confirmed it', async () => {
     const host = await setup(entries());
-    expect(visibleSum(host, 'h1')).toBe('Σ 12,99\u00a0€');
+    expect(visibleSum(host, 'h1')).toBe('12,99\u00a0€');
     api.remote((list) => [
       ...list.slice(0, 5),
       item('n', false, eur(1)),
@@ -239,7 +239,7 @@ describe('section sums in the editor (#240)', () => {
     ]);
     await session.select('s');
     await settle();
-    expect(visibleSum(host, 'h1')).toBe('Σ 13,00\u00a0€');
+    expect(visibleSum(host, 'h1')).toBe('13,00\u00a0€');
   });
 
   it('shows one partial sum per currency', async () => {
@@ -248,7 +248,7 @@ describe('section sums in the editor (#240)', () => {
       item('a', false, eur(100)),
       item('b', false, { amountMinor: 250, currency: 'USD' }),
     ]);
-    expect(visibleSum(host, 'h')).toBe('Σ 1,00\u00a0€ · 2,50\u00a0$');
+    expect(visibleSum(host, 'h')).toBe('1,00\u00a0€ · 2,50\u00a0$');
   });
 
   it('keeps the date highlight working next to the sum', async () => {

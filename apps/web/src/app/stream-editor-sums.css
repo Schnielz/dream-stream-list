@@ -1,5 +1,5 @@
 /*
- * #240: amount sums – the heading chip's „Σ …“ right of the date and the
+ * #240: amount sums – the heading chip's amount right of the date and the
  * second line of the selection bar. Own stylesheet (4 kB per file budget).
  * Colours: --ink-2 on --paper (heading chip) and on --accent-soft (bar);
  * contrast is unit-tested per accent in section-sums.spec.ts.

@@ -226,7 +226,7 @@ export class StreamEditor {
           ...sectionSums(this.state.entries(), (entry) =>
             this.checkedOf(entry),
           ),
-        ].map(([headingId, sums]) => [headingId, formatSum(sums)]),
+        ].map(([headingId, sums]) => [headingId, formatSum(sums, false)]),
       ),
   );
   protected sectionSumView(headingId: string): SumView | undefined {

@@ -78,15 +78,16 @@ export function selectionSum(
 }
 
 export interface SumView {
-  /** Visible text: `Σ 12,99 € · 5,00 $`. */
+  /** Visible text: `Σ 12,99 € · 5,00 $` (sigma) or `12,99 € · 5,00 $`. */
   readonly text: string;
   /** Spoken amounts without a label: `12,99 Euro und 5,00 US-Dollar`. */
   readonly spoken: string;
 }
 
-export function formatSum(sums: readonly Price[]): SumView {
+/** `sigma` prefixes „Σ “ (selection bar); heading chips show the bare amount. */
+export function formatSum(sums: readonly Price[], sigma = true): SumView {
   return {
-    text: `Σ ${sums.map(formatPrice).join(' · ')}`,
+    text: `${sigma ? 'Σ ' : ''}${sums.map(formatPrice).join(' · ')}`,
     spoken: sums.map(formatPriceSpoken).join(' und '),
   };
 }
