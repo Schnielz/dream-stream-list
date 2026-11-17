@@ -32,7 +32,7 @@ Entscheidungen vom 7. November 2026 siehe [Plan](docs/IMPLEMENTATION-PLAN.md#ent
 
 Einzige Quelle für Aufgaben, die nur Nils erledigen kann. Erledigtes wird hier gelöscht, nicht nur in Issues vermerkt.
 
-- **Fälligkeitsdatum auf dem Telefon prüfen** ([#125](https://github.com/Schnielz/dream-stream-list/issues/125), [ADR-32](docs/adr/ADR-32-entry-due-date.md), Schema 7): nach dem Ausrollen Backup-Checkout aktualisieren (`git -C /home/nils/dream-stream-list pull --ff-only origin main`, Schema 1–7), `/reload-mcp` in laufenden Hermes-Sitzungen; dann Datum/Uhrzeit per Tippen und Kalender setzen, ändern, entfernen (S25/Vivaldi/Gboard).
+- **Fälligkeitsdatum auf dem Telefon prüfen** ([#125](https://github.com/Schnielz/dream-stream-list/issues/125), [ADR-32](docs/adr/ADR-32-entry-due-date.md), Schema 7, Backup-Checkout am 17.11. aktualisiert): Datum/Uhrzeit per Tippen und Kalender setzen, ändern, entfernen; Erkennung in der Eingabezeile ([#247](https://github.com/Schnielz/dream-stream-list/issues/247), z. B. „Zahnarzt morgen 14 Uhr“) und nur noch der Chip ohne Zusatztext (S25/Vivaldi/Gboard).
 - **Isolierten Restore-Test auf dem Pi ausführen** ([#45](https://github.com/Schnielz/dream-stream-list/issues/45), [Anleitung › Restore](https://github.com/Schnielz/dream-stream-list/blob/main/docs/operations/BACKUP.md#restore-isoliert-nie-über-die-live-datei)): neuestes Backup in ein Testverzeichnis kopieren, `PRAGMA integrity_check` und Streamzahl melden, Testkopie löschen. Hermes hat keinen Hostzugriff auf den Pi.
 
 ## Aktuelle Priorität und Freigabe

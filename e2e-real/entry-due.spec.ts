@@ -309,3 +309,36 @@ test('shows a timed due in each device zone and names the original zone', async 
     await newYork.context.close();
   }
 });
+
+test('detects the due typed in the composer and lifts it out of the text (#247)', async ({
+  browser,
+}) => {
+  const { context: ctx, page } = await context(browser, 'Europe/Berlin');
+  try {
+    await register(page, 'EntryDueDetectReal');
+    await add(page, 'Zahnarzt morgen 14 Uhr');
+    const entry = row(page, 'Zahnarzt');
+    await expect(entry.locator('.entry-text')).toHaveText('Zahnarzt');
+    await expect(
+      badge(page, 'Zahnarzt').locator('span[aria-hidden]'),
+    ).toHaveText('Morgen 14:00');
+    await expect(badge(page, 'Zahnarzt').locator('.sr-only')).toHaveText(
+      'Fällig morgen, 14:00 Uhr',
+    );
+    // Stored by the real API and SQLite: the badge survives a reload.
+    await page.reload();
+    await expect(row(page, 'Zahnarzt').locator('.entry-text')).toHaveText(
+      'Zahnarzt',
+    );
+    await expect(
+      badge(page, 'Zahnarzt').locator('span[aria-hidden]'),
+    ).toHaveText('Morgen 14:00');
+    // Only the chip shows the date: the space reservation is never painted.
+    const visibility = await row(page, 'Zahnarzt')
+      .locator('.entry-text')
+      .evaluate((element) => getComputedStyle(element, '::after').visibility);
+    expect(visibility).toBe('hidden');
+  } finally {
+    await ctx.close();
+  }
+});

@@ -5,7 +5,8 @@
 /* Reserve for badge + price at the end of the last text line (#211
    mechanism); wins over the price-only rule by order, same specificity.
    Padding = icon, gap and badge padding (34 px); with a price, `data-due`
-   ends in two em spaces (26 px) for the price padding and the row gap. */
+   ends in two em spaces (26 px) for the price padding and the row gap.
+   Hidden/inline-block come from the shared base in the price sheet. */
 .bubble .entry-text[data-due]::after {
   content: attr(data-due) attr(data-price) / '';
   padding: 0 10px 0 24px;

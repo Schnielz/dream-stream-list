@@ -15,6 +15,7 @@ import {
 
 export * from './due.js';
 export * from './price.js';
+export * from './due-text.js';
 
 /**
  * Fastify 5's default AJV validator supports JSON Schema draft-07. Route

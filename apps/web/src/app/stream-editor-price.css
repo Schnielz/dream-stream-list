@@ -6,8 +6,10 @@
    column (WhatsApp-style time stamp): an invisible copy of its text ends the
    entry text, so words wrap before the chip and never run beneath it; one
    line stays one line. The column already stops left of the check/tools
-   reserve and below the link preview; tags and link chips follow below. */
-.bubble .entry-text[data-price]::after {
+   reserve and below the link preview; tags and link chips follow below.
+   #247: the due chip (`data-due`, stream-editor-due.css) shares this base,
+   or its copy would be painted as visible text next to the chip. */
+.bubble .entry-text:is([data-price], [data-due])::after {
   content: attr(data-price) / '';
   display: inline-block;
   margin-left: 8px;

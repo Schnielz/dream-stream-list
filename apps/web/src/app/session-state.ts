@@ -15,6 +15,7 @@ import type {
 import {
   DEFAULT_PRICE_CURRENCY,
   detectPrice,
+  extractDue,
   formatDueDateInput,
   formatDueDateLong,
   formatPriceInputAmount,
@@ -27,6 +28,7 @@ import {
   utcToZonedLocal,
   zonedLocalToUtc,
   type Due,
+  type DueDetection,
   type DueInputError,
   type ItemExtras,
   type MoneyParseError,
@@ -70,6 +72,18 @@ export function isUnreachable(error: unknown): boolean {
 }
 
 type DraftCommand = Extract<OnlineCommand, { kind: 'create' | 'edit' }>;
+
+/**
+ * #247: the due a text resolves to, for comparing the text at edit start
+ * with the saved one. Re-Review: only the result counts, not the wording
+ * (`24.12.` → `24.12.2026`, `14 Uhr` → `um 14 Uhr`, `Mo` → `Montag`).
+ */
+const dueKey = (found: DueDetection | null): string =>
+  found === null
+    ? ''
+    : 'date' in found.due
+      ? `date:${found.due.date}`
+      : `at:${found.due.at}@${found.due.zone}`;
 
 /** Clear German messages for the price field of the inline editor (#202). */
 const PRICE_ERRORS: Record<MoneyParseError | 'currency', string> = {
@@ -670,6 +684,7 @@ export class SessionState {
     if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
       return;
     this.editBase = JSON.stringify(entry.content);
+    this.editBaseText = entry.content.text;
     this.resetPriceField(entry);
     this.resetDueField(entry);
     this.draft.set(
@@ -714,6 +729,8 @@ export class SessionState {
   readonly retryAvailable = signal(false);
   /** Content of the entry when its edit began, to detect foreign changes. */
   private editBase: string | null = null;
+  /** #247: text when the edit began; only newly typed dates are detected. */
+  private editBaseText = '';
   async retrySave(): Promise<void> {
     if (
       !this.retryAvailable() ||
@@ -773,7 +790,8 @@ export class SessionState {
       const text = draft.content.text.trim().replace(/\s*[\r\n]+\s*/g, ' ');
       if (text.length > 200) return;
       await this.write({ ...draft, content: { text } });
-    } else await this.write(this.withDetectedPrice(draft));
+    } else
+      await this.write(this.withDetectedDue(this.withDetectedPrice(draft)));
   }
   /**
    * #202 AC 9: at save time, never while typing and never for a mere
@@ -792,6 +810,34 @@ export class SessionState {
     return {
       ...draft,
       content: { ...draft.content, text: found.text, price: found.price },
+    };
+  }
+  /**
+   * #247 (ADR-32 Nachtrag): like the price, at save time only, never for a
+   * mere checkmark change, only for items; the detected text/due go into
+   * the request only. In the editor a date typed in the text replaces the
+   * due of the fields; a date that was already in the text when the edit
+   * began does not (an agent may have set the due and kept the words), so
+   * text without a new date keeps the due as it is. Review #247: the text
+   * at edit start and the saved text are both detected with the same „now“
+   * and compared by their resulting due – a substring test took „morgen“ in
+   * „übermorgen“ or „4 Uhr“ in „14 Uhr“ for the old date. The same result
+   * in other words (`Mo` → `Montag`) changes nothing: text and due stay.
+   */
+  private withDetectedDue(draft: DraftCommand): DraftCommand {
+    if (draft.type !== 'item' || this.toggling) return draft;
+    const now = this.dueNow();
+    const zone = deviceTimeZone();
+    const found = extractDue(draft.content.text, now, zone);
+    if (!found) return draft;
+    if (
+      draft.kind === 'edit' &&
+      dueKey(found) === dueKey(extractDue(this.editBaseText, now, zone))
+    )
+      return draft;
+    return {
+      ...draft,
+      content: { ...draft.content, text: found.text, due: found.due },
     };
   }
   async toggle(entry: Entry): Promise<void> {

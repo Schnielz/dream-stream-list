@@ -118,7 +118,7 @@ it('keeps text unchanged without a clear single price, with several amounts or w
     '5 Äpfel',
     'Milch 1,99 € oder 2,49 €',
     '12,99 €',
-    'Treffen 13.11.2026',
+    'Version 1.2.3',
   ]) {
     const { state, sent } = setup(pageOf());
     await state.select('s');
@@ -131,6 +131,19 @@ it('keeps text unchanged without a clear single price, with several amounts or w
       content: { text, checked: false },
     });
   }
+});
+
+it('never reads a date as a price (#247: it becomes the due instead)', async () => {
+  const { state, sent } = setup(pageOf());
+  await state.select('s');
+  state.beginCreate('item');
+  state.setDraftText('Treffen 13.11.2026');
+  await state.saveDraft();
+  expect(sent()).toEqual({
+    kind: 'create',
+    type: 'item',
+    content: { text: 'Treffen', checked: false, due: { date: '2026-11-13' } },
+  });
 });
 
 it('never detects a price in a heading', async () => {
