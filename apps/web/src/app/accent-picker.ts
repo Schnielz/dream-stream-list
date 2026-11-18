@@ -1,3 +1,4 @@
+import { isStorageArea } from './safe-storage';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -35,7 +36,11 @@ export class AccentState {
     const onStorage = (event: StorageEvent) => {
       // key null: the other tab cleared the storage, so Lila again.
       if (event.key !== null && event.key !== ACCENT_STORAGE_KEY) return;
-      if (event.storageArea && event.storageArea !== browserStorage()) return;
+      if (
+        event.storageArea &&
+        !isStorageArea(event.storageArea, browserStorage())
+      )
+        return;
       const color = parseAccent(event.newValue);
       this.current.set(color);
       applyAccent(this.document, color);

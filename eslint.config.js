@@ -52,6 +52,34 @@ export default tseslint.config(
     },
   },
   {
+    // #197: blocked storage must not break the app; only safe-storage.ts
+    // touches localStorage (specs may use it to prepare and check state).
+    files: ['apps/web/src/**/*.ts'],
+    ignores: ['apps/web/src/**/*.spec.ts', 'apps/web/src/app/safe-storage.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'localStorage',
+          message: 'Use safeStorage from ./safe-storage (#197).',
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'window',
+          property: 'localStorage',
+          message: 'Use safeStorage from ./safe-storage (#197).',
+        },
+        {
+          object: 'globalThis',
+          property: 'localStorage',
+          message: 'Use safeStorage from ./safe-storage (#197).',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.js', '**/*.mjs'],
     extends: [tseslint.configs.disableTypeChecked],
   },

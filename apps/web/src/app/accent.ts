@@ -1,3 +1,4 @@
+import { safeStorage, type StorageLike } from './safe-storage.js';
 /**
  * Selectable accent colour (#195). The single list of colours lives here;
  * styles.css derives every theme token from `--accent-hue`,
@@ -165,18 +166,11 @@ export function contrastRatio(first: number, second: number): number {
 }
 
 /** Just the parts of `Storage` the accent needs (easy to fake in tests). */
-export interface AccentStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+export type AccentStorage = StorageLike;
 
-/** `window.localStorage`, or null where even reading it throws. */
+/** The device storage; it never throws where `localStorage` is blocked. */
 export function browserStorage(): AccentStorage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+  return safeStorage;
 }
 
 export function findAccent(id: string): AccentColor | undefined {
@@ -204,8 +198,7 @@ export function storeAccent(
 ): boolean {
   if (!storage) return false;
   try {
-    storage.setItem(ACCENT_STORAGE_KEY, color.id);
-    return true;
+    return storage.setItem(ACCENT_STORAGE_KEY, color.id) !== false;
   } catch {
     return false;
   }

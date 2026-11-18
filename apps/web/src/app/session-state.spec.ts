@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure, ReadApi } from './read-api';
+import { blockLocalStorage } from './blocked-storage.testing';
 import { SessionState } from './session-state';
 
 const auth = {
@@ -646,5 +647,111 @@ describe('session lifecycle', () => {
     expect(state.account()).toBeNull();
     expect(state.entries()).toEqual([]);
     expect(state.message()).toBe('');
+  });
+});
+
+describe('session without usable localStorage (#197)', () => {
+  let restore: (() => void) | undefined;
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, callback: () => Promise<unknown>) =>
+          callback(),
+      },
+    });
+    restore = blockLocalStorage();
+  });
+  afterEach(() => {
+    restore?.();
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+  });
+
+  it('constructs, logs in and stays signed in', async () => {
+    const state = setup({
+      login: vi.fn().mockResolvedValue(auth),
+      streams: vi.fn().mockResolvedValue({ streams: [] }),
+    });
+    expect(state.locked()).toBe(false);
+    await state.login({ username: 'abc', password: 'x' });
+    expect(state.account()).toEqual(auth);
+    expect(state.locked()).toBe(false);
+    expect(state.message()).not.toContain('anderen Tab');
+  });
+
+  it('keeps the in-memory lock after an unconfirmed logout (no silent unlock)', async () => {
+    const state = setup({
+      logout: vi.fn().mockRejectedValue(new Error('offline')),
+    });
+    await state.logout();
+    expect(state.locked()).toBe(true);
+  });
+
+  it('does not mistake its own unwritable change marker for another tab', async () => {
+    const state = setup({
+      login: vi.fn().mockResolvedValue(auth),
+      streams: vi.fn().mockResolvedValue({ streams: [] }),
+    });
+    await state.login({ username: 'abc', password: 'x' });
+    await state.login({ username: 'abc', password: 'x' });
+    expect(state.account()).toEqual(auth);
+    expect(state.message()).not.toContain('anderen Tab');
+  });
+
+  it('keeps the in-memory lock when another tab changes the marker (storage blocked)', async () => {
+    const state = setup({
+      logout: vi.fn().mockRejectedValue(new Error('offline')),
+    });
+    await state.logout();
+    expect(state.locked()).toBe(true);
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'dream-stream-session-change',
+        newValue: 'other-tab',
+      }),
+    );
+    expect(state.message()).toContain('anderen Tab');
+    expect(state.locked()).toBe(true);
+  });
+});
+
+describe('session with readable but unwritable localStorage (#197)', () => {
+  let setItem: { mockRestore: () => void };
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, callback: () => Promise<unknown>) =>
+          callback(),
+      },
+    });
+    setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the in-memory lock when another tab changes the marker', async () => {
+    const state = setup({
+      logout: vi.fn().mockRejectedValue(new Error('offline')),
+    });
+    await state.logout();
+    expect(state.locked()).toBe(true);
+    // The other tab can write; this tab still cannot.
+    setItem.mockRestore();
+    localStorage.setItem('dream-stream-session-change', 'other-tab');
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'dream-stream-session-change',
+        newValue: 'other-tab',
+      }),
+    );
+    expect(state.message()).toContain('anderen Tab');
+    expect(state.locked()).toBe(true);
   });
 });

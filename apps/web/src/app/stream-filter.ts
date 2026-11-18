@@ -6,6 +6,7 @@ import {
   signal,
 } from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
+import { safeStorage, type StorageLike } from './safe-storage';
 import { SessionState } from './session-state';
 
 /**
@@ -109,20 +110,13 @@ export function parseStreamFilter(raw: string | null): StreamFilter {
 }
 
 /** Returns the storage to use, or null when none is available. */
-export const STREAM_FILTER_STORAGE = new InjectionToken<() => Storage | null>(
-  'STREAM_FILTER_STORAGE',
-  {
-    providedIn: 'root',
-    factory: () => () => {
-      try {
-        return globalThis.localStorage ?? null;
-      } catch {
-        // Accessing localStorage itself can throw (blocked storage).
-        return null;
-      }
-    },
-  },
-);
+export const STREAM_FILTER_STORAGE = new InjectionToken<
+  () => StorageLike | null
+>('STREAM_FILTER_STORAGE', {
+  providedIn: 'root',
+  // Blocked storage (#197) never throws: reads give null, writes fail soft.
+  factory: () => () => safeStorage,
+});
 
 /**
  * The stream filter of the signed-in account on this device: global for all

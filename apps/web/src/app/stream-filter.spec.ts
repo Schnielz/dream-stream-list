@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { Entry } from '@dream-stream/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { blockLocalStorage } from './blocked-storage.testing';
 import { SessionState } from './session-state';
 import {
   DEFAULT_STREAM_FILTER,
@@ -211,5 +212,18 @@ describe('StreamFilterState (#184)', () => {
     session.account.set(account('a'));
     filters.update({ showChecked: false });
     expect(filters.filter()).toEqual({ showChecked: false });
+  });
+
+  it('keeps the choice for this page when localStorage access throws (#197)', () => {
+    const restore = blockLocalStorage();
+    try {
+      const { session, filters } = setup();
+      session.account.set(account('a'));
+      expect(filters.filter()).toEqual(DEFAULT_STREAM_FILTER);
+      expect(() => filters.update({ showChecked: false })).not.toThrow();
+      expect(filters.filter()).toEqual({ showChecked: false });
+    } finally {
+      restore();
+    }
   });
 });

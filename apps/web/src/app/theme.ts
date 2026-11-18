@@ -1,4 +1,5 @@
 import { browserStorage, type AccentStorage } from './accent';
+import { isStorageArea } from './safe-storage';
 import { updateBrowserTheme } from './browser-theme';
 
 export const THEME_STORAGE_KEY = 'dsl.theme.v1';
@@ -88,7 +89,8 @@ export class ThemeController {
 
   private readonly onStorage = (event: StorageEvent): void => {
     if (event.key !== null && event.key !== THEME_STORAGE_KEY) return;
-    if (event.storageArea && event.storageArea !== this.storage) return;
+    if (event.storageArea && !isStorageArea(event.storageArea, this.storage))
+      return;
     this.value = parseTheme(event.key === null ? null : event.newValue);
     this.refresh();
   };
@@ -97,7 +99,8 @@ export class ThemeController {
     if (this.destroyed) return;
     try {
       if (!this.storage) throw new Error('Storage unavailable');
-      this.storage.setItem(THEME_STORAGE_KEY, preference);
+      if (this.storage.setItem(THEME_STORAGE_KEY, preference) === false)
+        throw new Error('Storage refused');
       this.value = preference;
     } catch {
       // Refused persistence is a safe System fallback, never an app error.

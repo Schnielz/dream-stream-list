@@ -1,3 +1,4 @@
+import { safeStorage } from './safe-storage';
 import {
   DestroyRef,
   Injectable,
@@ -158,16 +159,23 @@ export interface LocalOrderListener {
 @Injectable({ providedIn: 'root' })
 export class SessionState {
   private readonly lockKey = 'dream-stream-session-uncertain';
+  /** The lock is set but storage refused it: only this tab knows. */
+  private memoryOnlyLock = false;
   private persistLock(value: boolean): void {
-    if (value) localStorage.setItem(this.lockKey, '1');
-    else localStorage.removeItem(this.lockKey);
+    // Without usable storage the lock still holds in memory for this tab;
+    // it just does not survive a reload (never a silent unlock) (#197).
+    // A lock that could not be stored must survive a foreign marker change.
+    this.memoryOnlyLock = value
+      ? !safeStorage.setItem(this.lockKey, '1')
+      : false;
+    if (!value) safeStorage.removeItem(this.lockKey);
     this.locked.set(value);
   }
   private readonly api = inject(ReadApi);
   private readonly cache = inject(OfflineCache);
   readonly outbox = inject(Outbox);
   private readonly linkPreviews = inject(LinkPreviews);
-  private epoch = localStorage.getItem('dream-stream-session-change');
+  private epoch = safeStorage.getItem('dream-stream-session-change');
   constructor() {
     const onStorage = (event: StorageEvent) => {
       if (
@@ -179,7 +187,7 @@ export class SessionState {
     const onVisibility = () => {
       if (
         document.visibilityState === 'visible' &&
-        localStorage.getItem('dream-stream-session-change') !== this.epoch
+        safeStorage.getItem('dream-stream-session-change') !== this.epoch
       )
         this.invalidateOtherTab();
     };
@@ -213,19 +221,25 @@ export class SessionState {
     });
   }
   private invalidateOtherTab(): void {
-    this.epoch = localStorage.getItem('dream-stream-session-change');
+    this.epoch = safeStorage.getItem('dream-stream-session-change');
     this.clear();
     // Logout or another login elsewhere: a kept entry must not come back.
     this.stashedDraft = null;
     this.busy.set(false);
-    this.locked.set(localStorage.getItem(this.lockKey) !== null);
+    this.locked.set(
+      this.memoryOnlyLock || safeStorage.getItem(this.lockKey) !== null,
+    );
     this.message.set(
       'Sitzung in einem anderen Tab geändert. Bitte erneut anmelden.',
     );
   }
   private announce(): void {
-    this.epoch = crypto.randomUUID();
-    localStorage.setItem('dream-stream-session-change', this.epoch);
+    const epoch = crypto.randomUUID();
+    // Without storage no other tab can be told, and this tab must not read
+    // its own unwritable marker as a foreign change: follow what is stored.
+    this.epoch = safeStorage.setItem('dream-stream-session-change', epoch)
+      ? epoch
+      : safeStorage.getItem('dream-stream-session-change');
   }
   private async cookieRequest<T>(
     generation: number,
@@ -239,7 +253,7 @@ export class SessionState {
     });
   }
   private current(generation: number): boolean {
-    if (localStorage.getItem('dream-stream-session-change') !== this.epoch)
+    if (safeStorage.getItem('dream-stream-session-change') !== this.epoch)
       this.invalidateOtherTab();
     return generation === this.generation;
   }
@@ -292,11 +306,11 @@ export class SessionState {
   /** Reconnecting after an offline start: the open view is kept. */
   readonly reconnecting = signal(false);
   readonly message = signal(
-    localStorage.getItem(this.lockKey) !== null
+    safeStorage.getItem(this.lockKey) !== null
       ? 'Sitzung nicht bestätigt. Lokal gesperrt; bitte Abmeldung erneut versuchen.'
       : '',
   );
-  readonly locked = signal(localStorage.getItem(this.lockKey) !== null);
+  readonly locked = signal(safeStorage.getItem(this.lockKey) !== null);
 
   readonly draft = signal<DraftCommand | null>(null);
   readonly actionDraft = signal<Extract<
