@@ -686,6 +686,18 @@ export class SessionState {
     if (draft?.type === 'item' && !this.saving() && !this.uncertain())
       this.draft.set({ ...draft, content: { ...draft.content, checked } });
   }
+  /** Clear only an unsent composer draft; never touch entries or the outbox. */
+  clearCreateDraft(): boolean {
+    if (this.draft()?.kind !== 'create' || this.saving() || this.uncertain())
+      return false;
+    this.discardDraft();
+    this.createChecked = false;
+    this.createExtras = {};
+    this.resetPriceField();
+    this.resetDueField();
+    this.writeMessage.set('');
+    return true;
+  }
   discardDraft(): void {
     if (!this.saving() && !this.uncertain()) {
       this.draft.set(null);

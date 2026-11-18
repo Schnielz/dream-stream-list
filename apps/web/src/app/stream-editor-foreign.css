@@ -53,7 +53,7 @@ li.foreign .bubble .entry-links {
   overflow: hidden;
   /* Smaller, slightly lower contrast than the text; ≥ 4.5:1 on all bubble
      tones in every accent colour (CREATOR_NAME_TONE, accent.ts). */
-  color: oklch(47% 0.02 var(--accent-hue));
+  color: var(--creator-ink);
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;

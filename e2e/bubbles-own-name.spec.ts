@@ -573,6 +573,12 @@ for (const touch of [true, false])
         for (const id of OWN) {
           const item = row(page, id);
           await item.scrollIntoViewIfNeeded();
+          // #252's floating jump intentionally overlays bubbles at the bottom.
+          // Test the name's own hit surface away from that separate control,
+          // rather than requiring click-through through the jump button.
+          await item.evaluate((li) =>
+            li.scrollIntoView({ block: 'center', behavior: 'instant' }),
+          );
           const misses = await item.evaluate((li) => {
             const bubble = li.querySelector('.bubble')!.getBoundingClientRect();
             const text = li.querySelector('.own-name')!.lastChild!;

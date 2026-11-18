@@ -44,7 +44,7 @@
 }
 .price-chip {
   /* Tokens mirrored in PRICE_CHIP_TONES (accent.ts); contrast is unit-tested. */
-  --price-bg: oklch(97.5% 0.016 var(--accent-hue));
+  --price-bg: var(--price-open-bg);
   --price-ink: var(--accent-strong);
   position: relative;
   max-width: 100%;

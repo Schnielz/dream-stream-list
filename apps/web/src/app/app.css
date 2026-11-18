@@ -101,7 +101,7 @@ main {
   z-index: 25;
   width: 200px;
   padding: 15px;
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: var(--shadow-overlay);
@@ -121,14 +121,14 @@ main {
   margin: auto;
   padding: 0;
   overflow-y: auto;
-  border: 1px solid #c8aa7b;
+  border: 1px solid var(--art-border);
   border-radius: 18px;
-  background: #183038;
-  color: #fff1d8;
+  background: var(--art-bg);
+  color: var(--art-ink);
   box-shadow: var(--shadow-overlay);
 }
 .santa-dialog::backdrop {
-  background: #101c2bca;
+  background: var(--art-backdrop);
 }
 .santa-header {
   position: sticky;
@@ -138,7 +138,7 @@ main {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px 10px 18px;
-  background: #183038;
+  background: var(--art-bg);
   z-index: 1;
 }
 .santa-header h2 {
@@ -153,15 +153,15 @@ main {
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid #c8aa7b;
+  border: 1px solid var(--art-border);
   border-radius: 50%;
-  background: #29464b;
-  color: #fff1d8;
+  background: var(--art-button);
+  color: var(--art-ink);
   font-size: 27px;
   cursor: pointer;
 }
 .santa-close:hover {
-  background: #3b5d60;
+  background: var(--art-hover);
 }
 .santa-art {
   display: block;

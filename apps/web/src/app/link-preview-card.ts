@@ -154,7 +154,7 @@ import type { EntryLink } from './links';
       overflow-wrap: anywhere;
     }
     .preview-site {
-      color: var(--preview-link, var(--accent));
+      color: var(--preview-link, var(--accent-strong));
       font-size: 11px;
       white-space: nowrap;
       overflow: hidden;

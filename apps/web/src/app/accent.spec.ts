@@ -5,6 +5,7 @@ import {
   BUBBLE_TONES,
   CREATOR_NAME_TONE,
   DEFAULT_ACCENT,
+  DARK_TONES,
   PRICE_CHIP_TONES,
   accentLightness,
   applyAccent,
@@ -34,6 +35,87 @@ function memoryStorage(initial: Record<string, string> = {}, fail = false) {
 }
 
 const WHITE = 1;
+
+describe('keyboard-pressed filled action contrast (#164)', () => {
+  for (const color of ACCENT_COLORS) {
+    for (const mode of ['light', 'dark'] as const) {
+      it(`${color.label}/${mode}: on-accent stays AA on the strong active surface`, () => {
+        const foreground =
+          mode === 'light'
+            ? 1
+            : relativeLuminance(
+                [0x14, 0x17, 0x1e].map((channel) => {
+                  const encoded = channel / 255;
+                  return encoded <= 0.04045
+                    ? encoded / 12.92
+                    : ((encoded + 0.055) / 1.055) ** 2.4;
+                }) as [number, number, number],
+              );
+        const { strong } = accentLightness(color);
+        const background =
+          mode === 'light'
+            ? oklchToLinearSrgb(strong, color.chroma, color.hue)
+            : oklchToLinearSrgb(
+                DARK_TONES.strong.lightness,
+                DARK_TONES.strong.chroma,
+                color.hue,
+              );
+        expect(
+          contrastRatio(foreground, relativeLuminance(background)),
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+});
+
+describe('dark accent contrast (#164)', () => {
+  for (const color of ACCENT_COLORS) {
+    it(`${color.label}: text, links, names, price, controls and filled actions remain readable`, () => {
+      const tone = (key: keyof typeof DARK_TONES) => {
+        const { lightness, chroma } = DARK_TONES[key];
+        return relativeLuminance(
+          oklchToLinearSrgb(lightness, chroma, color.hue),
+        );
+      };
+      const onAccent = relativeLuminance(
+        [0x14, 0x17, 0x1e].map((channel) => {
+          const encoded = channel / 255;
+          return encoded <= 0.04045
+            ? encoded / 12.92
+            : ((encoded + 0.055) / 1.055) ** 2.4;
+        }) as [number, number, number],
+      );
+      expect(contrastRatio(onAccent, tone('accent'))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(contrastRatio(onAccent, tone('strong'))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      for (const background of [
+        'bubbleOwn',
+        'bubbleDone',
+        'bubbleForeign',
+        'bubbleForeignDone',
+        'price',
+      ] as const) {
+        for (const foreground of ['ink', 'muted', 'creator', 'strong'] as const)
+          expect(
+            contrastRatio(tone(foreground), tone(background)),
+          ).toBeGreaterThanOrEqual(4.5);
+        for (const foreground of ['accent', 'checkRing'] as const)
+          expect(
+            contrastRatio(tone(foreground), tone(background)),
+          ).toBeGreaterThanOrEqual(3);
+      }
+      expect(DARK_TONES.bubbleOwn.lightness).not.toBe(
+        DARK_TONES.bubbleForeign.lightness,
+      );
+      expect(DARK_TONES.bubbleDone.lightness).not.toBe(
+        DARK_TONES.bubbleForeignDone.lightness,
+      );
+    });
+  }
+});
 
 describe('accent palette (#195)', () => {
   it('offers at least six named colours with Lila as the default', () => {

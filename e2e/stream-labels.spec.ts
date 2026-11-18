@@ -90,13 +90,20 @@ test('product labels hide stream IDs while retaining selection', async ({
   await composer
     .getByRole('textbox', { name: 'Neuer Eintrag' })
     .fill('Entwurf');
-  // A draft keeps the user in the stream: back is refused with a notice.
+  // First back closes the keyboard, then the draft still locks navigation.
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await expect(composer.locator('textarea')).not.toBeFocused();
+  await expect(composer.locator('textarea')).toHaveValue('Entwurf');
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await expect(page.locator('app-snackbar .snackbar')).toContainText(
     'Zurück erst möglich',
   );
   await expect(page.locator('.stream-title')).toBeVisible();
-  await composer.getByRole('button', { name: 'Eingabe verwerfen' }).click();
+  await composer.getByRole('button', { name: 'Eingabe löschen' }).click();
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  // First back closes the focused composer; the next leaves the stream.
+  await expect(composer.locator('textarea')).not.toBeFocused();
+  await expect(page.locator('.stream-title')).toBeVisible();
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await expect(list).toBeVisible();
   // The phone back button does the same: open again, then history back.

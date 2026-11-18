@@ -16,7 +16,7 @@
 }
 .due-badge {
   /* Same tones as the price chip (PRICE_CHIP_TONES, contrast unit-tested). */
-  --due-bg: oklch(97.5% 0.016 var(--accent-hue));
+  --due-bg: var(--price-open-bg);
   --due-ink: var(--accent-strong);
   display: inline-flex;
   align-items: center;

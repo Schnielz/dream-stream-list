@@ -173,7 +173,8 @@ describe('history layers for selection and search (#199)', () => {
     const push = vi.spyOn(history, 'pushState');
     const back = vi.spyOn(history, 'back').mockImplementation(() => {});
     const go = vi.spyOn(history, 'go').mockImplementation(() => {});
-    const pop = () => window.dispatchEvent(new PopStateEvent('popstate'));
+    const pop = (state: unknown = null) =>
+      window.dispatchEvent(new PopStateEvent('popstate', { state }));
     return { push, back, go, pop };
   }
   afterEach(() => vi.restoreAllMocks());
@@ -310,6 +311,96 @@ describe('history layers for selection and search (#199)', () => {
     expect(nav.notice()).toContain('Zurück erst möglich');
     expect(nav.back()).toBe(false);
     expect(session.draft()?.content.text).toBe('Entwurf');
+  });
+
+  it('restores a composer pop by forward traversal without adding history or closing layers', async () => {
+    const { nav, session } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    const field = document.createElement('textarea');
+    document.body.append(field);
+    const release = nav.registerComposer(() =>
+      document.activeElement === field ? field : null,
+    );
+    const close = vi.fn();
+    const streamState: unknown = history.state;
+    nav.openLayer('search', close);
+    const layerState: unknown = history.state;
+    session.beginCreate('item');
+    session.setDraftText('Morgen 5 €');
+    field.focus();
+    const pointer = new PointerEvent('pointerdown', { cancelable: true });
+    nav.preserveComposerFocus(pointer);
+    expect(pointer.defaultPrevented).toBe(true);
+    h.pop(streamState);
+    expect(document.activeElement).not.toBe(field);
+    expect(h.go).toHaveBeenCalledWith(1);
+    expect(h.push).toHaveBeenCalledTimes(1); // only the search layer
+    expect(close).not.toHaveBeenCalled();
+    expect(session.draft()?.content.text).toBe('Morgen 5 €');
+    h.pop(layerState); // own forward restoration
+    expect(close).not.toHaveBeenCalled();
+    h.pop(); // next real back closes search, not stream
+    expect(close).toHaveBeenCalledOnce();
+    expect(nav.view()).toBe('stream');
+    release();
+    field.remove();
+  });
+
+  it.each([
+    null,
+    { dreamStream: 'layer' },
+    { dreamStreamScope: 'old', dreamStreamPosition: 0 },
+  ])(
+    'does not await restoration for unknown/old history state %j',
+    async (state) => {
+      const { nav } = setup(2);
+      await nav.open('two');
+      const h = spyHistory();
+      const field = document.createElement('textarea');
+      document.body.append(field);
+      nav.registerComposer(() =>
+        document.activeElement === field ? field : null,
+      );
+      field.focus();
+      h.pop(state);
+      expect(document.activeElement).not.toBe(field);
+      expect(h.go).not.toHaveBeenCalled();
+      h.pop();
+      expect(nav.view()).toBe('list');
+      field.remove();
+    },
+  );
+
+  it('updates positions for own pending pops before pushing a reopened layer', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const streamState: unknown = history.state;
+    const h = spyHistory();
+    const field = document.createElement('textarea');
+    document.body.append(field);
+    nav.registerComposer(() =>
+      document.activeElement === field ? field : null,
+    );
+    nav.openLayer('search', () => {});
+    const oldLayer = history.state as { dreamStreamPosition: number };
+    nav.closeLayer('search');
+    const close = vi.fn();
+    nav.openLayer('selection', close);
+    field.focus();
+    h.pop(streamState); // own close; focus is untouched
+    expect(document.activeElement).toBe(field);
+    const reopened = history.state as { dreamStreamPosition: number };
+    expect(reopened.dreamStreamPosition).toBe(oldLayer.dreamStreamPosition);
+    h.pop(streamState); // actual Back only blurs and restores
+    expect(h.go).toHaveBeenCalledExactlyOnceWith(1);
+    expect(close).not.toHaveBeenCalled();
+    h.pop(reopened);
+    h.pop(streamState);
+    expect(close).toHaveBeenCalledOnce();
+    h.pop();
+    expect(nav.view()).toBe('list');
+    field.remove();
   });
 
   it('ignores layers outside an open stream', () => {

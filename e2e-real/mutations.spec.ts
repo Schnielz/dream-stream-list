@@ -121,6 +121,14 @@ test('offline entries and a loss before commit are sent exactly once after recon
   await expect(
     waiting.getByText('Offline entry', { exact: true }),
   ).toBeVisible();
+  // #252: × clears only the new unsent input, not the earlier queued row.
+  await input.fill('Unsent offline draft');
+  await composer.getByRole('button', { name: 'Eingabe löschen' }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(
+    waiting.getByText('Offline entry', { exact: true }),
+  ).toBeVisible();
   await context.setOffline(false);
   await expect(
     confirmed.getByRole('listitem').filter({ hasText: 'Offline entry' }),

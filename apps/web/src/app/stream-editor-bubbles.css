@@ -140,7 +140,7 @@ li.pending.selected > .bubble {
      right, beside the card); the bottom-row controls stay below it (the
      text button is at least 44 px tall). */
   margin: 8px min(0px, calc(44px - var(--reserve))) 0 -6px;
-  --preview-bg: oklch(100% 0 0 / 0.55);
+  --preview-bg: var(--bubble-preview-bg);
   --preview-border: transparent;
   --preview-link: var(--accent-strong);
 }

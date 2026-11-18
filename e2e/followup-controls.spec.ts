@@ -17,9 +17,13 @@ import { tokenColor } from './theme.js';
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 const snackbar = (page: Page) => page.locator('app-snackbar .snackbar');
 
-async function start(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 760 });
-  const mock = await mockStreams(page);
+async function start(
+  page: Page,
+  width: number,
+  options: { height?: number; fillerRows?: number } = {},
+) {
+  await page.setViewportSize({ width, height: options.height ?? 760 });
+  const mock = await mockStreams(page, options);
   await page.goto('/');
   await openStream(page, 'Garten');
   return mock;
@@ -212,13 +216,17 @@ test.describe('touch 390', () => {
   test('account menu closes on a tap outside without checking the entry below', async ({
     page,
   }) => {
-    const { mutations } = await start(page, 390);
+    const { mutations } = await start(page, 390, {
+      height: 900,
+      fillerRows: 9,
+    });
     const account = page.getByRole('button', { name: 'Konto öffnen' });
     await account.click();
     await expect(page.locator('#account-panel')).toBeVisible();
     await shot(page, 'account-menu-390');
-    // A checkbox outside (below) the open panel.
-    const check = page.getByRole('checkbox', { name: 'Füllzeile 2' });
+    // #164 adds the theme group: use a long-enough list and a checkbox
+    // genuinely below the complete menu, never a theme/accent radio.
+    const check = page.getByRole('checkbox', { name: 'Füllzeile 7' });
     const target = await box(check);
     const panel = await box(page.locator('#account-panel'));
     expect(target.y).toBeGreaterThan(panel.y + panel.height);
@@ -245,7 +253,7 @@ test.describe('touch 390', () => {
   test('after an outside touch-scroll closed the menu, keyboard Enter still works', async ({
     page,
   }) => {
-    await start(page, 390);
+    await start(page, 390, { height: 900, fillerRows: 9 });
     await page.evaluate(() => {
       const w = window as unknown as { cancels: number };
       w.cancels = 0;
@@ -258,6 +266,8 @@ test.describe('touch 390', () => {
     const list = await box(page.locator('.stream-scroll'));
     const x = list.x + list.width / 2;
     const y = list.y + list.height - 40;
+    const panel = await box(page.locator('#account-panel'));
+    expect(y).toBeGreaterThan(panel.y + panel.height);
     const cdp = await page.context().newCDPSession(page);
     const touch = (type: 'touchStart' | 'touchEnd' | 'touchMove', dy: number) =>
       cdp.send('Input.dispatchTouchEvent', {
@@ -286,12 +296,14 @@ test.describe('touch 390', () => {
   test('keyboard Enter works right after an outside tap closed the menu', async ({
     page,
   }) => {
-    await start(page, 390);
+    await start(page, 390, { height: 900, fillerRows: 9 });
     await page.getByRole('button', { name: 'Konto öffnen' }).click();
     await expect(page.locator('#account-panel')).toBeVisible();
     const check = await box(
-      page.getByRole('checkbox', { name: 'Füllzeile 2' }),
+      page.getByRole('checkbox', { name: 'Füllzeile 7' }),
     );
+    const panel = await box(page.locator('#account-panel'));
+    expect(check.y).toBeGreaterThan(panel.y + panel.height);
     await page.touchscreen.tap(
       check.x + check.width / 2,
       check.y + check.height / 2,

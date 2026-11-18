@@ -118,6 +118,54 @@ async function texts(page: Page) {
     .then((values) => values.map((value) => value.trim()));
 }
 
+test('composer clear and keyboard-back preserve unsent input and protect an in-flight real save', async ({
+  page,
+}) => {
+  await enter(page, 'Composer252');
+  const input = page.getByRole('textbox', {
+    name: 'Neuer Eintrag',
+    exact: true,
+  });
+  const clear = page.getByRole('button', { name: 'Eingabe löschen' });
+  const back = page.getByRole('button', { name: 'Zurück zur Streamliste' });
+  await input.fill('Morgen Einkauf 5 €');
+  await input.press('Escape');
+  await expect(input).toHaveValue('Morgen Einkauf 5 €');
+  await expect(input).not.toBeFocused();
+  await input.focus();
+  await back.click();
+  await expect(input).not.toBeFocused();
+  await expect(input).toHaveValue('Morgen Einkauf 5 €');
+  await clear.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(rows(page)).toHaveCount(0);
+  let releaseWrite!: () => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const release = new Promise<void>((resolve) => {
+    releaseWrite = resolve;
+  });
+  await page.route(MUTATIONS, async (route) => {
+    markStarted();
+    await release;
+    await route.continue();
+  });
+  await input.fill('Protected composer entry');
+  await page.locator('.composer-add').click();
+  await started;
+  await expect(clear).toBeDisabled();
+  await input.press('Escape');
+  await expect(input).toHaveValue('Protected composer entry');
+  await expect(input).not.toBeFocused();
+  releaseWrite();
+  await expect(row(page, 'Protected composer entry')).toHaveCount(1);
+  await expect(input).toHaveValue('');
+  await expect(clear).toHaveCount(0);
+});
+
 test('create waits for its own save and composer reset', async ({ page }) => {
   await enter(page, 'B3CreateSync');
   await create(page, 'First sync');

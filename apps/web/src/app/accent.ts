@@ -4,6 +4,8 @@
  * `--accent-chroma` and the two lightness values set by `applyAccent`.
  * Per device in localStorage, never per account (cosmetic, also before login).
  */
+import { updateBrowserTheme } from './browser-theme.js';
+
 export interface AccentColor {
   /** Stored id; never rename an existing one (stored values would fall back). */
   readonly id: string;
@@ -96,7 +98,23 @@ export const BUBBLE_TONES = {
   bubbleForeign: { lightness: 0.972, chroma: 0.014 },
   bubbleForeignDone: { lightness: 0.993, chroma: 0.003 },
   checkRing: { lightness: 0.58, chroma: 0.09 },
-  muted: { lightness: 0.52, chroma: 0.015 },
+  muted: { lightness: 0.5, chroma: 0.015 },
+} as const satisfies Record<string, ToneOf>;
+
+/** Dark counterparts in styles.css; rendered browser tests independently sample
+ * CSS via Canvas sRGB, so these are not the only contrast oracle. */
+export const DARK_TONES = {
+  accent: { lightness: 0.78, chroma: 0.1 },
+  strong: { lightness: 0.84, chroma: 0.08 },
+  bubbleOwn: { lightness: 0.32, chroma: 0.04 },
+  bubbleDone: { lightness: 0.27, chroma: 0.02 },
+  bubbleForeign: { lightness: 0.25, chroma: 0.014 },
+  bubbleForeignDone: { lightness: 0.21, chroma: 0.003 },
+  checkRing: { lightness: 0.73, chroma: 0.07 },
+  muted: { lightness: 0.78, chroma: 0.015 },
+  ink: { lightness: 0.94, chroma: 0.01 },
+  creator: { lightness: 0.75, chroma: 0.02 },
+  price: { lightness: 0.24, chroma: 0.016 },
 } as const satisfies Record<string, ToneOf>;
 
 type Rgb = readonly [number, number, number];
@@ -205,9 +223,8 @@ export function applyAccent(doc: Document, color: AccentColor): void {
   root.style.setProperty('--accent-l', percent(accent));
   root.style.setProperty('--accent-strong-l', percent(strong));
   root.dataset['accent'] = color.id;
-  doc
-    .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    ?.setAttribute('content', color.themeColor);
+  root.dataset['accentThemeColor'] = color.themeColor;
+  updateBrowserTheme(doc);
 }
 
 /**
@@ -218,7 +235,7 @@ export function applyAccent(doc: Document, color: AccentColor): void {
  */
 export const PRICE_CHIP_TONES = {
   chipOpen: { lightness: 0.975, chroma: 0.016 },
-  inkDone: { lightness: 0.52, chroma: 0.015 },
+  inkDone: { lightness: 0.5, chroma: 0.015 },
 } as const satisfies Record<string, ToneOf>;
 
 /**

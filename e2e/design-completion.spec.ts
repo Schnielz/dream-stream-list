@@ -76,7 +76,7 @@ for (const width of [390, 1200]) {
     await expect(
       composer.getByRole('textbox', { name: 'Neuer Eintrag' }),
     ).toHaveValue('Eine Überschrift');
-    await page.getByRole('button', { name: 'Eingabe verwerfen' }).click();
+    await page.getByRole('button', { name: 'Eingabe löschen' }).click();
     await expect(input).toHaveValue('');
     const bounds = await composer.boundingBox();
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(800);
@@ -89,7 +89,7 @@ for (const width of [390, 1200]) {
     await input.fill('Ein neuer Eintrag');
     await expect(input).toHaveValue('Ein neuer Eintrag');
     await expect(composer.locator('textarea')).toHaveCount(1);
-    await page.getByRole('button', { name: 'Eingabe verwerfen' }).click();
+    await page.getByRole('button', { name: 'Eingabe löschen' }).click();
     const done = page.locator('li[data-entry-id="done"]');
     const open = page.locator('li[data-entry-id="open"]');
     const rowHeight = await open.evaluate(

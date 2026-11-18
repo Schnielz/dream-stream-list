@@ -132,6 +132,19 @@ for (const context of contexts) {
         .getByRole('textbox', { name: 'Neuer Eintrag' })
         .fill('Entwurf');
       await page.goBack();
+      await expect(
+        page.getByRole('textbox', { name: 'Neuer Eintrag' }),
+      ).not.toBeFocused();
+      await expect(bar(page)).toBeVisible();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              (history.state as { dreamStream?: string } | null)?.dreamStream,
+          ),
+        )
+        .toBe('layer');
+      await page.goBack();
       await expect(bar(page)).toHaveCount(0);
       await page.goBack();
       await expect(page.locator('app-snackbar .snackbar')).toContainText(

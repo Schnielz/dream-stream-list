@@ -206,6 +206,10 @@ test('installable shell starts offline and shows the cached streams as stale', a
   await expect(
     page.getByRole('status').filter({ hasText: 'Offline' }),
   ).toContainText('1 Änderung wartet');
+  // First back blurs the still-focused composer; queued entries stay intact.
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await expect(composer).not.toBeFocused();
+  await expect(waiting.getByText('Eier', { exact: true })).toBeVisible();
   // Switching to the prefetched stream works without the network.
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await list.getByRole('button', { name: /Arbeit/ }).click();

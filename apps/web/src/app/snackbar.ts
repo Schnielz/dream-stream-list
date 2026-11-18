@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -153,7 +154,7 @@ interface SnackMessage {
       cursor: pointer;
     }
     button:hover:not(:disabled) {
-      background: rgb(255 255 255 / 0.1);
+      background: var(--snackbar-hover);
     }
     button:disabled {
       opacity: 0.5;
@@ -200,6 +201,7 @@ export class Snackbar {
   private focusBefore: HTMLElement | null = null;
   /** app: everything except stream management; dialog: only that. */
   readonly scope = input<'app' | 'dialog'>('app');
+  readonly visibilityChange = output<boolean>();
   /** Disables the undo action while the editor blocks writes. */
   readonly undoBlocked = input(false);
 
@@ -252,6 +254,7 @@ export class Snackbar {
   });
 
   constructor() {
+    effect(() => this.visibilityChange.emit(!!this.visible()));
     effect(() => {
       const message = this.current();
       untracked(() => this.follow(message));

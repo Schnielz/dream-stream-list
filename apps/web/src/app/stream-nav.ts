@@ -60,16 +60,69 @@ export class StreamNav {
   /** Layer entries to push once those own popstates have arrived. */
   private deferredPushes = 0;
 
+  // Positions belong only to this document lifetime; old/reloaded entries
+  // must never be mistaken for a known restoration target. No entry ledger.
+  private readonly historyScope = crypto.randomUUID();
+  private position: number | null = 0;
+
+  private composer: (() => HTMLTextAreaElement | null) | null = null;
+
+  /** The view owns its field; navigation never queries global editor DOM. */
+  registerComposer(active: () => HTMLTextAreaElement | null): () => void {
+    this.composer = active;
+    return () => {
+      if (this.composer === active) this.composer = null;
+    };
+  }
+
+  /** Pointer focus must not leave the field before the header click runs. */
+  preserveComposerFocus(event: PointerEvent): void {
+    if (this.composer?.()) event.preventDefault();
+  }
+
+  private blurComposer(): boolean {
+    const field = this.composer?.();
+    if (!field) return false;
+    field.blur();
+    return true;
+  }
+
   constructor() {
     // A reload keeps the old history entry; forget it so the list is the base.
-    history.replaceState(null, '');
-    const onPop = () => {
+    history.replaceState(this.historyState('list'), '');
+    const onPop = (event: PopStateEvent) => {
+      const previous = this.position;
+      const state: unknown = event.state;
+      this.position =
+        typeof state === 'object' &&
+        state !== null &&
+        'dreamStreamScope' in state &&
+        state.dreamStreamScope === this.historyScope &&
+        'dreamStreamPosition' in state &&
+        typeof state.dreamStreamPosition === 'number' &&
+        Number.isSafeInteger(state.dreamStreamPosition)
+          ? state.dreamStreamPosition
+          : null;
       if (this.ignoredPops > 0) {
         this.ignoredPops--;
         if (!this.ignoredPops) this.flushDeferredPushes();
         return;
       }
       if (this.view() !== 'stream') return;
+      if (this.blurComposer()) {
+        // Only undo a known backwards traversal: the entry we just left is
+        // a real forward target. Forward (including the newest retained layer)
+        // just blurs; go(1) there may do nothing and poison the next real Back.
+        if (
+          previous !== null &&
+          this.position !== null &&
+          this.position < previous
+        ) {
+          this.ignoredPops++;
+          history.go(previous - this.position);
+        }
+        return;
+      }
       const top = this.layers.pop();
       if (top) {
         // The browser already removed the layer's entry.
@@ -83,7 +136,7 @@ export class StreamNav {
         this.notice.set('');
       } else {
         // Stay in the stream: restore the history entry the browser just popped.
-        history.pushState({ dreamStream: 'stream' }, '');
+        this.pushEntry('stream');
         this.notice.set(LOCKED_NOTICE);
       }
     };
@@ -168,7 +221,7 @@ export class StreamNav {
     if (this.view() === 'stream') return;
     this.view.set('stream');
     if (!this.pushed) {
-      history.pushState({ dreamStream: 'stream' }, '');
+      this.pushEntry('stream');
       this.pushed = true;
     }
   }
@@ -187,7 +240,7 @@ export class StreamNav {
     this.layers.push({ kind, close });
     // A pending own back would otherwise remove this new entry.
     if (this.ignoredPops > 0) this.deferredPushes++;
-    else history.pushState({ dreamStream: 'layer' }, '');
+    else this.pushEntry('layer');
   }
 
   /** The stream view closed a layer itself (button, Escape, reset). */
@@ -203,11 +256,25 @@ export class StreamNav {
    * like the browser back button.
    */
   back(): boolean {
+    if (this.view() === 'stream' && this.blurComposer()) return true;
     const top = this.view() === 'stream' ? this.layers.pop() : undefined;
     if (!top) return this.toList();
     this.dropLayerEntry();
     top.close();
     return true;
+  }
+
+  private historyState(kind: 'list' | 'stream' | 'layer') {
+    return {
+      dreamStream: kind,
+      dreamStreamScope: this.historyScope,
+      dreamStreamPosition: this.position,
+    };
+  }
+
+  private pushEntry(kind: 'stream' | 'layer'): void {
+    this.position = (this.position ?? 0) + 1;
+    history.pushState(this.historyState(kind), '');
   }
 
   private dropLayerEntry(): void {
@@ -221,7 +288,7 @@ export class StreamNav {
 
   private flushDeferredPushes(): void {
     for (; this.deferredPushes > 0; this.deferredPushes--)
-      history.pushState({ dreamStream: 'layer' }, '');
+      this.pushEntry('layer');
   }
 
   private resetLayers(): void {

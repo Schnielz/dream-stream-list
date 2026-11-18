@@ -46,7 +46,7 @@ export const STREAMS = [
 
 export async function mockStreams(
   page: Page,
-  options: { undoMs?: number } = {},
+  options: { undoMs?: number; fillerRows?: number } = {},
 ): Promise<{ mutations: { kind: string }[] }> {
   const data: Record<string, MockEntry[]> = {
     home: [
@@ -59,7 +59,7 @@ export async function mockStreams(
       item('garden', 'cut', 'Äpfel ernten'),
       item('garden', 'water', 'Pflanzen gießen', true),
       item('garden', 'seed', 'Saatgut bestellen'),
-      ...Array.from({ length: 3 }, (_, i) =>
+      ...Array.from({ length: options.fillerRows ?? 3 }, (_, i) =>
         item('garden', `fill-${i}`, `Füllzeile ${i}`),
       ),
     ],

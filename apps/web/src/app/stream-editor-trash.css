@@ -44,7 +44,7 @@
 .trash-drop.over-trash {
   border-style: solid;
   background: var(--danger);
-  color: #fff;
+  color: var(--on-danger);
   transform: scale(1.03);
 }
 @media (prefers-reduced-motion: reduce) {

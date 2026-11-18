@@ -33,7 +33,7 @@ h2 {
   width: 100%;
   height: 46px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
@@ -205,6 +205,6 @@ li {
 }
 .snippet mark {
   background: var(--mark);
-  color: inherit;
+  color: var(--mark-ink);
   border-radius: 2px;
 }

@@ -650,10 +650,6 @@
     }
   </ul>
 </section>
-} @if (awayFromBottom()) {
-<button class="jump-bottom" type="button" (click)="bottom()">
-  Zum neuesten Eintrag
-</button>
 } @if (dragging().size) {
 <div
   data-trash
@@ -704,8 +700,20 @@
   </button>
 </section>
 }
-<section aria-label="Composer" class="composer-zone">
-  @if (shownDraft()?.kind !== 'edit') {
+<section #composerZone aria-label="Composer" class="composer-zone">
+  @if (awayFromBottom() && !dragging().size && !jumpBlocked() && jumpFits()) {
+  <button
+    class="jump-bottom"
+    type="button"
+    aria-label="Zum neuesten Eintrag"
+    title="Zum neuesten Eintrag"
+    (click)="bottom()"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3v12m-5-5 5 5 5-5M5 20h14" />
+    </svg>
+  </button>
+  } @if (shownDraft()?.kind !== 'edit') {
   <div class="composer-input">
     <textarea
       #editor
@@ -721,6 +729,22 @@
       (compositionend)="composerCompositionEnd($event)"
       (keydown)="editKey($event)"
     ></textarea>
+    @if (shownDraft()?.kind === 'create' && shownDraft()?.content?.text?.length)
+    {
+    <button
+      type="button"
+      class="composer-clear"
+      aria-label="Eingabe löschen"
+      title="Eingabe löschen"
+      (mousedown)="$event.preventDefault()"
+      [disabled]="state.saving() || !!state.uncertain()"
+      (click)="clearComposer()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </svg>
+    </button>
+    }
     <button
       type="button"
       class="composer-add"
@@ -755,14 +779,6 @@
       ><kbd>Enter</kbd> hinzufügen · <kbd>⇧ Enter</kbd> neue Zeile</span
     >
   </div>
-  } @if (shownDraft()?.kind === 'create') {
-  <button
-    type="button"
-    [disabled]="state.saving() || !!state.uncertain()"
-    (click)="state.discardDraft()"
-  >
-    Eingabe verwerfen
-  </button>
   }
 </section>
 <!-- Inline editor preserves unconfirmed text and checkbox state on failed writes. -->

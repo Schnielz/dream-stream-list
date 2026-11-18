@@ -12,7 +12,7 @@ dialog {
   box-shadow: var(--shadow-overlay);
 }
 dialog::backdrop {
-  background: oklch(18% 0.03 var(--accent-hue) / 0.3);
+  background: var(--backdrop);
 }
 .manager-header {
   display: flex;
@@ -88,7 +88,7 @@ select {
   min-width: 0;
   height: 44px;
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);

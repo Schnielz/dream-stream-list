@@ -1,7 +1,7 @@
 <main [attr.data-toolchain-health]="bootstrapStatus">
   <h1 class="brand" [class.brand-auth]="!session.account()">
     <img
-      src="/icons/dream-stream-list-logo-purple-v2.svg"
+      [src]="theme.effective() === 'dark' ? '/icons/dream-stream-list-logo-dark-v1.svg' : '/icons/dream-stream-list-logo-purple-v2.svg'"
       width="940"
       height="280"
       alt=""
@@ -128,6 +128,7 @@
           >
             Abmelden
           </button>
+          <app-theme-picker />
           <app-accent-picker />
         </div>
         }
@@ -136,13 +137,14 @@
     @if (share.visible()) {
     <app-share-view />
     } @else if (nav.view() === 'stream') {
-    <app-stream-editor>
+    <app-stream-editor [jumpBlocked]="snackbarVisible()">
       <div streams class="stream-picker">
         <button
           type="button"
           class="back-button"
           aria-label="Zurück zur Streamliste"
           title="Zurück zur Streamliste"
+          (pointerdown)="nav.preserveComposerFocus($event)"
           (click)="nav.back()"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -237,6 +239,7 @@
   </section>
   }
   <app-snackbar
+    (visibilityChange)="snackbarVisible.set($event)"
     [undoBlocked]="session.saving() || !!session.uncertain() || !!session.draft() || !!session.actionDraft() || session.needsReview() || !session.ready()"
   />
 </main>

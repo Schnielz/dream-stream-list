@@ -82,6 +82,7 @@ export class AccentState {
             [attr.aria-label]="color.label"
             [title]="color.label"
             [style.--swatch]="color.themeColor"
+            [style.--swatch-hue]="color.hue"
             (change)="accent.select(color.id)"
           />
         }
@@ -107,6 +108,10 @@ export class AccentState {
       gap: 2px;
     }
     .swatch {
+      --swatch-display: light-dark(
+        var(--swatch),
+        oklch(78% 0.1 var(--swatch-hue))
+      );
       appearance: none;
       width: 44px;
       height: 44px;
@@ -114,7 +119,7 @@ export class AccentState {
       border-radius: 50%;
       background: radial-gradient(
         circle,
-        var(--swatch) 0 13px,
+        var(--swatch-display) 0 13px,
         transparent 13.5px
       );
       cursor: pointer;
@@ -123,9 +128,9 @@ export class AccentState {
     .swatch:checked {
       background: radial-gradient(
         circle,
-        var(--swatch) 0 10px,
+        var(--swatch-display) 0 10px,
         var(--paper) 10.5px 13px,
-        var(--swatch) 13.5px 16px,
+        var(--swatch-display) 13.5px 16px,
         transparent 16.5px
       );
     }

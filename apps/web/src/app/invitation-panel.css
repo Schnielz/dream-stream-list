@@ -13,7 +13,7 @@
   box-shadow: var(--shadow-overlay);
 }
 .invitation::backdrop {
-  background: oklch(18% 0.03 var(--accent-hue) / 0.3);
+  background: var(--backdrop);
 }
 .panel {
   display: grid;

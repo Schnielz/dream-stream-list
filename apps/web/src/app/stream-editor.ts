@@ -9,6 +9,7 @@ import {
   computed,
   effect,
   inject,
+  input,
   signal,
   untracked,
   viewChild,
@@ -128,6 +129,7 @@ export class StreamEditor {
   private readonly nav = inject(StreamNav);
   private readonly sharing = inject(SharingState);
   private readonly appUpdate = inject(AppUpdate);
+  readonly jumpBlocked = input(false);
   protected readonly savedMessage = SAVED_MESSAGE;
   /** „Aktuellen Stand laden“: reads the entries and also looks for a new app version (#207). */
   protected reloadEntries(): void {
@@ -610,6 +612,9 @@ export class StreamEditor {
   protected readonly drop = signal<{ id: string; after: boolean } | null>(null);
   protected readonly overTrash = signal(false);
   protected readonly awayFromBottom = signal(false);
+  protected readonly jumpFits = signal(true);
+  private readonly composerZone =
+    viewChild<ElementRef<HTMLElement>>('composerZone');
   protected readonly announcement = signal('');
   private readonly draftKey = computed(() => {
     const draft = this.shownDraft();
@@ -689,6 +694,38 @@ export class StreamEditor {
   }
 
   constructor() {
+    effect((cleanup) => {
+      const zone = this.composerZone()?.nativeElement;
+      const scroll = this.scroll()?.nativeElement;
+      if (!zone || !scroll || typeof ResizeObserver === 'undefined') return;
+      const measure = () => {
+        const top = Math.max(
+          scroll.getBoundingClientRect().top,
+          window.visualViewport?.offsetTop ?? 0,
+        );
+        this.jumpFits.set(zone.getBoundingClientRect().top - 52 >= top);
+      };
+      const observer = new ResizeObserver(measure);
+      observer.observe(this.host.nativeElement);
+      observer.observe(zone);
+      observer.observe(scroll);
+      window.visualViewport?.addEventListener('resize', measure);
+      window.visualViewport?.addEventListener('scroll', measure);
+      measure();
+      cleanup(() => {
+        observer.disconnect();
+        window.visualViewport?.removeEventListener('resize', measure);
+        window.visualViewport?.removeEventListener('scroll', measure);
+      });
+    });
+    const releaseComposer = this.nav.registerComposer(() => {
+      const editor = this.editor()?.nativeElement;
+      return this.shownDraft()?.kind !== 'edit' &&
+        editor === document.activeElement
+        ? editor
+        : null;
+    });
+    inject(DestroyRef).onDestroy(releaseComposer);
     // #125: minute ticks only while an open timed due of today is shown.
     effect(() => {
       const clock = this.dueClock.clock();
@@ -1214,7 +1251,20 @@ export class StreamEditor {
       this.emptyComposerType.set('item');
     }
     this.state.setDraftText(event.target.value);
+    if (
+      event.target.value === '' &&
+      !(event instanceof InputEvent && event.isComposing)
+    )
+      this.clearComposer();
     this.schedulePreview(event);
+  }
+  protected clearComposer(): void {
+    const type = this.composerType();
+    if (!this.state.clearCreateDraft()) return;
+    this.emptyComposerType.set(type);
+    clearTimeout(this.composerPreviewTimer);
+    this.composerPreviewHref.set(null);
+    this.editor()?.nativeElement.focus({ preventScroll: true });
   }
   private schedulePreview(event: Event): void {
     clearTimeout(this.composerPreviewTimer);
@@ -1254,6 +1304,8 @@ export class StreamEditor {
       ? this.state.saving() || !!this.state.uncertain()
       : this.composerBlocked();
     if (refused) event.target.value = draft?.content.text ?? '';
+    else if (draft?.kind === 'create' && event.target.value === '')
+      this.clearComposer();
   }
   protected toggleComposerMode(): void {
     if (!this.shownDraft()) {
@@ -1490,6 +1542,12 @@ export class StreamEditor {
   }
   protected editKey(event: KeyboardEvent): void {
     if (event.isComposing) return;
+    if (event.key === 'Escape' && this.shownDraft()?.kind !== 'edit') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.editor()?.nativeElement.blur();
+      return;
+    }
     if (
       event.key === 'Escape' &&
       !this.state.saving() &&

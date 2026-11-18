@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { AppUpdate } from './app-update';
 import { AccentPicker } from './accent-picker';
+import { ThemePicker, ThemeState } from './theme-picker';
 import { AgentTokenManager } from './agent-token-manager';
 import { BackgroundSync } from './background-sync';
 import { InvitationInbox } from './invitation-inbox';
@@ -63,6 +64,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     NgTemplateOutlet,
     Snackbar,
     AccentPicker,
+    ThemePicker,
     SharedMarker,
     InvitationPanel,
     ShareView,
@@ -72,6 +74,9 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
   styleUrls: ['./app.css', './app-auth.css'],
 })
 export class App {
+  protected readonly snackbarVisible = signal(false);
+  // Instantiate for the whole app lifetime, not only while the picker is open.
+  protected readonly theme = inject(ThemeState);
   protected readonly session = inject(SessionState);
   /** ADR-30: an opened invitation link (memory only). */
   protected readonly invitation = inject(InvitationInbox);

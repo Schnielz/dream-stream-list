@@ -1,5 +1,7 @@
 :root {
-  color-scheme: light;
+  /* Native controls and light-dark() follow the OS until pre-bootstrap JS
+     resolves the device preference. No script/CSP exception is needed. */
+  color-scheme: light dark;
   /*
    * Theme: --accent-hue (0–360) re-colours the whole app, --accent-chroma
    * sets how vivid it is, --accent-l / --accent-strong-l the lightness of
@@ -12,25 +14,63 @@
   --accent-chroma: 0.17;
   --accent-l: 52%;
   --accent-strong-l: 43%;
-  --accent: oklch(var(--accent-l) var(--accent-chroma) var(--accent-hue));
-  --accent-strong: oklch(
-    var(--accent-strong-l) var(--accent-chroma) var(--accent-hue)
+  --accent: light-dark(
+    oklch(var(--accent-l) var(--accent-chroma) var(--accent-hue)),
+    oklch(78% 0.1 var(--accent-hue))
   );
-  --accent-soft: oklch(96.5% 0.022 var(--accent-hue));
-  --accent-soft-2: oklch(92.5% 0.045 var(--accent-hue));
-  --accent-line: oklch(82% 0.07 var(--accent-hue));
-  --on-accent: #fff;
+  --accent-strong: light-dark(
+    oklch(var(--accent-strong-l) var(--accent-chroma) var(--accent-hue)),
+    oklch(84% 0.08 var(--accent-hue))
+  );
+  --accent-soft: light-dark(
+    oklch(96.5% 0.022 var(--accent-hue)),
+    oklch(26% 0.025 var(--accent-hue))
+  );
+  --accent-soft-2: light-dark(
+    oklch(92.5% 0.045 var(--accent-hue)),
+    oklch(32% 0.04 var(--accent-hue))
+  );
+  --accent-line: light-dark(
+    oklch(82% 0.07 var(--accent-hue)),
+    oklch(65% 0.07 var(--accent-hue))
+  );
+  --on-accent: light-dark(#fff, #14171e);
 
   /* Neutrals with a faint accent tint. */
-  --paper: #fff;
-  --canvas: oklch(97% 0.006 var(--accent-hue));
-  --surface: oklch(97.5% 0.005 var(--accent-hue));
-  --surface-2: oklch(94.5% 0.01 var(--accent-hue));
-  --ink: oklch(24% 0.015 var(--accent-hue));
-  --ink-2: oklch(38% 0.02 var(--accent-hue));
-  --muted: oklch(52% 0.015 var(--accent-hue));
-  --line: oklch(92.5% 0.008 var(--accent-hue));
-  --border: oklch(88% 0.012 var(--accent-hue));
+  --paper: light-dark(#fff, #1c2029);
+  --canvas: light-dark(oklch(97% 0.006 var(--accent-hue)), #14171e);
+  --surface: light-dark(
+    oklch(97.5% 0.005 var(--accent-hue)),
+    oklch(25% 0.012 var(--accent-hue))
+  );
+  --surface-2: light-dark(
+    oklch(94.5% 0.01 var(--accent-hue)),
+    oklch(29% 0.016 var(--accent-hue))
+  );
+  --ink: light-dark(
+    oklch(24% 0.015 var(--accent-hue)),
+    oklch(94% 0.01 var(--accent-hue))
+  );
+  --ink-2: light-dark(
+    oklch(38% 0.02 var(--accent-hue)),
+    oklch(85% 0.015 var(--accent-hue))
+  );
+  --muted: light-dark(
+    oklch(50% 0.015 var(--accent-hue)),
+    oklch(78% 0.015 var(--accent-hue))
+  );
+  --line: light-dark(
+    oklch(92.5% 0.008 var(--accent-hue)),
+    oklch(35% 0.012 var(--accent-hue))
+  );
+  --border: light-dark(
+    oklch(88% 0.012 var(--accent-hue)),
+    oklch(42% 0.015 var(--accent-hue))
+  );
+  --control-border: light-dark(
+    oklch(60% 0.02 var(--accent-hue)),
+    oklch(62% 0.02 var(--accent-hue))
+  );
 
   /*
    * #195 bubbles: tinted stream background, own and checked bubbles, the
@@ -38,32 +78,103 @@
    * lighter tone of the open ones, not white. Mirrored in BUBBLE_TONES
    * (src/app/accent.ts), which the contrast tests use.
    */
-  --chat-bg: oklch(95.2% 0.012 var(--accent-hue));
-  --bubble-own: oklch(92.8% 0.04 var(--accent-hue));
-  --bubble-done: oklch(96.5% 0.02 var(--accent-hue));
-  /* #237: foreign bubbles, lighter and more neutral than own ones. */
-  --bubble-foreign: oklch(97.2% 0.014 var(--accent-hue));
-  --bubble-foreign-done: oklch(99.3% 0.003 var(--accent-hue));
-  --check-ring: oklch(58% 0.09 var(--accent-hue));
+  --chat-bg: light-dark(
+    oklch(95.2% 0.012 var(--accent-hue)),
+    oklch(19% 0.012 var(--accent-hue))
+  );
+  --bubble-own: light-dark(
+    oklch(92.8% 0.04 var(--accent-hue)),
+    oklch(32% 0.04 var(--accent-hue))
+  );
+  --bubble-done: light-dark(
+    oklch(96.5% 0.02 var(--accent-hue)),
+    oklch(27% 0.02 var(--accent-hue))
+  );
+  --bubble-foreign: light-dark(
+    oklch(97.2% 0.014 var(--accent-hue)),
+    oklch(25% 0.014 var(--accent-hue))
+  );
+  --bubble-foreign-done: light-dark(
+    oklch(99.3% 0.003 var(--accent-hue)),
+    oklch(21% 0.003 var(--accent-hue))
+  );
+  --check-ring: light-dark(
+    oklch(58% 0.09 var(--accent-hue)),
+    oklch(73% 0.07 var(--accent-hue))
+  );
+  --creator-ink: light-dark(
+    oklch(47% 0.02 var(--accent-hue)),
+    oklch(75% 0.02 var(--accent-hue))
+  );
+  --price-open-bg: light-dark(
+    oklch(97.5% 0.016 var(--accent-hue)),
+    oklch(24% 0.016 var(--accent-hue))
+  );
+  --bubble-preview-bg: light-dark(
+    oklch(100% 0 0 / 0.55),
+    oklch(24% 0.02 var(--accent-hue))
+  );
 
-  --danger: oklch(50% 0.17 25);
-  --danger-soft: oklch(96% 0.025 25);
-  --danger-line: oklch(84% 0.07 25);
-  --warn-soft: oklch(96% 0.05 85);
-  --warn-ink: oklch(42% 0.09 70);
+  --danger: light-dark(oklch(50% 0.17 25), oklch(78% 0.12 25));
+  --on-danger: light-dark(#fff, #14171e);
+  --danger-soft: light-dark(oklch(96% 0.025 25), oklch(26% 0.035 25));
+  --danger-line: light-dark(oklch(84% 0.07 25), oklch(62% 0.08 25));
+  --warn-soft: light-dark(oklch(96% 0.05 85), oklch(28% 0.035 85));
+  --warn-ink: light-dark(oklch(42% 0.09 70), oklch(85% 0.08 70));
   --mark: oklch(92% 0.12 95);
   --mark-strong: oklch(86% 0.16 90);
+  --mark-ink: #25200f;
+  --mark-outline: #746128;
 
   --snackbar-bg: oklch(26% 0.02 var(--accent-hue));
   --snackbar-ink: #fff;
   --snackbar-action: oklch(82% 0.1 var(--accent-hue));
   --snackbar-error: oklch(68% 0.17 25);
+  --snackbar-hover: rgb(255 255 255 / 0.1);
+  --backdrop: oklch(18% 0.03 var(--accent-hue) / 0.3);
+  /* Fixed illustration palette, independent of app mode. */
+  --art-border: #c8aa7b;
+  --art-bg: #183038;
+  --art-ink: #fff1d8;
+  --art-backdrop: #101c2bca;
+  --art-button: #29464b;
+  --art-hover: #3b5d60;
   --shadow-overlay: 0 18px 60px oklch(20% 0.03 var(--accent-hue) / 0.18);
 
   /* Compatibility names used before the theme tokens. */
   --green: var(--accent);
   --green-soft: var(--accent-soft);
   --radius: 12px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+dialog {
+  color: var(--ink);
+}
+select {
+  font: inherit;
+  background: var(--paper);
+  color: var(--ink);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input[type='radio'] {
+  accent-color: var(--accent);
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 *,
@@ -126,7 +237,8 @@ button.primary {
   background: var(--accent);
   color: var(--on-accent);
 }
-button.primary:hover:not(:disabled) {
+button.primary:hover:not(:disabled),
+button.primary:active:not(:disabled) {
   background: var(--accent-strong);
 }
 button.danger {
@@ -140,7 +252,7 @@ button.danger:hover:not(:disabled) {
 input:not([type='checkbox']):not([type='radio']),
 textarea {
   padding: 8px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   background: var(--paper);
   color: var(--ink);
@@ -183,7 +295,7 @@ input[type='checkbox'] {
   padding: 0 8px;
   border-radius: 12px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-strong);
   font-size: 12px;
   text-decoration: none;
   overflow: hidden;
@@ -200,7 +312,7 @@ input[type='checkbox'] {
 
 /* #126: URLs read short in the text; the full target sits in a link chip. */
 .link-text {
-  color: var(--accent);
+  color: var(--accent-strong);
   /* A compact URL breaks as a whole, never in the middle of an id. */
   display: inline-block;
   max-width: 100%;
