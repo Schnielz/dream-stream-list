@@ -246,6 +246,11 @@
   tabindex="0"
   aria-label="Stream-Scrollbereich"
 >
+  <app-sticky-section-heading
+    [viewport]="scroll"
+    [entries]="visibleEntries()"
+    [sums]="sectionSumViews()"
+  />
   @if (state.entries().length === 0 && !state.message()) {
   <p>Keine Einträge.</p>
   }

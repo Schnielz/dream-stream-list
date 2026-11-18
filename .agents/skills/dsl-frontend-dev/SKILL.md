@@ -26,6 +26,8 @@ Follow the [feature-list maintenance policy](../../../docs/FEATURE-LIST.md): rep
 
 Keep lazy display separate from offline installation: an image behind a conditional DOM node avoids initial rendering/JS embedding, but a first-ever offline opening requires the service worker to prefetch that independent asset. Document the network/cache tradeoff and test a completed installation followed by offline reload before the first opening, not only a previously warmed image cache.
 
+Floating visual companions must measure the visible intersection of their scroll frame, every clipping ancestor (including independently scrolling `main`) and `visualViewport`, not only `window.innerHeight`. Observe list size after rendering (also during row collapse/expand), batch scroll reads in animation frames, and clean up observers/listeners plus any source-only visual hiding on destruction. Keep the flat interactive source accessible; a companion is inert, hidden from assistive technology and pointer-transparent. Regress reverse section transitions and actual touch passthrough in the built browser. Geometry tests of original heading chips must explicitly scroll the source below the floating threshold, before and after selection changes, rather than assume every in-DOM chip remains visually present.
+
 ## Verification
 
 Record actual focused checks and final block gate, with UX/error cases and evidence limits. Documentation-only work is structural, not a product build. Add reusable Learnings only if meaningful; leave upstream Angular files unchanged. [Workflow](../../../docs/WORKTREE-REVIEW-CONVENTIONS.md).

@@ -79,6 +79,7 @@ import {
   type SumView,
 } from './section-sums';
 import { entryLinks, type EntryLink } from './links';
+import { StickySectionHeading } from './sticky-section-heading';
 
 interface RenderedSnapshot extends RenderedRows {
   readonly source: readonly Entry[];
@@ -100,7 +101,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
 @Component({
   selector: 'app-stream-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, NgTemplateOutlet, LinkPreviewCard],
+  imports: [DatePipe, NgTemplateOutlet, LinkPreviewCard, StickySectionHeading],
   templateUrl: './stream-editor.html',
   styleUrls: [
     './stream-editor.css',
@@ -221,7 +222,7 @@ export class StreamEditor {
    * not `visibleEntries`, so search and the checked filter never change them.
    * Waiting creations are no entries yet and do not count.
    */
-  private readonly sectionSumViews = computed(
+  protected readonly sectionSumViews = computed(
     () =>
       new Map(
         [

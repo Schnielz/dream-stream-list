@@ -1,0 +1,60 @@
+:host {
+  display: contents;
+}
+/* No animation: reduced motion, scrolling, focus and hit targets stay native. */
+.sticky-section-heading {
+  position: fixed;
+  z-index: 4;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink-2);
+  box-shadow: 0 2px 5px oklch(20% 0.03 var(--accent-hue) / 0.14);
+  font-size: 12.5px;
+  line-height: 30px;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.sticky-title {
+  min-width: 0;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+time,
+.sticky-sum {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+time {
+  color: var(--muted);
+  flex: none;
+}
+time::before,
+.sticky-sum::before {
+  content: '·' / '';
+  margin-right: 6px;
+  font-weight: 400;
+}
+.sticky-sum {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 400px) {
+  .sticky-title {
+    flex: 1 1 120px;
+    max-width: max-content;
+  }
+}

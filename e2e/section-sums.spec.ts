@@ -230,6 +230,22 @@ for (const width of [320, 390, 1200]) {
         );
         await setup(page, width, entries);
         const line = page.locator('li[data-entry-id="shop"] .entry-line');
+        // #257: this test measures the interactive source chip, not its inert
+        // floating companion. Keep the source below the sticky threshold.
+        const showNaturalHeading = async () => {
+          await page.locator('.stream-scroll').evaluate((scroll) => {
+            const heading = scroll.querySelector('li[data-entry-id="shop"]')!;
+            scroll.scrollTop +=
+              heading.getBoundingClientRect().top -
+              scroll.getBoundingClientRect().top -
+              16;
+          });
+          await expect(line.locator('.heading-content')).toHaveCSS(
+            'opacity',
+            '1',
+          );
+        };
+        await showNaturalHeading();
         const measure = (visibleOnly: boolean) =>
           line.evaluate((element, onlyVisible) => {
             const rect = (selector: string) => {
@@ -286,6 +302,7 @@ for (const width of [320, 390, 1200]) {
         await shot(page, `section-sum-${kind}-${width}`);
         // Selection mode: toggle left and handle right are visible then.
         await longPress(page, 'plain');
+        await showNaturalHeading();
         const selecting = await measure(true);
         expect(selecting.sum).not.toBeNull();
         for (const tool of [selecting.toggle, selecting.handle]) {
