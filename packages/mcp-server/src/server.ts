@@ -40,7 +40,12 @@ const READ_ONLY_TOOLS = new Set(['list_streams', 'search', 'get_stream']);
  * text, `delete_entry` removes the entry. Checkbox, order, append and the
  * own 5-s undo keep the content and stay non-destructive.
  */
-const DESTRUCTIVE_TOOLS = new Set(['edit_entry', 'delete_entry']);
+const DESTRUCTIVE_TOOLS = new Set([
+  'edit_entry',
+  'delete_entry',
+  // #262: removes the token owner's own reminder (no undo).
+  'clear_personal_reminder',
+]);
 
 /**
  * ADR-28 §8: asks `whoami` once and offers only the tools the token's

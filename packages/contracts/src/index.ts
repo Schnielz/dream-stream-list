@@ -12,10 +12,19 @@ import {
   PRICE_MAX_AMOUNT_MINOR,
   type Price,
 } from './price.js';
+import { REMINDER_BOUNDS, type Remind } from './reminder.js';
+import {
+  PUSH_AUTH_PATTERN,
+  PUSH_ENDPOINT_MAX_LENGTH,
+  PUSH_P256DH_PATTERN,
+  VAPID_PUBLIC_KEY_PATTERN,
+} from './push.js';
 
 export * from './due.js';
 export * from './price.js';
 export * from './due-text.js';
+export * from './reminder.js';
+export * from './push.js';
 
 /**
  * Fastify 5's default AJV validator supports JSON Schema draft-07. Route
@@ -123,10 +132,50 @@ export const dueSchema = Type.Union([
   ),
 ]);
 
+const reminderZoneSchema = Type.String({
+  minLength: 1,
+  maxLength: DUE_ZONE_MAX_LENGTH,
+  pattern: DUE_ZONE_PATTERN,
+});
+const remindBeforeVariant = <Unit extends keyof typeof REMINDER_BOUNDS>(
+  unit: Unit,
+) =>
+  Type.Object(
+    {
+      value: Type.Integer({
+        minimum: REMINDER_BOUNDS[unit].min,
+        maximum: REMINDER_BOUNDS[unit].max,
+      }),
+      unit: Type.Literal(unit),
+    },
+    { additionalProperties: false },
+  );
 /**
- * Item content is written as one unit: text, checkmark, the optional price
- * and the optional due date share one precondition. A missing `price`/`due`
- * means none (an edit without it removes it); headings never carry either.
+ * #262 (ADR-33 §1): the span before the due as a union of three closed
+ * shapes, so AJV checks the per-unit bounds itself (minutes 0–999, hours
+ * 1–999, days 1–365). Disjoint `unit` literals make `anyOf` act as `oneOf`.
+ */
+export const remindBeforeSchema = Type.Union([
+  remindBeforeVariant('minutes'),
+  remindBeforeVariant('hours'),
+  remindBeforeVariant('days'),
+]);
+/**
+ * `content.remind` and the value of a personal reminder: span plus the IANA
+ * zone of the device that set it (reference zone of a calendar-day due). A
+ * known zone is checked by `isValidRemind` in the write path.
+ */
+export const remindSchema = Type.Object(
+  { before: remindBeforeSchema, zone: reminderZoneSchema },
+  { additionalProperties: false },
+);
+
+/**
+ * Item content is written as one unit: text, checkmark, the optional price,
+ * due date and shared reminder share one precondition. A missing
+ * `price`/`due`/`remind` means none (an edit without it removes it);
+ * headings never carry any; `remind` requires `due` (checked in the write
+ * path, ADR-33 §1).
  */
 const itemContentSchema = Type.Object(
   {
@@ -134,6 +183,7 @@ const itemContentSchema = Type.Object(
     checked: Type.Boolean(),
     price: Type.Optional(priceSchema),
     due: Type.Optional(dueSchema),
+    remind: Type.Optional(remindSchema),
   },
   { additionalProperties: false },
 );
@@ -142,19 +192,25 @@ const itemContentSchema = Type.Object(
 export interface ItemExtras {
   price?: Price;
   due?: Due;
+  remind?: Remind;
 }
 /**
- * Copies every optional extra of read item content (#125, ADR-32 §4). Each
- * place that rebuilds content field by field spreads this, so a tick or a
- * text change never drops the price or the due date silently.
+ * Copies every optional extra of read item content (#125, ADR-32 §4; #262,
+ * ADR-33 §1). Each place that rebuilds content field by field spreads this,
+ * so a tick or a text change never drops the price, the due date or the
+ * shared reminder silently.
  */
 export function itemExtrasOf(content: {
   readonly price?: Price | undefined;
   readonly due?: Due | undefined;
+  readonly remind?: Remind | undefined;
 }): ItemExtras {
   return {
     ...(content.price ? { price: content.price } : {}),
     ...(content.due ? { due: content.due } : {}),
+    // A reminder only exists with a due (ADR-33 §1): removing the due
+    // removes the shared reminder in the same write.
+    ...(content.due && content.remind ? { remind: content.remind } : {}),
   };
 }
 
@@ -1620,6 +1676,180 @@ export function isSharingApiError(value: unknown): value is SharingApiError {
 }
 
 /**
+ * #262 (ADR-33 §3/§5): personal reminders and push subscriptions. Opt-in
+ * routes of their own, so every existing entry answer stays byte-identical
+ * for cached PWAs and MCP builds; never another account's ID.
+ */
+export const personalReminderSchema = Type.Object(
+  {
+    entryId: identifierSchema,
+    before: remindBeforeSchema,
+    zone: reminderZoneSchema,
+  },
+  { additionalProperties: false },
+);
+export type PersonalReminder = Static<typeof personalReminderSchema>;
+export const personalRemindersResponseSchema = withMetadata(
+  'personal-reminders-response',
+  Type.Object(
+    { reminders: Type.Array(personalReminderSchema) },
+    { additionalProperties: false },
+  ),
+);
+export type PersonalRemindersResponse = Static<
+  typeof personalRemindersResponseSchema
+>;
+/** HTTP body of `PUT …/personal-reminder`; the path supplies the IDs. */
+export const personalReminderBodySchema = Type.Object(
+  { before: remindBeforeSchema, zone: reminderZoneSchema },
+  { additionalProperties: false },
+);
+export type PersonalReminderBody = Static<typeof personalReminderBodySchema>;
+export const personalReminderParamsSchema = Type.Object(
+  { streamId: identifierSchema, entryId: identifierSchema },
+  { additionalProperties: false },
+);
+export const personalReminderPutRequestSchema = withMetadata(
+  'personal-reminder-put-request',
+  Type.Object(
+    {
+      streamId: identifierSchema,
+      entryId: identifierSchema,
+      before: remindBeforeSchema,
+      zone: reminderZoneSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export const personalReminderResponseSchema = withMetadata(
+  'personal-reminder-response',
+  personalReminderSchema,
+);
+export function isPersonalRemindersResponse(
+  value: unknown,
+): value is PersonalRemindersResponse {
+  return Value.Check(personalRemindersResponseSchema, value);
+}
+export function isPersonalReminderResponse(
+  value: unknown,
+): value is PersonalReminder {
+  return Value.Check(personalReminderResponseSchema, value);
+}
+
+export const pushConfigResponseSchema = withMetadata(
+  'push-config-response',
+  Type.Object(
+    {
+      available: Type.Boolean(),
+      publicKey: Type.Optional(
+        Type.String({ pattern: VAPID_PUBLIC_KEY_PATTERN }),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type PushConfigResponse = Static<typeof pushConfigResponseSchema>;
+export function isPushConfigResponse(
+  value: unknown,
+): value is PushConfigResponse {
+  return Value.Check(pushConfigResponseSchema, value);
+}
+const pushEndpointSchema = Type.String({
+  minLength: 9,
+  maxLength: PUSH_ENDPOINT_MAX_LENGTH,
+  pattern: '^https://',
+});
+export const pushSubscriptionRequestSchema = withMetadata(
+  'push-subscription-request',
+  Type.Object(
+    {
+      endpoint: pushEndpointSchema,
+      keys: Type.Object(
+        {
+          p256dh: Type.String({ pattern: PUSH_P256DH_PATTERN }),
+          auth: Type.String({ pattern: PUSH_AUTH_PATTERN }),
+        },
+        { additionalProperties: false },
+      ),
+      zone: reminderZoneSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type PushSubscriptionRequest = Static<
+  typeof pushSubscriptionRequestSchema
+>;
+export const pushSubscriptionResponseSchema = withMetadata(
+  'push-subscription-response',
+  Type.Object(
+    { registered: Type.Literal(true) },
+    { additionalProperties: false },
+  ),
+);
+/** POST body, never a query: the endpoint is a capability URL. */
+export const pushEndpointRequestSchema = withMetadata(
+  'push-endpoint-request',
+  Type.Object(
+    { endpoint: pushEndpointSchema },
+    { additionalProperties: false },
+  ),
+);
+export type PushEndpointRequest = Static<typeof pushEndpointRequestSchema>;
+export const pushTestResponseSchema = withMetadata(
+  'push-test-response',
+  Type.Object(
+    {
+      outcome: Type.Union([
+        Type.Literal('accepted'),
+        Type.Literal('rejected'),
+        Type.Literal('unclear'),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type PushTestResponse = Static<typeof pushTestResponseSchema>;
+export function isPushSubscriptionResponse(
+  value: unknown,
+): value is Static<typeof pushSubscriptionResponseSchema> {
+  return Value.Check(pushSubscriptionResponseSchema, value);
+}
+export function isPushTestResponse(value: unknown): value is PushTestResponse {
+  return Value.Check(pushTestResponseSchema, value);
+}
+/**
+ * Error envelope of the reminder and push routes: the common codes plus
+ * `PUSH_SUBSCRIPTION_CONFLICT` (known endpoint, other keys; 409),
+ * `PUSH_ENDPOINT_NOT_ALLOWED` (400), `REMINDER_LIMIT` (409) and `NOT_FOUND`
+ * (unknown entry, 404). `apiErrorSchema` stays unchanged for older clients.
+ */
+export const reminderApiErrorSchema = withMetadata(
+  'reminder-api-error',
+  Type.Object(
+    {
+      error: Type.Object(
+        {
+          code: Type.Union([
+            ...apiErrorSchema.properties.error.properties.code.anyOf,
+            Type.Literal('PUSH_SUBSCRIPTION_CONFLICT'),
+            Type.Literal('PUSH_ENDPOINT_NOT_ALLOWED'),
+            Type.Literal('REMINDER_LIMIT'),
+            Type.Literal('NOT_FOUND'),
+          ]),
+          message: Type.String({ minLength: 1, maxLength: 256 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ReminderApiError = Static<typeof reminderApiErrorSchema>;
+export function isReminderApiError(value: unknown): value is ReminderApiError {
+  return Value.Check(reminderApiErrorSchema, value);
+}
+
+/**
  * ADR-31 (Phase 1): images at entries on their own routes. Entry, mutation
  * and agent schemas stay byte-identical; images are linked to entries only
  * through the index (`images.index`) and the `image-mutations` route.
@@ -1892,6 +2122,16 @@ export type RouteId =
   | 'invitations.decline'
   | 'members.remove'
   | 'streams.leave'
+  | 'personalReminders.list'
+  | 'personalReminders.put'
+  | 'personalReminders.delete'
+  | 'agent.personalReminders'
+  | 'agent.personalReminderPut'
+  | 'agent.personalReminderDelete'
+  | 'push.config'
+  | 'push.subscribe'
+  | 'push.unsubscribe'
+  | 'push.test'
   | 'images.put'
   | 'images.get'
   | 'images.index'
@@ -1909,6 +2149,7 @@ export interface RouteContract<Id extends RouteId = RouteId> {
   readonly errorResponseSchema:
     | typeof apiErrorSchema
     | typeof sharingApiErrorSchema
+    | typeof reminderApiErrorSchema
     | typeof imageApiErrorSchema;
 }
 
@@ -2336,6 +2577,114 @@ export const routeContracts = [
     requestSchema: streamLeaveRequestSchema,
     responseSchema: noContentResponseSchema,
     errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    id: 'personalReminders.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/streams/:streamId/personal-reminders',
+    requestSchema: withMetadata(
+      'personal-reminders-request',
+      Type.Object(
+        { streamId: identifierSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: personalRemindersResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'personalReminders.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/streams/:streamId/entries/:entryId/personal-reminder',
+    requestSchema: personalReminderPutRequestSchema,
+    responseSchema: personalReminderResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'personalReminders.delete',
+    implementationStatus: 'implemented',
+    method: 'DELETE',
+    path: '/v1/streams/:streamId/entries/:entryId/personal-reminder',
+    requestSchema: withMetadata(
+      'personal-reminder-delete-request',
+      personalReminderParamsSchema,
+    ),
+    responseSchema: noContentResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'agent.personalReminders',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/streams/:streamId/personal-reminders',
+    requestSchema: withMetadata(
+      'agent-personal-reminders-request',
+      Type.Object(
+        { streamId: identifierSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: personalRemindersResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'agent.personalReminderPut',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/agent/streams/:streamId/entries/:entryId/personal-reminder',
+    requestSchema: personalReminderPutRequestSchema,
+    responseSchema: personalReminderResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'agent.personalReminderDelete',
+    implementationStatus: 'implemented',
+    method: 'DELETE',
+    path: '/v1/agent/streams/:streamId/entries/:entryId/personal-reminder',
+    requestSchema: withMetadata(
+      'agent-personal-reminder-delete-request',
+      personalReminderParamsSchema,
+    ),
+    responseSchema: noContentResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'push.config',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/push/config',
+    requestSchema: withMetadata('push-config-request', emptyObjectSchema),
+    responseSchema: pushConfigResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'push.subscribe',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/account/push-subscriptions',
+    requestSchema: pushSubscriptionRequestSchema,
+    responseSchema: pushSubscriptionResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'push.unsubscribe',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/account/push-subscriptions/remove',
+    requestSchema: pushEndpointRequestSchema,
+    responseSchema: noContentResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'push.test',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/account/push-subscriptions/test',
+    requestSchema: pushEndpointRequestSchema,
+    responseSchema: pushTestResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
   },
   {
     // ADR-31 §4: body = raw JPEG/PNG/WebP bytes (`Content-Type` image/*,

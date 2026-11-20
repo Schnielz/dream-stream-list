@@ -7,6 +7,7 @@ import {
   type OnlineCommand,
   type OnlineResult,
   type Price,
+  type Remind,
 } from '@dream-stream/contracts';
 import type { AgentApi, ApiOutcome } from './api-client.js';
 
@@ -18,6 +19,8 @@ export interface ViewEntry {
   readonly checked?: boolean;
   readonly price?: Price;
   readonly due?: Due;
+  /** #262: the shared reminder (content), carried like price and due. */
+  readonly remind?: Remind;
 }
 
 /** Fresh read of a stream: current precondition and entries in order. */
@@ -52,7 +55,8 @@ export async function readStreamView(
               type: 'item',
               text: entry.content.text,
               checked: entry.content.checked,
-              // Price and due travel with the text (#202, #125).
+              // Price, due and shared reminder travel with the text
+              // (#202, #125, #262).
               ...itemExtrasOf(entry.content),
             }
           : { entryId, type: 'heading', text: entry.content.text },

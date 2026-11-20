@@ -8,6 +8,8 @@ import type {
   StreamEntriesResponse,
   StreamsListResponse,
   OnlineResult,
+  PersonalReminderBody,
+  PushSubscriptionRequest,
   RegisterRequest,
 } from '@dream-stream/contracts';
 import { isScopedRequest, type MutationRequest } from './scoped-writes';
@@ -164,7 +166,7 @@ export class ReadApi {
     return this.csrfRequest('POST', path, body);
   }
   private csrfRequest<T>(
-    method: 'POST' | 'PATCH' | 'DELETE',
+    method: 'POST' | 'PATCH' | 'DELETE' | 'PUT',
     path: string,
     body: unknown,
   ): Promise<T> {
@@ -301,6 +303,54 @@ export class ReadApi {
       `/v1/streams/${encodeURIComponent(streamId)}/leave`,
       {},
     );
+  }
+  /**
+   * #262 (ADR-33 §3): the own personal reminders of one stream (opt-in
+   * route; an older server answers 404). Validated by the caller.
+   */
+  personalReminders(streamId: string): Promise<unknown> {
+    return this.request(
+      `/v1/streams/${encodeURIComponent(streamId)}/personal-reminders`,
+      { signal: AbortSignal.timeout(10000) },
+    );
+  }
+  putPersonalReminder(
+    streamId: string,
+    entryId: string,
+    body: PersonalReminderBody,
+  ): Promise<unknown> {
+    return this.csrfRequest(
+      'PUT',
+      `/v1/streams/${encodeURIComponent(streamId)}/entries/${encodeURIComponent(entryId)}/personal-reminder`,
+      body,
+    );
+  }
+  deletePersonalReminder(streamId: string, entryId: string): Promise<void> {
+    return this.csrfRequest(
+      'DELETE',
+      `/v1/streams/${encodeURIComponent(streamId)}/entries/${encodeURIComponent(entryId)}/personal-reminder`,
+      {},
+    );
+  }
+  /** ADR-33 §5: VAPID public key, if this server sends push at all. */
+  pushConfig(): Promise<unknown> {
+    return this.request('/v1/push/config', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  /** The endpoint (a capability URL) only ever travels in a body. */
+  registerPushDevice(body: PushSubscriptionRequest): Promise<unknown> {
+    return this.csrfRequest('PUT', '/v1/account/push-subscriptions', body);
+  }
+  removePushDevice(endpoint: string): Promise<void> {
+    return this.csrfRequest('POST', '/v1/account/push-subscriptions/remove', {
+      endpoint,
+    });
+  }
+  testPushDevice(endpoint: string): Promise<unknown> {
+    return this.csrfRequest('POST', '/v1/account/push-subscriptions/test', {
+      endpoint,
+    });
   }
   /** ADR-27: content search across all own streams (validated by the caller). */
   search(query: string): Promise<unknown> {

@@ -92,7 +92,11 @@ describe('schema 8 migration (ADR-31)', () => {
       rows(path, `SELECT * FROM ${table} ORDER BY rowid`),
     );
     for (let attempt = 0; attempt < 2; attempt++) {
-      const storage = openStorage({ databasePath: path });
+      // Schema 8 alone; #262 schema 9 follows in entry-reminder-migration.
+      const storage = openStorage({
+        databasePath: path,
+        migrations: DEFAULT_MIGRATIONS.slice(0, 8),
+      });
       expect(storage.schemaVersion).toBe(8);
       expect(storage.countRows('entry_images')).toBe(0);
       storage.close();

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createECDH, randomUUID } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
@@ -13,9 +13,11 @@ import type {
   OnlineCommand,
   StreamEntriesResponse,
 } from '@dream-stream/contracts';
+import Database from 'better-sqlite3';
 import { expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
-import { openStorage } from '../src/storage/index.js';
+import { openStorage, type Storage } from '../src/storage/index.js';
+import { generateVapidKeys } from '../src/push/web-push-crypto.js';
 
 it('restores a live application snapshot in isolation and fences pre-restore writers', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dream-stream-restore-'));
@@ -25,9 +27,12 @@ it('restores a live application snapshot in isolation and fences pre-restore wri
   const origin = 'https://dream-stream.invalid';
   type App = ReturnType<typeof buildApp>;
   const apps: App[] = [];
+  const storages = new Map<App, Storage>();
   const start = (databasePath: string) => {
-    const app = buildApp({ storage: openStorage({ databasePath }) });
+    const storage = openStorage({ databasePath });
+    const app = buildApp({ storage });
     apps.push(app);
+    storages.set(app, storage);
     return app;
   };
   const login = async (app: App, username: string, register = false) => {
@@ -102,8 +107,46 @@ it('restores a live application snapshot in isolation and fences pre-restore wri
         checked: true,
         price: { amountMinor: 1299, currency: 'EUR' },
         due: { at: '2026-11-17T13:30:00Z', zone: 'Europe/Berlin' },
+        remind: { before: { value: 1, unit: 'days' }, zone: 'Europe/Berlin' },
       },
     });
+    // #262: personal reminder, push device and VAPID key are in the backup.
+    const firstId = (await read(source, alice)).entries[0]!.entryId;
+    expect(
+      (
+        await source.inject({
+          method: 'PUT',
+          url: `/v1/streams/${alice.streamId}/entries/${firstId}/personal-reminder`,
+          headers: alice.headers,
+          payload: {
+            before: { value: 2, unit: 'hours' },
+            zone: 'America/Los_Angeles',
+          },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const device = createECDH('prime256v1');
+    device.generateKeys();
+    expect(
+      (
+        await source.inject({
+          method: 'PUT',
+          url: '/v1/account/push-subscriptions',
+          headers: alice.headers,
+          payload: {
+            endpoint: 'https://fcm.googleapis.com/fcm/send/backup-device',
+            keys: {
+              p256dh: device.getPublicKey().toString('base64url'),
+              auth: Buffer.alloc(16, 3).toString('base64url'),
+            },
+            zone: 'Europe/Berlin',
+          },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const vapid = storages
+      .get(source)!
+      .vapidKeys(generateVapidKeys, new Date().toISOString());
     await send(source, alice, {
       kind: 'create',
       type: 'heading',
@@ -163,7 +206,37 @@ it('restores a live application snapshot in isolation and fences pre-restore wri
       checked: true,
       price: { amountMinor: 1299, currency: 'EUR' },
       due: { at: '2026-11-17T13:30:00Z', zone: 'Europe/Berlin' },
+      remind: { before: { value: 1, unit: 'days' }, zone: 'Europe/Berlin' },
     });
+    const personal = await restored.inject({
+      method: 'GET',
+      url: `/v1/streams/${alice.streamId}/personal-reminders`,
+      headers: restoredAlice.headers,
+    });
+    expect(personal.json()).toEqual({
+      reminders: [
+        {
+          entryId: firstId,
+          before: { value: 2, unit: 'hours' },
+          zone: 'America/Los_Angeles',
+        },
+      ],
+    });
+    expect(
+      storages.get(restored)!.vapidKeys(() => {
+        throw new Error('restored key must be reused');
+      }, new Date().toISOString()),
+    ).toEqual(vapid);
+    const restoredDb = new Database(restoredPath, { readonly: true });
+    try {
+      expect(
+        restoredDb
+          .prepare('SELECT COUNT(*) AS n FROM push_subscriptions')
+          .get(),
+      ).toEqual({ n: 1 });
+    } finally {
+      restoredDb.close();
+    }
     expect(recoveredAlice.order).toEqual(savedAlice.order);
     expect(recoveredBob.entries).toEqual(savedBob.entries);
     expect(recoveredBob.order).toEqual(savedBob.order);

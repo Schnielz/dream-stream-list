@@ -224,9 +224,9 @@ test.describe('touch 390', () => {
     await account.click();
     await expect(page.locator('#account-panel')).toBeVisible();
     await shot(page, 'account-menu-390');
-    // #164 adds the theme group: use a long-enough list and a checkbox
-    // genuinely below the complete menu, never a theme/accent radio.
-    const check = page.getByRole('checkbox', { name: 'Füllzeile 7' });
+    // Theme and notification settings make the account panel taller: use
+    // a checkbox genuinely below the complete menu, never a settings control.
+    const check = page.getByRole('checkbox', { name: 'Füllzeile 8' });
     const target = await box(check);
     const panel = await box(page.locator('#account-panel'));
     expect(target.y).toBeGreaterThan(panel.y + panel.height);
@@ -300,7 +300,7 @@ test.describe('touch 390', () => {
     await page.getByRole('button', { name: 'Konto öffnen' }).click();
     await expect(page.locator('#account-panel')).toBeVisible();
     const check = await box(
-      page.getByRole('checkbox', { name: 'Füllzeile 7' }),
+      page.getByRole('checkbox', { name: 'Füllzeile 8' }),
     );
     const panel = await box(page.locator('#account-panel'));
     expect(check.y).toBeGreaterThan(panel.y + panel.height);

@@ -8,6 +8,7 @@ import {
   type Price,
   duesEqual,
   pricesEqual,
+  remindsEqual,
 } from '@dream-stream/contracts';
 import {
   STREAM_SCOPE_SQL,
@@ -23,6 +24,7 @@ import {
   applyOnlineMutation,
   applyOnlineResolve,
   dueOfRow,
+  remindOfRow,
   type OnlineAccess,
 } from './online.js';
 
@@ -113,7 +115,7 @@ function assertCheckOnlyEdit(
   if (command.kind !== 'edit' || scopes.includes('edit')) return;
   const stored = db
     .prepare(
-      'SELECT entry_type, text_content, price_amount_minor, price_currency, due_date, due_at, due_tz FROM entries WHERE id = ? AND stream_id = ? AND is_deleted = 0',
+      'SELECT entry_type, text_content, price_amount_minor, price_currency, due_date, due_at, due_tz, remind_value, remind_unit, remind_tz FROM entries WHERE id = ? AND stream_id = ? AND is_deleted = 0',
     )
     .get(command.entryId, streamId) as
     | {
@@ -124,6 +126,9 @@ function assertCheckOnlyEdit(
         due_date: string | null;
         due_at: string | null;
         due_tz: string | null;
+        remind_value: number | null;
+        remind_unit: string | null;
+        remind_tz: string | null;
       }
     | undefined;
   if (!stored) return;
@@ -142,7 +147,9 @@ function assertCheckOnlyEdit(
     stored.text_content !== command.content.text ||
     !pricesEqual(storedPrice as Price | null, command.content.price) ||
     // #125: the due date is content as well (ADR-32 §3, like the price).
-    !duesEqual(dueOfRow(stored).due, command.content.due)
+    !duesEqual(dueOfRow(stored).due, command.content.due) ||
+    // #262: so is the shared reminder (ADR-33 §1, incl. its zone).
+    !remindsEqual(remindOfRow(stored).remind, command.content.remind)
   )
     throw new MissingScopeError('edit');
 }

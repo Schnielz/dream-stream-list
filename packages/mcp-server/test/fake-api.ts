@@ -5,6 +5,8 @@ import type {
   OnlineCommand,
   OnlineMutationRequest,
   OnlineResult,
+  PersonalReminder,
+  Remind,
 } from '@dream-stream/contracts';
 import type { FetchLike } from '../src/api-client.js';
 
@@ -21,6 +23,7 @@ interface FakeEntry {
   text: string;
   checked: boolean;
   due?: Due;
+  remind?: Remind;
 }
 
 export interface RecordedCall {
@@ -68,6 +71,13 @@ export class FakeAgentApi {
    * content with a `due` key (400), and its answers never carry one.
    */
   legacyWithoutDue = false;
+  /**
+   * Behaves like a server before #262: `remind` in content is a 400 and the
+   * personal reminder routes do not exist (Fastify's plain 404).
+   */
+  legacyWithoutRemind = false;
+  /** The token owner's personal reminders by entry (#262). */
+  readonly personal = new Map<string, Omit<PersonalReminder, 'entryId'>>();
   /** Runs right before a mutation is checked (simulates a concurrent write). */
   beforeMutation: (() => void) | null = null;
   /** Runs right after a mutation commits (simulates a later foreign write). */
@@ -218,6 +228,7 @@ export class FakeAgentApi {
                   text: e.text,
                   checked: e.checked,
                   ...(e.due ? { due: e.due } : {}),
+                  ...(e.remind ? { remind: e.remind } : {}),
                 },
               }
             : {
@@ -257,6 +268,11 @@ export class FakeAgentApi {
     }
     if (method === 'POST' && path === `/v1/agent/streams/${STREAM}/mutations`)
       return this.#mutate(body as OnlineMutationRequest);
+    const personal =
+      /^\/v1\/agent\/streams\/([^/]+)\/(?:personal-reminders|entries\/([^/]+)\/personal-reminder)$/u.exec(
+        path,
+      );
+    if (personal) return this.#personal(method, personal[2], body);
     if (
       method === 'POST' &&
       path === `/v1/agent/streams/${STREAM}/mutations/resolve`
@@ -276,12 +292,54 @@ export class FakeAgentApi {
     return json(404, error('INVALID_REQUEST', 'Not found'));
   }
 
+  #personal(method: string, entryId: string | undefined, body: unknown) {
+    if (this.legacyWithoutRemind)
+      return json(404, {
+        message: `Route ${method}:/v1/agent/... not found`,
+        error: 'Not Found',
+        statusCode: 404,
+      });
+    if (method === 'GET' && entryId === undefined) {
+      if (!this.scopes.includes('read'))
+        return json(403, error('FORBIDDEN', 'Scope required: read'));
+      return json(200, {
+        reminders: [...this.personal].map(([id, value]) => ({
+          entryId: id,
+          ...value,
+        })),
+      });
+    }
+    if (entryId === undefined) return json(404, error('NOT_FOUND', 'x'));
+    if (!this.scopes.includes('edit'))
+      return json(403, error('FORBIDDEN', 'Scope required: edit'));
+    const entry = this.entries.find((e) => e.entryId === entryId);
+    if (!entry) return json(404, error('NOT_FOUND', 'Entry not found.'));
+    if (method === 'DELETE') {
+      this.personal.delete(entryId);
+      return new Response(null, { status: 204 });
+    }
+    if (!entry.due)
+      return json(
+        400,
+        error('INVALID_REQUEST', 'A reminder requires a due date.'),
+      );
+    const value = body as Omit<PersonalReminder, 'entryId'>;
+    this.personal.set(entryId, value);
+    return json(200, { entryId, ...value });
+  }
+
   #mutate(request: OnlineMutationRequest): Response {
     const { command } = request;
     if (
       this.legacyWithoutDue &&
       'content' in command &&
       'due' in command.content
+    )
+      return json(400, error('INVALID_REQUEST', 'body/command must match'));
+    if (
+      this.legacyWithoutRemind &&
+      'content' in command &&
+      'remind' in command.content
     )
       return json(400, error('INVALID_REQUEST', 'body/command must match'));
     const known = this.#results.get(request.operationId);
@@ -320,6 +378,9 @@ export class FakeAgentApi {
           ...(command.type === 'item' && command.content.due
             ? { due: command.content.due }
             : {}),
+          ...(command.type === 'item' && command.content.remind
+            ? { remind: command.content.remind }
+            : {}),
         });
         return null;
       case 'edit': {
@@ -330,6 +391,8 @@ export class FakeAgentApi {
           // An edit replaces the whole content: no due means none (ADR-18).
           if (command.content.due) entry.due = command.content.due;
           else delete entry.due;
+          if (command.content.remind) entry.remind = command.content.remind;
+          else delete entry.remind;
         }
         return null;
       }

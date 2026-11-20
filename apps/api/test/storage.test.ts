@@ -121,7 +121,7 @@ describe('SQLite storage migrations', () => {
     try {
       const storage = openStorage({ databasePath });
       try {
-        expect(storage.schemaVersion).toBe(8);
+        expect(storage.schemaVersion).toBe(9);
         expect(storage.journalMode).toBe('wal');
         expect(storage.foreignKeysEnabled).toBe(true);
       } finally {
@@ -130,7 +130,7 @@ describe('SQLite storage migrations', () => {
 
       const reopened = openStorage({ databasePath });
       try {
-        expect(reopened.schemaVersion).toBe(8);
+        expect(reopened.schemaVersion).toBe(9);
       } finally {
         reopened.close();
       }
@@ -178,7 +178,7 @@ describe('SQLite storage migrations', () => {
       let previousToken: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
         const storage = openStorage({ databasePath });
-        expect(storage.schemaVersion).toBe(8);
+        expect(storage.schemaVersion).toBe(9);
         storage.close();
         const database = new Database(databasePath);
         try {
@@ -217,6 +217,16 @@ describe('SQLite storage migrations', () => {
             delete entry['due_date'];
             delete entry['due_at'];
             delete entry['due_tz'];
+            // #262 schema 9: new reminder columns start NULL as well.
+            for (const column of [
+              'remind_value',
+              'remind_unit',
+              'remind_tz',
+              'due_remind_changed_at',
+            ]) {
+              expect(entry[column]).toBeNull();
+              delete entry[column];
+            }
           }
           expect(after).toEqual(before);
           expect(

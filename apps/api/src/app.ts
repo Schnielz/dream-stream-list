@@ -60,6 +60,7 @@ import {
 } from './auth/agent-token.js';
 import {
   registerAgentApiRoutes,
+  registerAgentReminderRoutes,
   registerAgentTokenRoutes,
 } from './agent-routes.js';
 import { MissingScopeError } from './storage/agent-writes.js';
@@ -70,6 +71,16 @@ import {
   OwnerCannotLeaveError,
 } from './storage/sharing.js';
 import { registerSharingRoutes } from './sharing-routes.js';
+import {
+  PushEndpointNotAllowedError,
+  registerReminderRoutes,
+} from './reminder-routes.js';
+import {
+  NotFoundError,
+  PushSubscriptionConflictError,
+  ReminderLimitError,
+} from './storage/reminders.js';
+import type { PushSender } from './push/push-sender.js';
 import {
   PreviewUnavailable,
   type LinkPreviewBackend,
@@ -105,6 +116,8 @@ export interface BuildAppOptions {
   readonly trustedProxyAddresses?: readonly string[];
   /** ADR-25 preview container; without it previews answer 503. */
   readonly linkPreview?: LinkPreviewBackend;
+  /** ADR-33 push delivery; without it `GET /v1/push/config` is unavailable. */
+  readonly push?: PushSender;
   readonly images?: ImageOptions;
 }
 
@@ -256,6 +269,23 @@ export function buildApp(options: BuildAppOptions) {
     if (error instanceof OwnerCannotLeaveError)
       return reply.code(409).send({
         error: { code: 'CONFLICT', message: error.message },
+      });
+    // #262 (ADR-33): reminder and push routes (`reminderApiErrorSchema`).
+    if (error instanceof NotFoundError)
+      return reply.code(404).send({
+        error: { code: 'NOT_FOUND', message: 'Entry not found.' },
+      });
+    if (error instanceof ReminderLimitError)
+      return reply.code(409).send({
+        error: { code: 'REMINDER_LIMIT', message: error.message },
+      });
+    if (error instanceof PushSubscriptionConflictError)
+      return reply.code(409).send({
+        error: { code: 'PUSH_SUBSCRIPTION_CONFLICT', message: error.message },
+      });
+    if (error instanceof PushEndpointNotAllowedError)
+      return reply.code(400).send({
+        error: { code: 'PUSH_ENDPOINT_NOT_ALLOWED', message: error.message },
       });
     if (error instanceof OnlineAccessError)
       return reply.code(error.status).send({
@@ -857,9 +887,15 @@ export function buildApp(options: BuildAppOptions) {
   };
   registerAgentTokenRoutes(app, agentRouteDependencies);
   registerAgentApiRoutes(app, agentRouteDependencies);
+  registerAgentReminderRoutes(app, agentRouteDependencies);
   registerSharingRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
+  });
+  registerReminderRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+    push: options.push,
   });
   registerImageRoutes(app, {
     storage: options.storage,

@@ -22,6 +22,9 @@ import { InvitationInbox } from './invitation-inbox';
 import { InvitationPanel } from './invitation-panel';
 import { SharedMarker } from './shared-marker';
 import { OfflineCache } from './offline-cache';
+import { NotificationJump } from './notification-jump';
+import { PushDevice } from './push-device';
+import { PushSettings } from './push-settings';
 import { SessionState } from './session-state';
 import { ShareHandoff } from './share-handoff';
 import { ShareView } from './share-view';
@@ -68,6 +71,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     SharedMarker,
     InvitationPanel,
     ShareView,
+    PushSettings,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
@@ -87,6 +91,9 @@ export class App {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly appUpdate = inject(AppUpdate);
+  /** #262: this device's push subscription and reminder taps (app lifetime). */
+  private readonly push = inject(PushDevice);
+  protected readonly notificationJump = inject(NotificationJump);
   /** A newer app version is installed and becomes active after a reload. */
   protected readonly updateReady = this.appUpdate.ready;
   /** Banner text while the visible data comes from the offline cache. */
@@ -126,7 +133,11 @@ export class App {
     )
       return;
     this.resetProfileSurprise();
-    void this.session.logout();
+    // #262: this device stops getting the account's reminders (best effort;
+    // the server also deletes the session's devices in the logout). Runs
+    // inside the logout after its own guards: a refused logout (busy,
+    // saving, unclear write) leaves the device subscribed.
+    void this.session.logout(false, () => this.push.beforeLogout());
   }
   private readonly connectionLabel = computed(() => {
     const since = this.session.offlineSince();

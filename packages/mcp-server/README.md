@@ -36,17 +36,19 @@ Diagnosen gehen nur nach stderr (stdout gehört dem MCP-Protokoll) und enthalten
 
 Beim Start fragt der Server `whoami` und bietet nur die Werkzeuge an, die die (unveränderlichen) Rechte des Tokens erlauben; die Liste ändert sich nicht (`listChanged: false`).
 
-| Werkzeug        | Recht               | Wirkung                                                                                                                          |
-| --------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `list_streams`  | jeder Token         | Erlaubte Streams mit ID, Name, Rolle                                                                                             |
-| `search`        | `read`              | Suche über alle erlaubten Streams (höchstens 50 Treffer)                                                                         |
-| `get_stream`    | `read`              | Einträge in Reihenfolge, seitenweise mit `offset`                                                                                |
-| `add_entry`     | `create`            | Eintrag oder Überschrift ans Ende                                                                                                |
-| `set_checked`   | `check` oder `edit` | Haken setzen/entfernen; sendet den gelesenen Text unverändert (ohne `read`: exakter Text, expliziter Preis und Fälligkeit nötig) |
-| `edit_entry`    | `edit`              | Text ersetzen (Haken/Preis/Fälligkeit bleiben wie gelesen, außer `checked`/`price`/`dueDate`/`clearDue` angegeben)               |
-| `move_entry`    | `edit`              | Hinter `afterEntryId` oder mit `null` an den Anfang verschieben                                                                  |
-| `delete_entry`  | `delete`            | Löschen; liefert `deleteOperationId`                                                                                             |
-| `restore_entry` | `delete`            | 5-s-Undo derselben Löschung desselben Tokens, nur bei seitdem unverändertem Stream                                               |
+| Werkzeug                  | Recht               | Wirkung                                                                                                                          |
+| ------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `list_streams`            | jeder Token         | Erlaubte Streams mit ID, Name, Rolle                                                                                             |
+| `search`                  | `read`              | Suche über alle erlaubten Streams (höchstens 50 Treffer)                                                                         |
+| `get_stream`              | `read`              | Einträge in Reihenfolge, seitenweise mit `offset`                                                                                |
+| `add_entry`               | `create`            | Eintrag oder Überschrift ans Ende                                                                                                |
+| `set_checked`             | `check` oder `edit` | Haken setzen/entfernen; sendet den gelesenen Text unverändert (ohne `read`: exakter Text, expliziter Preis und Fälligkeit nötig) |
+| `edit_entry`              | `edit`              | Text ersetzen (Haken/Preis/Fälligkeit bleiben wie gelesen, außer `checked`/`price`/`dueDate`/`clearDue` angegeben)               |
+| `move_entry`              | `edit`              | Hinter `afterEntryId` oder mit `null` an den Anfang verschieben                                                                  |
+| `delete_entry`            | `delete`            | Löschen; liefert `deleteOperationId`                                                                                             |
+| `restore_entry`           | `delete`            | 5-s-Undo derselben Löschung desselben Tokens, nur bei seitdem unverändertem Stream                                               |
+| `set_personal_reminder`   | `edit`              | Eigene Erinnerung (nur für dich) an einem Eintrag mit Fälligkeit setzen                                                          |
+| `clear_personal_reminder` | `edit`              | Eigene Erinnerung entfernen (idempotent)                                                                                         |
 
 Eine Agenten-Löschung kann nur derselbe Token innerhalb von 5 s rückgängig machen; für Nils ist sie danach nur per Backup-Restore umkehrbar (ADR-28 §5).
 
@@ -63,6 +65,10 @@ Mit `read` erhält `set_checked` Text **und Preis** aus dem frischen Lesen unver
 `add_entry` und `edit_entry` nehmen `dueDate` (`YYYY-MM-DD`, 2000–2099), optional `dueTime` (`HH:MM`) und `timeZone` (IANA, Standard `Europe/Berlin`, nur mit `dueTime`) an; das Werkzeug rechnet die Wanduhrzeit in UTC um (nicht existierende Zeit bei Sommerzeitbeginn → vorwärts wie `Date`, doppelte Zeit bei Sommerzeitende → frühere Zone). `clearDue: true` entfernt das Datum. Mit `read` erhalten `set_checked` und `edit_entry` das gelesene Datum unverändert, wenn nichts angegeben ist; `edit_entry` mit nur geändertem Datum sendet (nicht „Inhalt unverändert“). Ohne `read` verlangen `edit_entry` (Items) und `set_checked` das aktuelle Datum ausdrücklich (`dueDate` … oder `clearDue: true` für keines), sonst wird lokal abgelehnt. Check-only-Tokens dürfen das Datum nicht verändern (API: `403`).
 
 Rückwärtskompatibel: `due` wird nur gesendet, wenn ein Datum gesetzt ist; Antworten ohne `due` sind gültig. Gegen einen Server vor #125 funktionieren Lesen, Anlegen, Abhaken und Text-/Preisänderungen unverändert; ein ausdrücklich gesetztes Datum lehnt der alte Server mit `400` ab (gemeldet als abgelehnt, nichts geschrieben). **Vor dem Merge von #125 muss die MCP-Laufzeit aus diesem Stand neu gebaut werden** (ADR-32 §4); danach nicht mehr auf ein Release ohne `due` zurückschalten.
+
+### Erinnerungen (#262, ADR-33 §10)
+
+`get_stream` zeigt die gemeinsame Erinnerung `remind` (`{ before: { value, unit }, zone }` plus lesbare `summary` mit Auslösezeit, „liegt in der Vergangenheit“ bei verstrichener Zeit) und die eigene `personalReminder` (nur für den Token-Eigner, über die Opt-in-Route `GET …/personal-reminders`; andere Mitglieder sehen sie nie). `add_entry`, `edit_entry` und `set_checked` nehmen `remindBefore` + `remindUnit` (`minutes` 0–999, `hours` 1–999, `days` 1–365 Kalendertage) und optional `timeZone` (Standard `Europe/Berlin`; bei reinem Kalendertag die 09:00-Referenz) an; `clearRemind: true` entfernt sie, `clearDue` entfernt Datum und Erinnerung. Ohne Angabe bleibt die gelesene Erinnerung feldweise (Spanne und Zone) erhalten. Ohne `read` verlangt `edit_entry` (und `set_checked` bei Tokens mit `edit`) die Erinnerung ausdrücklich, solange ein Datum bleibt; Check-only-Tokens senden ohne Angabe „keine“ und der Server lehnt eine Abweichung mit `403` ab. `set_personal_reminder`/`clear_personal_reminder` brauchen `edit` (kein neuer Scope). Rückwärtskompatibel: `remind` wird nur gesendet, wenn gesetzt; ein Server vor #262 lehnt eine gesetzte Erinnerung mit `400` ab, die persönlichen Werkzeuge melden „vom Server nicht unterstützt“.
 
 ### Schreibablauf
 

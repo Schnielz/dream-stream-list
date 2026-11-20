@@ -60,6 +60,69 @@ describe('image mutations', () => {
     expect(receipt).toEqual([{ command_kind: 'images:createWithImages' }]);
   });
 
+  it('keeps the shared reminder (#262, schema 9) of a createWithImages item', async () => {
+    const f = await imagesFixture();
+    const owner = await f.member('owner28');
+    const imageId = (await f.upload(owner, owner.defaultId, await photo()))
+      .imageId;
+    const { epoch } = await f.scoped(owner, owner.defaultId);
+    const content = {
+      text: 'Foto mit Erinnerung',
+      checked: false,
+      price: { amountMinor: 250, currency: 'EUR' as const },
+      due: { date: '2026-12-24' },
+      remind: {
+        before: { value: 2, unit: 'days' as const },
+        zone: 'Europe/Berlin',
+      },
+    };
+    await f.mutate(owner, owner.defaultId, {
+      operationId: 'op-images-remind',
+      precondition: { scope: 'epoch', epoch },
+      command: {
+        kind: 'createWithImages',
+        type: 'item',
+        content,
+        imageIds: [imageId],
+      },
+    });
+    const page = await owner.readRaw(owner.defaultId);
+    const body = page.json<StreamEntriesResponse>();
+    expect(validEntries(body)).toBe(true);
+    expect(body.entries.at(-1)?.content).toEqual(content);
+    // „Scharf ab“ (ADR-33 §4) is stamped like a classic create with a due.
+    expect(
+      f
+        .raw()
+        .prepare(
+          "SELECT due_remind_changed_at IS NOT NULL AS armed FROM entries WHERE text_content = 'Foto mit Erinnerung'",
+        )
+        .get(),
+    ).toEqual({ armed: 1 });
+    // A reminder without a due is refused before any write (ADR-33 §1).
+    const second = (await f.upload(owner, owner.defaultId, await photo()))
+      .imageId;
+    expectImageError(
+      await f.mutateRaw(owner, owner.defaultId, {
+        operationId: 'op-images-remind-no-due',
+        precondition: { scope: 'epoch', epoch },
+        command: {
+          kind: 'createWithImages',
+          type: 'item',
+          content: {
+            text: 'Ohne Datum',
+            checked: false,
+            remind: content.remind,
+          },
+          imageIds: [second],
+        },
+      }),
+      400,
+      'INVALID_REQUEST',
+    );
+    expect(f.row(second)).toMatchObject({ state: 'staged' });
+  });
+
   it('replays an operation exactly, resolves over the existing route and refuses a reused ID with another body', async () => {
     const f = await imagesFixture();
     const owner = await f.member('owner22');

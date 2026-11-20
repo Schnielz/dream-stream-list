@@ -282,6 +282,10 @@ for (const path of ['reload', 'conflict'] as const) {
     ).toHaveCount(0);
     await expect(page.getByLabel('Preis', { exact: true })).toHaveValue('');
     await expect(page.locator('form.inline-edit textarea')).toHaveValue(text);
+    // Dismiss the rejection while review still blocks outside-save. After
+    // review, clicking the snackbar would itself save and close the editor.
+    if (path === 'conflict')
+      await page.getByRole('button', { name: 'Meldung schließen' }).click();
     await review.click();
     await page.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(page.locator('form.inline-edit')).toHaveCount(0);

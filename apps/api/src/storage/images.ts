@@ -16,7 +16,9 @@ import {
   assertValidContent,
   authorizeSession,
   dueColumns,
+  dueRemindChangedAt,
   priceColumns,
+  remindColumns,
 } from './online.js';
 import type { ScopedTokens } from './scoped.js';
 
@@ -310,8 +312,8 @@ export function mutateImages(
       if (command.kind === 'createWithImages') {
         const entryId = randomUUID();
         db.prepare(
-          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, price_amount_minor, price_currency, due_date, due_at, due_tz, changed_revision, created_by_token_id, changed_by_token_id)
-           VALUES (?, ?, 'item', ?, ?, ?, ?, ?, ?, ?, ?, ?, ${nextRevision}, NULL, NULL)`,
+          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, price_amount_minor, price_currency, due_date, due_at, due_tz, remind_value, remind_unit, remind_tz, due_remind_changed_at, changed_revision, created_by_token_id, changed_by_token_id)
+           VALUES (?, ?, 'item', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${nextRevision}, NULL, NULL)`,
         ).run(
           entryId,
           streamId,
@@ -321,6 +323,10 @@ export function mutateImages(
           Number(command.content.checked),
           ...priceColumns({ ...command, kind: 'create' }),
           ...dueColumns({ ...command, kind: 'create' }),
+          // #262 (ADR-33 §1/§4): the shared reminder and its „scharf ab“
+          // stamp are part of the item content like price and due.
+          ...remindColumns({ ...command, kind: 'create' }),
+          dueRemindChangedAt(db, streamId, { ...command, kind: 'create' }, now),
           streamId,
         );
         command.imageIds.forEach((imageId, position) => {

@@ -76,6 +76,8 @@ describe('MCP server over the SDK protocol', () => {
       move_entry: [false, false],
       delete_entry: [false, true],
       restore_entry: [false, false],
+      set_personal_reminder: [false, false],
+      clear_personal_reminder: [false, true],
     });
   });
 

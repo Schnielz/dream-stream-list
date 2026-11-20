@@ -21,7 +21,7 @@ STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
 
 def app_schema(db, version=2):
     source = STORAGE.read_text()
-    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight')[:version]:
+    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine')[:version]:
         sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
         db.executescript(sql)
     db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
@@ -199,13 +199,41 @@ class BackupSnapshotTest(unittest.TestCase):
                 self.assertEqual(copy.execute('SELECT id, state, entry_id, position FROM entry_images').fetchall(),
                                  [('image', 'attached', 'entry', 0)])
 
+    def test_snapshot_accepts_real_version_nine_entry_reminders_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db, version=9)
+                db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01')")
+                db.execute("INSERT INTO streams (id, creator_user_id, created_at, name) VALUES ('stream', 'owner', '2026-01-01', 'Films')")
+                db.execute("INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, due_date, "
+                           "remind_value, remind_unit, remind_tz, due_remind_changed_at) "
+                           "VALUES ('day', 'stream', 'item', '2026-01-01', 'owner', 'Milch', 0, '2026-11-17', 1, 'days', 'Europe/Berlin', '2026-11-01')")
+                db.execute("INSERT INTO personal_reminders VALUES ('owner', 'day', 'stream', 2, 'hours', 'UTC', '2026-11-01')")
+                db.execute("INSERT INTO push_vapid_keys VALUES (1, ?, ?, '2026-11-01')", ('B' * 87, 'd' * 43))
+                # Schema 9 follows ADR-31's schema 8: image metadata stays valid.
+                db.execute("INSERT INTO entry_images (id, stream_id, state, entry_id, uploader_user_id, position, width, height, "
+                           "full_bytes, thumb_bytes, source_sha256, created_at, attached_at) VALUES ('image', 'stream', 'attached', "
+                           "'day', 'owner', 0, 2048, 1536, 250000, 25000, ?, '2026-11-19', '2026-11-19')", ('a' * 64,))
+                db.commit()
+            backup_snapshot.snapshot(source, target)
+            with closing(sqlite3.connect(target)) as copy:
+                self.assertEqual(copy.execute('SELECT schema_version FROM schema_meta').fetchone(), (9,))
+                self.assertEqual(copy.execute('SELECT id, remind_value, remind_unit, remind_tz FROM entries').fetchall(),
+                                 [('day', 1, 'days', 'Europe/Berlin')])
+                self.assertEqual(copy.execute('SELECT before_value, before_unit, zone FROM personal_reminders').fetchall(),
+                                 [(2, 'hours', 'UTC')])
+                self.assertEqual(copy.execute('SELECT COUNT(*) FROM push_vapid_keys').fetchone(), (1,))
+                self.assertEqual(copy.execute('SELECT id, entry_id FROM entry_images').fetchall(), [('image', 'day')])
+
     def test_snapshot_rejects_unknown_newer_schema_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
             with closing(sqlite3.connect(source)) as db:
-                app_schema(db, version=8)
-                db.execute('UPDATE schema_meta SET schema_version = 9')
+                app_schema(db, version=9)
+                db.execute('UPDATE schema_meta SET schema_version = 10')
                 db.commit()
             with self.assertRaises(ValueError):
                 backup_snapshot.snapshot(source, target)

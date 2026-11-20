@@ -137,9 +137,13 @@ class DeploymentTests(unittest.TestCase):
         # An internal-only endpoint does not exercise the intended host-port path.
         web, api, networks = self.service('web'), self.service('api'), self.top_level('networks')
         self.assertIn('networks: [application, edge]', web)
-        self.assertIn('networks: [application, media-internal]', api)
-        for name in ('api', 'preview', 'media'):
+        # ADR-31 + ADR-33: the API joins the internal media and push networks,
+        # never an egress or NAS network.
+        self.assertIn('networks: [application, media-internal, push]', api)
+        for name in ('api', 'preview', 'media', 'push-relay'):
             self.assertNotIn('ports:', self.service(name))
+        for forbidden in ('egress', 'nas'):
+            self.assertNotIn(forbidden, api.split('networks: [', 1)[1].split(']', 1)[0])
         self.assertIn('  application:\n    internal: true', networks)
         self.assertIn('  edge:', networks)
         edge = networks.split('  edge:', 1)[1].split('\n  egress:', 1)[0]
@@ -158,8 +162,41 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('cap_drop: [ALL]', body)
         egress = networks.split('  egress:', 1)[1].split('\n  media-internal:', 1)[0]
         self.assertNotIn('internal: true', egress)
-        self.assertEqual(self.source.count('egress'), 3)
+        # ADR-33 adds push-egress; the preview network name itself stays at three.
+        self.assertEqual(len(re.findall(r'(?<![-\w])egress(?![-\w])', self.source)), 3)
         self.assertIn('DREAM_STREAM_LINK_PREVIEW_ORIGIN: http://preview:3001', self.source)
+
+    def test_push_relay_is_stateless_with_its_own_egress_reachable_only_by_api(self):
+        # ADR-33 §9: push-relay runs the reviewed API image with another
+        # command, no ports, volumes, database or secrets; the internal push
+        # network joins exactly api and push-relay, push-egress only the relay.
+        services = self.source.split('\nnetworks:\n', 1)[0]
+        body = self.service('push-relay')
+        networks = self.top_level('networks')
+        self.assertIn('image: *api-image', body)
+        self.assertIn("command: ['node', 'apps/api/dist/push-relay-server.js']", body)
+        self.assertIn('networks: [push, push-egress]', body)
+        for forbidden in ('ports:', 'volumes:', 'secrets:', 'DATABASE', 'ORIGIN', 'edge', 'application', 'media', 'nas'):
+            self.assertNotIn(forbidden, body)
+        for required in ('read_only: true', 'cap_drop: [ALL]', "no-new-privileges:true",
+                         'mem_limit: 96m', 'pids_limit: 32'):
+            self.assertIn(required, body)
+        push = networks.split('  push:\n', 1)[1].split('\n  push-egress:', 1)[0]
+        self.assertIn('internal: true', push)
+        push_egress = networks.split('  push-egress:', 1)[1]
+        self.assertNotIn('internal: true', push_egress)
+        joined = re.findall(r'^  ([a-z-]+):\n(?:    .*\n|      .*\n|        .*\n|\n)*?    networks: \[([^\]]*)\]', services, re.MULTILINE)
+        members = {name: [n.strip() for n in nets.split(',')] for name, nets in joined}
+        self.assertEqual(sorted(name for name, nets in members.items() if 'push' in nets), ['api', 'push-relay'])
+        self.assertEqual([name for name, nets in members.items() if 'push-egress' in nets], ['push-relay'])
+        self.assertEqual(sorted(members), ['api', 'media', 'preview', 'push-relay', 'web'])
+        # ADR-31 next to ADR-33: media-internal and nas never carry push traffic.
+        self.assertEqual(sorted(name for name, nets in members.items() if 'media-internal' in nets), ['api', 'media'])
+        self.assertEqual([name for name, nets in members.items() if 'nas' in nets], ['media'])
+        for name, nets in members.items():
+            if name != 'push-relay':
+                self.assertNotIn('push-egress', nets)
+        self.assertIn('DREAM_STREAM_PUSH_RELAY_ORIGIN: http://push-relay:3002', self.source)
 
     def test_media_reaches_only_api_and_nas_and_alone_holds_minio_secrets(self):
         # ADR-31 §6 and Phase-0 results: own internal net with the API,
@@ -183,7 +220,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('DREAM_STREAM_MEDIA_ORIGIN: http://media:3002', api)
         self.assertNotIn('minio', api.lower())
         self.assertNotIn('depends_on', api)
-        for name in ('web', 'preview'):
+        for name in ('web', 'preview', 'push-relay'):
             self.assertNotIn('media', self.service(name))
         # media env path, media secrets list, top-level secret and its file only.
         self.assertEqual(self.source.count('minio_access_key'), 4)

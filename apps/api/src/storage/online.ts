@@ -1,8 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  duesEqual,
   isTimedDue,
   isValidDue,
+  isValidRemind,
+  remindsEqual,
   type Due,
+  type Remind,
+  type ReminderUnit,
   type OnlineCommand,
   type Price,
   type OnlineMutationRequest,
@@ -129,19 +134,98 @@ export function dueOfRow(row: {
 }
 
 /**
- * ADR-32 §2: the schema bounds a due's form; real calendar days and known
- * zones are checked here, once for every route (classic, scoped, agent),
- * before the receipt lookup and the write transaction. The schema 7 CHECKs
- * are only the last line and never reachable as a 500.
+ * #262 shared reminder columns `[remind_value, remind_unit, remind_tz]`;
+ * headings and items without a reminder store NULL (schema 9).
+ */
+export function remindColumns(
+  command: Extract<OnlineCommand, { kind: 'create' | 'edit' }>,
+): [number | null, ReminderUnit | null, string | null] {
+  const remind: Remind | undefined =
+    command.type === 'item' ? command.content.remind : undefined;
+  if (!remind) return [null, null, null];
+  return [remind.before.value, remind.before.unit, remind.zone];
+}
+
+/** Read side of `remindColumns`: `{ remind }` only when one is stored. */
+export function remindOfRow(row: {
+  readonly remind_value: number | null;
+  readonly remind_unit: string | null;
+  readonly remind_tz: string | null;
+}): { remind?: Remind } {
+  if (
+    row.remind_value === null ||
+    row.remind_unit === null ||
+    row.remind_tz === null
+  )
+    return {};
+  return {
+    remind: {
+      before: {
+        value: row.remind_value,
+        unit: row.remind_unit as ReminderUnit,
+      },
+      zone: row.remind_tz,
+    },
+  };
+}
+
+/**
+ * ADR-33 §4 „scharf ab“: the server time of the last change of `due` or
+ * `remind` by value; NULL without a due. Text, checkmark, price, delete and
+ * undo keep it. Read inside the write transaction, right before the edit.
+ */
+export function dueRemindChangedAt(
+  db: DatabaseConnection,
+  streamId: string,
+  command: Extract<OnlineCommand, { kind: 'create' | 'edit' }>,
+  now: string,
+): string | null {
+  if (command.type !== 'item' || !command.content.due) return null;
+  if (command.kind === 'create') return now;
+  const stored = db
+    .prepare(
+      `SELECT due_date, due_at, due_tz, remind_value, remind_unit, remind_tz, due_remind_changed_at
+       FROM entries WHERE id = ? AND stream_id = ? AND is_deleted = 0`,
+    )
+    .get(command.entryId, streamId) as
+    | {
+        due_date: string | null;
+        due_at: string | null;
+        due_tz: string | null;
+        remind_value: number | null;
+        remind_unit: string | null;
+        remind_tz: string | null;
+        due_remind_changed_at: string | null;
+      }
+    | undefined;
+  if (!stored) return now;
+  const unchanged =
+    duesEqual(dueOfRow(stored).due, command.content.due) &&
+    remindsEqual(remindOfRow(stored).remind, command.content.remind);
+  return unchanged ? stored.due_remind_changed_at : now;
+}
+
+/**
+ * ADR-32 §2 / ADR-33 §1: the schema bounds the form of `due` and `remind`;
+ * real calendar days, known zones and „remind needs a due“ are checked
+ * here, once for every route (classic, scoped, agent), before the receipt
+ * lookup and the write transaction. The schema 7/8 CHECKs are only the last
+ * line and never reachable as a 500.
  */
 export function assertValidContent(command: OnlineCommand): void {
   if (
-    (command.kind === 'create' || command.kind === 'edit') &&
-    command.type === 'item' &&
-    command.content.due !== undefined &&
-    !isValidDue(command.content.due)
+    (command.kind !== 'create' && command.kind !== 'edit') ||
+    command.type !== 'item'
   )
+    return;
+  const { due, remind } = command.content;
+  if (due !== undefined && !isValidDue(due))
     throw new InvalidRequestError('Invalid due date.');
+  if (remind === undefined) return;
+  if (due === undefined)
+    throw new InvalidRequestError('A reminder requires a due date.');
+  if (!isValidRemind(remind))
+    throw new InvalidRequestError('Invalid reminder.');
 }
 
 /** Session generation, write permission, CAS, domain and receipt share one lock. */
@@ -216,8 +300,8 @@ export function applyGuardedMutation(
       if (command.kind === 'create') {
         const entryId = randomUUID();
         db.prepare(
-          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, price_amount_minor, price_currency, due_date, due_at, due_tz, changed_revision, created_by_token_id, changed_by_token_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?), ?, ?)`,
+          `INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed, price_amount_minor, price_currency, due_date, due_at, due_tz, remind_value, remind_unit, remind_tz, due_remind_changed_at, changed_revision, created_by_token_id, changed_by_token_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT revision + 1 FROM streams WHERE id = ?), ?, ?)`,
         ).run(
           entryId,
           streamId,
@@ -228,21 +312,28 @@ export function applyGuardedMutation(
           command.type === 'item' ? Number(command.content.checked) : null,
           ...priceColumns(command),
           ...dueColumns(command),
+          ...remindColumns(command),
+          dueRemindChangedAt(db, streamId, command, now),
           streamId,
           actor.tokenId,
           actor.tokenId,
         );
         order.push(entryId);
       } else if (command.kind === 'edit') {
+        const changedAt = dueRemindChangedAt(db, streamId, command, now);
+        // Due and shared reminder go in the same UPDATE: removing the due
+        // removes the reminder (ADR-33 §1, schema 9 CHECK).
         const updated = db
           .prepare(
-            `UPDATE entries SET text_content = ?, is_completed = ?, price_amount_minor = ?, price_currency = ?, due_date = ?, due_at = ?, due_tz = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
+            `UPDATE entries SET text_content = ?, is_completed = ?, price_amount_minor = ?, price_currency = ?, due_date = ?, due_at = ?, due_tz = ?, remind_value = ?, remind_unit = ?, remind_tz = ?, due_remind_changed_at = ?, changed_revision = (SELECT revision + 1 FROM streams WHERE id = ?), changed_by_token_id = ? WHERE id = ? AND stream_id = ? AND entry_type = ? AND is_deleted = 0`,
           )
           .run(
             command.content.text,
             command.type === 'item' ? Number(command.content.checked) : null,
             ...priceColumns(command),
             ...dueColumns(command),
+            ...remindColumns(command),
+            changedAt,
             streamId,
             actor.tokenId,
             command.entryId,

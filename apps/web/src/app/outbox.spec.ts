@@ -457,6 +457,29 @@ describe('outbox sender (ADR-24 phase 2)', () => {
     });
   });
 
+  it('keeps the shared reminder of an entry when a waiting tick is sent (#262)', async () => {
+    const server = new FakeServer();
+    const due = { date: '2026-11-20' };
+    const remind = {
+      before: { value: 1, unit: 'days' as const },
+      zone: 'America/Los_Angeles',
+    };
+    const dated: Extract<Entry, { type: 'item' }> = {
+      ...item('s', 'e1', 'Arzt'),
+      content: { text: 'Arzt', checked: false, due, remind },
+    };
+    server.entries = [dated];
+    const { outbox } = await attached(undefined, server);
+    await outbox.enqueueCheck('s', dated);
+    await outbox.flush();
+    expect(server.posts[0]!.command).toEqual({
+      kind: 'edit',
+      entryId: 'e1',
+      type: 'item',
+      content: { text: 'Arzt', checked: true, due, remind },
+    });
+  });
+
   it('sends the price a device changed meanwhile, not the stale one', async () => {
     const server = new FakeServer();
     server.entries = [item('s', 'e1', 'Milch')];

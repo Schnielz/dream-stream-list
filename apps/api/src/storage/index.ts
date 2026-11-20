@@ -5,13 +5,40 @@ import {
   OnlineConflict,
   dueOfRow,
   mutateOnline,
+  remindOfRow,
   resolveOnline,
 } from './online.js';
 import { createScopedTokens, mutateScoped } from './scoped.js';
+import {
+  agentAccount,
+  applySubscriptionOutcome,
+  claimDeliveries,
+  cleanUpReminderData,
+  deletePersonalReminder,
+  finishDelivery,
+  listPersonalReminders,
+  ownPushSubscription,
+  putPersonalReminder,
+  readDeliveryContent,
+  readDueOccasions,
+  readRecipients,
+  readVapidKeys,
+  removePushSubscription,
+  sessionAccount,
+  storeVapidKeys,
+  upsertPushSubscription,
+  type ClaimedDelivery,
+  type DeliveryFinish,
+  type NewDelivery,
+  type ReminderOccasion,
+  type StoredVapidKeys,
+  type SubscriptionInput,
+} from './reminders.js';
 import { collectSearchHits } from '../search.js';
 import type {
   AgentTokenSummary,
   EntryCreator,
+  RemindBefore,
   OnlineMutationRequest,
   PriceCurrency,
   ScopedOnlineMutationRequest,
@@ -135,6 +162,10 @@ export interface AuthenticatedSession {
 export type StorageTable =
   | 'entries'
   | 'entry_images'
+  | 'personal_reminders'
+  | 'push_subscriptions'
+  | 'push_vapid_keys'
+  | 'reminder_deliveries'
   | 'sessions'
   | 'stream_invitations'
   | 'stream_members'
@@ -504,6 +535,109 @@ const migrationEight: Migration = {
       CREATE INDEX entry_images_by_uploader ON entry_images (uploader_user_id, state);`);
   },
 };
+/**
+ * #262 schema 9 (ADR-33 §8; follows ADR-31's schema 8), additive and forward-only, exactly one `exec`:
+ * the shared reminder columns on `entries` (plus the internal
+ * `due_remind_changed_at`, never on the wire), personal reminders, push
+ * subscriptions bound to their session, the delivery log (at most once per
+ * occasion and device) and the single VAPID key row. Existing rows stay
+ * NULL. Every CHECK over a nullable column states `IS NULL`/`IS NOT NULL`
+ * explicitly (SQLite treats a NULL CHECK as satisfied).
+ */
+const migrationNine: Migration = {
+  version: 9,
+  name: 'entry-reminders',
+  apply(database) {
+    database.exec(`ALTER TABLE entries ADD COLUMN remind_value INTEGER
+        CHECK (remind_value IS NULL OR (typeof(remind_value) = 'integer'
+          AND entry_type = 'item'
+          AND (due_date IS NOT NULL OR due_at IS NOT NULL)));
+      ALTER TABLE entries ADD COLUMN remind_unit TEXT
+        CHECK ((remind_unit IS NULL AND remind_value IS NULL)
+          OR (remind_unit IS NOT NULL AND remind_value IS NOT NULL
+            AND ((remind_unit = 'minutes' AND remind_value BETWEEN 0 AND 999)
+              OR (remind_unit = 'hours' AND remind_value BETWEEN 1 AND 999)
+              OR (remind_unit = 'days' AND remind_value BETWEEN 1 AND 365))));
+      ALTER TABLE entries ADD COLUMN remind_tz TEXT
+        CHECK ((remind_tz IS NULL AND remind_value IS NULL)
+          OR (remind_tz IS NOT NULL AND remind_value IS NOT NULL
+            AND typeof(remind_tz) = 'text'
+            AND length(remind_tz) BETWEEN 1 AND 64
+            AND remind_tz NOT GLOB '*[^A-Za-z0-9_+/-]*'));
+      ALTER TABLE entries ADD COLUMN due_remind_changed_at TEXT
+        CHECK ((due_remind_changed_at IS NULL
+            OR (typeof(due_remind_changed_at) = 'text'
+              AND (due_date IS NOT NULL OR due_at IS NOT NULL)))
+          AND (remind_value IS NULL OR due_remind_changed_at IS NOT NULL));
+
+      CREATE TABLE personal_reminders (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE RESTRICT,
+        stream_id TEXT NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
+        before_value INTEGER NOT NULL CHECK (typeof(before_value) = 'integer'),
+        before_unit TEXT NOT NULL,
+        zone TEXT NOT NULL CHECK (typeof(zone) = 'text' AND length(zone) BETWEEN 1 AND 64
+          AND zone NOT GLOB '*[^A-Za-z0-9_+/-]*'),
+        armed_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, entry_id),
+        CHECK ((before_unit = 'minutes' AND before_value BETWEEN 0 AND 999)
+          OR (before_unit = 'hours' AND before_value BETWEEN 1 AND 999)
+          OR (before_unit = 'days' AND before_value BETWEEN 1 AND 365))
+      );
+      CREATE INDEX personal_reminders_by_stream ON personal_reminders (stream_id, user_id);
+      CREATE INDEX personal_reminders_by_entry ON personal_reminders (entry_id);
+
+      CREATE TABLE push_subscriptions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE RESTRICT,
+        endpoint TEXT NOT NULL UNIQUE CHECK (length(endpoint) BETWEEN 9 AND 1024
+          AND substr(endpoint, 1, 8) = 'https://'),
+        endpoint_hash TEXT NOT NULL UNIQUE CHECK (length(endpoint_hash) = 64),
+        p256dh TEXT NOT NULL CHECK (length(p256dh) = 87),
+        auth TEXT NOT NULL CHECK (length(auth) = 22),
+        zone TEXT NOT NULL CHECK (length(zone) BETWEEN 1 AND 64
+          AND zone NOT GLOB '*[^A-Za-z0-9_+/-]*'),
+        created_at TEXT NOT NULL,
+        last_success_at TEXT,
+        failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count >= 0)
+      );
+      CREATE INDEX push_subscriptions_by_user ON push_subscriptions (user_id);
+      CREATE INDEX push_subscriptions_by_session ON push_subscriptions (session_id);
+
+      CREATE TABLE reminder_deliveries (
+        endpoint_hash TEXT NOT NULL,
+        entry_id TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('shared', 'personal')),
+        reminder_user_id TEXT NOT NULL,
+        fire_at TEXT NOT NULL,
+        recipient_user_id TEXT NOT NULL,
+        subscription_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN
+          ('claimed', 'sent', 'retry', 'failed', 'unknown', 'gone', 'cancelled')),
+        attempts INTEGER NOT NULL CHECK (attempts BETWEEN 1 AND 3),
+        next_attempt_at TEXT CHECK (next_attempt_at IS NULL
+          OR typeof(next_attempt_at) = 'text'),
+        claimed_at TEXT NOT NULL,
+        finished_at TEXT,
+        http_status INTEGER,
+        PRIMARY KEY (endpoint_hash, entry_id, kind, reminder_user_id, fire_at),
+        CHECK ((kind = 'shared') = (reminder_user_id = '')),
+        CHECK ((status = 'retry') = (next_attempt_at IS NOT NULL))
+      );
+      CREATE INDEX reminder_deliveries_retry_due ON reminder_deliveries (next_attempt_at)
+        WHERE status = 'retry';
+      CREATE INDEX reminder_deliveries_by_claimed ON reminder_deliveries (claimed_at);
+
+      CREATE TABLE push_vapid_keys (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        public_key TEXT NOT NULL CHECK (length(public_key) = 87),
+        private_key TEXT NOT NULL CHECK (length(private_key) = 43),
+        created_at TEXT NOT NULL
+      );`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -513,6 +647,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationSix,
   migrationSeven,
   migrationEight,
+  migrationNine,
 ];
 
 export class Storage {
@@ -682,6 +817,158 @@ export class Storage {
   sharingOverviewForSession(sessionHash: string, now: string) {
     return sharingOverview(this.database, sessionHash, now);
   }
+
+  // #262 (ADR-33): personal reminders (own rows only) and push devices.
+
+  listPersonalRemindersForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+  ) {
+    return listPersonalReminders(
+      this.database,
+      () => ({ account: sessionAccount(this.database, sessionHash, now) }),
+      streamId,
+    );
+  }
+
+  putPersonalReminderForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    entryId: string,
+    value: { readonly before: RemindBefore; readonly zone: string },
+  ) {
+    return putPersonalReminder(
+      this.database,
+      () => ({ account: sessionAccount(this.database, sessionHash, now) }),
+      now,
+      streamId,
+      entryId,
+      value,
+    );
+  }
+
+  deletePersonalReminderForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    entryId: string,
+  ): void {
+    deletePersonalReminder(
+      this.database,
+      () => ({ account: sessionAccount(this.database, sessionHash, now) }),
+      streamId,
+      entryId,
+    );
+  }
+
+  /** Agent routes: the token owner's reminders, stream selection applies. */
+  listPersonalRemindersForAgent(
+    tokenHash: string,
+    now: string,
+    streamId: string,
+  ) {
+    return listPersonalReminders(
+      this.database,
+      () => agentAccount(this.database, tokenHash, now),
+      streamId,
+    );
+  }
+
+  putPersonalReminderForAgent(
+    tokenHash: string,
+    now: string,
+    streamId: string,
+    entryId: string,
+    value: { readonly before: RemindBefore; readonly zone: string },
+  ) {
+    return putPersonalReminder(
+      this.database,
+      () => agentAccount(this.database, tokenHash, now),
+      now,
+      streamId,
+      entryId,
+      value,
+    );
+  }
+
+  deletePersonalReminderForAgent(
+    tokenHash: string,
+    now: string,
+    streamId: string,
+    entryId: string,
+  ): void {
+    deletePersonalReminder(
+      this.database,
+      () => agentAccount(this.database, tokenHash, now),
+      streamId,
+      entryId,
+    );
+  }
+
+  upsertPushSubscriptionForSession(
+    sessionHash: string,
+    now: string,
+    input: SubscriptionInput,
+  ): void {
+    upsertPushSubscription(this.database, sessionHash, now, input);
+  }
+
+  removePushSubscriptionForSession(
+    sessionHash: string,
+    now: string,
+    endpoint: string,
+  ): void {
+    removePushSubscription(this.database, sessionHash, now, endpoint);
+  }
+
+  ownPushSubscriptionForSession(
+    sessionHash: string,
+    now: string,
+    endpoint: string,
+  ) {
+    return ownPushSubscription(this.database, sessionHash, now, endpoint);
+  }
+
+  /** The account behind a valid session (with its session row ID). */
+  readSessionAccountId(sessionHash: string, now: string) {
+    return sessionAccount(this.database, sessionHash, now);
+  }
+
+  /** ADR-33 §6: generated once (outside), stored; the stored row wins. */
+  vapidKeys(generate: () => StoredVapidKeys, now: string): StoredVapidKeys {
+    return (
+      readVapidKeys(this.database) ??
+      storeVapidKeys(this.database, generate(), now)
+    );
+  }
+
+  /** The planner's reads and short writes (ADR-33 §4). */
+  readonly reminders = {
+    dueOccasions: (nowMs: number, windowMs: number) =>
+      readDueOccasions(this.database, nowMs, windowMs),
+    recipients: (occasion: ReminderOccasion, now: string) =>
+      readRecipients(this.database, occasion, now),
+    claim: (fresh: readonly NewDelivery[], now: string) =>
+      claimDeliveries(this.database, fresh, now),
+    content: (delivery: ClaimedDelivery, now: string) =>
+      readDeliveryContent(this.database, delivery, now),
+    finish: (delivery: ClaimedDelivery, finish: DeliveryFinish, now: string) =>
+      finishDelivery(this.database, delivery, finish, now),
+    subscriptionOutcome: (
+      subscriptionId: string,
+      finish: DeliveryFinish,
+      now: string,
+    ) =>
+      this.database
+        .transaction(() =>
+          applySubscriptionOutcome(this.database, subscriptionId, finish, now),
+        )
+        .immediate(),
+    cleanUp: (now: string, deliveriesBefore: string) =>
+      cleanUpReminderData(this.database, now, deliveriesBefore),
+  };
 
   // ADR-31 (schema 8): images at entries; bytes live behind `media`.
 
@@ -1014,7 +1301,8 @@ export class Storage {
     const rows = this.database
       .prepare(
         `SELECT id, entry_type, created_at, text_content, is_completed,
-          price_amount_minor, price_currency, due_date, due_at, due_tz
+          price_amount_minor, price_currency, due_date, due_at, due_tz,
+          remind_value, remind_unit, remind_tz
         FROM entries WHERE stream_id = ? AND is_deleted = 0`,
       )
       .all(streamId) as {
@@ -1028,6 +1316,9 @@ export class Storage {
       due_date: string | null;
       due_at: string | null;
       due_tz: string | null;
+      remind_value: number | null;
+      remind_unit: string | null;
+      remind_tz: string | null;
     }[];
     const order: unknown = JSON.parse(stream.active_order_json);
     if (
@@ -1058,6 +1349,7 @@ export class Storage {
                   }
                 : {}),
               ...dueOfRow(row),
+              ...remindOfRow(row),
             },
           }
         : {
@@ -1545,12 +1837,23 @@ export class Storage {
   revokeSessionByTokenHash(sessionTokenHash: string, revokedAt: string): void {
     requireNonEmptyFields({ sessionTokenHash, revokedAt });
     this.database
-      .prepare(
-        `UPDATE sessions
+      .transaction(() => {
+        this.database
+          .prepare(
+            `UPDATE sessions
          SET revoked_at = ?
          WHERE session_token_hash = ? AND revoked_at IS NULL`,
-      )
-      .run(revokedAt, sessionTokenHash);
+          )
+          .run(revokedAt, sessionTokenHash);
+        // #262 (ADR-33 §5): logout ends this session's push devices at once.
+        this.database
+          .prepare(
+            `DELETE FROM push_subscriptions WHERE session_id IN
+           (SELECT id FROM sessions WHERE session_token_hash = ?)`,
+          )
+          .run(sessionTokenHash);
+      })
+      .immediate();
   }
 
   authenticateAndExtendSession(

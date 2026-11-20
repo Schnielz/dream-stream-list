@@ -102,7 +102,7 @@ describe('schema 7 migration (#125)', () => {
     expect(before[TABLES.indexOf('entries')]).toHaveLength(4);
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(8);
+      expect(storage.schemaVersion).toBe(9);
       storage.close();
     }
     const after = TABLES.map((table) =>
@@ -131,6 +131,16 @@ describe('schema 7 migration (#125)', () => {
       delete entry['due_date'];
       delete entry['due_at'];
       delete entry['due_tz'];
+      // #262 schema 9: new reminder columns start NULL as well.
+      for (const column of [
+        'remind_value',
+        'remind_unit',
+        'remind_tz',
+        'due_remind_changed_at',
+      ]) {
+        expect(entry[column]).toBeNull();
+        delete entry[column];
+      }
     }
     expect(after).toEqual(before);
 
@@ -139,7 +149,7 @@ describe('schema 7 migration (#125)', () => {
       db.close();
     });
     expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
-      schema_version: 8,
+      schema_version: 9,
     });
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');

@@ -44,6 +44,10 @@ Nils' Vorgaben: Der Pi ruft die verlinkte Seite auf. Die Vorschau erscheint sofo
 - Teil 2: Zielseiten sehen die Heim-IP des Pi und die abgerufene URL (von Nils akzeptiert). Neuer API-Vertrag `links.preview`, neue Bildroute, kein Schemawechsel.
 - **Betrieb:** Die API hängt bewusst nur am internen Netz `application` (kein Internet). Die Vorschau braucht deshalb einen zusätzlichen Compose-Dienst `preview` mit einem eigenen ausgehenden Netz. Das ändert `ops/compose.production.yaml`; der Releaseworkflow verweigert bisher jede Vorlagenänderung gegenüber dem ausgerollten Manifest („manual review required“). Nils hat diese Netz-/Release-Änderung am 11.11.2026 freigegeben. Übergang: `deploy` wurde vor dem Merge von #166 einmal manuell auf die neue Vorlage mit unveränderten Digests gebracht (Commit „Deploy template: preview service“), danach hat der Publish-Job wie gewohnt nur die Digests aktualisiert.
 
+## Nachtrag 20.11.2026 (#262, ADR-33)
+
+Mit dem Ausrollen von ADR-33 ist `preview` nicht mehr der einzige Dienst mit Internet-Egress: Der Versanddienst `push-relay` ([ADR-33](ADR-33-entry-reminders-web-push.md) §6, §9) hat ein eigenes Egress-Netz `push-egress` und ist nur über das interne Netz `push` von `api` erreichbar. `preview` und `egress` bleiben unverändert; die beiden Egress-Dienste teilen kein Netz. Die Adressprüfung liegt jetzt gemeinsam in `apps/api/src/net/address-policy.ts`.
+
 ## Verifikation
 
 - Teil 1, ausgeführt: Unit `links.spec.ts` (Erkennung, Satzzeichen, Klammern, Schemata, Kurzform, mehrere Links, Text bleibt erhalten); Playwright `e2e/compact-links.spec.ts` bei 390/1200 px (Kurzform, `href`/`target`/`rel`, Editor zeigt Originaltext, Chip öffnet Tab statt Editor, Suche zeigt volle URL, kein Abruf der Zielseite).

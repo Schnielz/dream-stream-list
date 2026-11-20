@@ -381,6 +381,15 @@ Bisher nur Quellenprüfung (Code auf `origin/main` `70f4dd3` gelesen und per `gr
 - **Spikes (Phase 0):** Messprotokolle (a)–(e) im Issue; **Gate: kein Phase-1-Merge vor bestandenen Spikes (a)–(c) und (e).**
 - **Review:** unabhängiger Review dieser Fassung (Architektur-/Sicherheitsänderung, AGENTS.md); je Phase ein eigener Blockreview.
 
+## Nachtrag 20.11.2026 (#262, ADR-33): Schema 9 folgt auf Schema 8
+
+ADR-31 wurde zuerst gemergt (`029636d`, #267/#269) und belegt **Schema 8** (`migrationEight`, Name `entry-images`). Die Umsetzung von [ADR-33](ADR-33-entry-reminders-web-push.md) (Erinnerungen) folgt als **Schema 9** (ADR-33 §8, Fall „ADR-31 wird zuerst gemergt“). Ergänzung der Schemakonsumenten dieses ADR (Abschnitt „Bestand“) für Folgeschemata:
+
+- `migrationNine` (Name `entry-reminders`) läuft nach `migrationEight` in `DEFAULT_MIGRATIONS`; `StorageTable` kennt zusätzlich `personal_reminders`, `push_subscriptions`, `push_vapid_keys`, `reminder_deliveries`.
+- Alle Asserts der neuesten Version in `apps/api/test/` stehen auf 9; der Bild-Migrationstest (`entry-images-migration.test.ts`) prüft 7 → 8 weiter isoliert (`DEFAULT_MIGRATIONS.slice(0, 8)`), künstliche unbekannte Versionen leiten sich aus `DEFAULT_MIGRATIONS.length + 1` ab.
+- `scripts/backup_snapshot.py`: Versionstupel 1–9, Namenstupel bis `'Nine'`; `scripts/test_backup_snapshot.py`: „Schema 8 akzeptiert“ (Bilder) und „Schema 9 akzeptiert“ (Erinnerungen samt Bildzeile), Ablehnungstest auf 10; BACKUP.md „Migrationen 1–9“.
+- Migrationstests: befüllte Schema-7-Datei über 8 nach 9 (Receipts, Preise, beide `due`-Formen unverändert) und eine Schema-8-Datei **mit `entry_images`-Zeilen** nach 9 (Bildzeilen und Index byte-gleich) in `entry-reminder-migration.test.ts`.
+
 ## Referenzen
 
 - Issue [#230](https://github.com/Schnielz/dream-stream-list/issues/230), [#216](https://github.com/Schnielz/dream-stream-list/issues/216) (Phase 1 Share Target), [#125](https://github.com/Schnielz/dream-stream-list/issues/125) (Schema 7)

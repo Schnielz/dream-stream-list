@@ -396,7 +396,16 @@
                 <rect x="2" y="3" width="12" height="11" rx="2" />
                 <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" /></svg
               >}<span aria-hidden="true">{{ badge.label }}</span
-              ><span class="sr-only">{{ badge.spoken }}</span></span
+              ><span class="sr-only">{{ badge.spoken }}</span>@if
+              (reminderBell(row.entry); as bell) {<svg
+                class="due-icon bell-icon"
+                data-testid="reminder-bell"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1.2 1.2H2.8z" />
+                <path d="M6.6 14.2a1.5 1.5 0 0 0 2.8 0" /></svg
+              ><span class="sr-only">, {{ bell }}</span>}</span
             >
             } @if (priceOf(row.entry); as price) {
             <span class="price-chip" data-testid="price-chip"
@@ -976,6 +985,144 @@
       }
       <p class="sr-only" aria-live="polite">{{ dueNotice() }}</p>
     </div>
+    <!-- #262 (ADR-33 §7): reminders are set only here – never by the
+         composer, its queue, the share menu or text detection. -->
+    <fieldset
+      class="edit-remind"
+      data-testid="edit-remind"
+      [disabled]="!draft.content.due || state.saving() || !!state.uncertain() || reminders.saving()"
+    >
+      <legend>Erinnerung</legend>
+      @if (!draft.content.due) {
+      <p class="edit-hint" data-testid="remind-needs-due">
+        Erst eine Fälligkeit setzen.
+      </p>
+      } @if (showSharedRemind(draft.entryId)) {
+      <div class="remind-row" data-testid="remind-shared">
+        <span class="remind-label" id="remind-shared-label"
+          >Für alle Mitglieder</span
+        >
+        <div class="remind-inputs">
+          @if (state.remindField().unit !== 'none') {
+          <input
+            id="remind-shared-value"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            enterkeyhint="done"
+            maxlength="3"
+            aria-labelledby="remind-shared-label remind-shared-value-label"
+            aria-describedby="remind-shared-preview remind-shared-error"
+            [attr.aria-invalid]="state.remindField().error ? 'true' : null"
+            [value]="state.remindField().valueText"
+            (input)="remindValue('shared', $event)"
+            (keydown)="priceKey($event)"
+            (focus)="revealField($event)"
+          />
+          <span id="remind-shared-value-label" class="sr-only">Anzahl</span>
+          }
+          <select
+            id="remind-shared-unit"
+            aria-label="Für alle Mitglieder: Einheit"
+            (change)="remindUnit('shared', $event)"
+          >
+            @for (choice of reminderChoices; track choice.value) {
+            <option
+              [value]="choice.value"
+              [selected]="choice.value === state.remindField().unit"
+            >
+              {{ choice.label }}
+            </option>
+            }
+          </select>
+        </div>
+        <p
+          id="remind-shared-preview"
+          class="edit-due-resolved"
+          data-testid="remind-shared-preview"
+          aria-live="polite"
+        >
+          {{ remindPreview(draft.content.due, state.remindField(),
+          sharedRemindZone()) }}
+        </p>
+        <p id="remind-shared-error" class="edit-price-error" aria-live="polite">
+          {{ state.remindField().error }}
+        </p>
+      </div>
+      } @if (reminders.supported()) {
+      <div class="remind-row" data-testid="remind-personal">
+        <span class="remind-label" id="remind-personal-label"
+          >{{ sharedStream() ? 'Nur für mich' : 'Erinnerung' }}</span
+        >
+        <div class="remind-inputs">
+          @if (reminders.field().unit !== 'none') {
+          <input
+            id="remind-personal-value"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            enterkeyhint="done"
+            maxlength="3"
+            aria-labelledby="remind-personal-label remind-personal-value-label"
+            aria-describedby="remind-personal-preview remind-personal-error"
+            [attr.aria-invalid]="reminders.field().error ? 'true' : null"
+            [value]="reminders.field().valueText"
+            (input)="remindValue('personal', $event)"
+            (keydown)="priceKey($event)"
+            (focus)="revealField($event)"
+          />
+          <span id="remind-personal-value-label" class="sr-only">Anzahl</span>
+          }
+          <select
+            id="remind-personal-unit"
+            [attr.aria-label]="(sharedStream() ? 'Nur für mich' : 'Erinnerung') + ': Einheit'"
+            (change)="remindUnit('personal', $event)"
+          >
+            @for (choice of reminderChoices; track choice.value) {
+            <option
+              [value]="choice.value"
+              [selected]="choice.value === reminders.field().unit"
+            >
+              {{ choice.label }}
+            </option>
+            }
+          </select>
+        </div>
+        <p
+          id="remind-personal-preview"
+          class="edit-due-resolved"
+          data-testid="remind-personal-preview"
+          aria-live="polite"
+        >
+          {{ remindPreview(draft.content.due, reminders.field(),
+          personalRemindZone(draft.entryId)) }}
+        </p>
+        <p
+          id="remind-personal-error"
+          class="edit-price-error"
+          aria-live="polite"
+        >
+          {{ reminders.field().error }}
+        </p>
+      </div>
+      } @if (draft.content.due && remindAnySet() && push.status() !== 'on' &&
+      push.status() !== 'hidden') {
+      <p class="edit-hint remind-device" data-testid="remind-device-off">
+        Auf diesem Gerät sind Benachrichtigungen aus (Kontomenü:
+        „Benachrichtigungen auf diesem Gerät“). @if (push.status() === 'off') {
+        <button
+          type="button"
+          class="remind-enable"
+          [disabled]="push.busy()"
+          (click)="push.enable()"
+        >
+          Hier einschalten
+        </button>
+        }
+      </p>
+      }
+      <p class="sr-only" aria-live="polite">{{ state.remindNotice() }}</p>
+    </fieldset>
     } } @else {
     <p class="edit-hint">
       Visuelle Überschrift, einzeilig und ohne Hierarchie.

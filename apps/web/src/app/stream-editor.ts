@@ -27,7 +27,18 @@ import {
   type Entry,
   type OnlineCommand,
   type Price,
+  type RemindBefore,
 } from '@dream-stream/contracts';
+import { PushDevice } from './push-device';
+import {
+  REMINDER_CHOICES,
+  parseReminderField,
+  reminderBellLabel,
+  reminderPreview,
+  type ReminderChoice,
+  type ReminderField,
+} from './reminder-field';
+import { Reminders } from './reminders';
 import { DueClock } from './due-clock';
 import {
   deviceTimeZone,
@@ -113,6 +124,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-price.css',
     './stream-editor-sums.css',
     './stream-editor-due.css',
+    './stream-editor-remind.css',
     './stream-editor-foreign.css',
     './stream-editor-trash.css',
   ],
@@ -130,6 +142,10 @@ export class StreamEditor {
   private readonly nav = inject(StreamNav);
   private readonly sharing = inject(SharingState);
   private readonly appUpdate = inject(AppUpdate);
+  /** #262: own personal reminders and the editor's „Nur für mich“ row. */
+  protected readonly reminders = inject(Reminders);
+  protected readonly push = inject(PushDevice);
+  protected readonly reminderChoices = REMINDER_CHOICES;
   readonly jumpBlocked = input(false);
   protected readonly savedMessage = SAVED_MESSAGE;
   /** „Aktuellen Stand laden“: reads the entries and also looks for a new app version (#207). */
@@ -302,7 +318,7 @@ export class StreamEditor {
       !editForm.contains(event.target)
     ) {
       this.outsideEditSave = true;
-      void this.state.saveDraft();
+      void this.reminders.saveEdit();
     }
   }
   protected editFocusIn(): void {
@@ -319,7 +335,7 @@ export class StreamEditor {
       )
     ) {
       this.outsideEditSave = true;
-      void this.state.saveDraft();
+      void this.reminders.saveEdit();
     }
   }
   protected readonly selecting = signal(false);
@@ -1066,6 +1082,17 @@ export class StreamEditor {
         this.nav.searchHandoff.set(null);
       });
     });
+    // #262: a tapped reminder shows its entry once the stream is loaded.
+    afterRenderEffect(() => {
+      const handoff = this.nav.entryHandoff();
+      const stream = this.state.selected();
+      const ready = this.state.ready() || this.state.offlineSince() !== null;
+      untracked(() => {
+        if (!handoff || handoff.streamId !== stream || !ready) return;
+        this.nav.entryHandoff.set(null);
+        this.showEntry(handoff.entryId);
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       this.motion.finishAll();
       this.flip.cancel();
@@ -1074,6 +1101,30 @@ export class StreamEditor {
       this.cancelDrag?.();
       // An unused overview hit must not apply to a later visit (#179).
       this.nav.searchHandoff.set(null);
+    });
+  }
+  /**
+   * #262: scrolls a tapped reminder's entry into view and focuses it; a
+   * filtered-out entry is shown by suspending the filter for this visit; a
+   * deleted or inaccessible one is announced.
+   */
+  private showEntry(entryId: string): void {
+    const entry = this.state.entries().find((e) => e.entryId === entryId);
+    if (!entry) {
+      this.announce('Eintrag nicht mehr verfügbar');
+      return;
+    }
+    if (!isEntryVisible(entry, this.filters.filter(), this.visibility(entry)))
+      this.filterSuspended.set(true);
+    requestAnimationFrame(() => {
+      const row = this.row(entryId);
+      row?.scrollIntoView?.({ block: 'center' });
+      const target =
+        row?.querySelector<HTMLElement>(
+          'input[type="checkbox"]:not(:disabled)',
+        ) ?? row;
+      target?.focus({ preventScroll: true });
+      this.rememberScroll();
     });
   }
   /**
@@ -1420,6 +1471,85 @@ export class StreamEditor {
     if (!due || !badge) return null;
     return `${dueResolvedText(due, this.dueZone())}${badge.overdue ? ' – überfällig' : ''}`;
   }
+  /**
+   * #262 (ADR-33 §7): bell on the due chip when the shared or the own
+   * personal reminder exists; resting personal reminders show nothing
+   * (no chip without a due).
+   */
+  protected reminderBell(
+    entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
+  ): string | null {
+    if (entry.type !== 'item' || !entry.content.due) return null;
+    const personal =
+      'entryId' in entry ? this.reminders.of(entry.entryId) : undefined;
+    return reminderBellLabel(entry.content.remind?.before, personal);
+  }
+  /** The shared row: always in shared streams, else only when one exists. */
+  protected showSharedRemind(entryId: string): boolean {
+    if (this.sharedStream()) return true;
+    const entry = this.state.entries().find((e) => e.entryId === entryId);
+    return (
+      (entry?.type === 'item' && !!entry.content.remind) ||
+      this.state.remindField().unit !== 'none'
+    );
+  }
+  /** Preview of a row: the resolved time in this device's zone, or past. */
+  protected remindPreview(
+    due: Due | undefined,
+    field: ReminderField,
+    zone: string | undefined,
+  ): string | null {
+    if (!due) return null;
+    const parsed = parseReminderField(field);
+    if (!parsed.ok || !parsed.before) return null;
+    return this.previewText(due, parsed.before, zone ?? this.dueZone());
+  }
+  private previewText(due: Due, before: RemindBefore, zone: string) {
+    return (
+      reminderPreview(
+        due,
+        before,
+        zone,
+        this.dueZone(),
+        this.dueClock.clock().nowMinute,
+      )?.text ?? null
+    );
+  }
+  /** Zone the shared row's preview uses: stored if unchanged, else device. */
+  protected sharedRemindZone(): string | undefined {
+    const draft = this.state.draft();
+    return draft?.type === 'item' ? draft.content.remind?.zone : undefined;
+  }
+  protected personalRemindZone(entryId: string): string | undefined {
+    const stored = this.reminders.mine().get(entryId);
+    const parsed = parseReminderField(this.reminders.field());
+    return parsed.ok &&
+      parsed.before &&
+      stored &&
+      stored.before.value === parsed.before.value &&
+      stored.before.unit === parsed.before.unit
+      ? stored.zone
+      : undefined;
+  }
+  /** Some row of the editor is set: say whether this device gets it. */
+  protected remindAnySet(): boolean {
+    return (
+      this.state.remindField().unit !== 'none' ||
+      this.reminders.field().unit !== 'none'
+    );
+  }
+  protected remindValue(kind: 'shared' | 'personal', event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    if (kind === 'shared') this.state.setRemindValueText(event.target.value);
+    else this.reminders.setValueText(event.target.value);
+  }
+  protected remindUnit(kind: 'shared' | 'personal', event: Event): void {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    const unit = event.target.value as ReminderChoice;
+    if (!REMINDER_CHOICES.some((choice) => choice.value === unit)) return;
+    if (kind === 'shared') this.state.setRemindUnit(unit);
+    else this.reminders.setUnit(unit);
+  }
   protected dueDateText(event: Event): void {
     if (event.target instanceof HTMLInputElement)
       this.state.setDueDateText(event.target.value);
@@ -1523,7 +1653,7 @@ export class StreamEditor {
   }
   /** Submit of the inline editor: an invalid price or due keeps focus on its field. */
   protected async saveEdit(): Promise<void> {
-    await this.state.saveDraft();
+    await this.reminders.saveEdit();
     if (!this.state.draft()) return;
     if (this.state.priceField().error)
       this.priceInputField()?.nativeElement.focus({ preventScroll: true });
@@ -1562,7 +1692,7 @@ export class StreamEditor {
       (!event.shiftKey || this.state.draft()?.type === 'heading')
     ) {
       event.preventDefault();
-      void this.state.saveDraft();
+      void this.reminders.saveEdit();
     }
   }
   protected selectEntry(id: string): void {

@@ -20,6 +20,10 @@ test('boots the production shell and the browser-safe contracts export', async (
   await page.route('**/v1/sharing', (route) =>
     route.fulfill({ json: { streams: [] } }),
   );
+  // #262: the signed-in app reads whether this server sends push.
+  await page.route('**/v1/push/config', (route) =>
+    route.fulfill({ json: { available: false } }),
+  );
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {

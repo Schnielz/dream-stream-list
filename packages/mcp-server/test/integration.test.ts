@@ -101,6 +101,8 @@ describe('MCP server against the real local API (stdio, HTTPS, private CA)', () 
           'set_checked',
           'edit_entry',
           'move_entry',
+          'set_personal_reminder',
+          'clear_personal_reminder',
           'delete_entry',
           'restore_entry',
         ]);

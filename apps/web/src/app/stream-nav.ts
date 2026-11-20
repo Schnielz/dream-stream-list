@@ -22,6 +22,12 @@ interface OpenLayer {
 const LOCKED_NOTICE =
   'Zurück erst möglich, wenn Entwurf und Speicherung abgeschlossen sind.';
 
+/** #262: an entry to show after its stream opened (notification tap). */
+export interface EntryHandoff {
+  readonly streamId: string;
+  readonly entryId: string;
+}
+
 export interface SearchHandoff {
   readonly streamId: string;
   readonly entryId: string;
@@ -51,6 +57,8 @@ export class StreamNav {
    * stream editor takes it over into its own search and hit navigation.
    */
   readonly searchHandoff = signal<SearchHandoff | null>(null);
+  /** #262: entry of a tapped reminder, taken over by the stream view. */
+  readonly entryHandoff = signal<EntryHandoff | null>(null);
   private pushed = false;
   private decided = false;
   /** Open layers, oldest first; each owns one history entry. */
@@ -155,6 +163,9 @@ export class StreamNav {
         const handoff = this.searchHandoff();
         if (handoff && current && handoff.streamId !== current)
           this.searchHandoff.set(null);
+        const entry = this.entryHandoff();
+        if (entry && current && entry.streamId !== current)
+          this.entryHandoff.set(null);
       });
     });
     effect(() => {
@@ -174,6 +185,7 @@ export class StreamNav {
         // Never carry another account's search text or hit over.
         this.overviewQuery.set('');
         this.searchHandoff.set(null);
+        this.entryHandoff.set(null);
         return;
       }
       if (!this.decided && streams.length) {
@@ -213,6 +225,29 @@ export class StreamNav {
     this.searchHandoff.set({ streamId, entryId, query });
     const opened = await this.openStream(streamId);
     if (!opened) this.searchHandoff.set(null);
+    return opened;
+  }
+
+  /**
+   * #262 (ADR-33 §7): opens the stream of a tapped reminder and shows the
+   * entry, with the same guards as a search jump (a draft or pending write
+   * blocks it). A stream the account cannot see says so.
+   */
+  async openEntry(streamId: string, entryId: string): Promise<boolean> {
+    if (!this.session.canSwitch() && this.session.selected() !== streamId) {
+      this.notice.set(LOCKED_NOTICE);
+      return false;
+    }
+    if (!this.session.streams().some((s) => s.streamId === streamId)) {
+      this.notice.set('Eintrag nicht mehr verfügbar.');
+      return false;
+    }
+    this.searchHandoff.set(null);
+    this.entryHandoff.set({ streamId, entryId });
+    if (this.session.selected() === streamId && this.view() === 'stream')
+      return true;
+    const opened = await this.openStream(streamId);
+    if (!opened) this.entryHandoff.set(null);
     return opened;
   }
 

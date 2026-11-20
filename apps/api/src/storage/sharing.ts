@@ -9,6 +9,10 @@ import {
 import { readSessionAccount, type SessionAccount } from './agent-tokens.js';
 import type { DatabaseConnection } from './index.js';
 import { OnlineAccessError } from './online.js';
+import {
+  deletePersonalRemindersOfMember,
+  deletePersonalRemindersOfStream,
+} from './reminders.js';
 
 /**
  * ADR-30 Phase 1: invitation links with explicit consent, membership end
@@ -142,6 +146,9 @@ function endMembership(
     )
     .run(streamId, userId);
   if (deleted.changes === 0) return;
+  // #262 (ADR-33 §3): the member's personal reminders end with the
+  // membership, in the same transaction; rejoining does not restore them.
+  deletePersonalRemindersOfMember(db, streamId, userId);
   db.prepare(
     `UPDATE stream_invitations SET ended_at = ?, end_reason = ?
      WHERE stream_id = ? AND redeemed_by_user_id = ? AND status = 'accepted'
@@ -167,6 +174,8 @@ export function endSharingForDeletedStream(
   for (const { user_id } of editors)
     endMembership(db, streamId, user_id, now, 'stream_deleted');
   revokeOpenInvitations(db, streamId, now);
+  // #262 (ADR-33 §3): every personal reminder of the stream, the owner's too.
+  deletePersonalRemindersOfStream(db, streamId);
 }
 
 export interface CreateInvitationInput {

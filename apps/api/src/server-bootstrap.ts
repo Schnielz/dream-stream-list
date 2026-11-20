@@ -6,6 +6,10 @@ import { formatSafeErrorForConsole } from './safe-error.js';
 import { readRuntimeSecurityConfig } from './runtime-config.js';
 import { openStorage } from './storage/index.js';
 import { readListenConfig } from './listen-config.js';
+import { ReminderPlanner } from './push/planner.js';
+import { PushSender } from './push/push-sender.js';
+import { httpPushRelay } from './push/relay-client.js';
+import { generateVapidKeys } from './push/web-push-crypto.js';
 import { ImageIdReservations } from './images/admission.js';
 import { ImageCleaner } from './images/cleaner.js';
 import { httpMediaBackend } from './images/media-backend.js';
@@ -68,12 +72,28 @@ export async function startServer(
       : undefined;
     const reservations = new ImageIdReservations();
     const storage = dependencies.openStorage({ databasePath });
+    // ADR-33: push delivery only with a relay; tests and local development
+    // run without one (nothing is claimed, `available: false`).
+    const relayOrigin = environment['DREAM_STREAM_PUSH_RELAY_ORIGIN'];
+    const push = relayOrigin
+      ? new PushSender(
+          httpPushRelay(relayOrigin),
+          storage.vapidKeys(generateVapidKeys, new Date().toISOString()),
+          vapidSubject(
+            environment['DREAM_STREAM_PUSH_CONTACT'],
+            runtimeSecurityConfig.applicationOrigin,
+          ),
+          // Outcome, status, push host and duration only (ADR-33 §6).
+          (event) => output.log(JSON.stringify({ push: event })),
+        )
+      : undefined;
     app = dependencies.buildApp({
       storage,
       ...runtimeSecurityConfig,
       ...(previewOrigin
         ? { linkPreview: httpPreviewBackend(previewOrigin) }
         : {}),
+      ...(push ? { push } : {}),
       images: { ...(media ? { media } : {}), reservations },
     });
     let stopCleaner = () => {};
@@ -84,6 +104,18 @@ export async function startServer(
       stopCleaner();
       done();
     });
+    if (push) {
+      const planner = new ReminderPlanner({
+        store: storage.reminders,
+        sender: push,
+        onError: (error) =>
+          output.error(
+            formatSafeErrorForConsole('Reminder planner tick failed.', error),
+          ),
+      });
+      app.addHook('preClose', async () => planner.stop());
+      planner.start();
+    }
 
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       process.once(signal, () => {
@@ -103,4 +135,16 @@ export async function startServer(
     output.error(formatSafeErrorForConsole('Server startup failed.', error));
     setExitCode(1);
   }
+}
+
+/**
+ * VAPID `sub` (RFC 8292): an optional `mailto:`/`https:` contact, else the
+ * application origin (no extra ops step).
+ */
+export function vapidSubject(
+  contact: string | undefined,
+  applicationOrigin: string,
+): string {
+  if (contact && /^(mailto:|https:\/\/)\S+$/u.test(contact)) return contact;
+  return applicationOrigin;
 }

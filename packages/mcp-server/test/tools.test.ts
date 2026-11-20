@@ -45,7 +45,17 @@ describe('tool registration per scope set (ADR-28 §8)', () => {
     [['read'], ['list_streams', 'search', 'get_stream']],
     [['create'], ['list_streams', 'add_entry']],
     [['check'], ['list_streams', 'set_checked']],
-    [['edit'], ['list_streams', 'set_checked', 'edit_entry', 'move_entry']],
+    [
+      ['edit'],
+      [
+        'list_streams',
+        'set_checked',
+        'edit_entry',
+        'move_entry',
+        'set_personal_reminder',
+        'clear_personal_reminder',
+      ],
+    ],
     [['delete'], ['list_streams', 'delete_entry', 'restore_entry']],
     [
       ALL,
@@ -57,6 +67,8 @@ describe('tool registration per scope set (ADR-28 §8)', () => {
         'set_checked',
         'edit_entry',
         'move_entry',
+        'set_personal_reminder',
+        'clear_personal_reminder',
         'delete_entry',
         'restore_entry',
       ],

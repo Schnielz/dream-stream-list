@@ -16,6 +16,7 @@ import type {
 import {
   DEFAULT_PRICE_CURRENCY,
   detectPrice,
+  duesEqual,
   extractDue,
   formatDueDateInput,
   formatDueDateLong,
@@ -26,6 +27,8 @@ import {
   parseDueDateInput,
   parseDueTimeInput,
   parseMoneyInput,
+  pricesEqual,
+  remindsEqual,
   utcToZonedLocal,
   zonedLocalToUtc,
   type Due,
@@ -34,7 +37,16 @@ import {
   type MoneyParseError,
   type Price,
   type PriceCurrency,
+  type Remind,
 } from '@dream-stream/contracts';
+import {
+  EMPTY_REMINDER_FIELD,
+  parseReminderField,
+  reminderFieldOf,
+  remindFromField,
+  type ReminderChoice,
+  type ReminderField,
+} from './reminder-field';
 import {
   clockAt,
   deviceTimeZone,
@@ -417,6 +429,7 @@ export class SessionState {
     this.createExtras = {};
     this.resetPriceField();
     this.resetDueField();
+    this.resetRemindField();
     this.draft.set(
       type === 'item'
         ? { kind: 'create', type, content: { text: '', checked: false } }
@@ -603,8 +616,111 @@ export class SessionState {
     const draft = this.draft();
     if (draft?.type !== 'item') return;
     const { text, checked } = draft.content;
-    const extras = itemExtrasOf({ ...draft.content, due: due ?? undefined });
+    // #262: without a due the shared reminder goes with it, visibly.
+    if (!due && this.remindField().unit !== 'none') {
+      this.remindField.set(EMPTY_REMINDER_FIELD);
+      this.remindNotice.set(
+        'Gemeinsame Erinnerung entfernt (keine Fälligkeit).',
+      );
+    }
+    const extras = itemExtrasOf({
+      ...draft.content,
+      due: due ?? undefined,
+      remind: due ? this.fieldRemind() : undefined,
+    });
     this.draft.set({ ...draft, content: { text, checked, ...extras } });
+  }
+  /**
+   * #262 (ADR-33 §7): the editor's shared reminder row („Für alle“ /
+   * existing shared reminder in a private stream). Only a valid span
+   * reaches the draft; an unchanged span keeps the stored zone.
+   */
+  readonly remindField = signal<ReminderField>(EMPTY_REMINDER_FIELD);
+  /** Polite notice when removing the due removed the shared reminder. */
+  readonly remindNotice = signal('');
+  private remindBaseline: Remind | undefined;
+  setRemindValueText(valueText: string): void {
+    this.applyRemindField({ ...this.remindField(), valueText });
+  }
+  setRemindUnit(unit: ReminderChoice): void {
+    const field = this.remindField();
+    const valueText =
+      unit !== 'none' && field.valueText.trim() === '' ? '1' : field.valueText;
+    this.applyRemindField({ ...field, valueText, unit });
+  }
+  private applyRemindField(next: Omit<ReminderField, 'error'>): void {
+    const draft = this.draft();
+    if (
+      draft?.kind !== 'edit' ||
+      draft.type !== 'item' ||
+      !draft.content.due ||
+      this.saving() ||
+      this.uncertain()
+    )
+      return;
+    const parsed = parseReminderField(next);
+    this.remindField.set({ ...next, error: parsed.ok ? null : parsed.error });
+    this.remindNotice.set('');
+    if (!parsed.ok) return;
+    const { text, checked } = draft.content;
+    const extras = itemExtrasOf({
+      ...draft.content,
+      remind: remindFromField(
+        parsed.before,
+        this.remindBaseline,
+        deviceTimeZone(),
+      ),
+    });
+    this.draft.set({ ...draft, content: { text, checked, ...extras } });
+  }
+  /** The shared reminder the row currently stands for (valid rows only). */
+  private fieldRemind(): Remind | undefined {
+    const parsed = parseReminderField(this.remindField());
+    return parsed.ok
+      ? remindFromField(parsed.before, this.remindBaseline, deviceTimeZone())
+      : undefined;
+  }
+  private resetRemindField(entry?: Entry): void {
+    const remind = entry?.type === 'item' ? entry.content.remind : undefined;
+    this.remindBaseline = remind;
+    this.remindField.set(reminderFieldOf(remind?.before));
+    this.remindNotice.set('');
+  }
+  /**
+   * The edit draft's content differs from the entry it started from (text,
+   * checkbox, price, due, shared reminder).
+   */
+  draftContentChanged(): boolean {
+    const draft = this.draft();
+    if (draft?.kind !== 'edit') return true;
+    const entry = this.entries().find((e) => e.entryId === draft.entryId);
+    if (!entry || entry.type !== draft.type) return true;
+    if (entry.content.text !== draft.content.text) return true;
+    if (entry.type !== 'item' || draft.type !== 'item') return false;
+    return (
+      entry.content.checked !== draft.content.checked ||
+      !pricesEqual(entry.content.price, draft.content.price) ||
+      !duesEqual(entry.content.due, draft.content.due) ||
+      !remindsEqual(entry.content.remind, draft.content.remind)
+    );
+  }
+  /** A write could be sent right now (same gates as `write`). */
+  canSendNow(): boolean {
+    if (
+      !this.account() ||
+      !this.precondition ||
+      this.saving() ||
+      this.uncertain() ||
+      this.needsReview()
+    )
+      return false;
+    if (!navigator.onLine) {
+      this.writeMessage.set(
+        'Offline: nicht gesendet. Entwurf bleibt erhalten.',
+      );
+      return false;
+    }
+    return true;
   }
   /**
    * The stored due of the edited entry with the day and time its fields were
@@ -679,6 +795,7 @@ export class SessionState {
     this.editBase = JSON.stringify(entry.content);
     this.resetPriceField(entry);
     this.resetDueField(entry);
+    this.resetRemindField(entry);
     this.draft.set(
       entry.type === 'item'
         ? {
@@ -709,6 +826,7 @@ export class SessionState {
     this.createExtras = {};
     this.resetPriceField();
     this.resetDueField();
+    this.resetRemindField();
     this.writeMessage.set('');
     return true;
   }
@@ -782,7 +900,9 @@ export class SessionState {
     if (!draft || !draft.content.text.trim()) return;
     const fieldError =
       draft.kind === 'edit' &&
-      (this.priceField().error ?? this.dueField().error);
+      (this.priceField().error ??
+        this.dueField().error ??
+        this.remindField().error);
     if (fieldError) {
       // Nothing is dropped silently: the editor stays open with its message.
       this.writeMessage.set(`Nicht gespeichert. ${fieldError}`);
@@ -1958,7 +2078,15 @@ export class SessionState {
       this.message.set(`Kein Zugriff mehr auf ‚${name}‘`);
   }
 
-  async logout(keepLocal = false): Promise<void> {
+  /**
+   * `beforeServer` runs only once the guards below have passed and the
+   * session is locked locally, right before the server logout – so device
+   * cleanup (#262 push) never happens for a refused logout.
+   */
+  async logout(
+    keepLocal = false,
+    beforeServer?: () => Promise<void>,
+  ): Promise<void> {
     if (this.busy()) return;
     if (this.saving() || this.uncertain()) {
       this.writeMessage.set(
@@ -1980,6 +2108,7 @@ export class SessionState {
       'Abmeldung dauert länger. Der Ausgang ist noch unbekannt.',
     );
     try {
+      if (beforeServer) await beforeServer().catch(() => undefined);
       const result = await this.cookieRequest(generation, () =>
         this.api.logout(),
       );

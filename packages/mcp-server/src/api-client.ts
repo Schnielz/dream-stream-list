@@ -4,7 +4,11 @@ import {
   agentStreamStateResponseSchema,
   agentWhoamiResponseSchema,
   apiErrorSchema,
+  noContentResponseSchema,
   onlineResultSchema,
+  personalReminderResponseSchema,
+  personalRemindersResponseSchema,
+  reminderApiErrorSchema,
   searchResponseSchema,
   streamEntriesResponseSchema,
   streamsListResponseSchema,
@@ -12,6 +16,9 @@ import {
   type AgentWhoamiResponse,
   type OnlineMutationRequest,
   type OnlineResult,
+  type PersonalReminder,
+  type PersonalReminderBody,
+  type PersonalRemindersResponse,
   type SearchResponse,
   type StreamEntriesResponse,
   type StreamsListResponse,
@@ -126,6 +133,48 @@ export class AgentApi {
     );
   }
 
+  /**
+   * #262 (ADR-33 §3): the token owner's personal reminders (opt-in route;
+   * a server before #262 answers 404 without an error code).
+   */
+  personalReminders(
+    streamId: string,
+  ): Promise<ApiOutcome<PersonalRemindersResponse>> {
+    return this.#get(
+      `/v1/agent/streams/${streamPath(streamId)}/personal-reminders`,
+      personalRemindersResponseSchema,
+    );
+  }
+
+  putPersonalReminder(
+    streamId: string,
+    entryId: string,
+    body: PersonalReminderBody,
+  ): Promise<ApiOutcome<PersonalReminder>> {
+    return this.#send(
+      `/v1/agent/streams/${streamPath(streamId)}/entries/${streamPath(entryId)}/personal-reminder`,
+      {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      personalReminderResponseSchema,
+      true,
+    );
+  }
+
+  deletePersonalReminder(
+    streamId: string,
+    entryId: string,
+  ): Promise<ApiOutcome<null>> {
+    return this.#send(
+      `/v1/agent/streams/${streamPath(streamId)}/entries/${streamPath(entryId)}/personal-reminder`,
+      { method: 'DELETE' },
+      noContentResponseSchema,
+      true,
+    );
+  }
+
   #get<T extends TSchema>(path: string, schema: T) {
     return this.#send<T>(path, { method: 'GET' }, schema, false);
   }
@@ -177,6 +226,9 @@ export class AgentApi {
     const status = response.status;
     if (status >= 500 || status === 408)
       return { kind: 'unclear', reason: 'server', status, detail: null };
+    // A 204 has no body; it only counts where the contract says null.
+    if (status === 204 && text === '' && Value.Check(schema, null))
+      return { kind: 'ok', value: null };
     const body = parseJson(text);
     if (status >= 200 && status < 300) {
       if (body.ok && Value.Check(schema, body.value))
@@ -189,8 +241,11 @@ export class AgentApi {
       };
     }
     if (status >= 400) {
+      // The reminder routes add own codes (#262); the envelope is the same.
       const error =
-        body.ok && Value.Check(apiErrorSchema, body.value)
+        body.ok &&
+        (Value.Check(apiErrorSchema, body.value) ||
+          Value.Check(reminderApiErrorSchema, body.value))
           ? body.value.error
           : null;
       // Without the API's error body the 4xx may come from something in

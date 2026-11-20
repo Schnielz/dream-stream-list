@@ -1,9 +1,9 @@
-import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
 import zlib from 'node:zlib';
-import { isPublicAddress } from './address-policy.js';
+import { isPublicAddress } from '../net/address-policy.js';
+import { createPublicLookup } from '../net/public-lookup.js';
 
 export class FetchRefused extends Error {}
 
@@ -55,22 +55,10 @@ export function checkTarget(raw: string): URL {
  * DNS lookup that only ever hands public addresses to the socket. The socket
  * connects to exactly the checked address, so DNS rebinding cannot slip in.
  */
-const publicLookup: LookupFunction = (hostname, options, callback) => {
-  dnsLookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
-    if (error) return callback(error, '', 4);
-    const list: LookupAddress[] = addresses;
-    if (!list.length || list.some((entry) => !isPublicAddress(entry.address)))
-      return callback(new FetchRefused('address'), '', 4);
-    const wanted = options.family === 6 ? 6 : options.family === 4 ? 4 : 0;
-    const usable = wanted
-      ? list.filter((entry) => entry.family === wanted)
-      : list;
-    if (!usable.length) return callback(new FetchRefused('address'), '', 4);
-    if (options.all) return callback(null, usable);
-    const first = usable[0]!;
-    callback(null, first.address, first.family);
-  });
-};
+const publicLookup: LookupFunction = createPublicLookup(
+  isPublicAddress,
+  () => new FetchRefused('address'),
+);
 
 export const safeFetch: Fetcher = async (start, options) => {
   const deadline = Date.now() + (options.timeoutMs ?? 6_000);

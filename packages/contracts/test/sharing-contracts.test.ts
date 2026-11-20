@@ -97,8 +97,12 @@ function withoutDue(value: unknown): string {
     if (typeof node !== 'object' || node === null) return;
     const properties = (node as { properties?: Record<string, unknown> })
       .properties;
-    if (properties && 'text' in properties && 'checked' in properties)
+    if (properties && 'text' in properties && 'checked' in properties) {
       delete properties['due'];
+      // #262 (ADR-33 §1): `remind` joins item content at exactly the same
+      // places as `due`; every other schema is hashed as it is.
+      delete properties['remind'];
+    }
     for (const child of Object.values(node)) strip(child);
   };
   const copy: unknown = JSON.parse(JSON.stringify(value));
@@ -139,6 +143,13 @@ const UNCHANGED_ROUTES = {
     '7c1ac9bbdd5f6e890fbe7c0923fbeaafc509884f0dc2e3f741b04eabd909fc03',
 } as const;
 
+/** Agent routes added after ADR-30; every older one stays pinned above. */
+const ADDED_AGENT_ROUTES = [
+  'agent.personalReminders',
+  'agent.personalReminderPut',
+  'agent.personalReminderDelete',
+] as const;
+
 describe('ADR-30 sharing contracts', () => {
   it('keeps every schema read strictly by PWA and MCP server byte-identical', () => {
     for (const [name, expected] of Object.entries(UNCHANGED_SCHEMAS)) {
@@ -164,9 +175,13 @@ describe('ADR-30 sharing contracts', () => {
       route.id.startsWith('agent.'),
     );
     expect(agentRoutes.map((route) => route.id).sort()).toEqual(
-      Object.keys(UNCHANGED_ROUTES)
-        .filter((id) => id.startsWith('agent.'))
-        .sort(),
+      [
+        ...Object.keys(UNCHANGED_ROUTES).filter((id) =>
+          id.startsWith('agent.'),
+        ),
+        // #262 (ADR-33 §3): new opt-in agent routes for personal reminders.
+        ...ADDED_AGENT_ROUTES,
+      ].sort(),
     );
   });
 
@@ -177,7 +192,16 @@ describe('ADR-30 sharing contracts', () => {
         routeContracts.find((candidate) => candidate.id === name);
       expect(value, name).toBeDefined();
       expect(JSON.stringify(value), name).toContain('"due"');
+      // #262: remind sits next to due, nowhere else among pinned schemas.
+      expect(JSON.stringify(value), name).toContain('"remind"');
     }
+    for (const name of Object.keys(UNCHANGED_SCHEMAS).filter(
+      (candidate) => !GAINED_DUE.has(candidate),
+    ))
+      expect(
+        JSON.stringify((contracts as Record<string, unknown>)[name]),
+        name,
+      ).not.toContain('"remind"');
   });
 
   it('declares every sharing route as an implemented cookie route with the sharing error envelope', () => {

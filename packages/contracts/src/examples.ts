@@ -518,6 +518,104 @@ export const contractExamples = {
     invalidRequest: { streamId: '' },
     validResponse: null,
   },
+  'personalReminders.list': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: 'stream-1', include: 'all' },
+    validResponse: {
+      reminders: [
+        {
+          entryId: 'entry-1',
+          before: { value: 1, unit: 'hours' },
+          zone: 'Europe/Berlin',
+        },
+      ],
+    },
+  },
+  'personalReminders.put': {
+    validRequest: {
+      streamId: 'stream-1',
+      entryId: 'entry-1',
+      before: { value: 1, unit: 'days' },
+      zone: 'Europe/Berlin',
+    },
+    invalidRequest: {
+      streamId: 'stream-1',
+      entryId: 'entry-1',
+      before: { value: 0, unit: 'hours' },
+      zone: 'Europe/Berlin',
+    },
+    validResponse: {
+      entryId: 'entry-1',
+      before: { value: 1, unit: 'days' },
+      zone: 'Europe/Berlin',
+    },
+  },
+  'personalReminders.delete': {
+    validRequest: { streamId: 'stream-1', entryId: 'entry-1' },
+    invalidRequest: { streamId: 'stream-1' },
+    validResponse: null,
+  },
+  'agent.personalReminders': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: '' },
+    validResponse: { reminders: [] },
+  },
+  'agent.personalReminderPut': {
+    validRequest: {
+      streamId: 'stream-1',
+      entryId: 'entry-1',
+      before: { value: 0, unit: 'minutes' },
+      zone: 'America/Los_Angeles',
+    },
+    invalidRequest: {
+      streamId: 'stream-1',
+      entryId: 'entry-1',
+      before: { value: 366, unit: 'days' },
+      zone: 'Europe/Berlin',
+    },
+    validResponse: {
+      entryId: 'entry-1',
+      before: { value: 0, unit: 'minutes' },
+      zone: 'America/Los_Angeles',
+    },
+  },
+  'agent.personalReminderDelete': {
+    validRequest: { streamId: 'stream-1', entryId: 'entry-1' },
+    invalidRequest: { streamId: 'stream-1', entryId: 'entry 1' },
+    validResponse: null,
+  },
+  'push.config': {
+    validRequest: {},
+    invalidRequest: { publicKey: 'x' },
+    validResponse: { available: true, publicKey: 'B'.repeat(87) },
+  },
+  'push.subscribe': {
+    validRequest: {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/example-token',
+      keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
+      zone: 'Europe/Berlin',
+    },
+    invalidRequest: {
+      endpoint: 'http://fcm.googleapis.com/fcm/send/example-token',
+      keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
+      zone: 'Europe/Berlin',
+    },
+    validResponse: { registered: true },
+  },
+  'push.unsubscribe': {
+    validRequest: {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/example-token',
+    },
+    invalidRequest: {},
+    validResponse: null,
+  },
+  'push.test': {
+    validRequest: {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/example-token',
+    },
+    invalidRequest: { endpoint: 'ftp://example' },
+    validResponse: { outcome: 'accepted' },
+  },
   'sync.push': {
     validRequest: {
       protocolVersion: '1',

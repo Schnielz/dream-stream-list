@@ -2,7 +2,11 @@ import '@fastify/cookie';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   apiErrorSchema,
+  personalReminderBodySchema,
+  personalReminderParamsSchema,
+  reminderApiErrorSchema,
   routeContracts,
+  type PersonalReminderBody,
   type AgentTokenCreateRequest,
   type AgentTokenScope,
   type OnlineMutationRequest,
@@ -36,6 +40,7 @@ import type { AgentPrincipal } from './storage/agent-tokens.js';
 import { STATE_REQUIREMENT, assertScope } from './storage/agent-writes.js';
 import type { Storage } from './storage/index.js';
 import { OnlineAccessError } from './storage/online.js';
+import { validReminderBody } from './reminder-routes.js';
 
 export interface AgentRouteDependencies {
   readonly storage: Storage;
@@ -395,6 +400,130 @@ export function registerAgentApiRoutes(
           request.body.operationId,
         ),
       );
+    },
+  );
+}
+
+/**
+ * #262 (ADR-33 §3): the token owner's personal reminders. `read` lists,
+ * `edit` sets and removes (no new scope: token rights are immutable);
+ * writes count against the token's mutation budget. Stream selection and
+ * membership apply like on every agent route.
+ */
+export function registerAgentReminderRoutes(
+  app: FastifyInstance,
+  deps: AgentRouteDependencies,
+): void {
+  const authenticate = (
+    request: FastifyRequest,
+    kind: 'read' | 'mutation',
+    scope: AgentTokenScope,
+  ) => {
+    const token = readBearerToken(request);
+    if (!token) throw new AgentUnauthenticatedError();
+    const tokenHash = hashAgentToken(token);
+    const now = deps.clock.now().toISOString();
+    const principal = deps.storage.authenticateAgentToken(tokenHash, now);
+    if (!principal) throw new AgentUnauthenticatedError();
+    deps.agentLimiter.consume(principal.tokenId, kind);
+    if (!principal.scopes.includes(scope))
+      throw new ForbiddenRequestError(`Scope required: ${scope}`);
+    return { principal, tokenHash, now };
+  };
+  /** Access errors of the data layer answered like other agent routes. */
+  const guarded = <T>(run: () => T): T => {
+    try {
+      return run();
+    } catch (error) {
+      if (error instanceof OnlineAccessError)
+        throw error.status === 401
+          ? new AgentUnauthenticatedError()
+          : new ForbiddenRequestError(streamForbidden.error.message);
+      throw error;
+    }
+  };
+  const errors = {
+    400: reminderApiErrorSchema,
+    401: reminderApiErrorSchema,
+    403: reminderApiErrorSchema,
+    404: reminderApiErrorSchema,
+    409: reminderApiErrorSchema,
+    429: reminderApiErrorSchema,
+  };
+
+  const list = route('agent.personalReminders');
+  app.get<{ Params: { streamId: string } }>(
+    list.path,
+    {
+      schema: {
+        params: list.requestSchema,
+        response: { 200: list.responseSchema, ...errors },
+      },
+    },
+    (request, reply) => {
+      const caller = authenticate(request, 'read', 'read');
+      const reminders = guarded(() =>
+        deps.storage.listPersonalRemindersForAgent(
+          caller.tokenHash,
+          caller.now,
+          request.params.streamId,
+        ),
+      );
+      deps.storage.touchAgentToken(caller.principal, caller.now);
+      return reply.header('Cache-Control', 'no-store').send({ reminders });
+    },
+  );
+
+  const put = route('agent.personalReminderPut');
+  app.put<{
+    Params: { streamId: string; entryId: string };
+    Body: PersonalReminderBody;
+  }>(
+    put.path,
+    {
+      schema: {
+        params: personalReminderParamsSchema,
+        body: personalReminderBodySchema,
+        response: { 200: put.responseSchema, ...errors },
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const caller = authenticate(request, 'mutation', 'edit');
+      const value = validReminderBody(request.body);
+      const saved = guarded(() =>
+        deps.storage.putPersonalReminderForAgent(
+          caller.tokenHash,
+          caller.now,
+          request.params.streamId,
+          request.params.entryId,
+          value,
+        ),
+      );
+      deps.storage.touchAgentToken(caller.principal, caller.now);
+      return reply.send(saved);
+    },
+  );
+
+  const remove = route('agent.personalReminderDelete');
+  app.delete<{ Params: { streamId: string; entryId: string } }>(
+    remove.path,
+    {
+      schema: { params: personalReminderParamsSchema, response: errors },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const caller = authenticate(request, 'mutation', 'edit');
+      guarded(() =>
+        deps.storage.deletePersonalReminderForAgent(
+          caller.tokenHash,
+          caller.now,
+          request.params.streamId,
+          request.params.entryId,
+        ),
+      );
+      deps.storage.touchAgentToken(caller.principal, caller.now);
+      return reply.code(204).send();
     },
   );
 }

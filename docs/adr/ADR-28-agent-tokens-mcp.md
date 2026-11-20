@@ -197,6 +197,11 @@ Ursprünglich geplant je Issue-AC (API-Tests mit `Fastify.inject` und echter tem
 6. **Rechte frei kombinierbar**, Schreib-Tokens ohne `read` sehen Streamnamen und den textlosen `…/state` – angenommen.
 7. **Höchstens 10 aktive Tokens, ein Token je Agent** – angenommen.
 
+## Nachtrag 20.11.2026 (#262, ADR-33)
+
+- **`check`-Regel:** Ein Token ohne `edit` darf beim Abhaken auch die gemeinsame Erinnerung `content.remind` nicht ändern (Vergleich `remindsEqual` neben Text, Preis und Fälligkeit, sonst `403` „Scope required: edit“); `create` darf sie mitgeben.
+- **Neue Agentenrouten** für die persönliche Erinnerung des Token-Besitzers: `GET /v1/agent/streams/:streamId/personal-reminders` (Recht `read`), `PUT`/`DELETE …/entries/:entryId/personal-reminder` (Recht `edit`, kein neues Recht; zählen gegen das Mutationslimit). Details: [ADR-33](ADR-33-entry-reminders-web-push.md) §3, §10.
+
 ## Referenzen
 
 - Issue [#180](https://github.com/Schnielz/dream-stream-list/issues/180), [#179](https://github.com/Schnielz/dream-stream-list/issues/179)
