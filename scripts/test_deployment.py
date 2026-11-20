@@ -1,3 +1,4 @@
+import re
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -121,34 +122,97 @@ class DeploymentTests(unittest.TestCase):
                 updater.update_deployed_file(ROOT / "ops/compose.production.yaml", destination, WEB, API)
             self.assertEqual(destination.read_text(), self.source)
 
+    def service(self, name):
+        """Body of one top-level service block of the Compose template."""
+        services = self.source.split('\nnetworks:\n', 1)[0]
+        body = services.split(f'\n  {name}:\n', 1)[1]
+        body = re.split(r'\n  [a-z-]+:\n', body, maxsplit=1)[0]
+        return '\n'.join(line for line in body.splitlines() if not line.strip().startswith('#'))
+
+    def top_level(self, name):
+        body = self.source.split(f'\n{name}:\n', 1)[1]
+        return re.split(r'\n[a-z]+:\n', body, maxsplit=1)[0]
+
     def test_only_web_has_a_publishable_edge_network(self):
         # An internal-only endpoint does not exercise the intended host-port path.
-        web, api = self.source.split('\n  api:\n', 1)
-        api, networks = api.split('\nnetworks:\n', 1)
-        api, preview = api.split('\n  preview:\n', 1)
+        web, api, networks = self.service('web'), self.service('api'), self.top_level('networks')
         self.assertIn('networks: [application, edge]', web)
-        self.assertIn('networks: [application]', api)
-        self.assertNotIn('ports:', api)
+        self.assertIn('networks: [application, media-internal]', api)
+        for name in ('api', 'preview', 'media'):
+            self.assertNotIn('ports:', self.service(name))
         self.assertIn('  application:\n    internal: true', networks)
         self.assertIn('  edge:', networks)
-        edge = networks.split('  edge:', 1)[1].split('\nvolumes:', 1)[0]
+        edge = networks.split('  edge:', 1)[1].split('\n  egress:', 1)[0]
         self.assertNotIn('internal: true', edge)
 
     def test_only_preview_has_internet_egress_and_no_data(self):
         # ADR-25: the API stays internal; only the stateless preview service
         # joins the egress bridge, without ports, volumes or secrets.
-        body = self.source.split('\n  preview:\n', 1)[1].split('\nnetworks:\n', 1)[0]
-        networks = self.source.split('\nnetworks:\n', 1)[1]
+        body = self.service('preview')
+        networks = self.top_level('networks')
         self.assertIn('networks: [application, egress]', body)
-        for forbidden in ('ports:', 'volumes:', 'DATABASE', 'ORIGIN', 'edge'):
+        for forbidden in ('ports:', 'volumes:', 'secrets:', 'DATABASE', 'ORIGIN', 'edge', 'media'):
             self.assertNotIn(forbidden, body)
         self.assertIn('image: *api-image', body)
         self.assertIn('read_only: true', body)
         self.assertIn('cap_drop: [ALL]', body)
-        egress = networks.split('  egress:', 1)[1].split('\nvolumes:', 1)[0]
+        egress = networks.split('  egress:', 1)[1].split('\n  media-internal:', 1)[0]
         self.assertNotIn('internal: true', egress)
         self.assertEqual(self.source.count('egress'), 3)
         self.assertIn('DREAM_STREAM_LINK_PREVIEW_ORIGIN: http://preview:3001', self.source)
+
+    def test_media_reaches_only_api_and_nas_and_alone_holds_minio_secrets(self):
+        # ADR-31 §6 and Phase-0 results: own internal net with the API,
+        # pre-created nas bridge, external SSD cache volume, file secrets.
+        media, api = self.service('media'), self.service('api')
+        self.assertIn('networks: [media-internal, nas]', media)
+        self.assertIn('image: *api-image', media)
+        self.assertIn("command: ['node', 'apps/api/dist/media-server.js']", media)
+        for hardening in ("user: '1000:1000'", 'read_only: true', 'cap_drop: [ALL]',
+                          "security_opt: ['no-new-privileges:true']", 'mem_limit: 640m',
+                          'pids_limit: 64', 'restart: unless-stopped'):
+            self.assertIn(hardening, media)
+        for forbidden in ('ports:', 'sqlite-data', 'DATABASE', '/data', 'depends_on'):
+            self.assertNotIn(forbidden, media)
+        self.assertIn('DREAM_STREAM_MEDIA_S3_ENDPOINT: http://192.168.1.20:9090', media)
+        self.assertIn('DREAM_STREAM_MEDIA_S3_REGION: us-east-1', media)
+        self.assertIn('secrets: [minio_access_key, minio_secret_key, media_internal_key]', media)
+        self.assertIn('source: media-cache\n        target: /cache', media)
+        # The API gets the internal key only, no MinIO credential and no NAS route.
+        self.assertIn('secrets: [media_internal_key]', api)
+        self.assertIn('DREAM_STREAM_MEDIA_ORIGIN: http://media:3002', api)
+        self.assertNotIn('minio', api.lower())
+        self.assertNotIn('depends_on', api)
+        for name in ('web', 'preview'):
+            self.assertNotIn('media', self.service(name))
+        # media env path, media secrets list, top-level secret and its file only.
+        self.assertEqual(self.source.count('minio_access_key'), 4)
+        networks, volumes, secrets = self.top_level('networks'), self.top_level('volumes'), self.top_level('secrets')
+        self.assertIn('  media-internal:\n    internal: true', networks)
+        self.assertIn('  nas:\n    external: true\n    name: dream-stream-nas', networks)
+        self.assertIn('  media-cache:\n    external: true\n    name: dream-stream-media-cache', volumes)
+        for name in ('minio_access_key', 'minio_secret_key', 'media_internal_key'):
+            self.assertIn(f'  {name}:\n    file: /mnt/usb1/dream-stream/secrets/{name}', secrets)
+
+    def test_nginx_image_route_repeats_every_v1_directive(self):
+        # ADR-31 §10: a regex location overrides `location /v1/`; it must
+        # carry all its directives, the larger body and no request buffering,
+        # and come before the dot-file and file-extension regex locations.
+        conf = (ROOT / 'docker/nginx.conf').read_text()
+        v1 = conf.split('location /v1/ {', 1)[1].split('\n    }', 1)[0]
+        image = conf.split('location ~ ^/v1/streams/[^/]+/images/[^/]+$ {', 1)[1].split('\n    }', 1)[0]
+        directives = [line.strip() for line in v1.splitlines()
+                      if line.strip() and not line.strip().startswith('#')]
+        self.assertEqual(len(directives), 8)
+        for directive in directives:
+            self.assertIn(directive, image)
+        for directive in ('client_max_body_size 11m;', 'client_body_timeout 15s;',
+                          'proxy_request_buffering off;', 'proxy_set_header X-Forwarded-For "";'):
+            self.assertIn(directive, image)
+        self.assertLess(conf.index('/images/[^/]+$'), conf.index('location ~ /\\.'))
+        self.assertLess(conf.index('/images/[^/]+$'), conf.index('location ~* \\.('))
+        self.assertIn('client_max_body_size 16k;', conf.split('server {', 1)[0])
+        self.assertNotIn('/internal', conf)
 
     def test_publish_queue_preserves_latest_when_builds_finish_out_of_order(self):
         workflow = (ROOT / ".github/workflows/container.yaml").read_text()

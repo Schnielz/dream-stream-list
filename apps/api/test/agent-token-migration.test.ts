@@ -123,7 +123,7 @@ describe('schema 4 migration (ADR-28)', () => {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(7);
+      expect(storage.schemaVersion).toBe(8);
       storage.close();
     }
     const db = new Database(path);
@@ -131,7 +131,7 @@ describe('schema 4 migration (ADR-28)', () => {
       db.close();
     });
     expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
-      schema_version: 7,
+      schema_version: 8,
     });
 
     const after = db

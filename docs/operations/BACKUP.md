@@ -7,7 +7,8 @@ Läuft **auf dem Pi** (Host), nicht im Container. Einrichtung und Cronjob macht 
 - Aufbewahrung: 7 Tage (`KEEP_DAYS`), gelöscht werden nur Dateien mit genau diesem Namensmuster; das neue Backup bleibt immer.
 - Das Skript bricht ab, wenn der NFS-Mountpunkt (`NAS_MOUNT`, Standard `/mnt/immich_nas`) nicht gemountet ist, sonst würde die lokale Platte gefüllt. Mountpunkt prüfen: `findmnt /mnt/immich_nas`; liegt er tiefer, `NAS_MOUNT` setzen.
 - Die Backups enthalten Nutzerdaten, Passwort-Hashes und die SHA-256-Hashes der Agenten-Tokens und Einladungslinks (nie deren Klartext, [ADR-28](../adr/ADR-28-agent-tokens-mcp.md), [ADR-30](../adr/ADR-30-stream-sharing.md)): Der Share darf nur für vertrauenswürdige Konten lesbar sein.
-- Die Schemaprüfung kennt die Migrationen 1–7 (Schema 4 = Agenten-Tokens, Schema 5 = Eintragspreis, #202, Schema 6 = Streams teilen mit Einladungslinks, #212/ADR-30, Schema 7 = Fälligkeitsdatum, #125/ADR-32). Ein Backup eines neueren, unbekannten Schemas wird abgelehnt; neue Migrationen müssen in `scripts/backup_snapshot.py` (Versionsliste und Migrationsnamen) und `scripts/test_backup_snapshot.py` eingetragen werden, sonst scheitert das nächtliche Backup. Jede Migration ist vorwärts-only: vor dem Ausrollen ein Backup machen; ein Schema-5-Binary startet nicht gegen Schema 6. **Schema 6 und 7:** direkt nach dem Ausrollen das Repo-Checkout auf dem Pi aktualisieren, sonst lehnt das nächtliche Backup das neue Schema ab (fail-closed).
+- Die Schemaprüfung kennt die Migrationen 1–8 (Schema 4 = Agenten-Tokens, Schema 5 = Eintragspreis, #202, Schema 6 = Streams teilen mit Einladungslinks, #212/ADR-30, Schema 7 = Fälligkeitsdatum, #125/ADR-32, Schema 8 = Bilder an Einträgen, nur Metadaten, #267/ADR-31). Ein Backup eines neueren, unbekannten Schemas wird abgelehnt; neue Migrationen müssen in `scripts/backup_snapshot.py` (Versionsliste und Migrationsnamen) und `scripts/test_backup_snapshot.py` eingetragen werden, sonst scheitert das nächtliche Backup. Jede Migration ist vorwärts-only: vor dem Ausrollen ein Backup machen; ein Schema-7-Binary startet nicht gegen Schema 8. **Schema 6, 7 und 8:** direkt nach dem Ausrollen das Repo-Checkout auf dem Pi aktualisieren, sonst lehnt das nächtliche Backup das neue Schema ab (fail-closed).
+- **Bilder werden nicht gesichert** ([ADR-31](../adr/ADR-31-entry-images.md), Entscheidung 4): Das Backup enthält nur die Tabelle `entry_images` (Metadaten, keine Bildbytes). Die Bilder liegen im MinIO-Bucket `dream-stream` auf demselben NAS, geschützt nur durch Versionierung + Lifecycle gegen versehentliches Löschen (7 Tage). NAS-, Volume- oder Bucketverlust = alle Bilder weg; Texte bleiben über dieses Backup. Betrieb: [MEDIA-MINIO.md](MEDIA-MINIO.md).
 
 ## Einrichten
 
@@ -38,6 +39,8 @@ rm -rf /tmp/restore-test   # enthält Passwort-Hashes
 ```
 
 Ein echter Restore in die Produktion (Stack stoppen, Datei ins Volume, neue Sync-Epoche) ist ein eigener, mit Nils abzustimmender Schritt und hier bewusst nicht automatisiert. Alte Imageversionen werden nicht rückwärts migriert (das Schema ist vorwärts-only).
+
+**Bilder nach einem Restore (Schema 8):** Die Datenbank wird allein eingespielt, MinIO bleibt, wie es ist. Objekte ohne Zeile (neuer als das Backup) sind unsichtbar und werden vom Aufräumer nach 48 Stunden gelöscht. Zeilen ohne Objekt (seither bereinigt oder Bucket verloren) liefern `404`, die App zeigt „Bild nicht verfügbar“; sonst bricht nichts. Ein vor höchstens 7 Tagen bereinigtes Objekt existiert noch als nicht aktuelle Version und kann nur von Nils in der MinIO-Konsole wiederhergestellt werden (kein Produktweg). Der Bild-Cache auf dem Pi darf jederzeit geleert werden.
 
 ### Pflichtschritt direkt nach jedem Produktiv-Restore: Alle Tokens widerrufen
 

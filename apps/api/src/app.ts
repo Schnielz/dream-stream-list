@@ -2,6 +2,7 @@ import cookie from '@fastify/cookie';
 import { OnlineAccessError, OnlineConflict } from './storage/online.js';
 import Fastify, { type FastifyError, type FastifyRequest } from 'fastify';
 import {
+  IMAGE_LIMITS,
   SCOPED_ENTRIES_INCLUDE_CREATORS,
   apiErrorSchema,
   createHealthResponse,
@@ -73,6 +74,23 @@ import {
   PreviewUnavailable,
   type LinkPreviewBackend,
 } from './link-preview/backend.js';
+import { ImageIdReservations, UploadSlots } from './images/admission.js';
+import { ImageRouteError } from './images/errors.js';
+import type { MediaBackend } from './images/media-backend.js';
+import { registerImageRoutes } from './image-routes.js';
+
+/** ADR-31 Phase 1: images at entries over the internal `media` service. */
+export interface ImageOptions {
+  /** Without it, uploads and image bytes answer 503 (index/mutations work). */
+  readonly media?: MediaBackend;
+  /** Shared with the cleaner's orphan sweep (one API process). */
+  readonly reservations?: ImageIdReservations;
+  /** Route-local body timers (ADR-31 §2: 60 s total, 10 s idle). */
+  readonly uploadTimeouts?: {
+    readonly totalMilliseconds: number;
+    readonly idleMilliseconds: number;
+  };
+}
 
 export interface BuildAppOptions {
   readonly storage: Storage;
@@ -87,6 +105,7 @@ export interface BuildAppOptions {
   readonly trustedProxyAddresses?: readonly string[];
   /** ADR-25 preview container; without it previews answer 503. */
   readonly linkPreview?: LinkPreviewBackend;
+  readonly images?: ImageOptions;
 }
 
 /** Previews per account and minute; a stream full of links stays well below. */
@@ -185,6 +204,14 @@ export function buildApp(options: BuildAppOptions) {
   });
 
   app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ImageRouteError) {
+      if (error.retryAfterSeconds !== undefined)
+        reply.header('Retry-After', String(error.retryAfterSeconds));
+      return reply
+        .code(error.status)
+        .header('Cache-Control', 'no-store')
+        .send({ error: { code: error.code, message: error.message } });
+    }
     if (error instanceof AgentUnauthenticatedError)
       return reply
         .code(401)
@@ -833,6 +860,22 @@ export function buildApp(options: BuildAppOptions) {
   registerSharingRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
+  });
+  registerImageRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+    media: options.images?.media,
+    reservations: options.images?.reservations ?? new ImageIdReservations(),
+    slots: new UploadSlots(2, 1),
+    uploadLimiter: new LoginAttemptLimiter({
+      maxAttempts: IMAGE_LIMITS.uploadsPerHour,
+      windowMilliseconds: 60 * 60 * 1_000,
+      clock: sessionClock,
+    }),
+    timeouts: options.images?.uploadTimeouts ?? {
+      totalMilliseconds: 60_000,
+      idleMilliseconds: 10_000,
+    },
   });
 
   app.addHook('onClose', () => options.storage.close());

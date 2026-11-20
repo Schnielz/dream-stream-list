@@ -95,7 +95,7 @@ function classicGuard(input: OnlineMutationRequest): MutationGuard {
  * Price columns for an item's content; headings and items without a price
  * store NULL for both (schema 5 CHECKs keep the pair consistent).
  */
-function priceColumns(
+export function priceColumns(
   command: Extract<OnlineCommand, { kind: 'create' | 'edit' }>,
 ): [number | null, string | null] {
   const price: Price | undefined =
@@ -107,7 +107,7 @@ function priceColumns(
  * #125 due columns for an item's content: `[due_date, due_at, due_tz]`.
  * Headings and items without a due store NULL for all three (schema 7).
  */
-function dueColumns(
+export function dueColumns(
   command: Extract<OnlineCommand, { kind: 'create' | 'edit' }>,
 ): [string | null, string | null, string | null] {
   const due: Due | undefined =
@@ -134,7 +134,7 @@ export function dueOfRow(row: {
  * before the receipt lookup and the write transaction. The schema 7 CHECKs
  * are only the last line and never reachable as a 500.
  */
-function assertValidContent(command: OnlineCommand): void {
+export function assertValidContent(command: OnlineCommand): void {
   if (
     (command.kind === 'create' || command.kind === 'edit') &&
     command.type === 'item' &&

@@ -6,6 +6,10 @@ import { formatSafeErrorForConsole } from './safe-error.js';
 import { readRuntimeSecurityConfig } from './runtime-config.js';
 import { openStorage } from './storage/index.js';
 import { readListenConfig } from './listen-config.js';
+import { ImageIdReservations } from './images/admission.js';
+import { ImageCleaner } from './images/cleaner.js';
+import { httpMediaBackend } from './images/media-backend.js';
+import { readInternalKey } from './media/config.js';
 
 export interface ServerBootstrapDependencies {
   readonly mkdirSync: typeof mkdirSync;
@@ -56,12 +60,29 @@ export async function startServer(
       recursive: true,
     });
     const previewOrigin = environment['DREAM_STREAM_LINK_PREVIEW_ORIGIN'];
+    // ADR-31: the media service is optional; without it image bytes answer
+    // 503. Its key comes from a secret file and is checked before storage.
+    const mediaOrigin = environment['DREAM_STREAM_MEDIA_ORIGIN'];
+    const media = mediaOrigin
+      ? httpMediaBackend(mediaOrigin, readInternalKey(environment))
+      : undefined;
+    const reservations = new ImageIdReservations();
+    const storage = dependencies.openStorage({ databasePath });
     app = dependencies.buildApp({
-      storage: dependencies.openStorage({ databasePath }),
+      storage,
       ...runtimeSecurityConfig,
       ...(previewOrigin
         ? { linkPreview: httpPreviewBackend(previewOrigin) }
         : {}),
+      images: { ...(media ? { media } : {}), reservations },
+    });
+    let stopCleaner = () => {};
+    const cleaner = media
+      ? new ImageCleaner({ storage, media, reservations })
+      : undefined;
+    app.addHook('onClose', (_instance, done) => {
+      stopCleaner();
+      done();
     });
 
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -77,6 +98,7 @@ export async function startServer(
 
     await app.listen(listenConfig);
     output.log(app.server.address());
+    if (cleaner) stopCleaner = cleaner.start();
   } catch (error: unknown) {
     output.error(formatSafeErrorForConsole('Server startup failed.', error));
     setExitCode(1);

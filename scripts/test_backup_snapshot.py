@@ -21,7 +21,7 @@ STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
 
 def app_schema(db, version=2):
     source = STORAGE.read_text()
-    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven')[:version]:
+    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight')[:version]:
         sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
         db.executescript(sql)
     db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
@@ -178,13 +178,34 @@ class BackupSnapshotTest(unittest.TestCase):
                 self.assertEqual(copy.execute('SELECT id, due_date, due_at, due_tz FROM entries ORDER BY id').fetchall(),
                                  [('day', '2026-11-17', None, None), ('timed', None, '2026-11-17T13:30:00Z', 'Europe/Berlin')])
 
+    def test_snapshot_accepts_real_version_eight_entry_images_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db, version=8)
+                db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01')")
+                db.execute("INSERT INTO streams (id, creator_user_id, created_at, name) VALUES ('stream', 'owner', '2026-01-01', 'Fotos')")
+                db.execute("INSERT INTO entries (id, stream_id, entry_type, created_at, creator_user_id, text_content, is_completed) "
+                           "VALUES ('entry', 'stream', 'item', '2026-01-01', 'owner', 'Bild vom 19.11.2026', 0)")
+                db.execute("INSERT INTO entry_images (id, stream_id, state, entry_id, uploader_user_id, position, width, height, "
+                           "full_bytes, thumb_bytes, source_sha256, created_at, attached_at) VALUES ('image', 'stream', 'attached', "
+                           "'entry', 'owner', 0, 2048, 1536, 250000, 25000, ?, '2026-11-19', '2026-11-19')", ('a' * 64,))
+                db.commit()
+            backup_snapshot.snapshot(source, target)
+            with closing(sqlite3.connect(target)) as copy:
+                self.assertEqual(copy.execute('SELECT schema_version FROM schema_meta').fetchone(), (8,))
+                # Only metadata is backed up; the bytes stay in MinIO (ADR-31 §1).
+                self.assertEqual(copy.execute('SELECT id, state, entry_id, position FROM entry_images').fetchall(),
+                                 [('image', 'attached', 'entry', 0)])
+
     def test_snapshot_rejects_unknown_newer_schema_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
             with closing(sqlite3.connect(source)) as db:
-                app_schema(db, version=7)
-                db.execute('UPDATE schema_meta SET schema_version = 8')
+                app_schema(db, version=8)
+                db.execute('UPDATE schema_meta SET schema_version = 9')
                 db.commit()
             with self.assertRaises(ValueError):
                 backup_snapshot.snapshot(source, target)

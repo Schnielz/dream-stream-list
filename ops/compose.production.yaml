@@ -40,11 +40,15 @@ services:
       DREAM_STREAM_PORT: '3000'
       DREAM_STREAM_DATABASE_PATH: /data/dream-stream.sqlite
       DREAM_STREAM_LINK_PREVIEW_ORIGIN: http://preview:3001
+      # ADR-31: internal media service; never a MinIO credential here.
+      DREAM_STREAM_MEDIA_ORIGIN: http://media:3002
+      DREAM_STREAM_MEDIA_INTERNAL_KEY_FILE: /run/secrets/media_internal_key
+    secrets: [media_internal_key]
     volumes:
       - type: volume
         source: sqlite-data
         target: /data
-    networks: [application]
+    networks: [application, media-internal]
     read_only: true
     security_opt: ['no-new-privileges:true']
     cap_drop: [ALL]
@@ -91,6 +95,52 @@ services:
       driver: json-file
       options: { max-size: '10m', max-file: '3' }
 
+  # ADR-31 media service: sharp re-encoding, the only holder of the MinIO
+  # credentials, and the image cache. No database, no published port; only
+  # the API reaches it (media-internal), and it reaches only the NAS (nas
+  # bridge br-ds-nas, host rules DS-NAS-FWD/DS-NAS-IN allow 192.168.1.20:9090).
+  media:
+    image: *api-image
+    platform: linux/arm64
+    user: '1000:1000'
+    command: ['node', 'apps/api/dist/media-server.js']
+    environment:
+      DREAM_STREAM_MEDIA_PORT: '3002'
+      DREAM_STREAM_MEDIA_S3_ENDPOINT: http://192.168.1.20:9090
+      DREAM_STREAM_MEDIA_S3_REGION: us-east-1
+      DREAM_STREAM_MEDIA_S3_BUCKET: dream-stream
+      DREAM_STREAM_MEDIA_S3_ACCESS_KEY_FILE: /run/secrets/minio_access_key
+      DREAM_STREAM_MEDIA_S3_SECRET_KEY_FILE: /run/secrets/minio_secret_key
+      DREAM_STREAM_MEDIA_INTERNAL_KEY_FILE: /run/secrets/media_internal_key
+      DREAM_STREAM_MEDIA_CACHE_DIR: /cache
+      DREAM_STREAM_MEDIA_CACHE_MAX_BYTES: '2000000000'
+    secrets: [minio_access_key, minio_secret_key, media_internal_key]
+    volumes:
+      - type: volume
+        source: media-cache
+        target: /cache
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3002/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+    networks: [media-internal, nas]
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000,mode=1777
+    restart: unless-stopped
+    cpus: 1.0
+    mem_limit: 640m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '3' }
+
 networks:
   application:
     internal: true
@@ -98,8 +148,29 @@ networks:
   edge: {}
   # Outbound internet for the preview service only.
   egress: {}
+  # ADR-31: API <-> media only, no outside route.
+  media-internal:
+    internal: true
+  # ADR-31 Phase 0: pre-created by the administrator outside the stack
+  # (bridge br-ds-nas, fixed subnet, IPv6 off) so host rules exist first.
+  nas:
+    external: true
+    name: dream-stream-nas
 
 volumes:
   sqlite-data:
     external: true
     name: '${DREAM_STREAM_SQLITE_VOLUME:?Set approved pre-provisioned local named volume}'
+  # ADR-31 Phase 0: bind volume on the Pi SSD, created by the administrator.
+  media-cache:
+    external: true
+    name: dream-stream-media-cache
+
+# ADR-31 Phase 0: files 0400, UID 1000, on the Pi only, never in the repo.
+secrets:
+  minio_access_key:
+    file: /mnt/usb1/dream-stream/secrets/minio_access_key
+  minio_secret_key:
+    file: /mnt/usb1/dream-stream/secrets/minio_secret_key
+  media_internal_key:
+    file: /mnt/usb1/dream-stream/secrets/media_internal_key

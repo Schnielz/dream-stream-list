@@ -52,6 +52,23 @@ import {
   sharingOverview,
   type CreateInvitationInput,
 } from './sharing.js';
+import {
+  authorizeImageUpload,
+  commitStagedImage,
+  deleteExpiredStagedImage,
+  findImage,
+  imageQuotaUsed,
+  imageRowExists,
+  listExpiredStagedImages,
+  listImagesExpectingObjects,
+  listPurgeCandidates,
+  markImagePurged,
+  mutateImages,
+  readImageForSession,
+  readImageIndexForSession,
+  type StagedImageInput,
+} from './images.js';
+import type { ImageMutationRequest } from '@dream-stream/contracts';
 
 export type DatabaseConnection = Database.Database;
 
@@ -117,6 +134,7 @@ export interface AuthenticatedSession {
 
 export type StorageTable =
   | 'entries'
+  | 'entry_images'
   | 'sessions'
   | 'stream_invitations'
   | 'stream_members'
@@ -438,6 +456,54 @@ const migrationSeven: Migration = {
             AND due_tz NOT GLOB '*[^A-Za-z0-9_+/-]*'));`);
   },
 };
+/**
+ * ADR-31 schema 8, additive and forward-only: metadata of images at entries
+ * (the bytes live in MinIO, reached only through the `media` service). The
+ * ID is client-chosen and global; the object key derives from `stream_id`
+ * and `id` only, so no path or key column exists. `state` is authoritative;
+ * one CHECK per state pins exactly its allowed NULLs, and because SQLite
+ * treats a CHECK that evaluates to NULL as satisfied, each rule states
+ * `IS NULL` / `IS NOT NULL` explicitly. A `purged` row stays as tombstone so
+ * its ID is never handed out again; only an expired `staged` row is deleted.
+ */
+const migrationEight: Migration = {
+  version: 8,
+  name: 'entry-images',
+  apply(database) {
+    database.exec(`CREATE TABLE entry_images (
+        id TEXT PRIMARY KEY,
+        stream_id TEXT NOT NULL REFERENCES streams(id),
+        state TEXT NOT NULL CHECK (state IN ('staged', 'attached', 'detached', 'purged')),
+        entry_id TEXT REFERENCES entries(id),
+        uploader_user_id TEXT NOT NULL REFERENCES users(id),
+        position INTEGER,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        full_bytes INTEGER NOT NULL,
+        thumb_bytes INTEGER NOT NULL,
+        source_sha256 TEXT NOT NULL CHECK (typeof(source_sha256) = 'text' AND length(source_sha256) = 64),
+        created_at TEXT NOT NULL,
+        attached_at TEXT,
+        detached_at TEXT,
+        purged_at TEXT,
+        CHECK (state <> 'staged' OR (entry_id IS NULL AND position IS NULL
+          AND attached_at IS NULL AND detached_at IS NULL AND purged_at IS NULL)),
+        CHECK (state <> 'attached' OR (entry_id IS NOT NULL AND position IS NOT NULL
+          AND attached_at IS NOT NULL AND detached_at IS NULL AND purged_at IS NULL)),
+        CHECK (state <> 'detached' OR (entry_id IS NOT NULL AND position IS NULL
+          AND attached_at IS NOT NULL AND detached_at IS NOT NULL AND purged_at IS NULL)),
+        CHECK (state <> 'purged' OR (entry_id IS NOT NULL AND position IS NULL
+          AND attached_at IS NOT NULL AND purged_at IS NOT NULL)),
+        CHECK (position IS NULL OR (typeof(position) = 'integer' AND position BETWEEN 0 AND 3)),
+        CHECK (typeof(width) = 'integer' AND typeof(height) = 'integer'
+          AND typeof(full_bytes) = 'integer' AND typeof(thumb_bytes) = 'integer'
+          AND width > 0 AND height > 0 AND full_bytes > 0 AND thumb_bytes > 0)
+      );
+      CREATE UNIQUE INDEX entry_images_position ON entry_images (entry_id, position) WHERE state = 'attached';
+      CREATE INDEX entry_images_by_stream ON entry_images (stream_id, state);
+      CREATE INDEX entry_images_by_uploader ON entry_images (uploader_user_id, state);`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -446,6 +512,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationFive,
   migrationSix,
   migrationSeven,
+  migrationEight,
 ];
 
 export class Storage {
@@ -614,6 +681,85 @@ export class Storage {
 
   sharingOverviewForSession(sessionHash: string, now: string) {
     return sharingOverview(this.database, sessionHash, now);
+  }
+
+  // ADR-31 (schema 8): images at entries; bytes live behind `media`.
+
+  authorizeImageUpload(sessionHash: string, now: string, streamId: string) {
+    return authorizeImageUpload(this.database, sessionHash, now, streamId);
+  }
+
+  findImage(imageId: string) {
+    return findImage(this.database, imageId);
+  }
+
+  imageQuotaUsed(userId: string): number {
+    return imageQuotaUsed(this.database, userId);
+  }
+
+  commitStagedImage(input: StagedImageInput): void {
+    commitStagedImage(this.database, input);
+  }
+
+  readImageForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    imageId: string,
+  ) {
+    return readImageForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      imageId,
+    );
+  }
+
+  readImageIndexForSession(sessionHash: string, now: string, streamId: string) {
+    return readImageIndexForSession(this.database, sessionHash, now, streamId);
+  }
+
+  mutateImages(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    input: ImageMutationRequest,
+    isReserved?: (imageId: string) => boolean,
+  ) {
+    return mutateImages(
+      this.database,
+      this.scopedTokens,
+      sessionHash,
+      now,
+      streamId,
+      input,
+      isReserved,
+    );
+  }
+
+  listExpiredStagedImages(createdBefore: string) {
+    return listExpiredStagedImages(this.database, createdBefore);
+  }
+
+  deleteExpiredStagedImage(imageId: string, createdBefore: string): boolean {
+    return deleteExpiredStagedImage(this.database, imageId, createdBefore);
+  }
+
+  listImagePurgeCandidates(cutoff: string) {
+    return listPurgeCandidates(this.database, cutoff);
+  }
+
+  markImagePurged(imageId: string, cutoff: string, now: string): boolean {
+    return markImagePurged(this.database, imageId, cutoff, now);
+  }
+
+  imageRowExists(imageId: string, streamId: string): boolean {
+    return imageRowExists(this.database, imageId, streamId);
+  }
+
+  listImagesExpectingObjects() {
+    return listImagesExpectingObjects(this.database);
   }
 
   close(): void {

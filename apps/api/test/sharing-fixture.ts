@@ -6,6 +6,7 @@ import type {
   SharingOverviewResponse,
   StreamsListResponse,
 } from '@dream-stream/contracts';
+import type { BuildAppOptions } from '../src/app.js';
 import { fixture, origin, sha256, validator } from './agent-fixture.js';
 
 /**
@@ -192,8 +193,8 @@ async function createMember(f: BaseFixture, username: string) {
   };
 }
 
-export function sharingFixture() {
-  const f = fixture();
+export function sharingFixture(options: Partial<BuildAppOptions> = {}) {
+  const f = fixture(options);
   const member = (username: string) => createMember(f, username);
   /** Owner creates a stream and `joiner` accepts a fresh link to it. */
   const share = async (owner: Member, joiner: Member, name = 'Einkauf') => {

@@ -26,6 +26,10 @@ const exampleInvitation = {
   expiresAt: '2030-01-15T00:00:00.000Z',
 } as const satisfies InvitationSummary;
 
+/** Synthetic IDs in the server's forms for the image routes (ADR-31). */
+const exampleStreamUuid = 'stream-00000000-0000-4000-8000-000000000001';
+const exampleImageUuid = '00000000-0000-4000-8000-0000000000a1';
+
 /**
  * Executable examples are intentionally synthetic. They document validation
  * boundaries; they do not assert that contract-only routes are available.
@@ -545,6 +549,68 @@ export const contractExamples = {
     validResponse: {
       receipt: { envelopeNumber: '1', revision: '1', outcome: 'APPLIED' },
       cursor: { epoch: 'epoch-1', revision: '1' },
+    },
+  },
+  'images.put': {
+    validRequest: { streamId: exampleStreamUuid, imageId: exampleImageUuid },
+    invalidRequest: { streamId: exampleStreamUuid, imageId: 'IMG_0001.jpg' },
+    validResponse: { imageId: exampleImageUuid, width: 2048, height: 1536 },
+  },
+  'images.get': {
+    validRequest: {
+      streamId: exampleStreamUuid,
+      imageId: exampleImageUuid,
+      variant: 'thumb',
+    },
+    invalidRequest: {
+      streamId: exampleStreamUuid,
+      imageId: exampleImageUuid,
+      variant: 'original',
+    },
+    validResponse: 'RIFF…WEBP',
+  },
+  'images.index': {
+    validRequest: { streamId: exampleStreamUuid },
+    invalidRequest: { streamId: 'stream-1' },
+    validResponse: {
+      revision: '7',
+      images: [
+        {
+          entryId: 'entry-1',
+          imageId: exampleImageUuid,
+          position: 0,
+          width: 2048,
+          height: 1536,
+        },
+      ],
+    },
+  },
+  'images.mutate': {
+    validRequest: {
+      operationId: 'op-images-1',
+      precondition: { scope: 'epoch', epoch: 'epoch-1' },
+      command: {
+        kind: 'createWithImages',
+        type: 'item',
+        content: { text: 'Bild vom 19.11.2026', checked: false },
+        imageIds: [exampleImageUuid],
+      },
+    },
+    invalidRequest: {
+      operationId: 'op-images-1',
+      precondition: { scope: 'epoch', epoch: 'epoch-1' },
+      command: {
+        kind: 'createWithImages',
+        type: 'item',
+        content: { text: 'Bild', checked: false },
+        imageIds: [],
+      },
+    },
+    validResponse: {
+      operationId: 'op-images-1',
+      outcome: 'applied',
+      precondition: 'version-2',
+      undo: null,
     },
   },
   'sync.pull': {

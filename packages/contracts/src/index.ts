@@ -1619,6 +1619,241 @@ export function isSharingApiError(value: unknown): value is SharingApiError {
   return Value.Check(sharingApiErrorSchema, value);
 }
 
+/**
+ * ADR-31 (Phase 1): images at entries on their own routes. Entry, mutation
+ * and agent schemas stay byte-identical; images are linked to entries only
+ * through the index (`images.index`) and the `image-mutations` route.
+ */
+export const IMAGE_LIMITS = {
+  /** E2-A: upload bound before re-encoding (bytes). */
+  maxUploadBytes: 10 * 1024 * 1024,
+  maxImagesPerEntry: 4,
+  /** Header pre-check against pixel bombs before decoding. */
+  maxInputPixels: 24_000_000,
+  /** Longest edge of the stored full image and the thumbnail (no upscaling). */
+  fullMaxEdge: 2048,
+  thumbMaxEdge: 480,
+  /** Sum of `full_bytes + thumb_bytes` of all non-purged rows per uploader. */
+  quotaBytesPerAccount: 300_000_000,
+  uploadsPerHour: 60,
+} as const;
+/** Accepted upload types; the magic bytes decide, never this header alone. */
+export const IMAGE_CONTENT_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+export type ImageContentType = (typeof IMAGE_CONTENT_TYPES)[number];
+export const IMAGE_VARIANTS = ['thumb', 'full'] as const;
+export type ImageVariant = (typeof IMAGE_VARIANTS)[number];
+/**
+ * Image IDs are client-chosen lower-case UUIDs; stream IDs in image paths
+ * have the server's form `stream-<uuid>` (every stream since #62). Object
+ * keys and cache file names are built from these two only, never from
+ * client names.
+ */
+const UUID_BODY =
+  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+export const IMAGE_UUID_PATTERN = `^${UUID_BODY}$`;
+export const IMAGE_STREAM_ID_PATTERN = `^stream-${UUID_BODY}$`;
+export const imageIdSchema = Type.String({ pattern: IMAGE_UUID_PATTERN });
+export const imageStreamIdSchema = Type.String({
+  pattern: IMAGE_STREAM_ID_PATTERN,
+});
+export function isImageId(value: unknown): value is string {
+  return Value.Check(imageIdSchema, value);
+}
+export function isImageStreamId(value: unknown): value is string {
+  return Value.Check(imageStreamIdSchema, value);
+}
+export const imagePathParamsSchema = withMetadata(
+  'image-path-params',
+  Type.Object(
+    { streamId: imageStreamIdSchema, imageId: imageIdSchema },
+    { additionalProperties: false },
+  ),
+);
+export const imageVariantQuerySchema = withMetadata(
+  'image-variant-query',
+  Type.Object(
+    {
+      variant: Type.Optional(
+        Type.Union(IMAGE_VARIANTS.map((variant) => Type.Literal(variant))),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export const imageStreamParamsSchema = withMetadata(
+  'image-stream-params',
+  Type.Object(
+    { streamId: imageStreamIdSchema },
+    { additionalProperties: false },
+  ),
+);
+const imageDimensionSchema = Type.Integer({
+  minimum: 1,
+  maximum: IMAGE_LIMITS.fullMaxEdge,
+});
+export const imageUploadResponseSchema = withMetadata(
+  'image-upload-response',
+  Type.Object(
+    {
+      imageId: imageIdSchema,
+      width: imageDimensionSchema,
+      height: imageDimensionSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ImageUploadResponse = Static<typeof imageUploadResponseSchema>;
+export function isImageUploadResponse(
+  value: unknown,
+): value is ImageUploadResponse {
+  return Value.Check(imageUploadResponseSchema, value);
+}
+/** The bytes of `GET …/images/:imageId` (always re-encoded WebP). */
+export const imageBytesResponseSchema = withMetadata(
+  'image-bytes-response',
+  Type.Unsafe<string>({ type: 'string', contentMediaType: 'image/webp' }),
+);
+export const imageIndexEntrySchema = Type.Object(
+  {
+    entryId: identifierSchema,
+    imageId: imageIdSchema,
+    position: Type.Integer({
+      minimum: 0,
+      maximum: IMAGE_LIMITS.maxImagesPerEntry - 1,
+    }),
+    width: imageDimensionSchema,
+    height: imageDimensionSchema,
+  },
+  { additionalProperties: false },
+);
+export type ImageIndexEntry = Static<typeof imageIndexEntrySchema>;
+/** Only `attached` images of live entries; the stream revision of the read. */
+export const imageIndexResponseSchema = withMetadata(
+  'image-index-response',
+  Type.Object(
+    {
+      revision: decimalCounterSchema,
+      images: Type.Array(imageIndexEntrySchema),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ImageIndexResponse = Static<typeof imageIndexResponseSchema>;
+export function isImageIndexResponse(
+  value: unknown,
+): value is ImageIndexResponse {
+  return Value.Check(imageIndexResponseSchema, value);
+}
+const createWithImagesCommandSchema = Type.Object(
+  {
+    kind: Type.Literal('createWithImages'),
+    type: Type.Literal('item'),
+    content: itemContentSchema,
+    imageIds: Type.Array(imageIdSchema, {
+      minItems: 1,
+      maxItems: IMAGE_LIMITS.maxImagesPerEntry,
+      uniqueItems: true,
+    }),
+  },
+  { additionalProperties: false },
+);
+const attachImageCommandSchema = Type.Object(
+  {
+    kind: Type.Union([Type.Literal('attach'), Type.Literal('detach')]),
+    entryId: identifierSchema,
+    imageId: imageIdSchema,
+  },
+  { additionalProperties: false },
+);
+/**
+ * ADR-31 §4: `createWithImages` carries the epoch like a scoped `create`
+ * (ADR-30 §4); `attach`/`detach` carry the token of exactly their entry.
+ * The answer is the ordinary `OnlineResult`; resolve uses the existing route.
+ */
+export const imageMutationRequestSchema = withMetadata(
+  'image-mutation-request',
+  Type.Union([
+    Type.Object(
+      {
+        operationId: identifierSchema,
+        precondition: scopedEpochPreconditionSchema,
+        command: createWithImagesCommandSchema,
+      },
+      { additionalProperties: false },
+    ),
+    Type.Object(
+      {
+        operationId: identifierSchema,
+        precondition: scopedEntriesPreconditionSchema,
+        command: attachImageCommandSchema,
+      },
+      { additionalProperties: false },
+    ),
+  ]),
+);
+export type ImageMutationRequest = Static<typeof imageMutationRequestSchema>;
+export type ImageCommand = ImageMutationRequest['command'];
+/** The entry token keys are exactly the attach/detach target. */
+export function imagePreconditionFitsCommand(
+  request: ImageMutationRequest,
+): boolean {
+  const { precondition, command } = request;
+  if (precondition.scope !== 'entries') return true;
+  if (command.kind === 'createWithImages') return false;
+  const keys = Object.keys(precondition.entries);
+  return keys.length === 1 && keys[0] === command.entryId;
+}
+export function isImageMutationRequest(
+  value: unknown,
+): value is ImageMutationRequest {
+  return (
+    Value.Check(imageMutationRequestSchema, value) &&
+    imagePreconditionFitsCommand(value)
+  );
+}
+export const IMAGE_ERROR_CODES = [
+  'NOT_FOUND',
+  'IMAGE_ID_CONFLICT',
+  'QUOTA_EXCEEDED',
+  'IMAGE_UNSUPPORTED',
+  'IMAGE_INVALID',
+  'BUSY',
+  'IMAGE_STORAGE_UNAVAILABLE',
+  'REQUEST_TIMEOUT',
+] as const;
+export type ImageErrorCode = (typeof IMAGE_ERROR_CODES)[number];
+/**
+ * Error envelope of the image routes: the common codes plus the ADR-31 §2/§4
+ * codes. Never a file name, object key, endpoint or credential in `message`.
+ * `apiErrorSchema` itself stays unchanged for older clients.
+ */
+export const imageApiErrorSchema = withMetadata(
+  'image-api-error',
+  Type.Object(
+    {
+      error: Type.Object(
+        {
+          code: Type.Union([
+            ...apiErrorSchema.properties.error.properties.code.anyOf,
+            ...IMAGE_ERROR_CODES.map((code) => Type.Literal(code)),
+          ]),
+          message: Type.String({ minLength: 1, maxLength: 256 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ImageApiError = Static<typeof imageApiErrorSchema>;
+export function isImageApiError(value: unknown): value is ImageApiError {
+  return Value.Check(imageApiErrorSchema, value);
+}
+
 export type RouteId =
   | 'health'
   | 'auth.register'
@@ -1657,18 +1892,24 @@ export type RouteId =
   | 'invitations.decline'
   | 'members.remove'
   | 'streams.leave'
+  | 'images.put'
+  | 'images.get'
+  | 'images.index'
+  | 'images.mutate'
   | 'sync.push'
   | 'sync.pull';
 
 export interface RouteContract<Id extends RouteId = RouteId> {
   readonly id: Id;
   readonly implementationStatus: 'implemented' | 'contract-only';
-  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly requestSchema: TSchema;
   readonly responseSchema: TSchema;
   readonly errorResponseSchema:
-    typeof apiErrorSchema | typeof sharingApiErrorSchema;
+    | typeof apiErrorSchema
+    | typeof sharingApiErrorSchema
+    | typeof imageApiErrorSchema;
 }
 
 /** ADR-25: preview metadata for one http(s) URL, fetched by the Pi. */
@@ -2095,6 +2336,55 @@ export const routeContracts = [
     requestSchema: streamLeaveRequestSchema,
     responseSchema: noContentResponseSchema,
     errorResponseSchema: sharingApiErrorSchema,
+  },
+  {
+    // ADR-31 §4: body = raw JPEG/PNG/WebP bytes (`Content-Type` image/*,
+    // at most IMAGE_LIMITS.maxUploadBytes); the request schema covers the
+    // path. 201 on a new upload, 200 on an idempotent repeat.
+    id: 'images.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/streams/:streamId/images/:imageId',
+    requestSchema: imagePathParamsSchema,
+    responseSchema: imageUploadResponseSchema,
+    errorResponseSchema: imageApiErrorSchema,
+  },
+  {
+    // Path plus optional `?variant=thumb|full` (default full).
+    id: 'images.get',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/streams/:streamId/images/:imageId',
+    requestSchema: withMetadata(
+      'image-get-request',
+      Type.Object(
+        {
+          ...imagePathParamsSchema.properties,
+          ...imageVariantQuerySchema.properties,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: imageBytesResponseSchema,
+    errorResponseSchema: imageApiErrorSchema,
+  },
+  {
+    id: 'images.index',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/streams/:streamId/images',
+    requestSchema: imageStreamParamsSchema,
+    responseSchema: imageIndexResponseSchema,
+    errorResponseSchema: imageApiErrorSchema,
+  },
+  {
+    id: 'images.mutate',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:streamId/image-mutations',
+    requestSchema: imageMutationRequestSchema,
+    responseSchema: onlineResultSchema,
+    errorResponseSchema: imageApiErrorSchema,
   },
   {
     id: 'sync.push',

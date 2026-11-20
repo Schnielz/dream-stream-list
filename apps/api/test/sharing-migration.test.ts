@@ -106,7 +106,7 @@ describe('schema 6 migration (ADR-30)', () => {
     );
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(7);
+      expect(storage.schemaVersion).toBe(8);
       expect(storage.countRows('stream_invitations')).toBe(0);
       storage.close();
     }
@@ -133,7 +133,7 @@ describe('schema 6 migration (ADR-30)', () => {
       db.close();
     });
     expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
-      schema_version: 7,
+      schema_version: 8,
     });
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
