@@ -13,6 +13,7 @@ import { OfflineCache } from './offline-cache';
 import { PushDevice } from './push-device';
 import { ApiFailure, ReadApi, type Stream } from './read-api';
 import type { MutationRequest } from './scoped-writes';
+import { Reminders } from './reminders';
 import { SessionState } from './session-state';
 import { StreamEditor } from './stream-editor';
 
@@ -206,6 +207,86 @@ afterEach(() => {
 });
 
 describe('editor reminder rows', () => {
+  for (const kind of ['shared', 'personal'] as const) {
+    for (const [unit, expected] of [
+      ['days', '1'],
+      ['minutes', '15'],
+      ['hours', '1'],
+    ] as const) {
+      it(`${kind}: a real change to ${unit} defaults to ${expected}, replacing a typed value`, async () => {
+        const { choose, type, q } = await editing(
+          item('e1', 'Arzt', { due: DAY }),
+          'editor',
+        );
+        await choose(kind, 'none');
+        await choose(kind, unit);
+        expect(q<HTMLInputElement>(`#remind-${kind}-value`)!.value).toBe(
+          expected,
+        );
+        await type(kind, '42');
+        await choose(kind, unit === 'days' ? 'hours' : 'days');
+        await choose(kind, unit);
+        expect(q<HTMLInputElement>(`#remind-${kind}-value`)!.value).toBe(
+          expected,
+        );
+      });
+    }
+
+    it(`${kind}: same-unit setters preserve typed values and None → back reapplies the default`, async () => {
+      const { choose, type, q } = await editing(
+        item('e1', 'Arzt', { due: DAY }),
+        'editor',
+      );
+      await choose(kind, 'minutes');
+      for (const typed of ['42', '', 'abc', '0']) {
+        await type(kind, typed);
+        if (kind === 'shared') state.setRemindUnit('minutes');
+        else TestBed.inject(Reminders).setUnit('minutes');
+        await settle();
+        expect(q<HTMLInputElement>(`#remind-${kind}-value`)!.value).toBe(typed);
+      }
+      await choose(kind, 'none');
+      await choose(kind, 'minutes');
+      expect(q<HTMLInputElement>(`#remind-${kind}-value`)!.value).toBe('15');
+      expect(fake.sent).toEqual([]);
+      expect(fake.api.putPersonalReminder).not.toHaveBeenCalled();
+    });
+
+    it(`${kind}: opening a stored reminder preserves its value and zone`, async () => {
+      const remind: Remind = {
+        before: { value: 37, unit: 'minutes' },
+        zone: 'America/Los_Angeles',
+      };
+      const host = await setup(
+        [
+          item('e1', 'Arzt', {
+            due: DAY,
+            ...(kind === 'shared' ? { remind } : {}),
+          }),
+        ],
+        'editor',
+      );
+      if (kind === 'personal') {
+        fake.personal = [{ entryId: 'e1', ...remind }];
+        document.dispatchEvent(new Event('visibilitychange'));
+        await settle();
+      }
+      const { q } = await openEditor(host);
+      expect(q<HTMLInputElement>(`#remind-${kind}-value`)!.value).toBe('37');
+      if (kind === 'shared') {
+        state.setRemindUnit('minutes');
+        expect(state.draft()?.content).toMatchObject({ remind });
+      } else {
+        const reminders = TestBed.inject(Reminders);
+        reminders.setUnit('minutes');
+        expect(reminders.mine().get('e1')).toEqual(remind);
+        expect(reminders.pendingChange('e1')).toBeUndefined();
+      }
+      expect(fake.sent).toEqual([]);
+      expect(fake.api.putPersonalReminder).not.toHaveBeenCalled();
+    });
+  }
+
   it('is disabled without a due and says so', async () => {
     const { q } = await editing(item('e1', 'Arzt'));
     const fieldset = q<HTMLFieldSetElement>('[data-testid="edit-remind"]')!;

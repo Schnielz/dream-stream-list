@@ -48,6 +48,17 @@ export function reminderFieldOf(before?: RemindBefore | null): ReminderField {
     : EMPTY_REMINDER_FIELD;
 }
 
+/** Defaults belong to an explicit unit change, never to loading a row. */
+export function reminderFieldWithUnit(
+  field: ReminderField,
+  unit: ReminderChoice,
+): ReminderField {
+  if (unit === field.unit) return field;
+  const valueText =
+    unit === 'none' ? field.valueText : unit === 'minutes' ? '15' : '1';
+  return { ...field, unit, valueText };
+}
+
 /** `null` = „Keine“; a string is the message under the field. */
 export function parseReminderField(
   field: Pick<ReminderField, 'valueText' | 'unit'>,

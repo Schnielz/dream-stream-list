@@ -1827,7 +1827,16 @@ export class StreamEditor {
       picker.value = parsed.ok ? parsed.date : '';
     } else {
       const parsed = parseDueTimeInput(field.timeText);
-      picker.value = parsed.ok ? parsed.time : '';
+      if (parsed.ok) picker.value = parsed.time;
+      else if (field.timeText.trim() === '') {
+        // Date-only views do not tick hourly; refresh before seeding.
+        this.dueClock.refresh();
+        const hour = new Date(this.dueClock.clock().nowMinute).getHours();
+        picker.value = `${String(hour).padStart(2, '0')}:00`;
+      } else {
+        this.focusDueField(kind);
+        return;
+      }
     }
     try {
       if (typeof picker.showPicker !== 'function')
