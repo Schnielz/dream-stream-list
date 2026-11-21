@@ -4,6 +4,7 @@ import {
   BUBBLE_TONES,
   oklchToHex,
 } from '../apps/web/src/app/accent.js';
+import { closeSettings, openSettings } from './settings.js';
 import { tokenColor } from './theme.js';
 
 /**
@@ -415,8 +416,8 @@ test('checking an entry keeps it a bubble and shows the tick', async ({
   await page.getByRole('checkbox', { name: 'Fahrradlicht aufladen' }).check();
   await expect(bike).toHaveClass(/done/);
   await expect(bike.locator('.check-tick')).toBeVisible();
-  // #187: no inline editor appears for a check.
-  await expect(page.locator('form.inline-edit')).toHaveCount(0);
+  // #187: no editor appears for a check (#271: no edit dialog).
+  await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
 });
 
 test('„Zum neuesten Eintrag“ reaches the last bubble of a long, varied list', async ({
@@ -501,9 +502,10 @@ test.describe('desktop (hover)', () => {
     const chip = await box(home.locator('.heading-content'));
     const menu = await box(home.locator('.menu-trigger'));
     expect(chip.x + chip.width).toBeLessThanOrEqual(menu.x);
-    // Tap on the title still opens the editor.
+    // Tap on the title still opens the editor (#271: a dialog, its title
+    // focused, no field).
     await home.locator('h3').click();
-    await expect(page.getByLabel('Text bearbeiten')).toBeFocused();
+    await expect(page.locator('#edit-title')).toBeFocused();
     await expect(page.getByLabel('Text bearbeiten')).toHaveValue(
       'Für zu Hause',
     );
@@ -742,24 +744,26 @@ for (const width of [320, 390, 1200]) {
     );
     await page.getByRole('button', { name: 'Details schließen' }).click();
     await expect(details).toBeFocused();
-    // Bearbeiten opens the inline editor and ends the selection.
+    // Bearbeiten opens the edit dialog (#271) and ends the selection; no
+    // field is focused, so the phone keyboard stays closed.
     await edit.click();
     await expect(bar).toHaveCount(0);
     const editor = page.getByLabel('Text bearbeiten');
-    await expect(editor).toBeFocused();
+    await expect(page.locator('#edit-title')).toBeFocused();
+    await expect(editor).not.toBeFocused();
     await expect(editor).toHaveValue('Fahrradlicht aufladen');
     await expectNoHorizontalOverflow(page);
-    if (width === 390) await shot(page, 'inline-edit-390');
+    if (width === 390) await shot(page, 'edit-dialog-390');
   });
 }
 
 test.describe('accent colour (#195)', () => {
-  test('the account panel offers six colours as a radio group', async ({
+  test('the settings dialog offers six colours as a radio group', async ({
     page,
   }) => {
     await setup(page, 390);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Konto öffnen' }).click();
+    await openSettings(page);
     const group = page.getByRole('radiogroup', { name: 'Akzentfarbe' });
     await expect(group).toBeVisible();
     const names = ['Lila', 'Blau', 'Petrol', 'Grün', 'Orange', 'Beere'];
@@ -817,7 +821,7 @@ test.describe('accent colour (#195)', () => {
       '#1D7D3E',
     );
     await shot(page, 'list-gruen-390');
-    await page.getByRole('button', { name: 'Konto öffnen' }).click();
+    await openSettings(page);
     await expect(
       page
         .getByRole('radiogroup', { name: 'Akzentfarbe' })
@@ -848,7 +852,7 @@ test.describe('accent colour (#195)', () => {
       }, token);
     const channels = (hex: string) =>
       [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    await page.getByRole('button', { name: 'Konto öffnen' }).click();
+    await openSettings(page);
     const group = page.getByRole('radiogroup', { name: 'Akzentfarbe' });
     for (const color of ACCENT_COLORS) {
       await group
@@ -890,8 +894,8 @@ test.describe('accent colour (#195)', () => {
       ).toHaveCSS('stroke', await tokenColor(page, '--accent'));
     }
     await group.getByRole('radio', { name: 'Orange', exact: true }).click();
-    await page.getByRole('button', { name: 'Konto schließen' }).click();
-    await expect(group).toHaveCount(0);
+    await closeSettings(page);
+    await expect(group).not.toBeVisible();
     await page.mouse.move(1, 1);
     await shot(page, 'list-orange-390');
   });

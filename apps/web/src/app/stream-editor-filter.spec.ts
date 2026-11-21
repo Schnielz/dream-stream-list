@@ -331,14 +331,16 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     session.beginEdit(session.entries()[0]!);
     await settle();
     const done = host.querySelector<HTMLInputElement>(
-      'form.inline-edit .edit-check input',
+      'dialog.edit-dialog .edit-check input',
     )!;
     done.checked = true;
     done.dispatchEvent(new Event('change'));
     await settle();
     // Draft says checked, the row (and its unsaved draft) stays.
     expect(rowIds(host)).toEqual(['a', 'b']);
-    expect(host.querySelector('form.inline-edit')).not.toBeNull();
+    expect(
+      host.querySelector('dialog.edit-dialog form.edit-form'),
+    ).not.toBeNull();
     await session.saveDraft();
     await settle();
     expect(rowIds(host)).toEqual(['b']);
@@ -864,13 +866,13 @@ describe('checking an item shows no transient editor (#187)', () => {
       checkbox(host, 'a').click();
       await settle();
       expect(session.saving()).toBe(true);
-      expect(host.querySelector('form.inline-edit')).toBeNull();
+      expect(host.querySelector('form.edit-form')).toBeNull();
       expect(composer(host)?.value).toBe('');
       expect(composer(host)?.getAttribute('aria-label')).toBe('Neuer Eintrag');
       release();
       await settle();
       expect(session.saving()).toBe(false);
-      expect(host.querySelector('form.inline-edit')).toBeNull();
+      expect(host.querySelector('form.edit-form')).toBeNull();
       expect(rowIds(host)).toEqual(hideChecked ? ['b'] : ['a', 'b']);
       if (!hideChecked) expect(checkbox(host, 'a').checked).toBe(true);
     });
@@ -884,7 +886,7 @@ describe('checking an item shows no transient editor (#187)', () => {
     checkbox(host, 'a').click();
     await settle();
     expect(session.needsReview()).toBe(true);
-    const form = host.querySelector('li[data-entry-id="a"] form.inline-edit');
+    const form = host.querySelector('dialog.edit-dialog[open] form.edit-form');
     expect(form).not.toBeNull();
     expect(
       form!.querySelector<HTMLInputElement>('.edit-check input')!.checked,

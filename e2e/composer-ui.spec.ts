@@ -28,7 +28,8 @@ for (const mode of ['light', 'dark'] as const) {
       await page.setViewportSize({ width, height: 850 });
       await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' });
       await open(page);
-      // Instantiate the account palette's cross-tab listener once.
+      // Open and close the account menu once (#271: the cross-tab accent
+      // listener lives for the whole app, the picker is in the settings).
       await page
         .getByRole('button', { name: 'Konto öffnen', exact: true })
         .click();

@@ -14,8 +14,8 @@ import {
   inject,
 } from '@angular/core';
 import { AppUpdate } from './app-update';
-import { AccentPicker } from './accent-picker';
-import { ThemePicker, ThemeState } from './theme-picker';
+import { AccentState } from './accent-picker';
+import { ThemeState } from './theme-picker';
 import { AgentTokenManager } from './agent-token-manager';
 import { BackgroundSync } from './background-sync';
 import { InvitationInbox } from './invitation-inbox';
@@ -24,8 +24,8 @@ import { SharedMarker } from './shared-marker';
 import { OfflineCache } from './offline-cache';
 import { NotificationJump } from './notification-jump';
 import { PushDevice } from './push-device';
-import { PushSettings } from './push-settings';
 import { SessionState } from './session-state';
+import { SettingsDialog } from './settings-dialog';
 import { ShareHandoff } from './share-handoff';
 import { ShareView } from './share-view';
 
@@ -66,12 +66,10 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     StreamList,
     NgTemplateOutlet,
     Snackbar,
-    AccentPicker,
-    ThemePicker,
     SharedMarker,
     InvitationPanel,
     ShareView,
-    PushSettings,
+    SettingsDialog,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
@@ -81,6 +79,7 @@ export class App {
   protected readonly snackbarVisible = signal(false);
   // Instantiate for the whole app lifetime, not only while the picker is open.
   protected readonly theme = inject(ThemeState);
+
   protected readonly session = inject(SessionState);
   /** ADR-30: an opened invitation link (memory only). */
   protected readonly invitation = inject(InvitationInbox);
@@ -163,6 +162,9 @@ export class App {
   constructor() {
     // ADR-30 §5: others' changes appear while the app is visible.
     inject(BackgroundSync);
+    // #271: the accent picker is in the lazy settings dialog; the colour
+    // still follows other tabs (storage event) from the start.
+    inject(AccentState);
     void this.session.restore();
     // The surprise belongs to a session, never to another account/login.
     effect(() => {
@@ -258,6 +260,12 @@ export class App {
    * chunk, initial bundle budget) opens on every new value.
    */
   protected readonly agentTokensRequests = signal(0);
+  /** #271 AC 9: same pattern for the deferred settings dialog. */
+  protected readonly settingsRequests = signal(0);
+  protected openSettings(): void {
+    this.settingsRequests.update((count) => count + 1);
+  }
+
   protected openAgentTokens(): void {
     this.agentTokensRequests.update((count) => count + 1);
   }
@@ -326,7 +334,7 @@ export class App {
     );
   }
 
-  private focusAccountButton(): void {
+  protected focusAccountButton(): void {
     this.host.nativeElement
       .querySelector<HTMLElement>('.profile .account')
       ?.focus({ preventScroll: true });

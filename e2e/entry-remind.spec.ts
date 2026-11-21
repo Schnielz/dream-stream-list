@@ -173,7 +173,7 @@ test('shared stream at 390px: both rows, edit first, then the personal reminder;
   await expect(row(page, 'doc')).toBeVisible();
   await expect(row(page, 'doc').getByTestId('reminder-bell')).toHaveCount(0);
   await openEditor(page, 'doc');
-  const form = page.locator('form.inline-edit');
+  const form = page.locator('dialog.edit-dialog');
   const reminders = form.getByRole('group', { name: 'Erinnerung' });
   await expect(reminders).toBeVisible();
   await reminders
@@ -197,7 +197,7 @@ test('shared stream at 390px: both rows, edit first, then the personal reminder;
   );
   await noHorizontalScroll(page);
   await form.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(form).toHaveCount(0);
+  await expect(form).not.toBeVisible();
   expect(posts).toHaveLength(1);
   expect(posts[0]!.command.content).toEqual({
     text: 'Arzt',
@@ -232,7 +232,7 @@ for (const width of [320, 1200]) {
       ]);
       await page.goto('/');
       await openEditor(page, 'plain');
-      const form = page.locator('form.inline-edit');
+      const form = page.locator('dialog.edit-dialog');
       const group = form.getByRole('group', { name: 'Erinnerung' });
       // A disabled fieldset disables every control in it.
       await expect(
@@ -241,7 +241,7 @@ for (const width of [320, 1200]) {
       await expect(form.getByTestId('remind-needs-due')).toBeVisible();
       await expect(form.getByTestId('remind-shared')).toHaveCount(0);
       await form
-        .getByRole('button', { name: 'Änderung verwerfen', exact: true })
+        .getByRole('button', { name: 'Abbrechen', exact: true })
         .click();
       await openEditor(page, 'today');
       await expect(form.getByTestId('remind-shared')).toHaveCount(0);

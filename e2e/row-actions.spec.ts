@@ -50,14 +50,18 @@ for (const width of [390, 1200]) {
     await page.goto('/');
     const row = page.locator('li[data-entry-id="open"]');
     await row.locator('.text-action').click();
-    await expect(
-      row.getByRole('textbox', { name: 'Text bearbeiten' }),
-    ).toBeFocused();
+    // #271: a modal dialog with its title focused (no keyboard).
+    const editDialog = page.locator('dialog.edit-dialog');
+    await expect(editDialog).toBeVisible();
+    await expect(page.locator('#edit-title')).toBeFocused();
     await expect(
       row.getByRole('checkbox', { name: 'Offen' }),
     ).not.toBeChecked();
     expect(writes).toBe(0);
-    await row.getByRole('textbox', { name: 'Text bearbeiten' }).press('Escape');
+    await page
+      .getByRole('textbox', { name: 'Text bearbeiten' })
+      .press('Escape');
+    await expect(editDialog).not.toBeVisible();
     // Escape only schedules the render that removes the editor and reenables
     // this button. focus() on the still disabled button is a silent no-op; the
     // render then returns focus to the menu trigger and Enter opens the menu
@@ -67,9 +71,8 @@ for (const width of [390, 1200]) {
     await row.locator('.text-action').focus();
     await expect(row.locator('.text-action')).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(
-      row.getByRole('textbox', { name: 'Text bearbeiten' }),
-    ).toBeFocused();
+    await expect(editDialog).toBeVisible();
+    await expect(page.locator('#edit-title')).toBeFocused();
     expect(writes).toBe(0);
   });
   test(`row actions are accessible at ${width}px`, async ({ page }) => {
@@ -177,7 +180,7 @@ for (const width of [390, 1200]) {
     await expect(trigger).toBeFocused();
     await trigger.click();
     await row.getByRole('button', { name: 'Bearbeiten' }).click();
-    await expect(page.getByLabel('Text bearbeiten')).toBeFocused();
+    await expect(page.locator('#edit-title')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     await trigger.click();

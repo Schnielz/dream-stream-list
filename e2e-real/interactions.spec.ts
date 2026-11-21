@@ -193,7 +193,7 @@ test('create waits for its own save and composer reset', async ({ page }) => {
   await expect(row(page, 'Second sync')).toHaveCount(1);
 });
 
-test('inline edit respects composition, Shift-Enter and focus, and reload preserves scroll position', async ({
+test('edit dialog respects composition, Shift-Enter and focus, and reload preserves scroll position', async ({
   page,
 }) => {
   await enter(page, 'B3Focus');
@@ -205,8 +205,10 @@ test('inline edit respects composition, Shift-Enter and focus, and reload preser
     .getByRole('group', { name: 'Eintragsaktionen' })
     .getByRole('button', { name: 'Bearbeiten', exact: true })
     .click();
+  // #271: the dialog's title has the focus; the user taps the field.
+  await expect(page.locator('#edit-title')).toBeFocused();
   const editor = page.getByLabel('Text bearbeiten');
-  await expect(editor).toBeFocused();
+  await editor.focus();
   await editor.fill('Inline');
   await editor.dispatchEvent('keydown', {
     key: 'Enter',

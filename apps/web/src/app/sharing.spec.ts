@@ -69,6 +69,8 @@ function setup(api: Record<string, unknown> = {}, cache?: unknown) {
 
 beforeEach(() => {
   localStorage.clear();
+  // #271: the stream manager reads the share state (no share left over).
+  sessionStorage.clear();
   resetCapturedInvitation();
   vi.stubGlobal('navigator', {
     onLine: true,

@@ -427,4 +427,185 @@ describe('history layers for selection and search (#199)', () => {
     h.pop();
     expect(nav.view()).toBe('stream');
   });
+
+  it('closes the edit dialog first, then selection/search, then the stream (#271)', async () => {
+    const { nav } = setup(2);
+    await nav.open('two');
+    const h = spyHistory();
+    const search = vi.fn();
+    const edit = vi.fn();
+    nav.openLayer('search', search);
+    nav.openLayer('edit', edit);
+    expect(h.push).toHaveBeenCalledTimes(2);
+    h.pop();
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(search).not.toHaveBeenCalled();
+    h.pop();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(nav.view()).toBe('stream');
+    h.pop();
+    expect(nav.view()).toBe('list');
+  });
+
+  it('a settings layer also works on the list and never leaves the app (#271)', () => {
+    const { nav } = setup(2);
+    const h = spyHistory();
+    const close = vi.fn();
+    nav.openLayer('settings', close);
+    expect(h.push).toHaveBeenCalledTimes(1);
+    h.pop();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(nav.view()).toBe('list');
+    // Closed in the UI: its entry goes again.
+    nav.openLayer('settings', close);
+    nav.closeLayer('settings');
+    expect(h.back).toHaveBeenCalledTimes(1);
+    h.pop();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cold start inside a stream (#271 AC 4)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function stubActivation(active: () => boolean) {
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      locks: { request: (_n: string, cb: () => Promise<unknown>) => cb() },
+      userActivation: {
+        get isActive() {
+          return active();
+        },
+      },
+    });
+  }
+
+  it('re-anchors the list below the stream with the first user gesture', async () => {
+    let active = false;
+    stubActivation(() => active);
+    const { nav } = setup(2);
+    const push = vi.spyOn(history, 'pushState');
+    const replace = vi.spyOn(history, 'replaceState');
+    // Opened by a notification tap or start link: no gesture in the page.
+    await nav.open('two');
+    expect(push).toHaveBeenCalledTimes(1);
+    // A pointerdown without activation (touch) changes nothing yet.
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(push).toHaveBeenCalledTimes(1);
+    active = true;
+    window.dispatchEvent(new Event('pointerup'));
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace.mock.lastCall?.[0]).toMatchObject({ dreamStream: 'list' });
+    expect(push).toHaveBeenCalledTimes(2);
+    expect(push.mock.lastCall?.[0]).toMatchObject({ dreamStream: 'stream' });
+    // Only once.
+    window.dispatchEvent(new Event('click'));
+    expect(push).toHaveBeenCalledTimes(2);
+    // Back from the stream lands on the (re-anchored) list.
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    expect(nav.view()).toBe('list');
+  });
+
+  it('does not re-anchor a stream opened by a tap', async () => {
+    stubActivation(() => true);
+    const { nav } = setup(2);
+    const push = vi.spyOn(history, 'pushState');
+    const replace = vi.spyOn(history, 'replaceState');
+    await nav.open('two');
+    window.dispatchEvent(new Event('click'));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  /** A fake `CloseWatcher` (jsdom has none); `request` = phone Back. */
+  function stubCloseWatcher() {
+    const watchers: {
+      onclose: ((event: Event) => void) | null;
+      destroyed: boolean;
+      request: () => void;
+    }[] = [];
+    class FakeCloseWatcher {
+      onclose: ((event: Event) => void) | null = null;
+      destroyed = false;
+      constructor() {
+        watchers.push(this);
+      }
+      destroy() {
+        this.destroyed = true;
+      }
+      request() {
+        if (this.destroyed) return;
+        this.destroyed = true;
+        this.onclose?.(new Event('close'));
+      }
+    }
+    vi.stubGlobal('CloseWatcher', FakeCloseWatcher);
+    return watchers;
+  }
+
+  it('Back before any gesture shows the list through a close watcher', async () => {
+    stubActivation(() => false);
+    const watchers = stubCloseWatcher();
+    const { nav } = setup(2);
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+    await nav.open('two');
+    expect(watchers).toHaveLength(1);
+    // Android Back without any tap: a close request, no history traversal.
+    watchers[0]!.request();
+    expect(nav.view()).toBe('list');
+    // The stream's own entry goes, the list entry stays the base.
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(watchers).toHaveLength(1);
+  });
+
+  it('a refused Back before any gesture keeps the stream and watches again', async () => {
+    stubActivation(() => false);
+    const watchers = stubCloseWatcher();
+    const { session, nav } = setup(2);
+    await nav.open('two');
+    session.beginCreate('item');
+    session.setDraftText('Entwurf');
+    watchers[0]!.request();
+    expect(nav.view()).toBe('stream');
+    expect(nav.notice()).toContain('Zurück erst möglich');
+    expect(watchers).toHaveLength(2);
+    expect(watchers[1]!.destroyed).toBe(false);
+    session.discardDraft();
+  });
+
+  it('the first gesture ends the close watcher (history takes over)', async () => {
+    let active = false;
+    stubActivation(() => active);
+    const watchers = stubCloseWatcher();
+    const { nav } = setup(2);
+    await nav.open('two');
+    expect(watchers[0]!.destroyed).toBe(false);
+    active = true;
+    window.dispatchEvent(new Event('pointerup'));
+    expect(watchers[0]!.destroyed).toBe(true);
+    // A late close request of the old watcher changes nothing.
+    watchers[0]!.onclose?.(new Event('close'));
+    expect(nav.view()).toBe('stream');
+  });
+
+  it('no close watcher for a stream opened by a tap', async () => {
+    stubActivation(() => true);
+    const watchers = stubCloseWatcher();
+    const { nav } = setup(2);
+    await nav.open('two');
+    expect(watchers).toHaveLength(0);
+  });
+
+  it('forgets the pending re-anchor once the stream was left', async () => {
+    let active = false;
+    stubActivation(() => active);
+    const { nav } = setup(2);
+    await nav.open('two');
+    vi.spyOn(history, 'back').mockImplementation(() => {});
+    expect(nav.toList()).toBe(true);
+    const push = vi.spyOn(history, 'pushState');
+    active = true;
+    window.dispatchEvent(new Event('click'));
+    expect(push).not.toHaveBeenCalled();
+  });
 });

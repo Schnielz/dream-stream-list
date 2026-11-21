@@ -281,14 +281,15 @@ for (const path of ['reload', 'conflict'] as const) {
       page.getByText('Einträge werden geladen …', { exact: true }),
     ).toHaveCount(0);
     await expect(page.getByLabel('Preis', { exact: true })).toHaveValue('');
-    await expect(page.locator('form.inline-edit textarea')).toHaveValue(text);
-    // Dismiss the rejection while review still blocks outside-save. After
-    // review, clicking the snackbar would itself save and close the editor.
-    if (path === 'conflict')
-      await page.getByRole('button', { name: 'Meldung schließen' }).click();
+    // #271: the review notice and the draft are inside the edit dialog.
+    const editDialog = page.locator('dialog.edit-dialog');
+    await expect(editDialog.locator('textarea')).toHaveValue(text);
+    await expect(
+      editDialog.getByRole('button', { name: /Aktuellen Stand geprüft/ }),
+    ).toBeVisible();
     await review.click();
     await page.getByRole('button', { name: 'Speichern', exact: true }).click();
-    await expect(page.locator('form.inline-edit')).toHaveCount(0);
+    await expect(editDialog).not.toBeVisible();
     expect(posts).toHaveLength(path === 'conflict' ? 2 : 1);
     expect(posts.at(-1)?.command.content).toEqual({ text, checked: false });
     await expect(row(page, 'milk').getByTestId('price-chip')).toHaveCount(0);
@@ -303,7 +304,7 @@ for (const width of [320, 390, 1200]) {
     await setup(page, width);
     await page.goto('/');
     await expect(row(page, 'milk')).toBeVisible();
-    // AC 10: de-DE format, tabular digits, display only, read as part of the entry.
+    // AC 10: de-DE format, tabular digits, read as part of the entry.
     const milkChip = row(page, 'milk').getByTestId('price-chip');
     await expect(milkChip).toContainText(`1,99${NBSP}€`);
     await expect(milkChip).toHaveCSS('font-variant-numeric', 'tabular-nums');
@@ -316,13 +317,12 @@ for (const width of [320, 390, 1200]) {
     );
     await expect(row(page, 'plain').getByTestId('price-chip')).toHaveCount(0);
     await expect(row(page, 'shop').getByTestId('price-chip')).toHaveCount(0);
-    // The chip is not a control: no role button/link, no tab stop, no handler.
-    expect(
-      await milkChip.evaluate(
-        (el) =>
-          el.closest('button, a, [tabindex]:not(.stream-scroll)') === null,
-      ),
-    ).toBe(true);
+    // #271 AC 6 deliberately replaces #202's „display only“: the chip is a
+    // button that opens the edit dialog at the price; its name says so.
+    expect(await milkChip.evaluate((el) => el.tagName)).toBe('BUTTON');
+    await expect(milkChip).toHaveAccessibleName(
+      'Preis 1,99 Euro – Preis bearbeiten',
+    );
 
     // Geometry for every priced entry, also with hover tools and in
     // selection mode: right-aligned, inside the bubble, no overlap with the
@@ -857,7 +857,10 @@ test('the real IndexedDB read cache retains the price across an unreachable-API 
 test.describe('price on touch devices (emulated)', () => {
   test.use({ hasTouch: true, isMobile: true });
   for (const width of [320, 390]) {
-    test(`touch chip is display-only and the selection bar opens the price editor at ${width}px`, async ({
+    // #271 AC 6 deliberately replaces the #202 rule „the price chip is
+    // display only on touch“: a chip tap now opens the edit dialog at the
+    // price field.
+    test(`touch chip tap opens the dialog at the price field; the selection bar edits too at ${width}px`, async ({
       page,
       context,
     }) => {
@@ -872,7 +875,16 @@ test.describe('price on touch devices (emulated)', () => {
         await page.evaluate(() => matchMedia('(hover: none)').matches),
       ).toBe(true);
       await chip.tap();
-      await expect(page.locator('form.inline-edit')).toHaveCount(0);
+      const editDialog = page.locator('dialog.edit-dialog');
+      await expect(editDialog).toBeVisible();
+      const priceField = editDialog.getByLabel('Preis', { exact: true });
+      await expect(priceField).toBeFocused();
+      await expect(priceField).toBeInViewport();
+      await expect(priceField).toHaveValue('1,99');
+      await editDialog
+        .getByRole('button', { name: 'Abbrechen', exact: true })
+        .tap();
+      await expect(editDialog).not.toBeVisible();
       expect(posts).toHaveLength(0);
       // Real touch events, not mouse emulation, start long-press selection.
       const text = await box(milk.locator('.entry-text'));
@@ -915,7 +927,7 @@ test.describe('price on touch devices (emulated)', () => {
 });
 
 for (const width of [320, 390]) {
-  test(`the price field fits the inline editor at ${width}px`, async ({
+  test(`the price field fits the edit dialog at ${width}px`, async ({
     page,
   }) => {
     await setup(page, width);
@@ -923,7 +935,7 @@ for (const width of [320, 390]) {
     await openEditor(page, 'milk');
     const price = page.getByLabel('Preis', { exact: true });
     await expect(price).toHaveValue('1,99');
-    const form = await box(page.locator('form.inline-edit'));
+    const form = await box(page.locator('dialog.edit-dialog .edit-body'));
     const field = await box(price);
     const select = await box(page.getByLabel('Währung'));
     expect(field.x).toBeGreaterThanOrEqual(form.x);

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { longPress } from './followup-mock.js';
+import { closeSettings, openSettings } from './settings.js';
 import { tokenColor } from './theme.js';
 import {
   ACCENT_COLORS,
@@ -335,9 +336,8 @@ for (const width of [320, 390, 1200]) {
         'data-first-app-theme',
         mode,
       );
-      await page
-        .getByRole('button', { name: 'Konto öffnen', exact: true })
-        .click();
+      // #271: theme and accent live in the settings dialog.
+      await openSettings(page);
       for (const color of ACCENT_COLORS) {
         await page
           .getByRole('radio', { name: color.label, exact: true })
@@ -350,7 +350,9 @@ for (const width of [320, 390, 1200]) {
         await page
           .getByRole('radio', { name: color.label, exact: true })
           .focus();
-        await page.keyboard.press('Tab');
+        // #271: the accent group ends the settings dialog; step back to the
+        // theme group (Tab from the last control leaves the modal dialog).
+        await page.keyboard.press('Shift+Tab');
         const focused = page.locator(':focus-visible');
         await expect(focused).toHaveCount(1);
         expect(
@@ -409,9 +411,7 @@ for (const width of [320, 390, 1200]) {
         if (color.id === 'lila') await shot(page, `${mode}-account-${width}`);
       }
       await page.getByRole('radio', { name: 'Lila', exact: true }).check();
-      await page
-        .getByRole('button', { name: 'Konto schließen', exact: true })
-        .click();
+      await closeSettings(page);
       await shot(page, `${mode}-list-${width}`);
     });
   }
@@ -427,9 +427,7 @@ for (const width of [320, 390, 1200]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await page
-      .getByRole('button', { name: 'Konto öffnen', exact: true })
-      .click();
+    await openSettings(page);
     const system = page.getByRole('radio', { name: 'System', exact: true });
     await expect(
       page.getByRole('group', { name: 'Darstellung' }),
@@ -449,9 +447,7 @@ for (const width of [320, 390, 1200]) {
     ).toBeChecked();
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page
-      .getByRole('button', { name: 'Konto öffnen', exact: true })
-      .click();
+    await openSettings(page);
     await page.getByRole('radio', { name: 'System', exact: true }).check();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const other = await context.newPage();
@@ -541,9 +537,10 @@ for (const mode of ['light', 'dark'] as const) {
     await page
       .getByRole('button', { name: 'Auswahl bearbeiten', exact: true })
       .click();
-    await expect(page.locator('form.inline-edit')).toBeVisible();
+    const editDialog = page.locator('dialog.edit-dialog');
+    await expect(editDialog).toBeVisible();
     await verifyVisible(page);
-    await shot(page, `${mode}-inline-edit`);
+    await shot(page, `${mode}-edit-dialog`);
     await expect(page.locator('input[type="date"]')).toHaveCSS(
       'color-scheme',
       mode,
@@ -552,10 +549,14 @@ for (const mode of ['light', 'dark'] as const) {
       .getByRole('button', { name: 'Datum im Kalender wählen', exact: true })
       .click();
     await shot(page, `${mode}-native-date-picker`);
+    // Escape closes the native picker; without one it is the dialog's
+    // Escape, which closes an unchanged edit (#271 D1).
     await page.keyboard.press('Escape');
-    await page
-      .getByRole('button', { name: 'Änderung verwerfen', exact: true })
-      .click();
+    if (await editDialog.isVisible())
+      await editDialog
+        .getByRole('button', { name: 'Abbrechen', exact: true })
+        .click();
+    await expect(editDialog).not.toBeVisible();
     await page
       .getByRole('button', { name: 'Konto öffnen', exact: true })
       .click();
@@ -576,10 +577,11 @@ for (const mode of ['light', 'dark'] as const) {
     await page
       .getByRole('button', { name: 'Konto öffnen', exact: true })
       .click();
+    // #271 D2: inside the stream the menu edits this stream.
     await page
-      .getByRole('button', { name: 'Streams verwalten', exact: true })
+      .getByRole('button', { name: 'Stream bearbeiten', exact: true })
       .click();
-    const manager = page.getByRole('dialog', { name: 'Streams verwalten' });
+    const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
     await expect(manager.getByText('Anna', { exact: true })).toBeVisible();
     await manager
       .getByRole('button', { name: 'Anna entfernen', exact: true })
@@ -811,13 +813,9 @@ for (const mode of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: mode });
       await mock(page);
       await openStream(page);
-      await page
-        .getByRole('button', { name: 'Konto öffnen', exact: true })
-        .click();
+      await openSettings(page);
       await page.getByRole('radio', { name: color.label, exact: true }).check();
-      await page
-        .getByRole('button', { name: 'Konto schließen', exact: true })
-        .click();
+      await closeSettings(page);
       await page.locator('.composer-input textarea').fill('Entwurf');
       await expectKeyboardPressedContrast(page, '.composer-add');
       // Clear the unsent create draft through its inline ×.
@@ -870,10 +868,11 @@ test.describe('compact account menu touch reachability', () => {
           .click();
         const panel = page.locator('#account-panel');
         const controls = panel.locator('button, input');
-        await expect(controls).toHaveCount(12);
-        // Check both directions: bottom picker and all top actions. This tests
+        // #271: the menu holds only actions; settings are a dialog.
+        await expect(controls).toHaveCount(4);
+        // Check both directions: last and all top actions. This tests
         // vertical reachability, unlike the separate horizontal-overflow helper.
-        for (const index of [11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+        for (const index of [3, 0, 1, 2, 3]) {
           const control = controls.nth(index);
           await control.scrollIntoViewIfNeeded();
           await control.focus();
@@ -896,6 +895,19 @@ test.describe('compact account menu touch reachability', () => {
             .toBe(true);
           await control.click({ trial: true });
         }
+        await expect(panel).toBeVisible();
+        await noOverflow(page);
+        await shot(page, `${mode}-account-${width}x760`);
+        await panel
+          .getByRole('button', { name: 'Einstellungen', exact: true })
+          .click();
+        const settings = page.locator('dialog.settings-dialog');
+        await expect(settings).toBeVisible();
+        // Every settings control is reachable in the (scrolling) dialog.
+        for (const control of await settings.locator('button, input').all()) {
+          await control.scrollIntoViewIfNeeded();
+          await expect(control).toBeInViewport();
+        }
         await page.getByRole('radio', { name: 'Dunkel', exact: true }).check();
         await expect(
           page.getByRole('radio', { name: 'Dunkel', exact: true }),
@@ -904,9 +916,13 @@ test.describe('compact account menu touch reachability', () => {
         await expect(
           page.getByRole('radio', { name: 'Beere', exact: true }),
         ).toBeChecked();
-        await expect(panel).toBeVisible();
         await noOverflow(page);
-        await shot(page, `${mode}-account-${width}x760`);
+        await shot(page, `${mode}-settings-${width}x760`);
+        await closeSettings(page);
+        await page
+          .getByRole('button', { name: 'Konto öffnen', exact: true })
+          .click();
+        await expect(panel).toBeVisible();
         // Dismiss directly over entry text left of the panel: no edit, selection
         // or mutation may leak through the account-menu back layer.
         const target = page.locator('li[data-entry-id="foreign"] .entry-text');
@@ -921,7 +937,7 @@ test.describe('compact account menu touch reachability', () => {
         expect(y).toBeLessThan(760);
         await page.touchscreen.tap(x, y);
         await expect(panel).toHaveCount(0);
-        await expect(page.locator('form.inline-edit')).toHaveCount(0);
+        await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
         await expect(
           page.getByRole('dialog', { name: 'Eintragsdetails' }),
         ).not.toBeVisible();

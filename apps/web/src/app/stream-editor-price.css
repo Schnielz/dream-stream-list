@@ -1,5 +1,5 @@
 /*
- * #202 price chip (display only) and the price field of the inline editor.
+ * #202 price chip (#271: tappable) and the price field of the editor.
  * Own component stylesheet because of the 4 kB per file budget.
  */
 /* #211: the chip sits on the last text line, right-aligned in the content

@@ -211,7 +211,7 @@ describe('selection bar „Bearbeiten“ and „Details“ (#195)', () => {
     expect(details().disabled).toBe(true);
   });
 
-  it('opens the inline editor for the selected entry and ends the selection', async () => {
+  it('opens the edit dialog for the selected entry and ends the selection (#271)', async () => {
     const { host, session } = await setup([
       item('a', 'Milch'),
       item('b', 'Brot'),
@@ -222,9 +222,12 @@ describe('selection bar „Bearbeiten“ and „Details“ (#195)', () => {
     expect(host.querySelector('.selection-bar')).toBeNull();
     const draft = session.draft();
     expect(draft?.kind === 'edit' && draft.entryId).toBe('b');
-    const editor = row(host, 'b').querySelector('form.inline-edit textarea');
-    expect(editor).toBeTruthy();
-    expect(document.activeElement).toBe(editor);
+    // #271: a modal dialog, not a form in the row; AC 2: no field focused.
+    expect(row(host, 'b').querySelector('form')).toBeNull();
+    const dialog = host.querySelector<HTMLDialogElement>('dialog.edit-dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('textarea')).toBeTruthy();
+    expect(document.activeElement).toBe(dialog.querySelector('#edit-title'));
   });
 
   it('opens the details of the selected entry and returns focus to the bar', async () => {
@@ -234,7 +237,9 @@ describe('selection bar „Bearbeiten“ and „Details“ (#195)', () => {
     details.focus();
     details.click();
     await settle();
-    const dialog = host.querySelector('dialog')!;
+    const dialog = host.querySelector<HTMLDialogElement>(
+      'dialog[aria-labelledby="details-title"]',
+    )!;
     expect(dialog.open).toBe(true);
     expect(dialog.querySelector('.details-text')?.textContent).toBe('Milch');
     button(host, 'Details schließen')!.click();

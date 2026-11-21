@@ -461,10 +461,10 @@ for (const width of [320, 390, 1200]) {
       }
       await expect(page.locator('[data-leaving-id]')).toHaveCount(0);
       // Nothing appeared only to vanish before it could be read, and the
-      // check never opened the inline editor.
+      // check never opened the editor (#271: the edit dialog).
       expect(await text.flashes()).toEqual([]);
       expect(await text.seen()).not.toContain('Eintrag bearbeiten');
-      await expect(page.locator('.inline-edit')).toHaveCount(0);
+      await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
     });
   }
 }

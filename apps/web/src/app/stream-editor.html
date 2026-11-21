@@ -99,40 +99,10 @@
 <p class="sr-only" aria-live="polite" data-testid="announcement">
   {{ announcement() }}
 </p>
-@if (state.uncertain()) {
-<p class="notice">
-  Ausgang unklar. Weitere Änderungen bleiben bis zur Ergebnisaufklärung
-  gesperrt.
-</p>
-<button
-  type="button"
-  [disabled]="state.saving()"
-  (click)="state.resolveMutation()"
->
-  Ergebnis aufklären
-</button>
-} @if (state.needsReview() && !state.uncertain()) {
-<p class="notice">
-  Die Änderung wurde nicht übernommen. Vergleiche den aktuellen Eintrag und die
-  bestätigte Reihenfolge mit deinem Entwurf. Keine automatische Zusammenführung.
-</p>
-@if (state.retryAvailable()) {
-<button
-  type="button"
-  class="primary"
-  [disabled]="state.saving() || !state.ready()"
-  (click)="state.retrySave()"
->
-  Erneut speichern
-</button>
-}
-<button
-  type="button"
-  [disabled]="state.saving() || !state.ready()"
-  (click)="state.reviewDraft()"
->
-  Aktuellen Stand geprüft – Entwurf erneut bearbeiten
-</button>
+<!-- #271: shown inside the edit dialog while it is open (the page behind
+     it is inert). -->
+@if (!editOpen()) {
+<ng-container [ngTemplateOutlet]="writeNotices" />
 } @if (state.lostAccess(); as lost) {
 <section class="notice" aria-label="Kein Zugriff mehr">
   <h3>Kein Zugriff mehr auf ‚{{ lost.streamName }}‘</h3>
@@ -297,7 +267,7 @@
             (pointerleave)="cancelPress()"
             (contextmenu)="$event.preventDefault()"
             (click)="activate($event, row.entry)"
-            (dblclick)="beginEdit(row.entry)"
+            (dblclick)="beginEdit(row.entry, '[data-edit]')"
           >
             @for (part of row.parts; track $index) { @if (part.hit >= 0) {<mark
               [class.active-match]="part.hit === activeHit()"
@@ -366,15 +336,21 @@
             }
           </span>
           } @if (priceOf(row.entry) || dueOf(row.entry)) {
-          <!-- #202/#125: display only, not tappable; part of the entry for
-               screen readers. Due date before price. -->
+          <!-- #271: tapping a chip opens the edit dialog at its field (in
+               selection mode it selects). Due date before price. -->
           <p class="price-row">
             @if (dueBadgeOf(row.entry); as badge) {
-            <span
+            <button
+              type="button"
               class="due-badge"
               data-testid="due-badge"
               [class.overdue]="badge.overdue"
-              >@if (badge.overdue) {<svg
+              [disabled]="blocked() || isPending(row.entry.entryId)"
+              [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
+              [attr.aria-label]="badge.spoken + (reminderBell(row.entry) ? ', ' + reminderBell(row.entry) : '') + (selecting() ? '' : ' – Fälligkeit bearbeiten')"
+              (click)="chipTap($event, row.entry, 'due')"
+            >
+              @if (badge.overdue) {<svg
                 class="due-icon"
                 viewBox="0 0 16 16"
                 aria-hidden="true"
@@ -405,15 +381,21 @@
               >
                 <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1.2 1.2H2.8z" />
                 <path d="M6.6 14.2a1.5 1.5 0 0 0 2.8 0" /></svg
-              ><span class="sr-only">, {{ bell }}</span>}</span
-            >
+              ><span class="sr-only">, {{ bell }}</span>}
+            </button>
             } @if (priceOf(row.entry); as price) {
-            <span class="price-chip" data-testid="price-chip"
-              ><span aria-hidden="true">{{ formatPrice(price) }}</span
-              ><span class="sr-only"
-                >Preis {{ formatPriceSpoken(price) }}</span
-              ></span
+            <button
+              type="button"
+              class="price-chip"
+              data-testid="price-chip"
+              [disabled]="blocked() || isPending(row.entry.entryId)"
+              [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
+              [attr.aria-label]="'Preis ' + formatPriceSpoken(price) + (selecting() ? '' : ' – Preis bearbeiten')"
+              (click)="chipTap($event, row.entry, 'price')"
             >
+              <span aria-hidden="true">{{ formatPrice(price) }}</span
+              ><span class="sr-only">Preis {{ formatPriceSpoken(price) }}</span>
+            </button>
             }
           </p>
           } @if (foreignName(row.entry); as name) {
@@ -491,9 +473,7 @@
           </button>
         </div>
       </div>
-      @if (state.draft()?.kind === 'edit' && draftKey() === row.entry.entryId) {
-      <ng-container [ngTemplateOutlet]="draftForm" />
-      } @if (menuId() === row.entry.entryId) {
+      @if (menuId() === row.entry.entryId) {
       <div
         class="entry-actions"
         role="group"
@@ -504,7 +484,7 @@
         <button
           type="button"
           [disabled]="blocked() || isPending(row.entry.entryId)"
-          (click)="closeMenu(false); beginEdit(row.entry)"
+          (click)="closeMenu(false); beginEdit(row.entry, '[data-edit]')"
         >
           Bearbeiten
         </button>
@@ -680,7 +660,12 @@
   >
 </div>
 } @if (orphanedDraft(); as draft) {
-<section class="notice" aria-label="Entwurf für gelöschten Eintrag">
+<section
+  class="notice"
+  aria-label="Entwurf für gelöschten Eintrag"
+  data-orphan-notice
+  tabindex="-1"
+>
   <h3>Entwurf für gelöschten Eintrag</h3>
   <p>
     Der bearbeitete Eintrag wurde gelöscht. Dein Entwurf bleibt zum Lesen und
@@ -795,356 +780,447 @@
   </div>
   }
 </section>
-<!-- Inline editor preserves unconfirmed text and checkbox state on failed writes. -->
-<ng-template #draftForm>
-  @if (state.draft(); as draft) {
+<!-- #271: the editor is a modal dialog (showModal: native focus trap, the
+     list behind stays unchanged). It preserves unconfirmed text and checkbox
+     state on failed writes; saving and unclear states keep it open. No field
+     gets the focus on open (title, tabindex -1), except a tapped chip's. -->
+<dialog
+  #editDialog
+  class="edit-dialog"
+  tabindex="-1"
+  aria-labelledby="edit-title"
+  (keydown)="editDialogKey($event)"
+  (cancel)="$event.preventDefault(); dismissEdit()"
+  (close)="editDialogClosed()"
+  (click)="editBackdropTap($event)"
+>
+  @if (editDraft(); as draft) {
   <form
-    [class.inline-edit]="draft.kind === 'edit'"
-    (focusin)="editFocusIn()"
-    (focusout)="editFocusOut($event)"
+    class="edit-form"
+    novalidate
+    (focusin)="revealField($event)"
     (submit)="$event.preventDefault(); saveEdit()"
   >
-    <h3>
-      {{ draft.type === 'heading' ? 'Überschrift bearbeiten' : 'Eintrag
-      bearbeiten' }}
-    </h3>
-    <label class="edit-text"
-      >Text bearbeiten
-      <textarea
-        #editor
-        required
-        [disabled]="state.saving() || !!state.uncertain()"
-        [maxLength]="draft.type === 'item' ? 2000 : 200"
-        [value]="draft.content.text"
-        (input)="text($event)"
-        (keydown)="editKey($event)"
-      ></textarea>
-    </label>
-    @if (draft.type === 'item') {
-    <label class="edit-check"
-      ><input
-        type="checkbox"
-        [disabled]="state.saving() || !!state.uncertain()"
-        [checked]="draft.content.checked"
-        (change)="checked($event)"
-      />Erledigt</label
-    >
-    @if (draft.kind === 'edit') {
-    <!-- #202: the only place that sets or changes a price (AC 13). -->
-    <div class="edit-price">
-      <label class="edit-price-amount"
-        >Preis
-        <input
-          #priceInput
-          type="text"
-          inputmode="decimal"
-          autocomplete="off"
-          enterkeyhint="done"
-          placeholder="z. B. 12,99"
-          aria-describedby="price-error"
-          [attr.aria-invalid]="state.priceField().error ? 'true' : null"
-          [disabled]="state.saving() || !!state.uncertain()"
-          [value]="state.priceField().text"
-          (input)="priceText($event)"
-          (keydown)="priceKey($event)"
-      /></label>
-      <label class="edit-price-currency"
-        >Währung
-        <select
-          [disabled]="state.saving() || !!state.uncertain()"
-          (change)="priceCurrency($event)"
-        >
-          @for (code of priceCurrencies; track code) {
-          <option
-            [value]="code"
-            [selected]="code === state.priceField().currency"
-          >
-            {{ code }}
-          </option>
-          }
-        </select>
-      </label>
-    </div>
-    <p id="price-error" class="edit-price-error" aria-live="polite">
-      {{ state.priceField().error }}
-    </p>
-    <!-- #125: due date – type it, or pick it with the phone's own picker. -->
-    <div class="edit-due">
-      <div>
-        <label for="due-date-input">Fällig am</label>
-        <div class="due-input-row">
-          <input
-            #dueDateInput
-            id="due-date-input"
-            type="text"
-            inputmode="tel"
-            autocomplete="off"
-            enterkeyhint="done"
-            placeholder="z. B. 17.11.2026"
-            aria-describedby="due-resolved due-error"
-            maxlength="12"
-            [attr.aria-invalid]="state.dueField().errorField === 'date' ? 'true' : null"
-            [disabled]="state.saving() || !!state.uncertain()"
-            [value]="state.dueField().dateText"
-            (input)="dueDateText($event)"
-            (keydown)="priceKey($event)"
-            (focus)="revealField($event)"
-          />
-          <button
-            type="button"
-            class="due-picker-button"
-            aria-label="Datum im Kalender wählen"
-            [disabled]="state.saving() || !!state.uncertain()"
-            (click)="openDuePicker('date')"
-          >
-            <svg class="due-icon" viewBox="0 0 16 16" aria-hidden="true">
-              <rect x="2" y="3" width="12" height="11" rx="2" />
-              <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" />
-            </svg>
-          </button>
-          <input
-            #duePickerDate
-            class="due-picker"
-            type="date"
-            tabindex="-1"
-            aria-hidden="true"
-            min="2000-01-01"
-            max="2099-12-31"
-            data-testid="due-picker-date"
-            (change)="duePicked('date', $event)"
-            (cancel)="focusDueField('date')"
-            (blur)="duePickerBlur('date', $event)"
-          />
-        </div>
-      </div>
-      <div>
-        <label for="due-time-input">Uhrzeit (optional)</label>
-        <div class="due-input-row">
-          <input
-            #dueTimeInput
-            id="due-time-input"
-            type="text"
-            inputmode="text"
-            autocomplete="off"
-            enterkeyhint="done"
-            placeholder="z. B. 14:30"
-            maxlength="9"
-            aria-describedby="due-resolved due-error"
-            [attr.aria-invalid]="state.dueField().errorField === 'time' ? 'true' : null"
-            [disabled]="state.saving() || !!state.uncertain()"
-            [value]="state.dueField().timeText"
-            (input)="dueTimeText($event)"
-            (keydown)="priceKey($event)"
-            (focus)="revealField($event)"
-          />
-          <button
-            type="button"
-            class="due-picker-button"
-            aria-label="Uhrzeit wählen"
-            [disabled]="state.saving() || !!state.uncertain()"
-            (click)="openDuePicker('time')"
-          >
-            <svg class="due-icon" viewBox="0 0 16 16" aria-hidden="true">
-              <circle cx="8" cy="8" r="6.5" />
-              <path d="M8 4.5V8l2.5 1.5" />
-            </svg>
-          </button>
-          <input
-            #duePickerTime
-            class="due-picker"
-            type="time"
-            tabindex="-1"
-            aria-hidden="true"
-            data-testid="due-picker-time"
-            (change)="duePicked('time', $event)"
-            (cancel)="focusDueField('time')"
-            (blur)="duePickerBlur('time', $event)"
-          />
-        </div>
-      </div>
+    <header class="edit-header">
+      <h2 id="edit-title" #editTitle tabindex="-1" autofocus>
+        {{ draft.type === 'heading' ? 'Überschrift bearbeiten' : 'Eintrag
+        bearbeiten' }}
+      </h2>
+    </header>
+    <div class="edit-body">
+      <!-- #271: save results while the page behind is inert. Two fixed
+           regions (role never switches); the page's write-status is inert
+           meanwhile, so nothing is announced twice. -->
       <p
-        id="due-resolved"
-        class="edit-due-resolved"
-        data-testid="due-resolved"
-        aria-live="polite"
+        class="edit-write"
+        role="status"
+        data-testid="edit-write-status"
+        [class.shown]="dialogWrite() && !dialogWriteError()"
       >
-        {{ state.dueField().resolved }}
+        {{ dialogWriteError() ? '' : dialogWrite() }}
       </p>
-      <p id="due-error" class="edit-price-error" aria-live="polite">
-        {{ state.dueField().error }}
-      </p>
-      @if (state.dueField().dateText || state.dueField().timeText) {
-      <button
-        type="button"
-        class="due-remove"
-        [disabled]="state.saving() || !!state.uncertain()"
-        (click)="removeDue()"
+      <p
+        class="edit-write error"
+        role="alert"
+        data-testid="edit-write-alert"
+        [class.shown]="dialogWriteError()"
       >
-        Datum entfernen
-      </button>
-      }
-      <p class="sr-only" aria-live="polite">{{ dueNotice() }}</p>
-    </div>
-    <!-- #262 (ADR-33 §7): reminders are set only here – never by the
+        {{ dialogWriteError() ? dialogWrite() : '' }}
+      </p>
+      <ng-container
+        [ngTemplateOutlet]="writeNotices"
+        [ngTemplateOutletContext]="{ $implicit: true }"
+      />
+      <label class="edit-text"
+        >Text bearbeiten
+        <textarea
+          #editText
+          required
+          [disabled]="state.saving() || !!state.uncertain()"
+          [maxLength]="draft.type === 'item' ? 2000 : 200"
+          [value]="draft.content.text"
+          (input)="text($event)"
+          (keydown)="editKey($event)"
+        ></textarea>
+      </label>
+      @if (draft.type === 'item') {
+      <label class="edit-check"
+        ><input
+          type="checkbox"
+          [disabled]="state.saving() || !!state.uncertain()"
+          [checked]="draft.content.checked"
+          (change)="checked($event)"
+        />Erledigt</label
+      >
+      <!-- #202: the only place that sets or changes a price (AC 13). -->
+      <div class="edit-price">
+        <label class="edit-price-amount"
+          >Preis
+          <input
+            #priceInput
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            enterkeyhint="done"
+            placeholder="z. B. 12,99"
+            aria-describedby="price-error"
+            [attr.aria-invalid]="state.priceField().error ? 'true' : null"
+            [disabled]="state.saving() || !!state.uncertain()"
+            [value]="state.priceField().text"
+            (input)="priceText($event)"
+            (keydown)="priceKey($event)"
+        /></label>
+        <label class="edit-price-currency"
+          >Währung
+          <select
+            [disabled]="state.saving() || !!state.uncertain()"
+            (change)="priceCurrency($event)"
+          >
+            @for (code of priceCurrencies; track code) {
+            <option
+              [value]="code"
+              [selected]="code === state.priceField().currency"
+            >
+              {{ code }}
+            </option>
+            }
+          </select>
+        </label>
+      </div>
+      <p id="price-error" class="edit-price-error" aria-live="polite">
+        {{ state.priceField().error }}
+      </p>
+      <!-- #125: due date – type it, or pick it with the phone's own picker. -->
+      <div class="edit-due">
+        <div>
+          <label for="due-date-input">Fällig am</label>
+          <div class="due-input-row">
+            <input
+              #dueDateInput
+              id="due-date-input"
+              type="text"
+              inputmode="tel"
+              autocomplete="off"
+              enterkeyhint="done"
+              placeholder="z. B. 17.11.2026"
+              aria-describedby="due-resolved due-error"
+              maxlength="12"
+              [attr.aria-invalid]="state.dueField().errorField === 'date' ? 'true' : null"
+              [disabled]="state.saving() || !!state.uncertain()"
+              [value]="state.dueField().dateText"
+              (input)="dueDateText($event)"
+              (keydown)="priceKey($event)"
+            />
+            @if (state.dueField().dateText || state.dueField().timeText) {
+            <!-- #271: × like the composer's (#252), only with a date/time. -->
+            <button
+              type="button"
+              class="due-clear"
+              aria-label="Fälligkeit entfernen"
+              title="Fälligkeit entfernen"
+              (mousedown)="$event.preventDefault()"
+              [disabled]="state.saving() || !!state.uncertain()"
+              (click)="removeDue()"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" />
+              </svg>
+            </button>
+            }
+            <button
+              type="button"
+              class="due-picker-button"
+              aria-label="Datum im Kalender wählen"
+              [disabled]="state.saving() || !!state.uncertain()"
+              (click)="openDuePicker('date')"
+            >
+              <svg class="due-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2" y="3" width="12" height="11" rx="2" />
+                <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" />
+              </svg>
+            </button>
+            <input
+              #duePickerDate
+              class="due-picker"
+              type="date"
+              tabindex="-1"
+              aria-hidden="true"
+              min="2000-01-01"
+              max="2099-12-31"
+              data-testid="due-picker-date"
+              (change)="duePicked('date', $event)"
+              (cancel)="focusDueField('date')"
+              (blur)="duePickerBlur('date', $event)"
+            />
+          </div>
+        </div>
+        <div>
+          <label for="due-time-input">Uhrzeit (optional)</label>
+          <div class="due-input-row">
+            <input
+              #dueTimeInput
+              id="due-time-input"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              enterkeyhint="done"
+              placeholder="z. B. 14:30"
+              maxlength="9"
+              aria-describedby="due-resolved due-error"
+              [attr.aria-invalid]="state.dueField().errorField === 'time' ? 'true' : null"
+              [disabled]="state.saving() || !!state.uncertain()"
+              [value]="state.dueField().timeText"
+              (input)="dueTimeText($event)"
+              (keydown)="priceKey($event)"
+            />
+            <button
+              type="button"
+              class="due-picker-button"
+              aria-label="Uhrzeit wählen"
+              [disabled]="state.saving() || !!state.uncertain()"
+              (click)="openDuePicker('time')"
+            >
+              <svg class="due-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" />
+                <path d="M8 4.5V8l2.5 1.5" />
+              </svg>
+            </button>
+            <input
+              #duePickerTime
+              class="due-picker"
+              type="time"
+              tabindex="-1"
+              aria-hidden="true"
+              data-testid="due-picker-time"
+              (change)="duePicked('time', $event)"
+              (cancel)="focusDueField('time')"
+              (blur)="duePickerBlur('time', $event)"
+            />
+          </div>
+        </div>
+        <p
+          id="due-resolved"
+          class="edit-due-resolved"
+          data-testid="due-resolved"
+          aria-live="polite"
+        >
+          {{ state.dueField().resolved }}
+        </p>
+        <p id="due-error" class="edit-price-error" aria-live="polite">
+          {{ state.dueField().error }}
+        </p>
+        <p class="sr-only" aria-live="polite">{{ dueNotice() }}</p>
+      </div>
+      <!-- #262 (ADR-33 §7): reminders are set only here – never by the
          composer, its queue, the share menu or text detection. -->
-    <fieldset
-      class="edit-remind"
-      data-testid="edit-remind"
-      [disabled]="!draft.content.due || state.saving() || !!state.uncertain() || reminders.saving()"
-    >
-      <legend>Erinnerung</legend>
-      @if (!draft.content.due) {
-      <p class="edit-hint" data-testid="remind-needs-due">
-        Erst eine Fälligkeit setzen.
-      </p>
-      } @if (showSharedRemind(draft.entryId)) {
-      <div class="remind-row" data-testid="remind-shared">
-        <span class="remind-label" id="remind-shared-label"
-          >Für alle Mitglieder</span
-        >
-        <div class="remind-inputs">
-          @if (state.remindField().unit !== 'none') {
-          <input
-            id="remind-shared-value"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            enterkeyhint="done"
-            maxlength="3"
-            aria-labelledby="remind-shared-label remind-shared-value-label"
-            aria-describedby="remind-shared-preview remind-shared-error"
-            [attr.aria-invalid]="state.remindField().error ? 'true' : null"
-            [value]="state.remindField().valueText"
-            (input)="remindValue('shared', $event)"
-            (keydown)="priceKey($event)"
-            (focus)="revealField($event)"
-          />
-          <span id="remind-shared-value-label" class="sr-only">Anzahl</span>
-          }
-          <select
-            id="remind-shared-unit"
-            aria-label="Für alle Mitglieder: Einheit"
-            (change)="remindUnit('shared', $event)"
+      <fieldset
+        class="edit-remind"
+        data-testid="edit-remind"
+        [disabled]="!draft.content.due || state.saving() || !!state.uncertain() || reminders.saving()"
+      >
+        <legend>Erinnerung</legend>
+        @if (!showSharedRemind(draft.entryId) && !reminders.supported()) {
+        <!-- #271: no row can be offered (personal reminders unavailable in
+             a private stream): say so instead of an empty section. -->
+        <p class="edit-hint" data-testid="remind-unavailable">
+          Erinnerungen sind gerade nicht verfügbar.
+        </p>
+        } @else if (!draft.content.due) {
+        <p class="edit-hint" data-testid="remind-needs-due">
+          Erst eine Fälligkeit setzen.
+        </p>
+        } @if (showSharedRemind(draft.entryId)) {
+        <div class="remind-row" data-testid="remind-shared">
+          <span class="remind-label" id="remind-shared-label"
+            >Für alle Mitglieder</span
           >
-            @for (choice of reminderChoices; track choice.value) {
-            <option
-              [value]="choice.value"
-              [selected]="choice.value === state.remindField().unit"
-            >
-              {{ choice.label }}
-            </option>
+          <div class="remind-inputs">
+            @if (state.remindField().unit !== 'none') {
+            <input
+              id="remind-shared-value"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              enterkeyhint="done"
+              maxlength="3"
+              aria-labelledby="remind-shared-label remind-shared-value-label"
+              aria-describedby="remind-shared-preview remind-shared-error"
+              [attr.aria-invalid]="state.remindField().error ? 'true' : null"
+              [value]="state.remindField().valueText"
+              (input)="remindValue('shared', $event)"
+              (keydown)="priceKey($event)"
+            />
+            <span id="remind-shared-value-label" class="sr-only">Anzahl</span>
             }
-          </select>
-        </div>
-        <p
-          id="remind-shared-preview"
-          class="edit-due-resolved"
-          data-testid="remind-shared-preview"
-          aria-live="polite"
-        >
-          {{ remindPreview(draft.content.due, state.remindField(),
-          sharedRemindZone()) }}
-        </p>
-        <p id="remind-shared-error" class="edit-price-error" aria-live="polite">
-          {{ state.remindField().error }}
-        </p>
-      </div>
-      } @if (reminders.supported()) {
-      <div class="remind-row" data-testid="remind-personal">
-        <span class="remind-label" id="remind-personal-label"
-          >{{ sharedStream() ? 'Nur für mich' : 'Erinnerung' }}</span
-        >
-        <div class="remind-inputs">
-          @if (reminders.field().unit !== 'none') {
-          <input
-            id="remind-personal-value"
-            type="text"
-            inputmode="numeric"
-            autocomplete="off"
-            enterkeyhint="done"
-            maxlength="3"
-            aria-labelledby="remind-personal-label remind-personal-value-label"
-            aria-describedby="remind-personal-preview remind-personal-error"
-            [attr.aria-invalid]="reminders.field().error ? 'true' : null"
-            [value]="reminders.field().valueText"
-            (input)="remindValue('personal', $event)"
-            (keydown)="priceKey($event)"
-            (focus)="revealField($event)"
-          />
-          <span id="remind-personal-value-label" class="sr-only">Anzahl</span>
-          }
-          <select
-            id="remind-personal-unit"
-            [attr.aria-label]="(sharedStream() ? 'Nur für mich' : 'Erinnerung') + ': Einheit'"
-            (change)="remindUnit('personal', $event)"
+            <select
+              id="remind-shared-unit"
+              aria-label="Für alle Mitglieder: Einheit"
+              (change)="remindUnit('shared', $event)"
+            >
+              @for (choice of reminderChoices; track choice.value) {
+              <option
+                [value]="choice.value"
+                [selected]="choice.value === state.remindField().unit"
+              >
+                {{ choice.label }}
+              </option>
+              }
+            </select>
+          </div>
+          <p
+            id="remind-shared-preview"
+            class="edit-due-resolved"
+            data-testid="remind-shared-preview"
+            aria-live="polite"
           >
-            @for (choice of reminderChoices; track choice.value) {
-            <option
-              [value]="choice.value"
-              [selected]="choice.value === reminders.field().unit"
-            >
-              {{ choice.label }}
-            </option>
-            }
-          </select>
+            {{ remindPreview(draft.content.due, state.remindField(),
+            sharedRemindZone()) }}
+          </p>
+          <p
+            id="remind-shared-error"
+            class="edit-price-error"
+            aria-live="polite"
+          >
+            {{ state.remindField().error }}
+          </p>
         </div>
-        <p
-          id="remind-personal-preview"
-          class="edit-due-resolved"
-          data-testid="remind-personal-preview"
-          aria-live="polite"
-        >
-          {{ remindPreview(draft.content.due, reminders.field(),
-          personalRemindZone(draft.entryId)) }}
+        } @if (reminders.supported()) {
+        <div class="remind-row" data-testid="remind-personal">
+          <span class="remind-label" id="remind-personal-label"
+            >{{ sharedStream() ? 'Nur für mich' : 'Erinnerung' }}</span
+          >
+          <div class="remind-inputs">
+            @if (reminders.field().unit !== 'none') {
+            <input
+              id="remind-personal-value"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              enterkeyhint="done"
+              maxlength="3"
+              aria-labelledby="remind-personal-label remind-personal-value-label"
+              aria-describedby="remind-personal-preview remind-personal-error"
+              [attr.aria-invalid]="reminders.field().error ? 'true' : null"
+              [value]="reminders.field().valueText"
+              (input)="remindValue('personal', $event)"
+              (keydown)="priceKey($event)"
+            />
+            <span id="remind-personal-value-label" class="sr-only">Anzahl</span>
+            }
+            <select
+              id="remind-personal-unit"
+              [attr.aria-label]="(sharedStream() ? 'Nur für mich' : 'Erinnerung') + ': Einheit'"
+              (change)="remindUnit('personal', $event)"
+            >
+              @for (choice of reminderChoices; track choice.value) {
+              <option
+                [value]="choice.value"
+                [selected]="choice.value === reminders.field().unit"
+              >
+                {{ choice.label }}
+              </option>
+              }
+            </select>
+          </div>
+          <p
+            id="remind-personal-preview"
+            class="edit-due-resolved"
+            data-testid="remind-personal-preview"
+            aria-live="polite"
+          >
+            {{ remindPreview(draft.content.due, reminders.field(),
+            personalRemindZone(draft.entryId)) }}
+          </p>
+          <p
+            id="remind-personal-error"
+            class="edit-price-error"
+            aria-live="polite"
+          >
+            {{ reminders.field().error }}
+          </p>
+        </div>
+        } @if (draft.content.due && remindAnySet() && push.status() !== 'on' &&
+        push.status() !== 'hidden') {
+        <p class="edit-hint remind-device" data-testid="remind-device-off">
+          Auf diesem Gerät sind Benachrichtigungen aus (Kontomenü,
+          Einstellungen: „Benachrichtigungen auf diesem Gerät“). @if
+          (push.status() === 'off') {
+          <button
+            type="button"
+            class="remind-enable"
+            [disabled]="push.busy()"
+            (click)="push.enable()"
+          >
+            Hier einschalten
+          </button>
+          }
         </p>
-        <p
-          id="remind-personal-error"
-          class="edit-price-error"
-          aria-live="polite"
-        >
-          {{ reminders.field().error }}
-        </p>
-      </div>
-      } @if (draft.content.due && remindAnySet() && push.status() !== 'on' &&
-      push.status() !== 'hidden') {
-      <p class="edit-hint remind-device" data-testid="remind-device-off">
-        Auf diesem Gerät sind Benachrichtigungen aus (Kontomenü:
-        „Benachrichtigungen auf diesem Gerät“). @if (push.status() === 'off') {
-        <button
-          type="button"
-          class="remind-enable"
-          [disabled]="push.busy()"
-          (click)="push.enable()"
-        >
-          Hier einschalten
-        </button>
         }
+        <p class="sr-only" aria-live="polite">{{ state.remindNotice() }}</p>
+      </fieldset>
+      } @else {
+      <p class="edit-hint">
+        Visuelle Überschrift, einzeilig und ohne Hierarchie.
       </p>
       }
-      <p class="sr-only" aria-live="polite">{{ state.remindNotice() }}</p>
-    </fieldset>
-    } } @else {
-    <p class="edit-hint">
-      Visuelle Überschrift, einzeilig und ohne Hierarchie.
-    </p>
-    }
+    </div>
     <div class="edit-actions">
       <button
         type="button"
-        [disabled]="state.saving() || !!state.uncertain()"
-        (click)="state.discardDraft()"
+        [disabled]="state.saving() || !!state.uncertain() || reminders.saving()"
+        (click)="cancelEdit()"
       >
-        Änderung verwerfen
+        Abbrechen
       </button>
       <button
         type="submit"
         class="primary"
-        [disabled]="state.saving() || !!state.uncertain() || state.needsReview() || !state.ready() || !draft.content.text.trim()"
+        [disabled]="state.saving() || !!state.uncertain() || reminders.saving() || state.needsReview() || !state.ready() || !draft.content.text.trim()"
       >
         Speichern
       </button>
     </div>
   </form>
+  }
+</dialog>
+<ng-template #writeNotices let-inDialog>
+  @if (state.uncertain()) { @if (!inDialog || !dialogSaysUnclear()) {
+  <!-- #271 N3: in the dialog its alert may already say it (once). -->
+  <p class="notice">
+    Ausgang unklar. Weitere Änderungen bleiben bis zur Ergebnisaufklärung
+    gesperrt.
+  </p>
+  }
+  <button
+    type="button"
+    [disabled]="state.saving()"
+    (click)="state.resolveMutation()"
+  >
+    Ergebnis aufklären
+  </button>
+  } @if (state.needsReview() && !state.uncertain()) {
+  <p class="notice">
+    Die Änderung wurde nicht übernommen. Vergleiche den aktuellen Eintrag und
+    die bestätigte Reihenfolge mit deinem Entwurf. Keine automatische
+    Zusammenführung.
+  </p>
+  @if (state.retryAvailable()) {
+  <button
+    type="button"
+    class="primary"
+    [disabled]="state.saving() || !state.ready()"
+    (click)="state.retrySave()"
+  >
+    Erneut speichern
+  </button>
+  }
+  <button
+    type="button"
+    [disabled]="state.saving() || !state.ready()"
+    (click)="state.reviewDraft()"
+  >
+    Aktuellen Stand geprüft – Entwurf erneut bearbeiten
+  </button>
   }
 </ng-template>
 <dialog

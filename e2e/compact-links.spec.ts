@@ -82,17 +82,18 @@ for (const width of [390, 1200]) {
     // Editing shows and keeps the full stored text.
     await row.locator('.text-action').click();
     await expect(
-      row.getByRole('textbox', { name: 'Text bearbeiten' }),
+      page.getByRole('textbox', { name: 'Text bearbeiten' }),
     ).toHaveValue(`Ladekabel ${longUrl} kaufen`);
-    await row.getByRole('textbox', { name: 'Text bearbeiten' }).press('Escape');
+    await page
+      .getByRole('textbox', { name: 'Text bearbeiten' })
+      .press('Escape');
+    await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
 
     // The chip opens a new tab, not the editor.
     const popup = page.waitForEvent('popup');
     await chip.click();
     await (await popup).close();
-    await expect(
-      row.getByRole('textbox', { name: 'Text bearbeiten' }),
-    ).toHaveCount(0);
+    await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
     expect(writes).toBe(0);
     expect(external).toBeLessThanOrEqual(1); // only the opened tab itself
 

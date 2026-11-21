@@ -107,12 +107,20 @@
         @if (profileOpen()) {
         <div id="account-panel" class="account-panel">
           <strong>Konto</strong>
+          <!-- #271 D2: inside an open stream the menu edits this stream. -->
           <button
             type="button"
             [disabled]="session.busy()"
             (click)="streamManager.open(); profileOpen.set(false)"
           >
-            Streams verwalten
+            {{ streamManager.title() }}
+          </button>
+          <button
+            type="button"
+            [disabled]="session.busy()"
+            (click)="openSettings(); profileOpen.set(false)"
+          >
+            Einstellungen
           </button>
           <button
             type="button"
@@ -128,15 +136,14 @@
           >
             Abmelden
           </button>
-          <app-push-settings />
-          <app-theme-picker />
-          <app-accent-picker />
         </div>
         }
       </div>
     </ng-template>
     @if (share.visible()) {
-    <app-share-view />
+    <app-share-view>
+      <ng-container *ngTemplateOutlet="profileTemplate" />
+    </app-share-view>
     } @else if (nav.view() === 'stream') {
     <app-stream-editor [jumpBlocked]="snackbarVisible()">
       <div streams class="stream-picker">
@@ -170,7 +177,12 @@
     }
   </section>
   <app-stream-manager #streamManager />
-  @defer (when agentTokensRequests() > 0) {
+  @defer (when settingsRequests() > 0) {
+  <app-settings-dialog
+    [openRequest]="settingsRequests()"
+    (dismissed)="focusAccountButton()"
+  />
+  } @defer (when agentTokensRequests() > 0) {
   <app-agent-token-manager [openRequest]="agentTokensRequests()" />
   } @if (invitation.token()) { @defer (on immediate) {
   <app-invitation-panel />

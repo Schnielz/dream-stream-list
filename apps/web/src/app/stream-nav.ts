@@ -10,9 +10,53 @@ import { SessionState } from './session-state';
 
 /**
  * A mode inside the open stream that the back button closes first (#199):
- * the selection and the stream search each get one history entry.
+ * the selection and the stream search each get one history entry. #271: the
+ * edit dialog lies above them; the settings dialog is the only layer that
+ * also exists outside an open stream (list, share view).
  */
-export type NavLayer = 'selection' | 'search';
+export type NavLayer = 'selection' | 'search' | 'edit' | 'settings';
+
+/** Layers that may also open on the stream list (no stream entry below). */
+const ANY_VIEW_LAYERS: ReadonlySet<NavLayer> = new Set(['settings']);
+
+/** Events that give the page a user activation (HTML spec). */
+const ACTIVATION_EVENTS = [
+  'keydown',
+  'mousedown',
+  'pointerdown',
+  'pointerup',
+  'touchend',
+  'click',
+] as const;
+
+/**
+ * Whether the page has a transient user activation right now. Browsers
+ * without `navigator.userActivation` count as activated (nothing to repair).
+ */
+function hasUserActivation(): boolean {
+  const activation = (
+    navigator as Navigator & {
+      readonly userActivation?: { readonly isActive: boolean };
+    }
+  ).userActivation;
+  return activation ? activation.isActive : true;
+}
+
+/** The parts of `CloseWatcher` used here (Chrome 120+, not in all libs). */
+interface CloseWatcherLike {
+  onclose: ((event: Event) => void) | null;
+  destroy(): void;
+}
+type CloseWatcherConstructor = new () => CloseWatcherLike;
+
+/** `CloseWatcher` where the browser has it, else null (feature detection). */
+function closeWatcherClass(): CloseWatcherConstructor | null {
+  const candidate = (window as Window & { CloseWatcher?: unknown })
+    .CloseWatcher;
+  return typeof candidate === 'function'
+    ? (candidate as CloseWatcherConstructor)
+    : null;
+}
 
 interface OpenLayer {
   readonly kind: NavLayer;
@@ -74,6 +118,24 @@ export class StreamNav {
   private position: number | null = 0;
 
   private composer: (() => HTMLTextAreaElement | null) | null = null;
+  /**
+   * #271 AC 4: the stream entry was pushed without a user gesture (reload,
+   * start link, notification tap). Chrome skips the entry below such a push
+   * on Back and the app closes; the first gesture re-anchors the list.
+   */
+  private unanchored = false;
+  /**
+   * #271 AC 4: until that first gesture a close watcher takes the phone's
+   * Back (a close request needs no history entry): it shows the list
+   * instead of leaving the app. Browsers without `CloseWatcher` keep the
+   * re-anchor only (Back before any tap may still leave there).
+   */
+  private closeWatcher: CloseWatcherLike | null = null;
+  private readonly onActivation = () => {
+    if (!hasUserActivation()) return;
+    this.stopAnchorWatch();
+    this.reanchor();
+  };
 
   /** The view owns its field; navigation never queries global editor DOM. */
   registerComposer(active: () => HTMLTextAreaElement | null): () => void {
@@ -116,8 +178,7 @@ export class StreamNav {
         if (!this.ignoredPops) this.flushDeferredPushes();
         return;
       }
-      if (this.view() !== 'stream') return;
-      if (this.blurComposer()) {
+      if (this.view() === 'stream' && this.blurComposer()) {
         // Only undo a known backwards traversal: the entry we just left is
         // a real forward target. Forward (including the newest retained layer)
         // just blurs; go(1) there may do nothing and poison the next real Back.
@@ -137,8 +198,10 @@ export class StreamNav {
         top.close();
         return;
       }
+      if (this.view() !== 'stream') return;
       if (this.session.canSwitch()) {
         this.pushed = false;
+        this.stopAnchorWatch();
         this.searchHandoff.set(null);
         this.view.set('list');
         this.notice.set('');
@@ -149,9 +212,10 @@ export class StreamNav {
       }
     };
     window.addEventListener('popstate', onPop);
-    inject(DestroyRef).onDestroy(() =>
-      window.removeEventListener('popstate', onPop),
-    );
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('popstate', onPop);
+      this.stopAnchorWatch();
+    });
     // A handoff only belongs to its target stream: selecting another stream
     // (picker, deletion) forgets it so it can never apply later.
     let selected = this.session.selected();
@@ -180,6 +244,7 @@ export class StreamNav {
         if (this.session.reconnecting()) return;
         this.decided = false;
         this.pushed = false;
+        this.stopAnchorWatch();
         this.resetLayers();
         this.view.set('list');
         // Never carry another account's search text or hit over.
@@ -258,7 +323,71 @@ export class StreamNav {
     if (!this.pushed) {
       this.pushEntry('stream');
       this.pushed = true;
+      if (!hasUserActivation()) this.watchAnchor();
     }
+  }
+
+  private watchAnchor(): void {
+    if (this.unanchored) return;
+    this.unanchored = true;
+    for (const type of ACTIVATION_EVENTS)
+      window.addEventListener(type, this.onActivation, true);
+    this.watchClose();
+  }
+
+  private stopAnchorWatch(): void {
+    this.unanchored = false;
+    for (const type of ACTIVATION_EVENTS)
+      window.removeEventListener(type, this.onActivation, true);
+    this.stopCloseWatch();
+  }
+
+  private watchClose(): void {
+    const Watcher = closeWatcherClass();
+    if (!Watcher || this.closeWatcher) return;
+    const watcher = new Watcher();
+    watcher.onclose = () => {
+      if (this.closeWatcher !== watcher) return;
+      this.closeWatcher = null;
+      this.closeBeforeGesture();
+    };
+    this.closeWatcher = watcher;
+  }
+
+  private stopCloseWatch(): void {
+    const watcher = this.closeWatcher;
+    this.closeWatcher = null;
+    watcher?.destroy();
+  }
+
+  /**
+   * Back (close request) before the first gesture: like the header back –
+   * to the list, dropping the stream's entry. Refused while switching is
+   * locked; then the next close request is watched again.
+   */
+  private closeBeforeGesture(): void {
+    if (!this.unanchored || this.view() !== 'stream') return;
+    if (this.toList()) return;
+    this.watchClose();
+  }
+
+  /**
+   * With the first gesture: the stream's entry becomes a list entry and the
+   * stream gets a new one, pushed with activation, so Back stops on the
+   * list. Skipped when layers or own traversals are in flight (their entries
+   * were already pushed by gestures).
+   */
+  private reanchor(): void {
+    if (
+      this.view() !== 'stream' ||
+      !this.pushed ||
+      this.layers.length ||
+      this.ignoredPops ||
+      this.deferredPushes
+    )
+      return;
+    history.replaceState(this.historyState('list'), '');
+    this.pushEntry('stream');
   }
 
   /**
@@ -266,7 +395,11 @@ export class StreamNav {
    * layer that is already open only gets the new callback (no new entry).
    */
   openLayer(kind: NavLayer, close: () => void): void {
-    if (this.view() !== 'stream' || !this.pushed) return;
+    if (
+      !ANY_VIEW_LAYERS.has(kind) &&
+      (this.view() !== 'stream' || !this.pushed)
+    )
+      return;
     const open = this.layers.find((layer) => layer.kind === kind);
     if (open) {
       open.close = close;
@@ -344,6 +477,7 @@ export class StreamNav {
     this.notice.set('');
     this.searchHandoff.set(null);
     this.view.set('list');
+    this.stopAnchorWatch();
     const entries =
       (this.pushed ? 1 : 0) + this.layers.length - this.deferredPushes;
     this.resetLayers();

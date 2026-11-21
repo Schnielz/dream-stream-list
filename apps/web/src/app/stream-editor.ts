@@ -51,6 +51,8 @@ import type { OutboxItem } from './offline-cache';
 import { AppUpdate } from './app-update';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { SharingState } from './sharing-state';
+import { closeModalDialog, showModalDialog } from './modal-dialog';
+import { isErrorMessage } from './snackbar';
 import { StreamNav } from './stream-nav';
 import {
   moveByKey,
@@ -98,6 +100,17 @@ interface RenderedSnapshot extends RenderedRows {
   /** Entry ids only (`live` also holds the keys of queued creations). */
   readonly entries: ReadonlySet<string>;
 }
+/**
+ * #271 D1 (provisional, Nils decides): Back, Escape and a tap beside the
+ * edit dialog 'save' (like the former outside tap) or 'discard'.
+ */
+const EDIT_DISMISS = 'save' as 'save' | 'discard';
+/**
+ * #271 D3 (provisional): a price/due chip tap also focuses its field, so the
+ * keyboard opens; false = reveal and highlight only, focus on the title.
+ */
+const EDIT_CHIP_FOCUSES_FIELD = true as boolean;
+type EditTarget = 'price' | 'due';
 /** How long a check from this view explains a row being hidden. */
 const LOCAL_CHECK_MS = 10_000;
 const EMPTY_SNAPSHOT: RenderedSnapshot = {
@@ -127,6 +140,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-remind.css',
     './stream-editor-foreign.css',
     './stream-editor-trash.css',
+    './stream-editor-dialog.css',
   ],
   host: {
     '(document:keydown)': 'shortcut($event)',
@@ -191,6 +205,9 @@ export class StreamEditor {
     viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly dialog =
     viewChild<ElementRef<HTMLDialogElement>>('detailsDialog');
+  private readonly editDialog =
+    viewChild<ElementRef<HTMLDialogElement>>('editDialog');
+  private readonly editTitle = viewChild<ElementRef<HTMLElement>>('editTitle');
   protected readonly searchInput =
     viewChild<ElementRef<HTMLInputElement>>('searchInput');
   private readonly searchToggle =
@@ -303,40 +320,247 @@ export class StreamEditor {
     this.menuId.set(null);
     if (restore) this.menuTrigger?.focus({ preventScroll: true });
   }
-  private outsideEditSave = false;
   protected outsideMenu(event: PointerEvent): void {
     if (
       event.target instanceof Element &&
       !event.target.closest('.entry-actions, .menu-trigger')
     )
       this.closeMenu(false);
-    const editForm = this.host.nativeElement.querySelector('.inline-edit');
+  }
+  /**
+   * #271: the edit draft the modal dialog shows – not a check toggle saved
+   * as an internal edit, not the draft of a deleted entry (own notice).
+   */
+  protected readonly editDraft = computed(() => {
+    const draft = this.shownDraft();
+    return draft?.kind === 'edit' && !this.orphanedDraft() ? draft : null;
+  });
+  protected readonly editOpen = computed(() => !!this.editDraft());
+  /**
+   * #271: the write result that belongs to the open dialog. The page behind
+   * the modal dialog is inert (its live region and the snackbar are neither
+   * read nor reachable), so the dialog shows and announces it itself. A
+   * message from before the dialog opened is not repeated there.
+   */
+  private readonly staleWrite = signal<string | null>(null);
+  protected readonly dialogWrite = computed(() => {
+    const message = this.state.writeMessage();
+    return this.editOpen() &&
+      message !== this.staleWrite() &&
+      message !== SAVED_MESSAGE &&
+      message !== 'Gespeichert.'
+      ? message
+      : '';
+  });
+  /** Failures are alerts (read at once), progress a polite status. */
+  protected readonly dialogWriteError = computed(() =>
+    isErrorMessage(this.dialogWrite()),
+  );
+  /**
+   * #271 N3: the dialog's alert already says „Ausgang unklar“; its notice
+   * then keeps only the action, so the outcome is not said twice.
+   */
+  protected readonly dialogSaysUnclear = computed(() =>
+    this.dialogWrite().startsWith('Ausgang unklar'),
+  );
+  /**
+   * #271 N1: a save starts in the dialog. The message from before the
+   * dialog (hidden there) is dropped, so an identical result of this save –
+   * the same failure again – is a new message and is shown.
+   */
+  private startDialogWrite(): void {
+    const stale = this.staleWrite();
+    if (stale === null) return;
+    this.staleWrite.set(null);
+    if (this.state.writeMessage() === stale) this.state.writeMessage.set('');
+  }
+  /**
+   * #271 N2: a running save disables the focused control (Speichern, a
+   * field); the focus goes to the dialog title instead of the page body.
+   */
+  private keepEditFocus(): void {
+    const dialog = this.editDialog()?.nativeElement;
+    if (!dialog?.open) return;
+    const active = document.activeElement;
     if (
-      this.state.draft()?.kind === 'edit' &&
-      editForm &&
-      event.target instanceof Node &&
-      !editForm.contains(event.target)
-    ) {
-      this.outsideEditSave = true;
-      void this.reminders.saveEdit();
+      !active ||
+      active === document.body ||
+      (dialog.contains(active) && active.matches(':disabled'))
+    )
+      this.editTitle()?.nativeElement.focus({ preventScroll: true });
+  }
+  /** D3: field a tapped chip asked for; revealed and focused on open. */
+  private editTarget: EditTarget | null = null;
+  /** Control in the row that gets the focus back when the dialog closes. */
+  private editReturn = '[data-edit]';
+  /**
+   * Shows or closes the native dialog for the current draft. Runs before
+   * the focus return of the render, so the row is no longer inert then.
+   */
+  private syncEditDialog(open: boolean): void {
+    const dialog = this.editDialog()?.nativeElement;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      showModalDialog(dialog);
+      this.nav.openLayer('edit', () => this.editBack());
+      this.focusEditStart();
+    } else if (!open) {
+      this.editTarget = null;
+      const wasOpen = dialog.open;
+      closeModalDialog(dialog);
+      this.nav.closeLayer('edit');
+      if (wasOpen && this.orphanedDraft()) this.focusOrphanNotice();
     }
   }
-  protected editFocusIn(): void {
-    this.outsideEditSave = false;
+  /**
+   * #271: the edited entry was deleted meanwhile – the dialog gives way to
+   * the draft notice, which takes the focus (never left on the body); the
+   * list is the fallback.
+   */
+  private focusOrphanNotice(): void {
+    const host = this.host.nativeElement;
+    const target =
+      host.querySelector<HTMLElement>('[data-orphan-notice]') ??
+      host.querySelector<HTMLElement>('.stream-scroll');
+    if (!target) return;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: false });
   }
-  protected editFocusOut(event: FocusEvent): void {
-    if (
-      this.state.draft()?.kind === 'edit' &&
-      !(this.state.saving() && !event.relatedTarget) &&
-      event.currentTarget instanceof HTMLElement &&
-      !(
-        event.relatedTarget instanceof Node &&
-        event.currentTarget.contains(event.relatedTarget)
-      )
-    ) {
-      this.outsideEditSave = true;
-      void this.reminders.saveEdit();
+  /**
+   * AC 2: the title gets the focus (no keyboard). D3: a chip tap reveals,
+   * highlights and focuses its field, because the user asked for it.
+   */
+  private focusEditStart(): void {
+    const target = this.editTarget;
+    this.editTarget = null;
+    const field =
+      target === 'price'
+        ? this.priceInputField()?.nativeElement
+        : target === 'due'
+          ? this.dueDateField()?.nativeElement
+          : undefined;
+    if (!field) {
+      this.editTitle()?.nativeElement.focus({ preventScroll: true });
+      return;
     }
+    const group = field.closest<HTMLElement>('.edit-price, .edit-due') ?? field;
+    group.scrollIntoView?.({ block: 'center' });
+    group.classList.remove('edit-target');
+    group.classList.add('edit-target');
+    setTimeout(() => group.classList.remove('edit-target'), 1_600);
+    if (EDIT_CHIP_FOCUSES_FIELD) field.focus({ preventScroll: true });
+    else this.editTitle()?.nativeElement.focus({ preventScroll: true });
+  }
+  /**
+   * Back, Escape and a tap beside the dialog (D1): save like the old outside
+   * tap; without any change just close. „Abbrechen“ discards.
+   */
+  protected async dismissEdit(): Promise<void> {
+    const draft = this.state.draft();
+    if (
+      draft?.kind !== 'edit' ||
+      this.state.saving() ||
+      this.state.uncertain() ||
+      this.reminders.saving()
+    )
+      return;
+    const unchanged =
+      !this.state.draftContentChanged() &&
+      (draft.type !== 'item' ||
+        this.reminders.pendingChange(draft.entryId) === undefined);
+    if (unchanged || EDIT_DISMISS === 'discard') this.state.discardDraft();
+    else await this.saveEdit();
+  }
+  protected cancelEdit(): void {
+    if (this.reminders.saving()) return;
+    this.state.discardDraft();
+  }
+  /**
+   * Browser/phone back removed the dialog's history entry. A dialog that
+   * stays open (save running or refused) gets a new one.
+   */
+  private editBack(): void {
+    void this.dismissEdit().then(() => {
+      if (this.editOpen() && this.editDialog()?.nativeElement.open)
+        this.nav.openLayer('edit', () => this.editBack());
+    });
+  }
+  /** Escape anywhere in the dialog, also in a field (D1, see dismissEdit). */
+  protected editDialogKey(event: KeyboardEvent): void {
+    if (event.key === 'Tab' && !event.altKey && !event.ctrlKey) {
+      this.wrapEditTab(event);
+      return;
+    }
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void this.dismissEdit();
+  }
+  /**
+   * #271 review: Tab stays in the dialog – after the last control comes the
+   * first (Shift+Tab the other way), never the browser or the page body.
+   */
+  private wrapEditTab(event: KeyboardEvent): void {
+    const dialog = event.currentTarget;
+    if (!(dialog instanceof HTMLElement)) return;
+    const controls = [
+      ...dialog.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter(
+      (control) =>
+        !control.matches(':disabled') &&
+        control.tabIndex >= 0 &&
+        (typeof control.checkVisibility !== 'function' ||
+          control.checkVisibility({ visibilityProperty: true })),
+    );
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (!first || !last) return;
+    const active = document.activeElement;
+    const outside = !(active instanceof Node) || !dialog.contains(active);
+    // The title (tabindex -1) and the dialog itself lie before the first.
+    const beforeFirst =
+      active instanceof Node &&
+      active !== first &&
+      !!(
+        active.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    if (event.shiftKey && (outside || active === first || beforeFirst)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (outside || active === last)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+  /**
+   * The browser closed the dialog itself (a repeated close request it no
+   * longer lets the page cancel): treat it like Back, and show the dialog
+   * again while the draft is still open.
+   */
+  protected editDialogClosed(): void {
+    if (!this.editOpen()) return;
+    void this.dismissEdit().then(() => {
+      const dialog = this.editDialog()?.nativeElement;
+      if (this.editOpen() && dialog && !dialog.open) {
+        showModalDialog(dialog);
+        this.editTitle()?.nativeElement.focus({ preventScroll: true });
+      }
+    });
+  }
+  /** A tap on the backdrop (outside the dialog box) counts as dismiss. */
+  protected editBackdropTap(event: MouseEvent): void {
+    const dialog = event.currentTarget;
+    if (!(dialog instanceof HTMLElement) || event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (
+      event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom
+    )
+      void this.dismissEdit();
   }
   protected readonly selecting = signal(false);
   protected readonly selection = signal<Set<string>>(new Set());
@@ -711,6 +935,17 @@ export class StreamEditor {
   }
 
   constructor() {
+    // A new write result is no longer the one from before the dialog.
+    effect(() => {
+      const message = this.state.writeMessage();
+      untracked(() => {
+        if (message !== this.staleWrite()) this.staleWrite.set(null);
+      });
+    });
+    afterRenderEffect(() => {
+      const busy = this.state.saving() || this.reminders.saving();
+      if (busy && this.editOpen()) untracked(() => this.keepEditFocus());
+    });
     effect((cleanup) => {
       const zone = this.composerZone()?.nativeElement;
       const scroll = this.scroll()?.nativeElement;
@@ -857,9 +1092,11 @@ export class StreamEditor {
       const stream = this.state.selected();
       const visible = this.visibleEntries();
       const filter = this.filter();
+      const editOpen = this.editOpen();
       const canReturnFocus =
         this.state.ready() && !this.state.saving() && !this.state.uncertain();
       untracked(() => {
+        this.syncEditDialog(editOpen);
         if (stream !== previousStream) {
           this.menuId.set(null);
           this.selection.set(new Set());
@@ -928,14 +1165,14 @@ export class StreamEditor {
         previousChecking = checking;
         if (key !== previousDraft) {
           if (key) {
-            this.outsideEditSave = false;
             // A new draft owns the focus; a return target left over from the
             // previous draft must not steal it on a later render (#130).
             pendingReturnFocus = null;
             pendingCheckFocus = null;
-            this.editor()?.nativeElement.focus({ preventScroll: true });
-          } else if (previousDraft && !this.outsideEditSave)
-            pendingReturnFocus = previousDraft;
+            // #271: an edit draft focuses its dialog (syncEditDialog).
+            if (key === 'create')
+              this.editor()?.nativeElement.focus({ preventScroll: true });
+          } else if (previousDraft) pendingReturnFocus = previousDraft;
           previousDraft = key;
         }
         // Entry rows, then queued creations: the order on screen.
@@ -1029,12 +1266,15 @@ export class StreamEditor {
         // A confirmed result clears the draft before reload/finally reenables
         // controls. Defer focus rather than attempting a disabled button once.
         if (pendingReturnFocus && canReturnFocus && !key) {
+          const row =
+            pendingReturnFocus === 'create'
+              ? undefined
+              : this.row(pendingReturnFocus);
           const target =
             pendingReturnFocus === 'create'
               ? this.editor()?.nativeElement
-              : this.row(pendingReturnFocus)?.querySelector<HTMLElement>(
-                  '[data-edit]',
-                );
+              : (row?.querySelector<HTMLElement>(this.editReturn) ??
+                row?.querySelector<HTMLElement>('[data-edit]'));
           // Only restore focus that was lost with the editor; never steal it
           // from an element the user (or a test) focused meanwhile (#130).
           const active = document.activeElement;
@@ -1376,7 +1616,7 @@ export class StreamEditor {
     if (event.target instanceof HTMLInputElement)
       this.state.setDraftChecked(event.target.checked);
   }
-  // #202: price chip and the editor's price field. The chip is display only.
+  // #202: price chip and the editor's price field; #271: a chip tap edits.
   protected readonly priceCurrencies = PRICE_CURRENCIES;
   protected readonly formatPrice = formatPrice;
   protected readonly formatPriceSpoken = formatPriceSpoken;
@@ -1422,7 +1662,7 @@ export class StreamEditor {
   protected addedBy(entry: Entry): string | null {
     return this.state.foreignCreators().get(entry.entryId) ?? null;
   }
-  // #125: due badge (display only), details and the editor's due fields.
+  // #125: due badge, details and the editor's due fields (#271: tappable).
   private readonly dueClock = inject(DueClock);
   /** Device zone, re-read with every clock tick (travel, settings). */
   protected readonly dueZone = computed(() => {
@@ -1640,7 +1880,7 @@ export class StreamEditor {
     if (event.target instanceof HTMLInputElement)
       this.state.setPriceText(event.target.value);
   }
-  /** Escape discards like in the text field; Enter submits the form. */
+  /** Escape goes to the dialog (D1); Enter submits the form. */
   protected priceKey(event: KeyboardEvent): void {
     if (event.key === 'Escape') this.editKey(event);
   }
@@ -1653,6 +1893,7 @@ export class StreamEditor {
   }
   /** Submit of the inline editor: an invalid price or due keeps focus on its field. */
   protected async saveEdit(): Promise<void> {
+    if (!this.reminders.saving()) this.startDialogWrite();
     await this.reminders.saveEdit();
     if (!this.state.draft()) return;
     if (this.state.priceField().error)
@@ -1668,8 +1909,38 @@ export class StreamEditor {
     this.noteLocalCheck(entry.entryId);
     void this.state.toggle(entry);
   }
-  protected beginEdit(entry: Entry): void {
+  /**
+   * Opens the edit dialog (#271). `returnTo` is the row control that gets
+   * the focus back, `target` a chip's field (D3).
+   */
+  protected beginEdit(
+    entry: Entry,
+    returnTo = '.text-action',
+    target: EditTarget | null = null,
+  ): void {
+    if (this.state.draft()) return;
+    this.staleWrite.set(this.state.writeMessage() || null);
+    this.editReturn = entry.type === 'heading' ? '[data-edit]' : returnTo;
+    this.editTarget = target;
     this.state.beginEdit(entry);
+    if (this.state.draft()?.kind !== 'edit') this.editTarget = null;
+  }
+  /**
+   * #271 AC 6: a price or due chip opens the dialog at its field; in
+   * selection mode it selects like the text.
+   */
+  protected chipTap(event: Event, entry: Entry, target: EditTarget): void {
+    if (this.selecting()) {
+      this.selectEntry(entry.entryId);
+      return;
+    }
+    if (this.blocked() || this.isPending(entry.entryId)) return;
+    event.stopPropagation();
+    this.beginEdit(
+      entry,
+      target === 'price' ? '.price-chip' : '.due-badge',
+      target,
+    );
   }
   protected editKey(event: KeyboardEvent): void {
     if (event.isComposing) return;
@@ -1679,15 +1950,9 @@ export class StreamEditor {
       this.editor()?.nativeElement.blur();
       return;
     }
+    // #271: Escape in the edit dialog is handled by the dialog (D1).
+    if (event.key === 'Escape') return;
     if (
-      event.key === 'Escape' &&
-      !this.state.saving() &&
-      !this.state.uncertain()
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      this.state.discardDraft();
-    } else if (
       event.key === 'Enter' &&
       (!event.shiftKey || this.state.draft()?.type === 'heading')
     ) {
@@ -1737,7 +2002,7 @@ export class StreamEditor {
     const entry = this.selectedEntry();
     return !!entry && !this.blocked() && !this.isPending(entry.entryId);
   });
-  /** Opens the inline editor and leaves selection mode. */
+  /** Opens the edit dialog and leaves selection mode. */
   protected editSelected(): void {
     const entry = this.selectedEntry();
     if (!entry || !this.canEditSelected()) return;
@@ -1819,7 +2084,7 @@ export class StreamEditor {
     if (!entry) return;
     // Opened from the selection bar (#195): editing ends the selection.
     if (this.selecting()) this.exitSelection();
-    this.beginEdit(entry);
+    this.beginEdit(entry, '[data-edit]');
   }
   /** Closes the search (back button, #199); focus goes to its toggle. */
   private closeSearch(): void {
@@ -1869,6 +2134,14 @@ export class StreamEditor {
     });
   }
   protected shortcut(event: KeyboardEvent): void {
+    // #271: Escape in a dialog (edit, settings, details …) belongs to that
+    // dialog only; the selection or search below stays (one step a time).
+    if (
+      event.key === 'Escape' &&
+      event.target instanceof Element &&
+      event.target.closest('dialog[open]')
+    )
+      return;
     if (event.key === 'Escape' && this.menuId()) {
       event.preventDefault();
       this.closeMenu(true);

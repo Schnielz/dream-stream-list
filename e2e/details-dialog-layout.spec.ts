@@ -88,8 +88,10 @@ for (const width of [320, 1440]) {
     await expect(trigger).toBeFocused();
     await open();
     await dialog.getByRole('button', { name: 'Bearbeiten' }).click();
-    await expect(page.getByLabel('Text bearbeiten')).toBeFocused();
+    // #271: the edit dialog opens with its title focused, no field.
+    await expect(page.locator('#edit-title')).toBeFocused();
     await page.keyboard.press('Escape');
+    await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
     await page.getByRole('textbox', { name: 'Neuer Eintrag' }).fill('Entwurf');
     await open();
     await expect(

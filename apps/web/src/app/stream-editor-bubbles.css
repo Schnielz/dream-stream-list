@@ -133,6 +133,12 @@ li.pending.selected > .bubble {
   display: inline-block;
   margin: -6px 0 10px;
 }
+/* #271: the bubble is a formatting root, so the card's top margin stays
+   inside it (it used to collapse through the unpadded bubble: the card
+   touched the bubble's top edge, the gap lay between the rows). */
+.bubble:has(> .entry-preview) {
+  display: flow-root;
+}
 .bubble > .entry-preview {
   display: block;
   max-width: none;

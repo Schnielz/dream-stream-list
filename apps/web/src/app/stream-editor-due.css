@@ -66,8 +66,7 @@ li.done .due-badge {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
 }
-.edit-due > p,
-.edit-due > button {
+.edit-due > p {
   grid-column: 1 / -1;
 }
 .edit-due label {
@@ -120,8 +119,4 @@ li.done .due-badge {
 }
 .edit-due-resolved:empty {
   display: none;
-}
-.due-remove {
-  justify-self: start;
-  min-height: 44px;
 }

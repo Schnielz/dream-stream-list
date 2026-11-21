@@ -162,14 +162,15 @@ test('offline entries and a loss before commit are sent exactly once after recon
   ).toHaveCount(2);
 });
 
-for (const recovery of ['stale rejection', 'manual reload'] as const) {
+// #271: with the modal edit dialog open the reload button lies inert behind
+// it (and background refreshes wait for the draft); the stale rejection of
+// an explicit save is the path that reloads with a draft. Reloading after
+// closing the dialog is covered below.
+for (const recovery of ['stale rejection'] as const) {
   test(`${recovery} preserves external text and checkbox until explicit draft review`, async ({
     page,
   }) => {
-    await enter(
-      page,
-      recovery === 'manual reload' ? 'B2ManualReload' : 'B2Stale',
-    );
+    await enter(page, 'B2Stale');
     await create(page, 'Original');
     await beginEdit(page.getByRole('listitem').filter({ hasText: 'Original' }));
     await page.getByLabel('Text bearbeiten').fill('My stale draft');
@@ -206,16 +207,8 @@ for (const recovery of ['stale rejection', 'manual reload'] as const) {
       ).status;
     });
     expect(status).toBe(200);
-    if (recovery === 'manual reload') {
-      await page
-        .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-        .click();
-    } else {
-      await page
-        .getByRole('button', { name: 'Speichern', exact: true })
-        .click();
-      await expect(page.getByTestId('write-status')).toContainText('abgelehnt');
-    }
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.getByTestId('write-status')).toContainText('abgelehnt');
     await expect(
       page.getByRole('listitem').getByText('Other client', { exact: true }),
     ).toBeVisible();
@@ -223,7 +216,9 @@ for (const recovery of ['stale rejection', 'manual reload'] as const) {
       page.getByRole('listitem').locator('input[type="checkbox"][aria-label]'),
     ).toBeChecked();
     await expect(
-      page.locator('.inline-edit').getByRole('checkbox', { name: 'Erledigt' }),
+      page
+        .locator('dialog.edit-dialog')
+        .getByRole('checkbox', { name: 'Erledigt' }),
     ).not.toBeChecked();
     await expect(page.getByLabel('Text bearbeiten')).toHaveValue(
       'My stale draft',
@@ -260,14 +255,11 @@ for (const recovery of ['stale rejection', 'manual reload'] as const) {
     ).not.toBeChecked();
   });
 }
-for (const recovery of ['manual reload', 'stale rejection'] as const) {
+for (const recovery of ['stale rejection'] as const) {
   test(`${recovery} recovers an orphaned inline draft without resurrecting the deleted entry`, async ({
     page,
   }) => {
-    await enter(
-      page,
-      recovery === 'manual reload' ? 'B3DeletedReload' : 'B3DeletedStale',
-    );
+    await enter(page, 'B3DeletedStale');
     await create(page, 'Externally deleted target');
     await beginEdit(
       page
@@ -277,7 +269,7 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
     const text = 'Preserved <draft>\nSecond line';
     await page.getByLabel('Text bearbeiten').fill(text);
     await page
-      .locator('.inline-edit')
+      .locator('dialog.edit-dialog')
       .getByRole('checkbox', { name: 'Erledigt' })
       .check();
     const deleted = await page.evaluate(async () => {
@@ -319,21 +311,15 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
         if (!response.ok) throw new Error('Entry read failed');
         return (await response.json()) as StreamEntriesResponse;
       }, deleted.streamId);
-    if (recovery === 'manual reload') {
-      await page
-        .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-        .click();
-    } else {
-      await page
-        .getByRole('button', { name: 'Speichern', exact: true })
-        .click();
-      await expect(page.getByTestId('write-status')).toContainText('abgelehnt');
-    }
+    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.getByTestId('write-status')).toContainText('abgelehnt');
     await expect(page.getByRole('listitem')).toHaveCount(0);
     const panel = page.getByRole('region', {
       name: 'Entwurf für gelöschten Eintrag',
     });
     await expect(panel).toBeVisible();
+    // #271 review: the closed dialog hands the focus to the notice.
+    await expect(panel).toBeFocused();
     await expect(panel).toContainText('wurde gelöscht');
     const preserved = panel.getByLabel('Entwurfstext');
     await expect(preserved).toHaveValue(text);
@@ -406,6 +392,86 @@ for (const recovery of ['manual reload', 'stale rejection'] as const) {
     });
   });
 }
+
+test('manual reload after closing the edit dialog shows external changes and writes nothing (#271)', async ({
+  page,
+}) => {
+  await enter(page, 'B2ManualReload');
+  await create(page, 'Original');
+  await create(page, 'Gone soon');
+  await beginEdit(page.getByRole('listitem').filter({ hasText: 'Original' }));
+  await page.getByLabel('Text bearbeiten').fill('My discarded draft');
+  // Another device edits one entry and deletes the other meanwhile.
+  const statuses = await page.evaluate(async () => {
+    const streams = (await (
+      await fetch('/v1/streams')
+    ).json()) as StreamsListResponse;
+    const id = streams.streams[0]!.streamId;
+    const csrf = document.cookie
+      .split('; ')
+      .find((c) => c.startsWith('dream_stream_csrf='))!
+      .split('=')[1]!;
+    const send = async (text: string, command: (entryId: string) => object) => {
+      const current = (await (
+        await fetch(`/v1/streams/${id}/entries`)
+      ).json()) as StreamEntriesResponse;
+      const entryId = current.entries.find(
+        (e) => e.content.text === text,
+      )!.entryId;
+      return (
+        await fetch(`/v1/streams/${id}/mutations`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-dream-stream-csrf': decodeURIComponent(csrf),
+          },
+          body: JSON.stringify({
+            operationId: crypto.randomUUID(),
+            precondition: current.precondition,
+            command: command(entryId),
+          }),
+        })
+      ).status;
+    };
+    return [
+      await send('Original', (entryId) => ({
+        kind: 'edit',
+        entryId,
+        type: 'item',
+        content: { text: 'Other client', checked: true },
+      })),
+      await send('Gone soon', (entryId) => ({ kind: 'delete', entryId })),
+    ];
+  });
+  expect(statuses).toEqual([200, 200]);
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && MUTATIONS.test(request.url()))
+      writes.push(request.postData()!);
+  });
+  // What a user can do: close the dialog („Abbrechen“ discards), then
+  // tap the reload button in the header.
+  await page
+    .locator('dialog.edit-dialog')
+    .getByRole('button', { name: 'Abbrechen' })
+    .click();
+  await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
+  await page
+    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
+    .click();
+  await expect(
+    page.getByRole('listitem').getByText('Other client', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await expect(
+    page.getByRole('listitem').locator('input[type="checkbox"][aria-label]'),
+  ).toBeChecked();
+  await expect(
+    page.getByRole('region', { name: 'Entwurf für gelöschten Eintrag' }),
+  ).toHaveCount(0);
+  await expect(page.getByText('My discarded draft')).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+});
 
 test('delete undo disappears after five seconds without an expiry hint', async ({
   page,

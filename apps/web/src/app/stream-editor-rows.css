@@ -182,9 +182,3 @@ li.heading .select-toggle {
 .heading-content .pending-tag {
   margin-left: 0;
 }
-
-/* Inline editor below the bubble, full list width, on paper. */
-.stream-scroll form.inline-edit {
-  margin: 6px 0 0;
-  background: var(--paper);
-}

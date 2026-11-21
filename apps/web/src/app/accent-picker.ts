@@ -62,7 +62,7 @@ export class AccentState {
 }
 
 /**
- * „Akzentfarbe“ in the account panel: native radio buttons (role radio,
+ * „Akzentfarbe“ in the settings dialog (#271): native radio buttons (role radio,
  * arrow keys move and select, Tab enters at the active one), drawn as round
  * swatches with the colour name as accessible name and title.
  */

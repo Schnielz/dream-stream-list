@@ -17,7 +17,7 @@ import { SessionState } from './session-state';
 import { StreamEditor } from './stream-editor';
 
 /**
- * #262 (ADR-33 §7): reminder rows in the inline editor, the save order
+ * #262 (ADR-33 §7): reminder rows in the edit dialog (#271), the save order
  * edit → personal reminder, the bell on the due chip, and that no other
  * path ever sets a reminder.
  */
@@ -182,7 +182,7 @@ async function openEditor(host: HTMLElement) {
     await settle();
   };
   const save = async () => {
-    q<HTMLFormElement>('form.inline-edit')!.dispatchEvent(
+    q<HTMLFormElement>('dialog.edit-dialog form.edit-form')!.dispatchEvent(
       new Event('submit', { cancelable: true }),
     );
     await settle();
@@ -286,11 +286,12 @@ describe('editor reminder rows', () => {
       before: { value: 1, unit: 'days' },
       zone: 'Europe/Berlin',
     };
-    const { host, save } = await editing(
+    const { host, save, q } = await editing(
       item('e1', 'Arzt', { due: DAY, remind }),
       'editor',
     );
-    state.clearDue();
+    // #271: the × in the date field („Fälligkeit entfernen“).
+    q<HTMLButtonElement>('button[aria-label="Fälligkeit entfernen"]')!.click();
     await settle();
     expect(host.textContent).toContain('Gemeinsame Erinnerung entfernt');
     expect(state.draft()?.content).toEqual({ text: 'Arzt', checked: false });
@@ -346,6 +347,14 @@ describe('editor reminder rows', () => {
       'Persönliche Erinnerung nicht gespeichert',
     );
     expect(q<HTMLInputElement>('#remind-personal-value')?.value).toBe('3');
+    // #271 review: the page behind the modal dialog is inert, so the reason
+    // is shown (and announced) inside the dialog, once, as an alert.
+    expect(q('dialog.edit-dialog [role="alert"]')?.textContent?.trim()).toBe(
+      'Persönliche Erinnerung nicht gespeichert – erneut versuchen.',
+    );
+    expect(q('dialog.edit-dialog [role="status"]')?.textContent?.trim()).toBe(
+      '',
+    );
     // Retrying sends only the personal reminder (content already saved).
     fake.personalFails = false;
     await save();
@@ -435,6 +444,60 @@ describe('bell on the due chip', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await settle();
     expect(bell(host, 'e1')).toBeFalsy();
+  });
+
+  it('a second save while the personal-only save runs sends nothing more (#271)', async () => {
+    const host = await setup([item('e1', 'Arzt', { due: DAY })]);
+    let release = () => {};
+    fake.api.putPersonalReminder.mockImplementationOnce(
+      (
+        _s: string,
+        entryId: string,
+        body: { before: unknown; zone: string },
+      ) => {
+        fake.calls.push(`PUT ${entryId}`);
+        return new Promise((resolve) => {
+          release = () => resolve({ entryId, ...body });
+        });
+      },
+    );
+    const { choose, save, q } = await openEditor(host);
+    await choose('personal', 'hours');
+    void save();
+    await settle();
+    expect(fake.calls.filter((c) => c !== 'GET personal')).toEqual(['PUT e1']);
+    // Speichern again, Escape, a tap beside the dialog: all ignored.
+    await save();
+    const dialog = q<HTMLDialogElement>('dialog.edit-dialog')!;
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await settle();
+    expect(state.draft()?.kind).toBe('edit');
+    const buttons = [...dialog.querySelectorAll('button')];
+    const named = (name: string) =>
+      buttons.find((b) => b.textContent?.trim() === name)!;
+    expect(named('Speichern').disabled).toBe(true);
+    expect(named('Abbrechen').disabled).toBe(true);
+    expect(fake.calls.filter((c) => c !== 'GET personal')).toEqual(['PUT e1']);
+    release();
+    await settle();
+    expect(state.draft()).toBeNull();
+    expect(fake.calls.filter((c) => c !== 'GET personal')).toEqual(['PUT e1']);
+  });
+
+  it('a private stream without personal reminders says they are unavailable (#271)', async () => {
+    const host = await setup([item('e1', 'Arzt', { due: DAY })]);
+    fake.api.personalReminders.mockRejectedValue(new ApiFailure(404));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    const { row, q } = await openEditor(host);
+    expect(row('personal')).toBeNull();
+    expect(row('shared')).toBeNull();
+    expect(q('[data-testid="remind-unavailable"]')?.textContent?.trim()).toBe(
+      'Erinnerungen sind gerade nicht verfügbar.',
+    );
+    expect(q('[data-testid="remind-needs-due"]')).toBeNull();
   });
 
   it('an older server without personal reminders (404) is no error and hides the personal row', async () => {

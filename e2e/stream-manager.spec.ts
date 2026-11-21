@@ -72,8 +72,9 @@ test('streams can be created, renamed and deleted after confirmation', async ({
   await expect(page.locator('.stream-title')).toHaveText('Standardstream');
   const title = page.locator('.stream-title');
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Streams verwalten' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
+  // #271 D2: inside the open stream the menu says „Stream bearbeiten“.
+  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Stream bearbeiten' });
   await expect(dialog).toBeVisible();
   await expect(
     dialog.getByText('Der Standardstream kann nicht gelöscht werden.'),

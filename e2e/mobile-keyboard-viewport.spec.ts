@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('focused inline editor and composer stay within a shifted visual viewport', async ({
+test('focused edit dialog field and composer stay within a shifted visual viewport', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 800 });
@@ -98,6 +98,9 @@ test('focused inline editor and composer stay within a shifted visual viewport',
   await withinViewport('.composer-input', 42, 412);
   await resize(800, 0);
   await page.locator('li[data-entry-id="one"] .text-action').click();
+  // #271: the dialog opens without a focused field; the user taps one.
+  await expect(page.locator('#edit-title')).toBeFocused();
+  await page.getByLabel('Text bearbeiten').focus();
   await expect(page.getByLabel('Text bearbeiten')).toBeFocused();
   await resize(320, 45);
   await expect
@@ -108,7 +111,9 @@ test('focused inline editor and composer stay within a shifted visual viewport',
       }),
     )
     .toEqual([45, 365]);
-  await withinViewport('.inline-edit textarea', 45, 365);
+  await withinViewport('dialog.edit-dialog textarea', 45, 365);
+  // Save and cancel stay reachable above the keyboard.
+  await withinViewport('dialog.edit-dialog .edit-actions', 45, 365);
   await resize(800, 0);
   await expect
     .poll(() =>

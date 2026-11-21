@@ -27,21 +27,6 @@
 .composer-add {
   flex: 0 0 44px;
 }
-/* Inline edit form (Nils, 11.11.2026): framed, label above field, actions right. */
-form.inline-edit {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 2px 0 10px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-form.inline-edit h3 {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
 .edit-text {
   display: grid;
   gap: 6px;

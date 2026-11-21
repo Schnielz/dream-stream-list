@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { PushDevice } from './push-device';
 
 /**
- * #262 (ADR-33 §7): „Benachrichtigungen auf diesem Gerät“ in the account
- * menu. Hidden without an active service worker (development build); the
+ * #262 (ADR-33 §7): „Benachrichtigungen auf diesem Gerät“ in the settings
+ * dialog (#271). Hidden without an active service worker (development build); the
  * permission prompt only runs inside the „Aktivieren“ click.
  */
 @Component({

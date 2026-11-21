@@ -6,6 +6,7 @@ import {
   openStream,
   shot,
 } from './followup-mock.js';
+import { closeSettings, openSettings } from './settings.js';
 import { tokenColor } from './theme.js';
 
 /**
@@ -155,12 +156,13 @@ test.describe('touch 390', () => {
     const open = page.locator('li[data-entry-id="mow"] .bubble');
     for (const accent of ['Lila', 'Blau']) {
       if (accent !== 'Lila') {
-        await page.getByRole('button', { name: 'Konto öffnen' }).click();
-        await page
+        // #271: the accent lives in the settings dialog.
+        const settings = await openSettings(page);
+        await settings
           .getByRole('radiogroup', { name: 'Akzentfarbe' })
           .getByRole('radio', { name: accent, exact: true })
           .click();
-        await page.keyboard.press('Escape');
+        await closeSettings(page);
         await expect(page.locator('#account-panel')).toHaveCount(0);
       }
       const doneColor = await done.evaluate(
@@ -224,8 +226,7 @@ test.describe('touch 390', () => {
     await account.click();
     await expect(page.locator('#account-panel')).toBeVisible();
     await shot(page, 'account-menu-390');
-    // Theme and notification settings make the account panel taller: use
-    // a checkbox genuinely below the complete menu, never a settings control.
+    // Use a checkbox genuinely below the complete menu, never a menu control.
     const check = page.getByRole('checkbox', { name: 'Füllzeile 8' });
     const target = await box(check);
     const panel = await box(page.locator('#account-panel'));
@@ -375,12 +376,14 @@ test.describe('account menu (desktop 1200)', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#account-panel')).toHaveCount(0);
     await expect(account).toBeFocused();
-    // Clicks inside the menu still work.
+    // Clicks inside the menu still work (#271: „Einstellungen“ opens its
+    // dialog and closes the menu).
     await account.click();
     await page
       .locator('#account-panel')
-      .getByRole('radio', { name: 'Blau', exact: true })
+      .getByRole('button', { name: 'Einstellungen', exact: true })
       .click();
-    await expect(page.locator('#account-panel')).toBeVisible();
+    await expect(page.locator('#account-panel')).toHaveCount(0);
+    await expect(page.locator('dialog.settings-dialog')).toBeVisible();
   });
 });

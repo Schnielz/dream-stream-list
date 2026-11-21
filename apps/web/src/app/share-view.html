@@ -1,5 +1,9 @@
 <section class="share" aria-labelledby="share-title">
-  <h2 id="share-title" tabindex="-1">Geteilter Inhalt</h2>
+  <!-- #271 AC 9: the profile menu (settings) also in the share view. -->
+  <div class="share-heading">
+    <h2 id="share-title" tabindex="-1">Geteilter Inhalt</h2>
+    <ng-content />
+  </div>
   <!-- Exists before the first message so the result is announced. -->
   <p class="result" role="status" aria-live="polite">{{ share.message() }}</p>
   @let state = share.state(); @switch (state?.kind) { @case ('empty') {

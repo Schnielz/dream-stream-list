@@ -147,7 +147,7 @@ test('sets, changes and removes a due date by typing and via the picker; it surv
     await save(page);
     await expect(badge(page, 'Arzttermin')).toHaveCount(0);
 
-    // Set again by typing digits only, remove with „Datum entfernen“.
+    // Set again by typing digits only, remove with the × (#271).
     await edit(page, 'Arzttermin');
     await page.getByLabel('Fällig am').fill('15112026');
     await save(page);
@@ -157,7 +157,7 @@ test('sets, changes and removes a due date by typing and via the picker; it surv
       'Überfällig, fällig Sonntag, 15. November',
     );
     await edit(page, 'Arzttermin');
-    await page.getByRole('button', { name: 'Datum entfernen' }).click();
+    await page.getByRole('button', { name: 'Fälligkeit entfernen' }).click();
     await save(page);
     await expect(badge(page, 'Arzttermin')).toHaveCount(0);
     await page.reload();
@@ -175,7 +175,7 @@ test('sets, changes and removes a due date by typing and via the picker; it surv
     await expect(page.getByTestId('due-resolved')).toHaveText(
       'Sonntag, 28.03.2027, 03:30 Uhr (Zeitumstellung)',
     );
-    await page.getByRole('button', { name: 'Änderung verwerfen' }).click();
+    await page.getByRole('button', { name: 'Abbrechen', exact: true }).click();
     await expect(page.getByLabel('Fällig am')).toHaveCount(0);
 
     // Invalid input is refused with a message; nothing is saved.

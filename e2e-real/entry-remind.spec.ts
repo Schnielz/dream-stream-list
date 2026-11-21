@@ -48,8 +48,11 @@ async function account(browser: Browser, username: string): Promise<Page> {
 
 async function openManager(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Streams verwalten' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
+  // #271 D2: „Stream bearbeiten“ inside a stream, „Streams verwalten“ on
+  // the list; the same dialog either way.
+  const name = /^(Streams verwalten|Stream bearbeiten)$/u;
+  await page.locator('#account-panel').getByRole('button', { name }).click();
+  const dialog = page.getByRole('dialog', { name });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -95,22 +98,20 @@ async function openEditor(page: Page, text: string): Promise<Locator> {
     .getByRole('group', { name: 'Eintragsaktionen' })
     .getByRole('button', { name: 'Bearbeiten', exact: true })
     .click();
-  const form = page.locator('form.inline-edit');
+  const form = page.locator('dialog.edit-dialog');
   await expect(form.getByLabel('Fällig am')).toBeVisible();
   return form;
 }
 
 async function save(page: Page, form: Locator) {
   await form.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(form).toHaveCount(0);
+  await expect(form).not.toBeVisible();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }
 
 async function discard(form: Locator) {
-  await form
-    .getByRole('button', { name: 'Änderung verwerfen', exact: true })
-    .click();
-  await expect(form).toHaveCount(0);
+  await form.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(form).not.toBeVisible();
 }
 
 const unit = (form: Locator, label: string) =>

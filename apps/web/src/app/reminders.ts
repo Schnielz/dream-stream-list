@@ -204,6 +204,9 @@ export class Reminders {
    * its own (ADR-18).
    */
   async saveEdit(): Promise<void> {
+    // #271: one save at a time; a second submit, Back or Escape during a
+    // personal-only save must not send the PUT/DELETE twice.
+    if (this.saving()) return;
     const draft = this.session.draft();
     if (draft?.kind !== 'edit' || draft.type !== 'item') {
       await this.session.saveDraft();

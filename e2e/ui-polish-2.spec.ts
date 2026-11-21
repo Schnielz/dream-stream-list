@@ -68,13 +68,14 @@ async function setup(page: Page, delayMs: number) {
   });
 }
 
-test('tapping a heading opens its editor; the form is framed with save on the right', async ({
+test('tapping a heading opens its edit dialog with save on the right', async ({
   page,
 }) => {
   await setup(page, 0);
   await page.goto('/');
   await page.locator('li[data-entry-id="head"] h3').click();
-  const form = page.locator('form.inline-edit');
+  // #271: a modal dialog instead of the framed inline form.
+  const form = page.locator('dialog.edit-dialog');
   await expect(form.getByRole('heading')).toHaveText('Überschrift bearbeiten');
   await expect(form.getByLabel('Text bearbeiten')).toHaveValue('Markt');
   await expect(form).toHaveCSS('border-top-style', 'solid');
@@ -82,7 +83,7 @@ test('tapping a heading opens its editor; the form is framed with save on the ri
     .getByRole('button', { name: 'Speichern', exact: true })
     .boundingBox();
   const discard = await form
-    .getByRole('button', { name: 'Änderung verwerfen' })
+    .getByRole('button', { name: 'Abbrechen' })
     .boundingBox();
   const box = await form.boundingBox();
   expect(save!.x).toBeGreaterThan(discard!.x);

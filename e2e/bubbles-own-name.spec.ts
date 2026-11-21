@@ -628,11 +628,11 @@ for (const touch of [true, false])
         for (const where of ['left', 'onName'] as const) {
           const point = (await nameLine(row(page, 'mine')))[where];
           await tap(point);
-          await expect(page.locator('form.inline-edit textarea')).toHaveValue(
+          await expect(page.locator('dialog.edit-dialog textarea')).toHaveValue(
             'Milch',
           );
           await page.keyboard.press('Escape');
-          await expect(page.locator('form.inline-edit')).toHaveCount(0);
+          await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
         }
 
         // A long press on the name line starts the selection with that item.
@@ -659,7 +659,7 @@ for (const touch of [true, false])
           await page.mouse.up();
         }
         await expect(row(page, 'mine')).toHaveClass(/\bselected\b/u);
-        await expect(page.locator('form.inline-edit')).toHaveCount(0);
+        await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
         // In selection mode a tap on the name line toggles like on the text.
         const done = row(page, 'mineDone');
         await tap((await nameLine(done)).left);

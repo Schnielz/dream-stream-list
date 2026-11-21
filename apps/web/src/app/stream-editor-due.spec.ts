@@ -224,19 +224,34 @@ describe('due editor', () => {
     expect(host.textContent).toContain('Datum entfernt.');
   });
 
-  it('„Datum entfernen“ empties both fields', async () => {
+  it('the × „Fälligkeit entfernen“ in the date field empties both fields (#271)', async () => {
     const { field, host } = await editing({
       at: '2026-11-17T13:30:00Z',
       zone: 'Europe/Berlin',
     });
-    const remove = [...host.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === 'Datum entfernen',
+    // No separate „Datum entfernen“ button below the fields any more.
+    expect(
+      [...host.querySelectorAll('button')].some(
+        (button) => button.textContent?.trim() === 'Datum entfernen',
+      ),
+    ).toBe(false);
+    const remove = host.querySelector<HTMLButtonElement>(
+      '.due-input-row button[aria-label="Fälligkeit entfernen"]',
     )!;
+    expect(
+      remove.closest('.due-input-row')?.contains(field('due-date-input')),
+    ).toBe(true);
     remove.click();
     await settle();
     expect(field('due-date-input').value).toBe('');
     expect(field('due-time-input').value).toBe('');
     expect(state.draft()?.content).toEqual({ text: 'Arzt', checked: false });
+    expect(host.textContent).toContain('Datum entfernt.');
+    expect(document.activeElement).toBe(field('due-date-input'));
+    // Only shown while a date or time is set.
+    expect(
+      host.querySelector('button[aria-label="Fälligkeit entfernen"]'),
+    ).toBeNull();
   });
 
   it('shows the resolved day with weekday and year before saving', async () => {

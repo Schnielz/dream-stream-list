@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { SessionState } from './session-state';
+import { ShareHandoff } from './share-handoff';
 import { StreamAdmin } from './stream-admin';
 import { StreamNav } from './stream-nav';
 
@@ -28,6 +29,19 @@ export class StreamManager {
   protected readonly admin = inject(StreamAdmin);
   protected readonly nav = inject(StreamNav);
   private readonly sharing = inject(SharingState);
+  private readonly share = inject(ShareHandoff);
+  /**
+   * #271 D2 (provisional): opened in a stream, the dialog is „Stream
+   * bearbeiten“ with this stream's actions (rename, share, delete; creating
+   * a stream stays available below them); on the list (also under the
+   * share view) „Streams verwalten“ (create). Also the profile menu label.
+   */
+  readonly editsStream = computed(
+    () => this.nav.view() === 'stream' && !this.share.visible(),
+  );
+  readonly title = computed(() =>
+    this.editsStream() ? 'Stream bearbeiten' : 'Streams verwalten',
+  );
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly confirmingDelete = signal(false);

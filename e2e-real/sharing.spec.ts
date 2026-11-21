@@ -38,8 +38,11 @@ async function account(browser: Browser, username: string) {
 
 async function openManager(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Streams verwalten' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
+  // #271 D2: „Stream bearbeiten“ inside a stream, „Streams verwalten“ on
+  // the list; the same dialog either way.
+  const name = /^(Streams verwalten|Stream bearbeiten)$/u;
+  await page.locator('#account-panel').getByRole('button', { name }).click();
+  const dialog = page.getByRole('dialog', { name });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -64,8 +67,10 @@ async function beginEdit(page: Page, text: string): Promise<Locator> {
     .getByRole('group', { name: 'Eintragsaktionen' })
     .getByRole('button', { name: 'Bearbeiten', exact: true })
     .click();
+  // #271: the edit dialog opens with its title focused, not the field.
+  await expect(page.locator('#edit-title')).toBeFocused();
   const editor = page.getByLabel('Text bearbeiten');
-  await expect(editor).toBeFocused();
+  await expect(editor).not.toBeFocused();
   return editor;
 }
 

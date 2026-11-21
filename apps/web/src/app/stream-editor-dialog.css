@@ -1,0 +1,166 @@
+/*
+ * #271: the edit dialog (modal, native <dialog>): a centred card on wide
+ * screens, a full-screen sheet on phones that follows the visible area when
+ * the keyboard opens. Tappable chips and the due ×. Own file (4 kB budget).
+ */
+dialog.edit-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+}
+dialog.edit-dialog:focus,
+.edit-header h2:focus {
+  outline: none;
+}
+.edit-header h2:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.edit-header {
+  flex: none;
+  padding: 16px 20px 6px;
+}
+.edit-header h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.edit-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 12px;
+  min-height: 0;
+  padding: 8px 20px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.edit-body > .notice {
+  margin: 0;
+}
+/* #271: write results inside the dialog; empty regions take no space. */
+.edit-write {
+  margin: 0;
+}
+.edit-write:not(.shown) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.edit-write.shown {
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 14px;
+}
+.edit-write.error.shown {
+  color: var(--danger);
+}
+.edit-dialog .edit-actions {
+  flex: none;
+  padding: 10px 16px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.edit-actions button {
+  min-height: 44px;
+}
+@media (max-width: 600px) {
+  dialog.edit-dialog {
+    inset: var(--visual-offset, 0px) 0 auto;
+    width: 100vw;
+    max-width: 100vw;
+    height: var(--visual-height, 100dvh);
+    max-height: var(--visual-height, 100dvh);
+    margin: 0;
+    padding-top: env(safe-area-inset-top);
+    border: 0;
+    border-radius: 0;
+  }
+}
+/* D3: the field a chip asked for lights up briefly. */
+.edit-target {
+  border-radius: 10px;
+  animation: edit-target 1.6s ease-out;
+}
+@keyframes edit-target {
+  from {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 6px var(--accent-soft);
+  }
+  to {
+    background: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .edit-target {
+    animation: none;
+    box-shadow: 0 0 0 4px var(--accent-soft-2);
+  }
+}
+/* Chips as buttons: same look and size (the text reserve, #211); an
+   invisible ::before enlarges the tap area. The text clips inside. */
+button:is(.price-chip, .due-badge) {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+  cursor: pointer;
+}
+button:is(.price-chip, .due-badge)::before {
+  content: '';
+  position: absolute;
+  inset: -8px -3px;
+}
+button.price-chip > span[aria-hidden] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.price-chip:is(:hover, :active):not(:disabled) {
+  background: var(--price-bg);
+}
+button.due-badge:is(:hover, :active):not(:disabled) {
+  background: var(--due-bg);
+}
+button:is(.price-chip, .due-badge):disabled {
+  opacity: 1;
+  cursor: default;
+}
+/* × inside the date field like the composer's (#252); the field keeps
+   room for it. Dialog columns stack before the date gets cramped. */
+.edit-dialog .edit-due {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+.due-input-row:has(.due-clear) input[type='text'] {
+  padding-right: 38px;
+}
+.due-clear {
+  position: absolute;
+  top: 0;
+  right: 50px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--muted);
+}
+.due-clear svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}

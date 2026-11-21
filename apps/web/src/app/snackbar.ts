@@ -28,6 +28,11 @@ export const PROGRESS_MIN_MS = 1_500;
 const ERROR =
   /nicht |fehlgeschlagen|gesperrt|abgelehnt|unklar|erneut|Fehler|ungültig/iu;
 
+/** A message the user must act on (failure, lock); also used by dialogs. */
+export function isErrorMessage(text: string): boolean {
+  return ERROR.test(text);
+}
+
 const FOCUSABLE =
   'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -378,7 +383,7 @@ export class Snackbar {
     announced: boolean,
   ): SnackMessage | null {
     if (!text) return null;
-    const error = ERROR.test(text);
+    const error = isErrorMessage(text);
     const progress = !error && /…\s*$/u.test(text);
     // Progress ("… ausstehend …") and errors the user must act on stay.
     return {
