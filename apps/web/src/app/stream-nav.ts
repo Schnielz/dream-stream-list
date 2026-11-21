@@ -14,7 +14,8 @@ import { SessionState } from './session-state';
  * edit dialog lies above them; the settings dialog is the only layer that
  * also exists outside an open stream (list, share view).
  */
-export type NavLayer = 'selection' | 'search' | 'edit' | 'settings';
+export type NavLayer =
+  'selection' | 'search' | 'edit' | 'settings' | 'picker' | 'image';
 
 /** Layers that may also open on the stream list (no stream entry below). */
 const ANY_VIEW_LAYERS: ReadonlySet<NavLayer> = new Set(['settings']);

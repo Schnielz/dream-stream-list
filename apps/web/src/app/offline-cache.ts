@@ -3,6 +3,7 @@ import type {
   AuthResponse,
   Entry,
   OnlineCommand,
+  ImageIndexResponse,
 } from '@dream-stream/contracts';
 import type { Stream } from './read-api';
 import {
@@ -81,12 +82,28 @@ export interface OutboxNotice {
  * account owns the cache at a time: claiming it for another account wipes it.
  * Every method degrades to a no-op when IndexedDB is unavailable.
  */
-const ALL_STORES = ['meta', 'streams', 'entries', 'outbox', 'notices'];
+const ALL_STORES = [
+  'meta',
+  'streams',
+  'entries',
+  'outbox',
+  'notices',
+  'imageIndexes',
+  'thumbnails',
+];
+export const THUMBNAIL_BUDGET = 50_000_000;
+interface CachedThumbnail {
+  accountId: string;
+  streamId: string;
+  imageId: string;
+  blob: Blob;
+  savedAt: number;
+}
 
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 2;
+  private static readonly version = 3;
   private opening: Promise<IDBDatabase | null> | null = null;
 
   private open(): Promise<IDBDatabase | null> {
@@ -106,7 +123,13 @@ export class OfflineCache {
       }
       request.onupgradeneeded = () => {
         const db = request.result;
-        for (const store of ['meta', 'streams', 'entries'])
+        for (const store of [
+          'meta',
+          'streams',
+          'entries',
+          'imageIndexes',
+          'thumbnails',
+        ])
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
         // Version 2 (ADR-24 phase 2): the small queue and its notices.
         for (const store of ['outbox', 'notices'])
@@ -183,7 +206,7 @@ export class OfflineCache {
       read.onsuccess = () => {
         const previous = read.result as AuthResponse | undefined;
         if (previous && previous.accountId !== account.accountId) {
-          for (const store of ['streams', 'entries', 'outbox', 'notices'])
+          for (const store of ALL_STORES.filter((store) => store !== 'meta'))
             tx.objectStore(store).clear();
         }
         meta.put(account, 'owner');
@@ -197,7 +220,7 @@ export class OfflineCache {
    */
   private async putOwned(
     accountId: string,
-    store: 'streams' | 'entries',
+    store: 'streams' | 'entries' | 'imageIndexes',
     key: string,
     value: unknown,
   ): Promise<void> {
@@ -266,6 +289,7 @@ export class OfflineCache {
 
   /** Forgets one stream and its entries, e.g. after the server answered 403. */
   async removeStream(accountId: string, streamId: string): Promise<void> {
+    await this.removeImages(accountId, [streamId]);
     await this.run(['streams', 'entries'], 'readwrite', (tx) => {
       tx.objectStore('entries').delete(
         OfflineCache.entriesKey(accountId, streamId),
@@ -294,6 +318,7 @@ export class OfflineCache {
     accountId: string,
     streamIds: readonly string[],
   ): Promise<void> {
+    await this.removeImages(accountId, streamIds, true);
     const keep = new Set(
       streamIds.map((id) => OfflineCache.entriesKey(accountId, id)),
     );
@@ -310,6 +335,118 @@ export class OfflineCache {
           )
             store.delete(key);
       };
+    });
+  }
+
+  /** Metadata and previews only; full images never reach IndexedDB. */
+  async saveImageIndex(
+    accountId: string,
+    streamId: string,
+    index: ImageIndexResponse,
+  ): Promise<void> {
+    await this.owned(accountId, ['streams', 'imageIndexes'], (tx) => {
+      const read = tx.objectStore('streams').get(accountId);
+      read.onsuccess = () => {
+        const list = read.result as CachedStreams | undefined;
+        if (list?.streams.some((stream) => stream.streamId === streamId))
+          tx.objectStore('imageIndexes').put(
+            index,
+            OfflineCache.entriesKey(accountId, streamId),
+          );
+      };
+    });
+  }
+  async readImageIndex(
+    accountId: string,
+    streamId: string,
+  ): Promise<ImageIndexResponse | null> {
+    const owner = await this.owner();
+    if (owner?.accountId !== accountId) return null;
+    return (
+      (await this.run<ImageIndexResponse>(['imageIndexes'], 'readonly', (tx) =>
+        tx
+          .objectStore('imageIndexes')
+          .get(OfflineCache.entriesKey(accountId, streamId)),
+      )) ?? null
+    );
+  }
+  async readThumbnail(
+    accountId: string,
+    streamId: string,
+    imageId: string,
+  ): Promise<Blob | null> {
+    const owner = await this.owner();
+    if (owner?.accountId !== accountId) return null;
+    const row = await this.run<CachedThumbnail>(
+      ['thumbnails'],
+      'readonly',
+      (tx) =>
+        tx.objectStore('thumbnails').get(`${accountId}/${streamId}/${imageId}`),
+    );
+    return row?.accountId === accountId ? row.blob : null;
+  }
+  async saveThumbnail(
+    accountId: string,
+    streamId: string,
+    imageId: string,
+    blob: Blob,
+  ): Promise<void> {
+    if (blob.size > THUMBNAIL_BUDGET) return;
+    await this.owned(accountId, ['streams', 'thumbnails'], (tx) => {
+      const list = tx.objectStore('streams').get(accountId);
+      list.onsuccess = () => {
+        const streams = list.result as CachedStreams | undefined;
+        if (!streams?.streams.some((stream) => stream.streamId === streamId))
+          return;
+        const store = tx.objectStore('thumbnails');
+        const key = `${accountId}/${streamId}/${imageId}`;
+        store.put(
+          {
+            accountId,
+            streamId,
+            imageId,
+            blob,
+            savedAt: Date.now(),
+          } satisfies CachedThumbnail,
+          key,
+        );
+        // Oldest-first eviction reads all rows per save (O(n) records).
+        // The 50 MB budget bounds Blob bytes, not the number of tiny
+        // thumbnails: many small images can still make this expensive.
+        // Defer the running-size/savedAt-index optimization: it needs a
+        // schema upgrade and self-healing accounting, outside #272.
+        const all = store.getAll();
+        all.onsuccess = () => {
+          const rows = all.result as CachedThumbnail[];
+          let bytes = rows.reduce((sum, row) => sum + row.blob.size, 0);
+          for (const row of rows.sort((a, b) => a.savedAt - b.savedAt)) {
+            if (bytes <= THUMBNAIL_BUDGET) break;
+            store.delete(`${row.accountId}/${row.streamId}/${row.imageId}`);
+            bytes -= row.blob.size;
+          }
+        };
+      };
+    });
+  }
+  private async removeImages(
+    accountId: string,
+    streamIds: readonly string[],
+    retain = false,
+  ): Promise<void> {
+    const ids = new Set(streamIds);
+    await this.run(['thumbnails', 'imageIndexes'], 'readwrite', (tx) => {
+      for (const name of ['thumbnails', 'imageIndexes']) {
+        const store = tx.objectStore(name);
+        const keys = store.getAllKeys();
+        keys.onsuccess = () => {
+          for (const key of keys.result) {
+            if (typeof key !== 'string' || !key.startsWith(`${accountId}/`))
+              continue;
+            const stream = key.slice(accountId.length + 1).split('/')[0] ?? '';
+            if (ids.has(stream) !== retain) store.delete(key);
+          }
+        };
+      }
     });
   }
 

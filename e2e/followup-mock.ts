@@ -80,6 +80,11 @@ export async function mockStreams(
       });
     if (path === '/v1/streams')
       return route.fulfill({ json: { streams: STREAMS } });
+    const images = /^\/v1\/streams\/([^/]+)\/images$/u.exec(path);
+    if (images)
+      return route.fulfill({
+        json: { revision: String(versions[images[1]!] ?? 0), images: [] },
+      });
     const entries = /^\/v1\/streams\/([^/]+)\/entries$/u.exec(path);
     if (entries) {
       const id = entries[1]!;

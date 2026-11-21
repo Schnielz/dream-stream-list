@@ -367,7 +367,11 @@ describe('push relay service', () => {
       /* the body never ends */
     });
     const scheduler = new FakeScheduler();
-    const relay = await relayTo(testDeps(service.base, { scheduler }));
+    // Pair the fake deadline scheduler with a fixed clock: real elapsed
+    // milliseconds must not change the exact scheduled-delay assertion.
+    const relay = await relayTo(
+      testDeps(service.base, { scheduler, clock: { now: () => 0 } }),
+    );
     expect(
       (await relay.post(request(`${service.base}/push/device1`))).json,
     ).toEqual({ outcome: 'accepted', status: 201 });

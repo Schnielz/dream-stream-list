@@ -70,6 +70,10 @@ async function mockServer(page: Page, scoped: boolean) {
       return route.fulfill({ json: { available: false } });
     if (path === '/v1/streams/s/personal-reminders')
       return route.fulfill({ json: { reminders: [] } });
+    if (path === '/v1/streams/s/images')
+      return route.fulfill({
+        json: { revision: String(revision), images: [] },
+      });
     if (path === '/v1/streams/s/scoped-entries' && scoped)
       return route.fulfill({
         json: {

@@ -7,16 +7,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { extname, resolve, sep } from 'node:path';
 import { buildApp } from '../apps/api/dist/app.js';
 import { openStorage } from '../apps/api/dist/storage/index.js';
+import { testMedia } from './media-fixture.mjs';
 
 const dir = process.env.DREAM_STREAM_E2E_DIR;
 if (!dir) throw new Error('DREAM_STREAM_E2E_DIR is required');
 const port = Number(process.env.DREAM_STREAM_E2E_PORT ?? 4174);
 const origin = `https://127.0.0.1:${port}`;
+const media = await testMedia(dir);
 const app = buildApp({
   storage: openStorage({ databasePath: `${dir}/test.sqlite` }),
   applicationOrigin: origin,
   // Isolated synthetic accounts exceed the production per-IP registration cap.
   loginAttemptLimit: 100,
+  images: { media: media.backend },
 });
 await app.listen({ host: '127.0.0.1', port: 0 });
 const address = app.server.address();
@@ -128,6 +131,7 @@ for (const signal of ['SIGINT', 'SIGTERM'])
   process.once(signal, () => {
     server.close(async () => {
       await app.close();
+      await media.close();
       process.exit(0);
     });
   });

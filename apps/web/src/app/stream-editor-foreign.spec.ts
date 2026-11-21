@@ -37,6 +37,7 @@ const self: EntryCreator = { self: true, name: 'nils' };
 const anna: EntryCreator = { self: false, name: 'Anna' };
 
 class FakeCache {
+  readImageIndex = vi.fn(() => Promise.resolve(null));
   outboxList = vi.fn(() => Promise.resolve([]));
   noticeList = vi.fn(() => Promise.resolve([]));
   saveEntries = vi.fn(() => Promise.resolve());

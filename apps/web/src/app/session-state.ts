@@ -12,6 +12,8 @@ import type {
   RegisterRequest,
   OnlineCommand,
   OnlineResult,
+  ImageMutationRequest,
+  ImageCommand,
 } from '@dream-stream/contracts';
 import {
   DEFAULT_PRICE_CURRENCY,
@@ -67,7 +69,6 @@ import { LinkPreviews } from './link-previews';
 import { Outbox } from './outbox';
 import {
   buildMutation,
-  isScopedRequest,
   readFreshPage,
   type FreshPage,
   type MutationRequest,
@@ -337,6 +338,7 @@ export class SessionState {
       this.ready() &&
       !this.draft() &&
       !this.actionDraft() &&
+      !this.imagesOpen() &&
       !this.saving() &&
       !this.uncertain() &&
       !this.needsReview()
@@ -409,7 +411,15 @@ export class SessionState {
     this.needsReview.set(false);
   }
   readonly saving = signal(false);
-  readonly uncertain = signal<MutationRequest | null>(null);
+  readonly uncertain = signal<MutationRequest | ImageMutationRequest | null>(
+    null,
+  );
+  /** Selected images stay in the tab, never in the text outbox. */
+  readonly composerImageIds = signal<readonly string[]>([]);
+  readonly composerImagesPending = signal(false);
+  /** The picker's next explicit step for unconfirmed composer images. */
+  readonly composerImagesNext = signal<'send' | 'check' | 'resend'>('send');
+  readonly imagesOpen = signal(false);
   readonly needsReview = signal(false);
   readonly writeMessage = signal('');
   private precondition: string | null = null;
@@ -423,11 +433,19 @@ export class SessionState {
   private createChecked = false;
   /** Extras of an item create draft kept across a switch to heading. */
   private createExtras: ItemExtras = {};
+  private generatedImageCaption: string | null = null;
   beginCreate(type: 'item' | 'heading'): void {
-    if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
+    if (
+      this.imagesOpen() ||
+      this.draft() ||
+      this.actionDraft() ||
+      this.saving() ||
+      this.uncertain()
+    )
       return;
     this.createChecked = false;
     this.createExtras = {};
+    this.generatedImageCaption = null;
     this.resetPriceField();
     this.resetDueField();
     this.resetRemindField();
@@ -468,14 +486,15 @@ export class SessionState {
           },
     );
   }
-  setDraftText(text: string): void {
+  setDraftText(text: string, source?: 'image-caption'): void {
     const draft = this.draft();
-    if (draft && !this.saving() && !this.uncertain())
-      this.draft.set(
-        draft.type === 'item'
-          ? { ...draft, content: { ...draft.content, text } }
-          : { ...draft, content: { text } },
-      );
+    if (!draft || this.saving() || this.uncertain()) return;
+    this.generatedImageCaption = source === 'image-caption' ? text : null;
+    this.draft.set(
+      draft.type === 'item'
+        ? { ...draft, content: { ...draft.content, text } }
+        : { ...draft, content: { text } },
+    );
   }
   /** #202: state of the editor's price field (create drafts have none). */
   readonly priceField = signal<PriceField>(EMPTY_PRICE_FIELD);
@@ -788,7 +807,13 @@ export class SessionState {
     if (this.undo()) this.undoTimer = setInterval(tick, 100);
   }
   beginEdit(entry: Entry): void {
-    if (this.draft() || this.actionDraft() || this.saving() || this.uncertain())
+    if (
+      this.imagesOpen() ||
+      this.draft() ||
+      this.actionDraft() ||
+      this.saving() ||
+      this.uncertain()
+    )
       return;
     this.editBase = JSON.stringify(entry.content);
     this.resetPriceField(entry);
@@ -822,6 +847,7 @@ export class SessionState {
     this.discardDraft();
     this.createChecked = false;
     this.createExtras = {};
+    this.generatedImageCaption = null;
     this.resetPriceField();
     this.resetDueField();
     this.resetRemindField();
@@ -896,6 +922,28 @@ export class SessionState {
   async saveDraft(): Promise<void> {
     const draft = this.draft();
     if (!draft || !draft.content.text.trim()) return;
+    if (this.composerImagesPending()) {
+      const next = {
+        send: '„Uploads senden“',
+        check: '„Uploads prüfen“',
+        resend: '„Erneut senden“',
+      }[this.composerImagesNext()];
+      this.writeMessage.set(
+        `Bilder noch nicht bestätigt. Erst ${next}; Entwurf bleibt erhalten.`,
+      );
+      return;
+    }
+    if (draft.kind === 'create' && this.composerImageIds().length) {
+      const detected = this.withDetectedDue(this.withDetectedPrice(draft));
+      if (detected.type === 'item')
+        await this.writeImages({
+          kind: 'createWithImages',
+          type: 'item',
+          content: detected.content,
+          imageIds: [...this.composerImageIds()],
+        });
+      return;
+    }
     const fieldError =
       draft.kind === 'edit' &&
       (this.priceField().error ??
@@ -937,7 +985,12 @@ export class SessionState {
    * detected text/due go into the request only.
    */
   private withDetectedDue(draft: CreateDraft): CreateDraft {
-    if (draft.type !== 'item') return draft;
+    // The suggested photo date is a caption, not a user's due-date intent.
+    if (
+      draft.type !== 'item' ||
+      draft.content.text === this.generatedImageCaption
+    )
+      return draft;
     const found = extractDue(
       draft.content.text,
       this.dueNow(),
@@ -993,6 +1046,7 @@ export class SessionState {
       });
   }
   private async write(command: OnlineCommand): Promise<void> {
+    if (this.imagesOpen()) return;
     if (command.kind === 'create' && this.queueMode()) {
       await this.queueCreate(command);
       return;
@@ -1083,7 +1137,7 @@ export class SessionState {
   }
   private async acceptResult(
     result: unknown,
-    input: MutationRequest,
+    input: MutationRequest | ImageMutationRequest,
     stream: string,
     generation: number,
   ): Promise<void> {
@@ -1096,7 +1150,12 @@ export class SessionState {
       this.actionPreview.set([]);
       this.needsReview.set(false);
       this.showUndo(result.undo);
-      this.undoClassic = !isScopedRequest(input);
+      this.undoClassic = typeof input.precondition === 'string';
+      if (input.command.kind === 'createWithImages') {
+        this.composerImageIds.set([]);
+        this.composerImagesPending.set(false);
+        this.composerImagesNext.set('send');
+      }
     } else this.needsReview.set(true);
     const applied = result.outcome === 'applied';
     const localOrder = this.settleLocalOrder(applied);
@@ -1175,6 +1234,80 @@ export class SessionState {
     }
   }
 
+  /** ADR-31: identified commands, existing receipts, no automatic retry. */
+  async writeImages(command: ImageCommand): Promise<boolean> {
+    if (
+      command.kind !== 'createWithImages' &&
+      (this.draft() || this.actionDraft())
+    )
+      return false;
+    if (
+      !this.canSendNow() ||
+      !this.ready() ||
+      !this.scopedTokens ||
+      this.queueMode()
+    )
+      return false;
+    const tokens = this.scopedTokens;
+    let input: ImageMutationRequest;
+    if (command.kind === 'createWithImages')
+      input = {
+        operationId: crypto.randomUUID(),
+        command,
+        precondition: { scope: 'epoch', epoch: tokens.epoch },
+      };
+    else {
+      const token = tokens.entryPreconditions[command.entryId];
+      if (!token) return false;
+      input = {
+        operationId: crypto.randomUUID(),
+        command,
+        precondition: {
+          scope: 'entries',
+          entries: { [command.entryId]: token },
+        },
+      };
+    }
+    const generation = this.generation;
+    const stream = this.selected();
+    this.writeSeq++;
+    this.saving.set(true);
+    this.writeMessage.set('Bilder werden gespeichert …');
+    try {
+      const result = await this.api.mutateImages(stream, input);
+      if (!this.current(generation)) return false;
+      await this.acceptResult(result, input, stream, generation);
+      return result.outcome === 'applied';
+    } catch (error) {
+      if (!this.current(generation)) return false;
+      if (
+        error instanceof ApiFailure &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408
+      ) {
+        if (error.status === 401) {
+          this.expireSession();
+          return false;
+        }
+        this.needsReview.set(true);
+        await this.loadEntries(stream);
+        if (this.current(generation))
+          this.writeMessage.set(
+            'Bilder nicht gespeichert. Aktuellen Stand prüfen; Dateien bleiben erhalten.',
+          );
+      } else {
+        this.uncertain.set(input);
+        this.writeMessage.set(
+          'Ausgang unklar. Nicht erneut senden; Ergebnis aufklären. Dateien bleiben erhalten.',
+        );
+      }
+      return false;
+    } finally {
+      if (this.current(generation)) this.saving.set(false);
+    }
+  }
+
   /**
    * A new entry typed before the session expired; offered again after the
    * next login with the same account in the same stream (not across logout).
@@ -1222,6 +1355,11 @@ export class SessionState {
     this.draft.set(stash.draft);
   }
   private clear(): void {
+    this.generatedImageCaption = null;
+    this.imagesOpen.set(false);
+    this.composerImageIds.set([]);
+    this.composerImagesPending.set(false);
+    this.composerImagesNext.set('send');
     // Previews belong to the signed-in account's entries (ADR-25).
     this.linkPreviews.clear();
     this.stopAuthWarning();
@@ -1708,6 +1846,7 @@ export class SessionState {
     () =>
       !!this.account() &&
       !this.busy() &&
+      !this.imagesOpen() &&
       !this.saving() &&
       !this.uncertain() &&
       !this.draft() &&
@@ -1897,6 +2036,7 @@ export class SessionState {
       !this.account() ||
       !this.ready() ||
       this.busy() ||
+      this.imagesOpen() ||
       this.offlineSince() !== null ||
       this.offlineUnconfirmed() ||
       !!this.draft() ||

@@ -51,6 +51,7 @@ const stream = (role: 'owner' | 'editor'): Stream => ({
 });
 
 class FakeCache {
+  readImageIndex = vi.fn(() => Promise.resolve(null));
   outboxList = vi.fn(() => Promise.resolve([]));
   noticeList = vi.fn(() => Promise.resolve([]));
   saveEntries = vi.fn(() => Promise.resolve());

@@ -35,6 +35,7 @@ const item = (
 });
 
 class FakeCache {
+  readImageIndex = vi.fn(() => Promise.resolve(null));
   outboxList = vi.fn(() => Promise.resolve([]));
   noticeList = vi.fn(() => Promise.resolve([]));
   saveEntries = vi.fn(() => Promise.resolve());
@@ -454,6 +455,7 @@ describe('due clock and offline cache', () => {
       outboxList: vi.fn(() => Promise.resolve([])),
       noticeList: vi.fn(() => Promise.resolve([])),
       foreignQueued: vi.fn(() => Promise.resolve(0)),
+      readImageIndex: vi.fn(() => Promise.resolve(null)),
       queuedCount: vi.fn(() => Promise.resolve(0)),
     };
     TestBed.resetTestingModule();

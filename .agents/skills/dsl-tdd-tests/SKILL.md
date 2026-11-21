@@ -27,6 +27,8 @@ Playwright: `press()` returns before Angular renders, and `focus()` on a still d
 
 Follow the [feature-list maintenance policy](../../../docs/FEATURE-LIST.md): report requirement intake, work start, integration and acceptance facts to the authorized orchestrator for MCP update and exact read-back. Distinguish integrated/phone acceptance pending from accepted, and paused full-version backlog from active development. Hourly reconciliation is a backup, never a replacement for transition updates. No external writes by leaf agents.
 
+Playwright may omit a streamed Blob request body from `Request.postDataBuffer()` even though the real upload succeeds. To verify client resizing, observe the actual Blob passed to `window.fetch` in the test page and decode those bytes independently; do not infer client dimensions from a server response that also resizes, and do not synthesize an upload response as evidence.
+
 ## Verification
 
 Risky behavior/regressions have observed RED/GREEN evidence; trivial wiring has fitting tests, documentation has structural evidence. Deliberately broken policy fixtures must fail. [Current workflow](../../../docs/WORKTREE-REVIEW-CONVENTIONS.md) governs final checks; reusable Learnings only when meaningful.
