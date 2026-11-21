@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { isImageUploadResponse } from '@dream-stream/contracts';
 import type {
   AgentTokenCreateRequest,
   AttributedStreamEntriesResponse,
@@ -135,6 +136,61 @@ export class ReadApi {
         this.scopedRoutes = false;
       throw error;
     }
+  }
+  imageIndex(streamId: string): Promise<unknown> {
+    return this.request(`/v1/streams/${encodeURIComponent(streamId)}/images`, {
+      signal: AbortSignal.timeout(15000),
+    });
+  }
+  mutateImages(
+    streamId: string,
+    input: import('@dream-stream/contracts').ImageMutationRequest,
+  ): Promise<OnlineResult> {
+    return this.mutationPost(
+      `/v1/streams/${encodeURIComponent(streamId)}/image-mutations`,
+      input,
+    );
+  }
+  async imageBlob(
+    streamId: string,
+    imageId: string,
+    variant: 'thumb' | 'full',
+  ): Promise<Blob> {
+    const response = await fetch(
+      `/v1/streams/${encodeURIComponent(streamId)}/images/${encodeURIComponent(imageId)}?variant=${variant}`,
+      {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'ngsw-bypass': 'true' },
+        signal: AbortSignal.timeout(20000),
+      },
+    );
+    if (!response.ok) throw new ApiFailure(response.status, response);
+    return response.blob();
+  }
+  async uploadImage(
+    streamId: string,
+    imageId: string,
+    blob: Blob,
+  ): Promise<void> {
+    const csrf = document.cookie
+      .split('; ')
+      .find((part) => part.startsWith('dream_stream_csrf='))
+      ?.slice('dream_stream_csrf='.length);
+    const response = await this.request<unknown>(
+      `/v1/streams/${encodeURIComponent(streamId)}/images/${encodeURIComponent(imageId)}`,
+      {
+        method: 'PUT',
+        body: blob,
+        headers: {
+          'Content-Type': blob.type,
+          'x-dream-stream-csrf': csrf ? decodeURIComponent(csrf) : '',
+        },
+        signal: AbortSignal.timeout(65000),
+      },
+    );
+    if (!isImageUploadResponse(response) || response.imageId !== imageId)
+      throw new Error('Unidentified upload');
   }
   resolveMutation(
     streamId: string,

@@ -2,7 +2,8 @@
  * #262 reminder rows of the inline editor and the bell on the due chip.
  * Own stylesheet because of the 4 kB per file budget.
  */
-.edit-remind {
+.edit-remind,
+.edit-images {
   display: grid;
   gap: 10px;
   min-width: 0;
@@ -10,7 +11,8 @@
   padding: 0;
   border: 0;
 }
-.edit-remind legend {
+.edit-remind legend,
+.edit-images legend {
   margin-bottom: 6px;
   padding: 0;
   font-size: 13px;

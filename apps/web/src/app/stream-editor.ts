@@ -5,6 +5,8 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
   afterRenderEffect,
   computed,
   effect,
@@ -93,6 +95,9 @@ import {
 } from './section-sums';
 import { entryLinks, type EntryLink } from './links';
 import { StickySectionHeading } from './sticky-section-heading';
+import { EntryImages } from './entry-images';
+import { EntryImageStore } from './entry-image-store';
+import { ImagePicker } from './image-picker';
 
 interface RenderedSnapshot extends RenderedRows {
   readonly source: readonly Entry[];
@@ -125,7 +130,14 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
 @Component({
   selector: 'app-stream-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, NgTemplateOutlet, LinkPreviewCard, StickySectionHeading],
+  imports: [
+    DatePipe,
+    NgTemplateOutlet,
+    LinkPreviewCard,
+    StickySectionHeading,
+    EntryImages,
+    ImagePicker,
+  ],
   templateUrl: './stream-editor.html',
   styleUrls: [
     './stream-editor.css',
@@ -153,7 +165,14 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
 })
 export class StreamEditor {
   protected readonly state = inject(SessionState);
+  protected readonly composerImagesOpen = signal(false);
+  private readonly composerImagesToggle = viewChild<
+    ElementRef<HTMLButtonElement>
+  >('composerImagesToggle');
+  protected readonly imageTarget = signal<string | null>(null);
+  protected readonly imageStore = inject(EntryImageStore);
   private readonly nav = inject(StreamNav);
+  private readonly injector = inject(Injector);
   private readonly sharing = inject(SharingState);
   private readonly appUpdate = inject(AppUpdate);
   /** #262: own personal reminders and the editor's „Nur für mich“ row. */
@@ -471,6 +490,51 @@ export class StreamEditor {
     if (unchanged || EDIT_DISMISS === 'discard') this.state.discardDraft();
     else await this.saveEdit();
   }
+  /** #272: attached images of an entry (dialog image section). */
+  protected editImageCount(entryId: string): number {
+    return this.imageStore.index().filter((image) => image.entryId === entryId)
+      .length;
+  }
+  /** The open edit draft has unsaved changes (text, fields, reminders). */
+  protected readonly editImagesChanged = computed(() => {
+    const draft = this.state.draft();
+    if (draft?.kind !== 'edit') return false;
+    return (
+      this.state.draftContentChanged() ||
+      (draft.type === 'item' &&
+        this.reminders.pendingChange(draft.entryId) !== undefined)
+    );
+  });
+  /** Same online/write gates as „Bild hinzufügen“ in the row menu. */
+  protected readonly editImagesReady = computed(
+    () =>
+      this.state.draft()?.kind === 'edit' &&
+      !this.editImagesChanged() &&
+      this.state.ready() &&
+      this.state.online() &&
+      !this.state.offlineSince() &&
+      !this.state.offlineUnconfirmed() &&
+      !this.state.queueMode() &&
+      !this.state.saving() &&
+      !this.state.uncertain() &&
+      !this.state.actionDraft() &&
+      !this.state.imagesOpen() &&
+      !this.state.needsReview() &&
+      !this.reminders.saving(),
+  );
+  /**
+   * #272 × #271: hands an unchanged draft over to the entry's image picker.
+   * Attach/detach bump the entry revision (ADR-31), so they never run while
+   * a text draft (with its precondition) is open: the dialog closes without
+   * a write (and its history layer with it), then the row picker opens.
+   */
+  protected openImagesFromEdit(): void {
+    const draft = this.state.draft();
+    if (draft?.kind !== 'edit' || draft.type !== 'item') return;
+    if (!this.editImagesReady()) return;
+    this.state.discardDraft();
+    this.imageTarget.set(draft.entryId);
+  }
   protected cancelEdit(): void {
     if (this.reminders.saving()) return;
     this.state.discardDraft();
@@ -578,6 +642,7 @@ export class StreamEditor {
   protected readonly blocked = computed(
     () =>
       !this.state.ready() ||
+      this.state.imagesOpen() ||
       this.state.saving() ||
       !!this.state.uncertain() ||
       !!this.state.draft() ||
@@ -608,6 +673,7 @@ export class StreamEditor {
   protected readonly composerBlocked = computed(
     () =>
       !this.composerReady() ||
+      this.state.imagesOpen() ||
       this.state.saving() ||
       !!this.state.uncertain() ||
       !!this.state.draft() ||
@@ -935,6 +1001,18 @@ export class StreamEditor {
   }
 
   constructor() {
+    // #272 review: the composer picker closes once its create draft ends
+    // (confirmed create, cleared or discarded) – not when opened before
+    // typing, where no draft exists yet.
+    let composerDraft = false;
+    effect(() => {
+      const draft = this.state.draft();
+      const creating = draft?.kind === 'create';
+      untracked(() => {
+        if (composerDraft && !draft) this.composerImagesOpen.set(false);
+        composerDraft = creating;
+      });
+    });
     // A new write result is no longer the one from before the dialog.
     effect(() => {
       const message = this.state.writeMessage();
@@ -1550,7 +1628,24 @@ export class StreamEditor {
       this.clearComposer();
     this.schedulePreview(event);
   }
+  /** Picker's own close control; the focus returns to its toggle. */
+  protected closeComposerImages(): void {
+    this.composerImagesOpen.set(false);
+    afterNextRender(
+      () =>
+        this.composerImagesToggle()?.nativeElement.focus({
+          preventScroll: true,
+        }),
+      { injector: this.injector },
+    );
+  }
   protected clearComposer(): void {
+    if (
+      (this.state.composerImageIds().length ||
+        this.state.composerImagesPending()) &&
+      !window.confirm('Entwurf und Bildauswahl verwerfen?')
+    )
+      return;
     const type = this.composerType();
     if (!this.state.clearCreateDraft()) return;
     this.emptyComposerType.set(type);
@@ -1600,6 +1695,11 @@ export class StreamEditor {
       this.clearComposer();
   }
   protected toggleComposerMode(): void {
+    if (
+      this.state.composerImageIds().length ||
+      this.state.composerImagesPending()
+    )
+      return;
     if (!this.shownDraft()) {
       if (this.composerBlocked()) return;
       this.emptyComposerType.update((type) =>

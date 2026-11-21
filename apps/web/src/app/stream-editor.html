@@ -216,6 +216,9 @@
   tabindex="0"
   aria-label="Stream-Scrollbereich"
 >
+  @if (imageStore.notice()) {
+  <p role="status">{{ imageStore.notice() }}</p>
+  }
   <app-sticky-section-heading
     [viewport]="scroll"
     [entries]="visibleEntries()"
@@ -398,6 +401,12 @@
             </button>
             }
           </p>
+          } @if (row.entry.type === 'item') {
+          <app-entry-images
+            [entry]="row.entry"
+            [requested]="imageTarget() === row.entry.entryId"
+            (closed)="imageTarget.set(null)"
+          />
           } @if (foreignName(row.entry); as name) {
           <!-- #232: who added a foreign item, bottom left; the text button
                and the checkbox name it as their description, so the span
@@ -491,6 +500,15 @@
         <button type="button" (click)="openDetails(row.entry, $event)">
           Details anzeigen
         </button>
+        @if (row.entry.type === 'item') {
+        <button
+          type="button"
+          [disabled]="blocked() || !state.online() || !!state.offlineSince()"
+          (click)="closeMenu(false); imageTarget.set(row.entry.entryId)"
+        >
+          Bild hinzufügen
+        </button>
+        }
         <button
           type="button"
           [disabled]="blocked() || isPending(row.entry.entryId)"
@@ -774,11 +792,30 @@
       {{ composerType() === 'heading' ? 'Zurück zum Listeneintrag' :
       'Überschrift hinzufügen' }}
     </button>
+    @if (composerType() === 'item') {
+    <button
+      #composerImagesToggle
+      type="button"
+      class="heading-toggle"
+      [disabled]="!state.online() || !state.ready() || state.queueMode() || !!state.offlineSince() || state.offlineUnconfirmed() || state.imagesOpen() || !!state.actionDraft() || state.draft()?.kind === 'edit' || state.saving() || !!state.uncertain() || state.needsReview()"
+      [attr.aria-expanded]="composerImagesOpen()"
+      (click)="composerImagesOpen.set(true)"
+    >
+      Bilder auswählen
+    </button>
+    }
     <span class="input-hint"
       ><kbd>Enter</kbd> hinzufügen · <kbd>⇧ Enter</kbd> neue Zeile</span
     >
   </div>
-  }
+  <!-- #272 review: @defer (when) loads once and stays; the @if lets the
+       picker close (button, confirmed create, cleared draft). -->
+  @if (composerType() === 'item' && composerImagesOpen()) { @defer (when
+  composerImagesOpen()) {
+  <app-image-picker (closed)="closeComposerImages()" />
+  } @error {
+  <p>Bildauswahl konnte nicht geladen werden. Bitte App aktualisieren.</p>
+  } } }
 </section>
 <!-- #271: the editor is a modal dialog (showModal: native focus trap, the
      list behind stays unchanged). It preserves unconfirmed text and checkbox
@@ -1158,6 +1195,28 @@
         }
         <p class="sr-only" aria-live="polite">{{ state.remindNotice() }}</p>
       </fieldset>
+      <!-- #272 × #271: attach/detach change the entry's revision (ADR-31),
+           so they never run beside an open text draft. An unchanged draft
+           hands over: the dialog closes without a write and the entry's own
+           image picker opens in its row (same as menu/details). -->
+      <fieldset class="edit-images" data-testid="edit-images">
+        <legend>Bilder</legend>
+        <p class="edit-hint">
+          {{ editImageCount(draft.entryId) === 1 ? '1 Bild' :
+          editImageCount(draft.entryId) + ' Bilder' }} am Eintrag. @if
+          (editImagesChanged()) { Erst speichern oder abbrechen, dann Bilder
+          bearbeiten. } @else { Bilder werden außerhalb dieses Dialogs
+          gespeichert; Entfernen im Vollbild. }
+        </p>
+        <button
+          type="button"
+          data-testid="edit-images-add"
+          [disabled]="!editImagesReady() || editImageCount(draft.entryId) >= 4"
+          (click)="openImagesFromEdit()"
+        >
+          Bild hinzufügen
+        </button>
+      </fieldset>
       } @else {
       <p class="edit-hint">
         Visuelle Überschrift, einzeilig und ohne Hierarchie.
@@ -1280,6 +1339,15 @@
       </div>
       }
     </dl>
+    @if (entry.type === 'item') {
+    <button
+      type="button"
+      [disabled]="blocked() || !state.online() || !!state.offlineSince()"
+      (click)="closeDetails(); imageTarget.set(entry.entryId)"
+    >
+      Bild hinzufügen
+    </button>
+    }
     <button
       class="details-edit"
       type="button"

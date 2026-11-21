@@ -1,0 +1,181 @@
+import {
+  DestroyRef,
+  Injectable,
+  effect,
+  inject,
+  signal,
+  untracked,
+  type Signal,
+} from '@angular/core';
+import {
+  isImageIndexResponse,
+  type ImageIndexEntry,
+  type ImageIndexResponse,
+} from '@dream-stream/contracts';
+import { OfflineCache } from './offline-cache';
+import { ApiFailure, ReadApi } from './read-api';
+import { SessionState } from './session-state';
+
+export type ImageView =
+  | { readonly url: string; readonly error?: never }
+  | { readonly url?: never; readonly error: string };
+export function imageReadError(error: unknown): string {
+  return error instanceof ApiFailure && error.status === 404
+    ? 'Bild nicht verfügbar'
+    : 'Bild gerade nicht verfügbar';
+}
+/** Account/session/stream fenced reads. Only thumbnails are persisted. */
+@Injectable({ providedIn: 'root' })
+export class EntryImageStore {
+  private readonly session = inject(SessionState);
+  private readonly api = inject(ReadApi);
+  private readonly cache = inject(OfflineCache);
+  readonly index = signal<readonly ImageIndexEntry[]>([]);
+  readonly notice = signal('');
+  private readonly thumbnails = new Map<
+    string,
+    ReturnType<typeof signal<ImageView | null>>
+  >();
+  private scope = '';
+  private indexSeq = 0;
+  constructor() {
+    effect(() => {
+      const account = this.session.account();
+      const stream = this.session.selected();
+      this.session.entries();
+      this.session.ready();
+      this.session.offlineSince();
+      untracked(() => {
+        const key = account
+          ? `${this.session.sessionGeneration()}/${account.accountId}/${stream}`
+          : '';
+        if (key !== this.scope) {
+          this.clear();
+          this.scope = key;
+        }
+        if (account && stream) void this.loadIndex();
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.clear());
+  }
+  private clear(): void {
+    this.indexSeq++;
+    this.index.set([]);
+    this.notice.set('');
+    for (const state of this.thumbnails.values()) {
+      const url = state()?.url;
+      if (url) URL.revokeObjectURL(url);
+      state.set(null);
+    }
+    this.thumbnails.clear();
+  }
+  capture(): (() => boolean) | null {
+    const account = this.session.account();
+    const stream = this.session.selected();
+    const generation = this.session.sessionGeneration();
+    if (!account || !stream) return null;
+    return () =>
+      generation === this.session.sessionGeneration() &&
+      this.session.account()?.accountId === account.accountId &&
+      this.session.selected() === stream &&
+      this.session.streams().some((item) => item.streamId === stream);
+  }
+  async loadIndex(): Promise<void> {
+    const account = this.session.account();
+    const stream = this.session.selected();
+    const current = this.capture();
+    if (!account || !current) return;
+    const seq = ++this.indexSeq;
+    const generation = this.session.sessionGeneration();
+    try {
+      let result: unknown;
+      if (
+        !navigator.onLine ||
+        this.session.offlineSince() ||
+        this.session.offlineUnconfirmed()
+      )
+        result = await this.cache.readImageIndex(account.accountId, stream);
+      else {
+        result = await this.api.imageIndex(stream);
+        if (current() && seq === this.indexSeq && isImageIndexResponse(result))
+          void this.cache.saveImageIndex(account.accountId, stream, result);
+      }
+      if (!current() || seq !== this.indexSeq) return;
+      if (isImageIndexResponse(result)) {
+        this.index.set(result.images);
+        this.notice.set('');
+        this.dropMissing(result);
+      } else if (result !== null) throw new Error('Invalid image index');
+    } catch (error) {
+      if (!current() || seq !== this.indexSeq) return;
+      if (error instanceof ApiFailure && [401, 403].includes(error.status)) {
+        this.clear();
+        await this.cache.removeStream(account.accountId, stream);
+        if (error.status === 401) this.session.rejectSession(generation);
+        return;
+      }
+      this.notice.set('Bildübersicht gerade nicht verfügbar.');
+      const cached = await this.cache.readImageIndex(account.accountId, stream);
+      if (current() && seq === this.indexSeq && cached)
+        this.index.set(cached.images);
+    }
+  }
+  private dropMissing(index: ImageIndexResponse): void {
+    const ids = new Set(index.images.map((image) => image.imageId));
+    for (const [id, state] of this.thumbnails)
+      if (!ids.has(id)) {
+        const url = state()?.url;
+        if (url) URL.revokeObjectURL(url);
+        this.thumbnails.delete(id);
+      }
+  }
+  thumbnail(imageId: string): Signal<ImageView | null> {
+    let state = this.thumbnails.get(imageId);
+    if (!state) {
+      state = signal<ImageView | null>(null);
+      this.thumbnails.set(imageId, state);
+      void this.loadThumbnail(imageId, state);
+    }
+    return state;
+  }
+  retry(imageId: string): void {
+    const state = this.thumbnails.get(imageId);
+    if (state && !state()?.url) void this.loadThumbnail(imageId, state);
+  }
+  private async loadThumbnail(
+    imageId: string,
+    state: ReturnType<typeof signal<ImageView | null>>,
+  ): Promise<void> {
+    const account = this.session.account();
+    const stream = this.session.selected();
+    const current = this.capture();
+    if (!account || !current) return;
+    const valid = () => current() && this.thumbnails.get(imageId) === state;
+    try {
+      const cached = await this.cache.readThumbnail(
+        account.accountId,
+        stream,
+        imageId,
+      );
+      if (!valid()) return;
+      const blob =
+        cached ?? (await this.api.imageBlob(stream, imageId, 'thumb'));
+      if (!valid()) return;
+      state.set({ url: URL.createObjectURL(blob) });
+      if (!cached)
+        void this.cache.saveThumbnail(account.accountId, stream, imageId, blob);
+    } catch (error) {
+      if (valid()) state.set({ error: imageReadError(error) });
+    }
+  }
+  async full(imageId: string): Promise<Blob | null> {
+    const current = this.capture();
+    if (!current) return null;
+    const blob = await this.api.imageBlob(
+      this.session.selected(),
+      imageId,
+      'full',
+    );
+    return current() ? blob : null;
+  }
+}
