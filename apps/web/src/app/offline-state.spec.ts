@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import type { AuthResponse, Entry } from '@dream-stream/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +36,7 @@ const page = (streamId: string, text = 'Server') => ({
 });
 
 /** In-memory stand-in with the same owner rules as the IndexedDB cache. */
-class FakeCache {
+class FakeCache extends TransferCacheDouble {
   ownerValue: AuthResponse | null = null;
   streams = new Map<string, { streams: Stream[]; savedAt: string }>();
   entries = new Map<string, { entries: Entry[]; savedAt: string }>();

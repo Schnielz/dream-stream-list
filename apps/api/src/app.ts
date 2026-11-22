@@ -89,6 +89,7 @@ import { ImageIdReservations, UploadSlots } from './images/admission.js';
 import { ImageRouteError } from './images/errors.js';
 import type { MediaBackend } from './images/media-backend.js';
 import { registerImageRoutes } from './image-routes.js';
+import { registerTransferRoutes } from './transfer-routes.js';
 
 /** ADR-31 Phase 1: images at entries over the internal `media` service. */
 export interface ImageOptions {
@@ -897,11 +898,13 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
     push: options.push,
   });
+  const imageReservations =
+    options.images?.reservations ?? new ImageIdReservations();
   registerImageRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
     media: options.images?.media,
-    reservations: options.images?.reservations ?? new ImageIdReservations(),
+    reservations: imageReservations,
     slots: new UploadSlots(2, 1),
     uploadLimiter: new LoginAttemptLimiter({
       maxAttempts: IMAGE_LIMITS.uploadsPerHour,
@@ -912,6 +915,13 @@ export function buildApp(options: BuildAppOptions) {
       totalMilliseconds: 60_000,
       idleMilliseconds: 10_000,
     },
+  });
+
+  registerTransferRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+    media: options.images?.media,
+    reservations: imageReservations,
   });
 
   app.addHook('onClose', () => options.storage.close());

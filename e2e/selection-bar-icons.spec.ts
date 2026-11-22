@@ -117,15 +117,21 @@ for (const width of [320, 390, 1200]) {
       ]);
     const middle = (box: { y: number; height: number }) =>
       box.y + box.height / 2;
-    expect(Math.abs(middle(exitBox!) - middle(countBox!))).toBeLessThan(2);
+    // #273: with „Verschieben“ phones (≤ 600 px) show the count in its own
+    // row above the actions; wider screens keep everything in one line.
+    if (width <= 600)
+      expect(countBox!.y + countBox!.height).toBeLessThanOrEqual(exitBox!.y);
+    else {
+      expect(Math.abs(middle(exitBox!) - middle(countBox!))).toBeLessThan(2);
+      expect(countBox!.x).toBeLessThan(editBox!.x);
+    }
     expect(Math.abs(middle(exitBox!) - middle(removeBox!))).toBeLessThan(2);
     expect(Math.abs(middle(exitBox!) - middle(editBox!))).toBeLessThan(2);
     expect(Math.abs(middle(exitBox!) - middle(detailsBox!))).toBeLessThan(2);
-    expect(countBox!.x).toBeLessThan(editBox!.x);
     expect(editBox!.x).toBeLessThan(detailsBox!.x);
     expect(detailsBox!.x).toBeLessThan(removeBox!.x);
     expect(removeBox!.x).toBeLessThan(exitBox!.x);
-    expect(barBox!.height).toBeLessThanOrEqual(64);
+    expect(barBox!.height).toBeLessThanOrEqual(width <= 600 ? 84 : 64);
     // The count is shown in full, not cut off.
     expect(
       await bar
@@ -155,7 +161,8 @@ for (const width of [320, 390, 1200]) {
 }
 
 // #211: 2 px more room between the actions than before at every breakpoint
-// (before: 7 / 4 / 2 / 0 px), still one line with 44 px targets. 560 px is
+// (before: 7 / 4 / 2 / 0 px), still one action line with 44 px targets
+// (#273: five actions, on phones below the count). 560 px is
 // in the 421–600 px band where the full count fits (narrower in that band it
 // was already shortened with „…“ before #211).
 for (const { width, gap } of [
@@ -180,7 +187,7 @@ for (const { width, gap } of [
         async (action) => (await action.boundingBox())!,
       ),
     );
-    expect(boxes).toHaveLength(4);
+    expect(boxes).toHaveLength(5);
     for (const [index, next] of boxes.slice(1).entries()) {
       const previous = boxes[index]!;
       expect(next.x - (previous.x + previous.width)).toBeCloseTo(gap, 1);
@@ -189,9 +196,13 @@ for (const { width, gap } of [
       expect(next.width).toBeGreaterThanOrEqual(44);
     }
     const count = (await bar.locator('strong').boundingBox())!;
-    expect(boxes[0]!.x - (count.x + count.width)).toBeGreaterThanOrEqual(
-      gap - 0.5,
-    );
+    // #273: phones (≤ 600 px) put the count above the action row.
+    if (width <= 600)
+      expect(count.y + count.height).toBeLessThanOrEqual(boxes[0]!.y);
+    else
+      expect(boxes[0]!.x - (count.x + count.width)).toBeGreaterThanOrEqual(
+        gap - 0.5,
+      );
     expect(
       await bar
         .locator('strong')

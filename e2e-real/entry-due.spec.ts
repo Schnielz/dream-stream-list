@@ -61,7 +61,12 @@ async function login(page: Page, username: string, open = true) {
 
 async function add(page: Page, text: string) {
   const composer = page.getByRole('region', { name: 'Composer' });
-  await composer.locator('textarea').fill(text);
+  const input = composer.locator('textarea');
+  // The shell is visible before its entry read settles. Busy input is
+  // deliberately refused without disabling the phone keyboard.
+  await expect(input).not.toHaveAttribute('aria-busy', 'true');
+  await input.fill(text);
+  await expect(input).toHaveValue(text);
   await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }
@@ -258,6 +263,52 @@ for (const width of [320, 390, 1200]) {
     }
   });
 }
+
+test('waits for a delayed initial entry read before composing', async ({
+  browser,
+}) => {
+  const { context: ctx, page } = await context(browser, 'Europe/Berlin');
+  const busyInputs: string[] = [];
+  await page.exposeFunction('recordBusyComposerInput', (text: string) => {
+    busyInputs.push(text);
+  });
+  await page.addInitScript(() => {
+    document.addEventListener(
+      'input',
+      (event) => {
+        const field = event.target;
+        if (
+          field instanceof HTMLTextAreaElement &&
+          field.closest('[aria-label="Composer"]') &&
+          field.getAttribute('aria-busy') === 'true'
+        )
+          void (
+            window as unknown as {
+              recordBusyComposerInput: (text: string) => Promise<void>;
+            }
+          ).recordBusyComposerInput(field.value);
+      },
+      true,
+    );
+  });
+  // Fault injection, not a readiness sleep: retain the real server response
+  // long enough to expose a fill that relies only on the visible shell.
+  await page.route('**/scoped-entries?include=creators', async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.fulfill({ response });
+  });
+  try {
+    await register(page, 'EntryDueDelayedRead');
+    await add(page, 'Kein verlorener Entwurf');
+    expect(busyInputs).toEqual([]);
+    await expect(row(page, 'Kein verlorener Entwurf')).toBeVisible();
+    await page.reload();
+    await expect(row(page, 'Kein verlorener Entwurf')).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
 
 test('shows a timed due in each device zone and names the original zone', async ({
   browser,

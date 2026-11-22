@@ -137,9 +137,12 @@ function schemaEightDatabaseWithImages() {
 
 describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
   it('runs reminders as the last migration, right after the images', () => {
-    expect(LATEST).toBe(9);
+    expect(LATEST).toBe(10);
     expect(
-      DEFAULT_MIGRATIONS.map(({ version, name }) => [version, name]).slice(-2),
+      DEFAULT_MIGRATIONS.map(({ version, name }) => [version, name]).slice(
+        7,
+        9,
+      ),
     ).toEqual([
       [8, 'entry-images'],
       [9, 'entry-reminders'],
@@ -162,7 +165,7 @@ describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
     eight.close();
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(9);
+      expect(storage.schemaVersion).toBe(10);
       expect(storage.countRows('entry_images')).toBe(0);
       storage.close();
     }
@@ -198,7 +201,7 @@ describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
       db.close();
     });
     expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
-      schema_version: 9,
+      schema_version: DEFAULT_MIGRATIONS.length,
     });
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
@@ -213,7 +216,7 @@ describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
     expect(imagesBefore).toHaveLength(5);
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(9);
+      expect(storage.schemaVersion).toBe(10);
       expect(storage.countRows('entry_images')).toBe(5);
       expect(storage.countRows('personal_reminders')).toBe(0);
       storage.close();

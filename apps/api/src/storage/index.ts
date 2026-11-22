@@ -10,6 +10,23 @@ import {
 } from './online.js';
 import { createScopedTokens, mutateScoped } from './scoped.js';
 import {
+  beginTransfer,
+  cancelTransfer,
+  commitTransfer,
+  finishTransferPreparation,
+  isTransferImageId,
+  listTransferTargets,
+  readTransferTargetCount,
+  recordTransferCopy,
+  resolveTransfer,
+  sealExpiredTransfers,
+  sealOpenTransfers,
+  sealTransfer,
+  type BeginTransferInput,
+  type CommitTransferInput,
+  type TransferKey,
+} from './transfers.js';
+import {
   agentAccount,
   applySubscriptionOutcome,
   claimDeliveries,
@@ -162,6 +179,8 @@ export interface AuthenticatedSession {
 export type StorageTable =
   | 'entries'
   | 'entry_images'
+  | 'item_transfer_images'
+  | 'item_transfers'
   | 'personal_reminders'
   | 'push_subscriptions'
   | 'push_vapid_keys'
@@ -638,6 +657,67 @@ const migrationNine: Migration = {
       );`);
   },
 };
+/**
+ * #273 schema 10 (ADR-34 §3/§4), additive and forward-only, exactly one
+ * `exec`: the item transfer journal. One row per transfer operation, keyed
+ * like its receipt in `online_results` (account, source stream, app actor,
+ * operation ID), so a generic resolve and the transfer routes seal the same
+ * identity. Rows are never deleted: expiry and abort set `cancelled`, they
+ * never free the replay barrier. `plan_json` holds only IDs, revisions and
+ * the mover's own reminder values, never entry texts.
+ *
+ * `item_transfer_images` reserves every planned image copy (new global ID,
+ * target stream, planned entry, position) before any `media` call.
+ * `reserved` counts against the mover's quota until the copy is recorded
+ * as a `staged` row of `entry_images` (`copied`); `published` after the
+ * commit attached it, `discarded` after a cancel (objects are orphans for
+ * the cleaner). Every CHECK over a nullable column states `IS NULL`/`IS NOT
+ * NULL` explicitly (SQLite treats a NULL CHECK as satisfied).
+ */
+const migrationTen: Migration = {
+  version: 10,
+  name: 'item-transfers',
+  apply(database) {
+    database.exec(`CREATE TABLE item_transfers (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        source_stream_id TEXT NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
+        actor_key TEXT NOT NULL CHECK (actor_key = ''),
+        operation_id TEXT NOT NULL CHECK (length(operation_id) BETWEEN 1 AND 128),
+        request_digest TEXT NOT NULL CHECK (typeof(request_digest) = 'text' AND length(request_digest) = 64),
+        state TEXT NOT NULL CHECK (state IN ('preparing', 'prepared', 'applied', 'cancelled')),
+        writer_epoch TEXT NOT NULL CHECK (length(writer_epoch) > 0),
+        prepare_token TEXT NOT NULL CHECK (length(prepare_token) BETWEEN 16 AND 128),
+        plan_json TEXT NOT NULL CHECK (json_valid(plan_json)),
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        finished_at TEXT,
+        PRIMARY KEY (user_id, source_stream_id, actor_key, operation_id),
+        CHECK (expires_at > created_at),
+        CHECK ((state IN ('preparing', 'prepared') AND finished_at IS NULL)
+          OR (state IN ('applied', 'cancelled') AND finished_at IS NOT NULL))
+      );
+      CREATE INDEX item_transfers_open ON item_transfers (state, expires_at);
+      CREATE TABLE item_transfer_images (
+        image_id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        source_stream_id TEXT NOT NULL,
+        actor_key TEXT NOT NULL,
+        operation_id TEXT NOT NULL,
+        target_stream_id TEXT NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
+        target_entry_id TEXT NOT NULL,
+        source_image_id TEXT NOT NULL REFERENCES entry_images(id) ON DELETE RESTRICT,
+        position INTEGER NOT NULL CHECK (typeof(position) = 'integer' AND position BETWEEN 0 AND 3),
+        reserved_bytes INTEGER NOT NULL CHECK (typeof(reserved_bytes) = 'integer' AND reserved_bytes > 0),
+        state TEXT NOT NULL CHECK (state IN ('reserved', 'copied', 'published', 'discarded')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id, source_stream_id, actor_key, operation_id)
+          REFERENCES item_transfers (user_id, source_stream_id, actor_key, operation_id) ON DELETE RESTRICT
+      );
+      CREATE INDEX item_transfer_images_by_transfer
+        ON item_transfer_images (user_id, source_stream_id, actor_key, operation_id);
+      CREATE INDEX item_transfer_images_by_state ON item_transfer_images (user_id, state);`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -648,6 +728,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationSeven,
   migrationEight,
   migrationNine,
+  migrationTen,
 ];
 
 export class Storage {
@@ -671,6 +752,10 @@ export class Storage {
             database
               .prepare('UPDATE streams SET precondition = ? WHERE id = ?')
               .run(randomUUID(), id);
+          // #273 (ADR-34 §4): a plan of an earlier writer is never
+          // continued; it is sealed (cancelled), its copies discarded.
+          if (this.schemaVersion >= 10)
+            sealOpenTransfers(database, new Date().toISOString());
         })
         .immediate();
     this.journalMode = readJournalMode(database.pragma('journal_mode'));
@@ -709,12 +794,20 @@ export class Storage {
     streamId: string,
     operationId: string,
   ) {
+    // #273: the app actor's generic seal also cancels an open item
+    // transfer of the same key (ADR-34 §3, shared key identity).
     return resolveOnline(
       this.database,
       sessionHash,
       now,
       streamId,
       operationId,
+      (userId) =>
+        void sealTransfer(
+          this.database,
+          { userId, sourceStreamId: streamId, operationId },
+          now,
+        ),
     );
   }
 
@@ -1047,6 +1140,84 @@ export class Storage {
 
   listImagesExpectingObjects() {
     return listImagesExpectingObjects(this.database);
+  }
+
+  // #273 (ADR-34, schema 10): atomic item transfers. The scoped epoch is the
+  // writer epoch a plan is bound to; tokens are MAC-checked by the caller.
+
+  /** Current writer epoch and scoped token codec (MAC checks before locks). */
+  get transferTokens() {
+    return this.scopedTokens;
+  }
+
+  listTransferTargetsForSession(
+    sessionHash: string,
+    now: string,
+    sourceStreamId: string,
+  ) {
+    return listTransferTargets(this.database, sessionHash, now, sourceStreamId);
+  }
+
+  beginTransfer(input: BeginTransferInput) {
+    return beginTransfer(this.database, input);
+  }
+
+  recordTransferCopy(
+    key: TransferKey,
+    epoch: string,
+    imageId: string,
+    sizes: { readonly fullBytes: number; readonly thumbBytes: number },
+    now: string,
+  ) {
+    return recordTransferCopy(this.database, key, epoch, imageId, sizes, now);
+  }
+
+  finishTransferPreparation(key: TransferKey, epoch: string): boolean {
+    return finishTransferPreparation(this.database, key, epoch);
+  }
+
+  cancelTransfer(key: TransferKey, now: string) {
+    return cancelTransfer(this.database, key, now);
+  }
+
+  readTransferTargetCount(
+    sourceStreamId: string,
+    operationId: string,
+    prepareToken: string,
+  ): number {
+    return readTransferTargetCount(
+      this.database,
+      sourceStreamId,
+      operationId,
+      prepareToken,
+    );
+  }
+
+  commitTransfer(input: CommitTransferInput) {
+    return commitTransfer(this.database, input);
+  }
+
+  resolveTransfer(
+    sessionHash: string,
+    now: string,
+    sourceStreamId: string,
+    operationId: string,
+  ) {
+    return resolveTransfer(
+      this.database,
+      sessionHash,
+      now,
+      sourceStreamId,
+      operationId,
+    );
+  }
+
+  sealExpiredTransfers(now: string) {
+    return sealExpiredTransfers(this.database, now);
+  }
+
+  isTransferImageId(imageId: string): boolean {
+    return isTransferImageId(this.database, imageId);
   }
 
   close(): void {

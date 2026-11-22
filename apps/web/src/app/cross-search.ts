@@ -89,9 +89,13 @@ export function streamLabel(name: string | undefined, index: number): string {
 export class CrossSearch {
   private readonly api = inject(ReadApi);
   private readonly cache = inject(OfflineCache);
+  readonly changes = this.cache.changes;
   private readonly session = inject(SessionState);
 
   async search(query: string): Promise<CrossSearchResult> {
+    const account = this.session.account();
+    if (!account) return { kind: 'no-cache' };
+    const ticket = await this.cache.captureTicket(account.accountId, '');
     const offline =
       navigator.onLine === false ||
       this.session.offlineUnconfirmed() ||
@@ -100,6 +104,11 @@ export class CrossSearch {
       const generation = this.session.sessionGeneration();
       try {
         const response = await this.api.search(query);
+        if (!(await this.cache.ticketValid(ticket, true)))
+          return {
+            kind: 'failed',
+            message: 'Streamstand geändert. Bitte erneut suchen.',
+          };
         if (!isSearchResponse(response))
           return { kind: 'failed', message: 'Suche fehlgeschlagen.' };
         return {
@@ -120,7 +129,10 @@ export class CrossSearch {
           return { kind: 'failed', message: 'Suche fehlgeschlagen.' };
       }
     }
-    return this.searchCache(query);
+    const result = await this.searchCache(query);
+    return (await this.cache.ticketValid(ticket))
+      ? result
+      : { kind: 'no-cache' };
   }
 
   private async searchCache(query: string): Promise<CrossSearchResult> {

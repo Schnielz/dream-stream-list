@@ -15,7 +15,14 @@ import { SessionState } from './session-state';
  * also exists outside an open stream (list, share view).
  */
 export type NavLayer =
-  'selection' | 'search' | 'edit' | 'settings' | 'picker' | 'image';
+  | 'selection'
+  | 'search'
+  | 'edit'
+  | 'settings'
+  | 'picker'
+  | 'image'
+  /** #273: the „Verschieben“ dialog on top of the selection. */
+  | 'transfer';
 
 /** Layers that may also open on the stream list (no stream entry below). */
 const ANY_VIEW_LAYERS: ReadonlySet<NavLayer> = new Set(['settings']);

@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import {
   zonedLocalToUtc,
@@ -34,7 +35,7 @@ const item = (
   content: { text, checked, ...(due ? { due } : {}) },
 });
 
-class FakeCache {
+class FakeCache extends TransferCacheDouble {
   readImageIndex = vi.fn(() => Promise.resolve(null));
   outboxList = vi.fn(() => Promise.resolve([]));
   noticeList = vi.fn(() => Promise.resolve([]));
@@ -342,6 +343,7 @@ describe('due clock and offline cache', () => {
       Promise.reject(new NetworkFailure(new TypeError('Failed to fetch')));
     const cached = item('e1', 'Arzt', { date: '2026-11-17' });
     const cache = {
+      ...new TransferCacheDouble(),
       owner: vi.fn(() => Promise.resolve(account)),
       claim: vi.fn(() => Promise.resolve()),
       readStreams: vi.fn(() =>

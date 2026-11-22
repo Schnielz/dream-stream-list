@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import type {
   AuthResponse,
@@ -49,7 +50,7 @@ const stream = (role: 'owner' | 'editor'): Stream => ({
   orderRevision: '0',
 });
 
-class FakeCache {
+class FakeCache extends TransferCacheDouble {
   readImageIndex = vi.fn(() => Promise.resolve(null));
   outboxList = vi.fn(() => Promise.resolve([]));
   noticeList = vi.fn(() => Promise.resolve([]));

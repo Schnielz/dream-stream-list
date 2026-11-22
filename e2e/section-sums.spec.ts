@@ -317,7 +317,7 @@ for (const width of [320, 390, 1200]) {
       });
     }
 
-    test('selection bar keeps one usable row with the sum under the count', async ({
+    test('selection bar keeps one usable action row with the sum under the count', async ({
       page,
     }) => {
       const entries = sample();
@@ -341,6 +341,7 @@ for (const width of [320, 390, 1200]) {
       const names = [
         'Auswahl bearbeiten',
         'Details zur Auswahl anzeigen',
+        'Auswahl verschieben',
         'Auswahl löschen',
         'Auswahl beenden',
       ];
@@ -349,7 +350,13 @@ for (const width of [320, 390, 1200]) {
           box(bar.getByRole('button', { name, exact: true })),
         ),
       );
-      let left = Math.max(count.x + count.width, total.x + total.width);
+      // #273: phones (≤ 600 px) put count and sum above the action row.
+      const phone = width <= 600;
+      if (phone)
+        expect(total.y + total.height).toBeLessThanOrEqual(buttons[0]!.y);
+      let left = phone
+        ? 0
+        : Math.max(count.x + count.width, total.x + total.width);
       for (const button of buttons) {
         expect(button.x).toBeGreaterThanOrEqual(left - 0.5);
         expect(Math.abs(button.y - buttons[0]!.y)).toBeLessThan(2);

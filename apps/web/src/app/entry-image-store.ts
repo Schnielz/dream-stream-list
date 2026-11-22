@@ -39,6 +39,17 @@ export class EntryImageStore {
   private scope = '';
   private indexSeq = 0;
   constructor() {
+    let cacheVersion = this.cache.changes();
+    effect(() => {
+      const version = this.cache.changes();
+      untracked(() => {
+        if (cacheVersion === version) return;
+        cacheVersion = version;
+        this.clear();
+        if (this.session.account() && this.session.selected())
+          void this.loadIndex();
+      });
+    });
     effect(() => {
       const account = this.session.account();
       const stream = this.session.selected();
@@ -86,9 +97,11 @@ export class EntryImageStore {
     const current = this.capture();
     if (!account || !current) return;
     const seq = ++this.indexSeq;
+    const ticket = await this.cache.captureTicket(account.accountId, stream);
     const generation = this.session.sessionGeneration();
     try {
       let result: unknown;
+      let fromServer = false;
       if (
         !navigator.onLine ||
         this.session.offlineSince() ||
@@ -96,11 +109,22 @@ export class EntryImageStore {
       )
         result = await this.cache.readImageIndex(account.accountId, stream);
       else {
+        fromServer = true;
         result = await this.api.imageIndex(stream);
         if (current() && seq === this.indexSeq && isImageIndexResponse(result))
-          void this.cache.saveImageIndex(account.accountId, stream, result);
+          void this.cache.saveImageIndex(
+            account.accountId,
+            stream,
+            result,
+            ticket,
+          );
       }
-      if (!current() || seq !== this.indexSeq) return;
+      if (
+        !(await this.cache.ticketValid(ticket, fromServer)) ||
+        !current() ||
+        seq !== this.indexSeq
+      )
+        return;
       if (isImageIndexResponse(result)) {
         this.index.set(result.images);
         this.notice.set('');
@@ -116,7 +140,12 @@ export class EntryImageStore {
       }
       this.notice.set('Bildübersicht gerade nicht verfügbar.');
       const cached = await this.cache.readImageIndex(account.accountId, stream);
-      if (current() && seq === this.indexSeq && cached)
+      if (
+        (await this.cache.ticketValid(ticket)) &&
+        current() &&
+        seq === this.indexSeq &&
+        cached
+      )
         this.index.set(cached.images);
     }
   }
@@ -151,6 +180,7 @@ export class EntryImageStore {
     const current = this.capture();
     if (!account || !current) return;
     const valid = () => current() && this.thumbnails.get(imageId) === state;
+    const ticket = await this.cache.captureTicket(account.accountId, stream);
     try {
       const cached = await this.cache.readThumbnail(
         account.accountId,
@@ -160,22 +190,36 @@ export class EntryImageStore {
       if (!valid()) return;
       const blob =
         cached ?? (await this.api.imageBlob(stream, imageId, 'thumb'));
-      if (!valid()) return;
+      if (!(await this.cache.ticketValid(ticket, cached === null)) || !valid())
+        return;
       state.set({ url: URL.createObjectURL(blob) });
       if (!cached)
-        void this.cache.saveThumbnail(account.accountId, stream, imageId, blob);
+        void this.cache.saveThumbnail(
+          account.accountId,
+          stream,
+          imageId,
+          blob,
+          ticket,
+        );
     } catch (error) {
       if (valid()) state.set({ error: imageReadError(error) });
     }
   }
   async full(imageId: string): Promise<Blob | null> {
     const current = this.capture();
-    if (!current) return null;
+    const account = this.session.account();
+    if (!current || !account) return null;
+    const ticket = await this.cache.captureTicket(
+      account.accountId,
+      this.session.selected(),
+    );
     const blob = await this.api.imageBlob(
       this.session.selected(),
       imageId,
       'full',
     );
-    return current() ? blob : null;
+    return (await this.cache.ticketValid(ticket, true)) && current()
+      ? blob
+      : null;
   }
 }

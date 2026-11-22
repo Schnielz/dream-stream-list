@@ -1,8 +1,11 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import type { Entry, StreamEntriesResponse } from '@dream-stream/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OfflineCache } from './offline-cache';
-import { ApiFailure, ReadApi, type Stream } from './read-api';
+import { OfflineCache, type CachedEntries } from './offline-cache';
+import { ItemTransferApi } from './item-transfer-api';
+import { ItemTransferState } from './item-transfer-state';
+import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
 import { SessionState } from './session-state';
 
 /**
@@ -78,12 +81,14 @@ class Server {
   }
 }
 
-class Cache {
+class Cache extends TransferCacheDouble {
   saveEntries = vi.fn(() => Promise.resolve());
   saveStreams = vi.fn(() => Promise.resolve());
   retainStreams = vi.fn(() => Promise.resolve());
   removeStream = vi.fn(() => Promise.resolve());
-  readEntries = vi.fn(() => Promise.resolve(null));
+  readEntries = vi.fn<() => Promise<CachedEntries | null>>(() =>
+    Promise.resolve(null),
+  );
   outboxList = vi.fn(() => Promise.resolve([]));
   noticeList = vi.fn(() => Promise.resolve([]));
 }
@@ -123,6 +128,127 @@ afterEach(() => {
 });
 
 describe('background refresh (ADR-30 §5)', () => {
+  it.each(['background', 'reload', 'cache'] as const)(
+    'confirmed transfer fences an older %s read before a failed source reload',
+    async (read) => {
+      const { session, server, cache } = await setup();
+      const api = TestBed.inject(ItemTransferApi);
+      vi.spyOn(api, 'targets').mockResolvedValue({
+        sourceStreamId: 'shared',
+        targets: [
+          {
+            streamId: 'home',
+            name: 'Home',
+            role: 'owner',
+            shared: false,
+            precondition: 'target',
+          },
+        ],
+      });
+      vi.spyOn(api, 'imageEntries').mockResolvedValue(new Set());
+      vi.spyOn(api, 'prepare').mockImplementation((_id, request) =>
+        Promise.resolve({
+          operationId: request.operationId,
+          outcome: 'prepared',
+          prepareToken: 'token',
+          expiresAt: '2030-01-01T00:00:00Z',
+          imageCopies: 0,
+        }),
+      );
+      vi.spyOn(api, 'commit').mockImplementation((_id, operationId) =>
+        Promise.resolve({
+          operationId,
+          outcome: 'applied',
+        }),
+      );
+      vi.spyOn(session, 'transferTokens').mockReturnValue({
+        epoch: 'epoch',
+        orderPrecondition: 'order',
+        entryPreconditions: { e1: 'entry' },
+      });
+      const transfer = TestBed.inject(ItemTransferState);
+      await transfer.start({
+        sourceStreamId: 'shared',
+        sourceName: 'Einkauf',
+        entryIds: ['e1'],
+        withDue: false,
+      });
+      transfer.toggle('home');
+      transfer.review();
+      server.hold = true;
+      let releaseCache: (value: CachedEntries) => void = () => undefined;
+      if (read === 'cache') {
+        server.api.entries.mockRejectedValueOnce(new NetworkFailure('offline'));
+        cache.readEntries.mockReturnValueOnce(
+          new Promise<CachedEntries>((resolve) => {
+            releaseCache = resolve;
+          }),
+        );
+      }
+      const late =
+        read === 'background'
+          ? session.refreshInBackground()
+          : session.reloadEntries();
+      if (read === 'cache') {
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(cache.readEntries).toHaveBeenCalled();
+      }
+      vi.spyOn(session, 'reloadEntries').mockRejectedValue(
+        new Error('offline'),
+      );
+      vi.spyOn(session, 'pollStreams').mockResolvedValue();
+      cache.saveEntries.mockClear();
+      await transfer.run();
+      expect(transfer.phase()).toBe('done');
+      expect(cache.transferFenceSettle).toHaveBeenCalledWith(
+        'a',
+        expect.any(String),
+        'applied',
+      );
+      expect(session.entries()).toEqual([]);
+      expect(session.ready()).toBe(false);
+      server.release();
+      releaseCache({
+        entries: [item('e1', 'Milch')],
+        savedAt: '2030-01-01T00:00:00Z',
+      });
+      await late;
+      expect(session.entries()).toEqual([]);
+      expect(session.selectedPrecondition()).toBeNull();
+      expect(cache.saveEntries).not.toHaveBeenCalled();
+    },
+  );
+
+  it('drops an old displayed-cache validation after the session was cleared', async () => {
+    const { session, cache } = await setup();
+    const ticket = {
+      accountId: 'a',
+      streamId: 'shared',
+      incarnation: 'db',
+      epoch: 1,
+    };
+    cache.captureTicket.mockResolvedValue(ticket);
+    await session.reloadEntries();
+    TestBed.tick();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    let release!: (valid: boolean) => void;
+    cache.ticketValid.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        release = resolve;
+      }),
+    );
+    cache.changes.update((version) => version + 1);
+    TestBed.tick();
+    await Promise.resolve();
+    expect(session.rejectSession(session.sessionGeneration())).toBe(true);
+    const message = session.message();
+    release(false);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(session.account()).toBeNull();
+    expect(session.message()).toBe(message);
+  });
+
   it('applies a foreign change in one step without loading state or messages', async () => {
     const { session, server, cache } = await setup();
     expect(session.selectedPrecondition()).toBe('p1');
@@ -132,8 +258,7 @@ describe('background refresh (ADR-30 §5)', () => {
     const messages: string[] = [];
     server.hold = true;
     const refresh = session.pollStreams();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(server.pending).toHaveLength(1));
     readySeen.push(session.ready());
     messages.push(session.message());
     server.release();
@@ -156,6 +281,7 @@ describe('background refresh (ADR-30 §5)', () => {
       new Map(),
       // #237: no creators in this answer, so no own name either.
       null,
+      null, // no durable cache in this controlled state test
     );
   });
 

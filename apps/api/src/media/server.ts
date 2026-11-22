@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
   IMAGE_CONTENT_TYPES,
@@ -116,6 +117,24 @@ export function createMediaServer(options: MediaServerOptions) {
           throw new MediaRequestError('bad_request');
         return remove(response, streamId, imageId, purge === '1');
       }
+    }
+    // #273 (ADR-34 §4): server-side copy of both stored variants to a new
+    // address; only validated IDs, never URLs or keys from the caller.
+    const copy =
+      /^\/internal\/copies\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/u.exec(
+        url.pathname,
+      );
+    if (copy && request.method === 'POST') {
+      const [, fromStream, fromImage, toStream, toImage] = copy;
+      if (
+        !isImageStreamId(fromStream) ||
+        !isImageId(fromImage) ||
+        !isImageStreamId(toStream) ||
+        !isImageId(toImage) ||
+        (fromStream === toStream && fromImage === toImage)
+      )
+        throw new MediaRequestError('bad_request');
+      return copyImage(response, fromStream, fromImage, toStream, toImage);
     }
     if (request.method === 'GET' && url.pathname === '/internal/objects')
       return listObjects(response, url.searchParams.get('cursor'));
@@ -250,6 +269,48 @@ export function createMediaServer(options: MediaServerOptions) {
     response.writeHead(204).end();
   }
 
+  async function copyImage(
+    response: ServerResponse,
+    fromStream: string,
+    fromImage: string,
+    toStream: string,
+    toImage: string,
+  ) {
+    if (await options.cache.isPurged(fromStream, fromImage))
+      throw new MediaRequestError('not_found');
+    // Only reachable after a DB restore (api copies only to fresh IDs).
+    await options.cache.clearPurged(toStream, toImage);
+    const sizes = { full: 0, thumb: 0 };
+    const written: string[] = [];
+    try {
+      for (const variant of ['full', 'thumb'] as const) {
+        const object = await options.store.get(
+          objectKey(fromStream, fromImage, variant),
+        );
+        if (!object) throw new MediaRequestError('not_found');
+        const bytes = await readObject(
+          object.body,
+          IMAGE_LIMITS.maxUploadBytes,
+        );
+        if (bytes.length !== object.length || bytes.length === 0)
+          throw new StorageUnavailableError();
+        const key = objectKey(toStream, toImage, variant);
+        written.push(key);
+        await options.store.put(key, bytes, 'image/webp');
+        sizes[variant] = bytes.length;
+      }
+    } catch (error) {
+      // Never leave a half copy behind: both variants or none.
+      for (const key of written)
+        await options.store.remove(key).catch(() => undefined);
+      throw error;
+    }
+    sendJson(response, 200, {
+      fullBytes: sizes.full,
+      thumbBytes: sizes.thumb,
+    });
+  }
+
   async function listObjects(response: ServerResponse, cursor: string | null) {
     if (cursor !== null && (cursor.length === 0 || cursor.length > 1024))
       throw new MediaRequestError('bad_request');
@@ -287,6 +348,23 @@ export function createMediaServer(options: MediaServerOptions) {
 
 function digest(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
+}
+
+/** A stored object, fully read (bounded); copies are never streamed half. */
+function readObject(body: Readable, limit: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    body.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > limit) {
+        body.destroy();
+        reject(new StorageUnavailableError());
+      } else chunks.push(chunk);
+    });
+    body.on('end', () => resolve(Buffer.concat(chunks)));
+    body.on('error', () => reject(new StorageUnavailableError()));
+  });
 }
 
 function readBody(request: IncomingMessage, limit: number): Promise<Buffer> {

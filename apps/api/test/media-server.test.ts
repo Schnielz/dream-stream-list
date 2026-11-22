@@ -510,3 +510,116 @@ describe('storage and delivery (ADR-31 §6/§7)', () => {
     expect(thumb.toString('latin1', 8, 12)).toBe('WEBP');
   });
 });
+
+describe('media copy for item transfers (#273, ADR-34 §4)', () => {
+  const copyPath = (
+    from: { streamId: string; imageId: string },
+    to: { streamId: string; imageId: string },
+  ) =>
+    `/internal/copies/${from.streamId}/${from.imageId}/${to.streamId}/${to.imageId}`;
+
+  it('copies both stored variants byte for byte without re-encoding', async () => {
+    const m = await media();
+    const from = ids();
+    const to = ids();
+    expect(
+      (
+        await upload(
+          m,
+          from.streamId,
+          from.imageId,
+          await noiseImage(80, 60, 'jpeg'),
+        )
+      ).status,
+    ).toBe(200);
+    const response = await m.call('POST', copyPath(from, to));
+    expect(response.status).toBe(200);
+    const sizes = (await response.json()) as {
+      fullBytes: number;
+      thumbBytes: number;
+    };
+    for (const variant of ['full', 'thumb'] as const) {
+      const original = m.fake.objects.get(
+        objectKey(from.streamId, from.imageId, variant),
+      )!.body;
+      const copy = m.fake.objects.get(
+        objectKey(to.streamId, to.imageId, variant),
+      )!.body;
+      expect(copy.equals(original)).toBe(true);
+      expect(copy.length).toBe(
+        variant === 'full' ? sizes.fullBytes : sizes.thumbBytes,
+      );
+    }
+  });
+
+  it('refuses unauthenticated calls, invalid IDs and a copy onto itself', async () => {
+    const m = await media();
+    const from = ids();
+    const to = ids();
+    expect(
+      (await m.call('POST', copyPath(from, to), undefined, {}, 'x')).status,
+    ).toBe(401);
+    for (const path of [
+      copyPath({ ...from, imageId: 'not-a-uuid' }, to),
+      copyPath(from, { ...to, streamId: 'stream-1' }),
+      copyPath(from, from),
+    ])
+      expect((await m.call('POST', path)).status, path).toBe(400);
+    expect(m.fake.calls).toEqual([]);
+  });
+
+  it('answers 404 for a missing or purged source and leaves no half copy', async () => {
+    const m = await media();
+    const from = ids();
+    const to = ids();
+    expect((await m.call('POST', copyPath(from, to))).status).toBe(404);
+    expect(
+      (
+        await upload(
+          m,
+          from.streamId,
+          from.imageId,
+          await noiseImage(40, 40, 'jpeg'),
+        )
+      ).status,
+    ).toBe(200);
+    // Thumb missing: the already written full copy is removed again.
+    await m.store.remove(objectKey(from.streamId, from.imageId, 'thumb'));
+    expect((await m.call('POST', copyPath(from, to))).status).toBe(404);
+    expect(m.fake.keys().filter((key) => key.includes(to.imageId))).toEqual([]);
+    const purged = ids();
+    expect(
+      (
+        await upload(
+          m,
+          purged.streamId,
+          purged.imageId,
+          await noiseImage(40, 40, 'jpeg'),
+        )
+      ).status,
+    ).toBe(200);
+    await m.cache.markPurged(purged.streamId, purged.imageId);
+    expect((await m.call('POST', copyPath(purged, to))).status).toBe(404);
+  });
+
+  it('answers 503 and removes the first variant when the NAS fails on the second', async () => {
+    const m = await media();
+    const from = ids();
+    const to = ids();
+    expect(
+      (
+        await upload(
+          m,
+          from.streamId,
+          from.imageId,
+          await noiseImage(40, 40, 'jpeg'),
+        )
+      ).status,
+    ).toBe(200);
+    m.fake.setFailPut(
+      (key) => key.includes(to.imageId) && key.endsWith('thumb.webp'),
+    );
+    expect((await m.call('POST', copyPath(from, to))).status).toBe(503);
+    expect(m.fake.keys().filter((key) => key.includes(to.imageId))).toEqual([]);
+  });
+});

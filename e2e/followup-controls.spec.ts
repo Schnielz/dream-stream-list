@@ -38,7 +38,7 @@ for (const { width, touch } of [
   test.describe(`selection bar order at ${width}px`, () => {
     test.use({ hasTouch: touch, isMobile: touch });
 
-    test('count, Bearbeiten, Details, Löschen, Beenden in one line and in tab order', async ({
+    test('count, Bearbeiten, Details, Verschieben, Löschen, Beenden in visible and tab order', async ({
       page,
     }) => {
       await start(page, width);
@@ -48,6 +48,7 @@ for (const { width, touch } of [
       const names = [
         'Auswahl bearbeiten',
         'Details zur Auswahl anzeigen',
+        'Auswahl verschieben',
         'Auswahl löschen',
         'Auswahl beenden',
       ];
@@ -65,7 +66,11 @@ for (const { width, touch } of [
       );
       const count = await box(bar.locator('strong'));
       const boxes = await Promise.all(buttons.map(box));
-      let left = count.x + count.width;
+      // #273: phones (≤ 600 px) show the count above the one action row.
+      const phone = width <= 600;
+      if (phone)
+        expect(count.y + count.height).toBeLessThanOrEqual(boxes[0]!.y);
+      let left = phone ? 0 : count.x + count.width;
       for (const button of boxes) {
         expect(button.x).toBeGreaterThanOrEqual(left - 0.5);
         expect(Math.abs(button.y - boxes[0]!.y)).toBeLessThan(2);
@@ -74,7 +79,7 @@ for (const { width, touch } of [
         left = button.x + button.width;
       }
       expect(left).toBeLessThanOrEqual(width);
-      expect((await box(bar)).height).toBeLessThanOrEqual(64);
+      expect((await box(bar)).height).toBeLessThanOrEqual(phone ? 84 : 64);
       expect(
         await bar
           .locator('strong')

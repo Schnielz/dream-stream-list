@@ -711,6 +711,85 @@ export const contractExamples = {
       undo: null,
     },
   },
+  'itemTransfers.targets': {
+    validRequest: { sourceStreamId: exampleStreamUuid },
+    invalidRequest: { sourceStreamId: 'stream 1' },
+    validResponse: {
+      sourceStreamId: exampleStreamUuid,
+      targets: [
+        {
+          streamId: exampleStreamUuid,
+          name: 'Einkauf',
+          role: 'owner',
+          shared: false,
+          precondition: 'version-1',
+        },
+        {
+          streamId: 'stream-00000000-0000-4000-8000-000000000002',
+          name: 'Einkauf',
+          role: 'editor',
+          shared: true,
+          precondition: 'version-7',
+        },
+      ],
+    },
+  },
+  'itemTransfers.prepare': {
+    validRequest: {
+      operationId: 'op-transfer-1',
+      entryIds: ['entry-1', 'entry-2'],
+      sourceOrderPrecondition: '4-order-token',
+      entryPreconditions: {
+        'entry-1': '3-entry-token',
+        'entry-2': '4-entry-token',
+      },
+      includeSource: true,
+      targets: [
+        {
+          streamId: 'stream-00000000-0000-4000-8000-000000000002',
+          precondition: 'version-7',
+        },
+      ],
+    },
+    // The source never carries a second token as a target.
+    invalidRequest: {
+      operationId: 'op-transfer-1',
+      entryIds: ['entry-1'],
+      sourceOrderPrecondition: '4-order-token',
+      entryPreconditions: { 'entry-1': '3-entry-token' },
+      includeSource: true,
+      targets: [{ streamId: exampleStreamUuid }],
+    },
+    validResponse: {
+      operationId: 'op-transfer-1',
+      outcome: 'prepared',
+      prepareToken: 'prepare-token-1',
+      expiresAt: '2026-11-21T10:15:00.000Z',
+      imageCopies: 2,
+    },
+  },
+  'itemTransfers.commit': {
+    validRequest: {
+      operationId: 'op-transfer-1',
+      prepareToken: 'prepare-token-1',
+    },
+    invalidRequest: {
+      operationId: 'op-transfer-1',
+      prepareToken: 'prepare-token-1',
+      targets: [],
+    },
+    validResponse: { operationId: 'op-transfer-1', outcome: 'applied' },
+  },
+  'itemTransfers.resolve': {
+    validRequest: { operationId: 'op-transfer-1' },
+    invalidRequest: { operationId: 'op transfer 1' },
+    validResponse: { operationId: 'op-transfer-1', outcome: 'cancelled' },
+  },
+  'itemTransfers.abort': {
+    validRequest: { operationId: 'op-transfer-1' },
+    invalidRequest: { operationId: 'op-transfer-1', prepareToken: 'x' },
+    validResponse: { operationId: 'op-transfer-1', outcome: 'cancelled' },
+  },
   'sync.pull': {
     validRequest: {
       streamId: 'stream-1',

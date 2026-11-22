@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import type { Entry, OnlineResult } from '@dream-stream/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +27,7 @@ const item = (
 });
 
 /** In-memory queue store with the owner rule of the real IndexedDB cache. */
-class FakeQueueCache {
+class FakeQueueCache extends TransferCacheDouble {
   accountOwner = 'a';
   seq = 0;
   noticeId = 0;

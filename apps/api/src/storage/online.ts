@@ -446,16 +446,26 @@ export function applyGuardedMutation(
     })
     .immediate();
 }
-/** Resolve is a cancellation barrier, never a replay: absent IDs are sealed. */
+/**
+ * Resolve is a cancellation barrier, never a replay: absent IDs are sealed.
+ * `sealAlso` runs in the same transaction when this call writes the seal
+ * (#273: an open item transfer of the same key is cancelled with it).
+ */
 export function resolveOnline(
   db: DatabaseConnection,
   sessionHash: string,
   now: string,
   streamId: string,
   operationId: string,
+  sealAlso?: (userId: string) => void,
 ): OnlineResult {
-  return applyOnlineResolve(db, now, streamId, operationId, () =>
-    authorizeSession(db, sessionHash, now, streamId),
+  return applyOnlineResolve(
+    db,
+    now,
+    streamId,
+    operationId,
+    () => authorizeSession(db, sessionHash, now, streamId),
+    sealAlso,
   );
 }
 /** Seals or reports `operationId` within the caller's own actor scope. */
@@ -465,6 +475,7 @@ export function applyOnlineResolve(
   streamId: string,
   operationId: string,
   authorize: () => OnlineAccess,
+  sealAlso?: (userId: string) => void,
 ): OnlineResult {
   return db
     .transaction(() => {
@@ -488,6 +499,7 @@ export function applyOnlineResolve(
         JSON.stringify(result),
         now,
       );
+      sealAlso?.(userId);
       return result;
     })
     .immediate();

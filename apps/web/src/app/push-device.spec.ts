@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import { SwPush } from '@angular/service-worker';
 import type { AuthResponse } from '@dream-stream/contracts';
@@ -72,6 +73,7 @@ function setup(): { push: PushDevice; state: SessionState } {
       {
         provide: OfflineCache,
         useValue: {
+          ...new TransferCacheDouble(),
           outboxList: vi.fn(() => Promise.resolve([])),
           noticeList: vi.fn(() => Promise.resolve([])),
         },
@@ -343,6 +345,7 @@ describe('reminder taps (ADR-33 §7)', () => {
         {
           provide: OfflineCache,
           useValue: {
+            ...new TransferCacheDouble(),
             outboxList: vi.fn(() => Promise.resolve([])),
             noticeList: vi.fn(() => Promise.resolve([])),
           },

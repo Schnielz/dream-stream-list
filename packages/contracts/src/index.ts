@@ -2084,6 +2084,247 @@ export function isImageApiError(value: unknown): value is ImageApiError {
   return Value.Check(imageApiErrorSchema, value);
 }
 
+/**
+ * #273 (ADR-34): atomic transfer of selected items into one or more
+ * writable streams, on opt-in cookie routes of their own. Every older answer
+ * (entries, mutations, resolve, images, agents) stays byte-identical; the
+ * final receipt in `online_results` is an ordinary minimal `OnlineResult`.
+ *
+ * Flow: `targets` (fresh stream tokens of all writable streams) → `prepare`
+ * (frozen envelope; server copies images, nothing visible changes) →
+ * `commit` (one atomic write of source and all targets) or `abort`;
+ * `resolve` answers an unclear outcome and seals an open operation.
+ *
+ * The source as a target is `includeSource: true`, never a second token:
+ * its protection is the order token plus the tokens of exactly the moved
+ * entries. Other targets carry their opaque stream token (`precondition` of
+ * `targets`); any write there in between is a conservative `409`.
+ *
+ * Limits: no product limit for entries or targets. The effective bound is
+ * the request size (`ITEM_TRANSFER_LIMITS.requestBytes`, else `413`); the
+ * schema bounds are only sanity limits above what fits into it.
+ */
+export const ITEM_TRANSFER_LIMITS = {
+  requestBytes: 16 * 1024,
+  maxEntries: 1_000,
+  maxTargets: 1_000,
+  /** Lifetime of a prepared plan; expiry seals it (never frees its ID). */
+  planMilliseconds: 15 * 60 * 1_000,
+} as const;
+export const itemTransferStreamParamsSchema = withMetadata(
+  'item-transfer-stream-params',
+  Type.Object(
+    { sourceStreamId: identifierSchema },
+    { additionalProperties: false },
+  ),
+);
+export const itemTransferTargetSchema = Type.Object(
+  {
+    streamId: identifierSchema,
+    name: streamNameSchema,
+    role: Type.Union([Type.Literal('owner'), Type.Literal('editor')]),
+    /** More than one member (owner plus editors/viewers). */
+    shared: Type.Boolean(),
+    /** Opaque stream token of this read; the source's is never used. */
+    precondition: identifierSchema,
+  },
+  { additionalProperties: false },
+);
+export type ItemTransferTarget = Static<typeof itemTransferTargetSchema>;
+/** Every live stream the account may write, the source included. */
+export const itemTransferTargetsResponseSchema = withMetadata(
+  'item-transfer-targets-response',
+  Type.Object(
+    {
+      sourceStreamId: identifierSchema,
+      targets: Type.Array(itemTransferTargetSchema),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ItemTransferTargetsResponse = Static<
+  typeof itemTransferTargetsResponseSchema
+>;
+export const itemTransferPrepareRequestSchema = withMetadata(
+  'item-transfer-prepare-request',
+  Type.Object(
+    {
+      operationId: identifierSchema,
+      /** Source items in source order; headings are refused (409). */
+      entryIds: Type.Array(identifierSchema, {
+        minItems: 1,
+        maxItems: ITEM_TRANSFER_LIMITS.maxEntries,
+        uniqueItems: true,
+      }),
+      sourceOrderPrecondition: scopedTokenSchema,
+      /** Keys exactly `entryIds` (see `itemTransferPrepareFits`). */
+      entryPreconditions: Type.Record(
+        Type.String({ pattern: '^[A-Za-z0-9_-]+$' }),
+        scopedTokenSchema,
+        {
+          minProperties: 1,
+          maxProperties: ITEM_TRANSFER_LIMITS.maxEntries,
+          additionalProperties: false,
+        },
+      ),
+      /** The source itself is a target: originals move to its end. */
+      includeSource: Type.Boolean(),
+      /** Other targets, each with its stream token; never the source. */
+      targets: Type.Array(
+        Type.Object(
+          { streamId: identifierSchema, precondition: identifierSchema },
+          { additionalProperties: false },
+        ),
+        { maxItems: ITEM_TRANSFER_LIMITS.maxTargets },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ItemTransferPrepareRequest = Static<
+  typeof itemTransferPrepareRequestSchema
+>;
+/**
+ * What JSON Schema cannot say: token keys exactly the entry IDs, at least
+ * one target, unique target streams and never the source among `targets`.
+ */
+export function itemTransferPrepareFits(
+  request: {
+    readonly entryIds: readonly string[];
+    readonly entryPreconditions: Readonly<Record<string, string>>;
+    readonly includeSource: boolean;
+    readonly targets: readonly { readonly streamId: string }[];
+  },
+  sourceStreamId: string,
+): boolean {
+  const keys = Object.keys(request.entryPreconditions);
+  const targetIds = request.targets.map((target) => target.streamId);
+  return (
+    keys.length === request.entryIds.length &&
+    request.entryIds.every((id) =>
+      Object.hasOwn(request.entryPreconditions, id),
+    ) &&
+    (request.includeSource || targetIds.length > 0) &&
+    new Set(targetIds).size === targetIds.length &&
+    !targetIds.includes(sourceStreamId)
+  );
+}
+const itemTransferFinalOutcomeSchema = Type.Union([
+  Type.Literal('applied'),
+  Type.Literal('cancelled'),
+]);
+/**
+ * `prepared` is no success: nothing visible changed yet. `applied` and
+ * `cancelled` answer an exact repeat of an already finished operation.
+ */
+export const itemTransferPrepareResponseSchema = withMetadata(
+  'item-transfer-prepare-response',
+  Type.Union([
+    Type.Object(
+      {
+        operationId: identifierSchema,
+        outcome: Type.Literal('prepared'),
+        prepareToken: identifierSchema,
+        expiresAt: Type.String({ minLength: 1, maxLength: 64 }),
+        /** Physical image copies made for the other targets. */
+        imageCopies: Type.Integer({ minimum: 0 }),
+      },
+      { additionalProperties: false },
+    ),
+    Type.Object(
+      {
+        operationId: identifierSchema,
+        outcome: itemTransferFinalOutcomeSchema,
+      },
+      { additionalProperties: false },
+    ),
+  ]),
+);
+export type ItemTransferPrepareResponse = Static<
+  typeof itemTransferPrepareResponseSchema
+>;
+export const itemTransferCommitRequestSchema = withMetadata(
+  'item-transfer-commit-request',
+  Type.Object(
+    { operationId: identifierSchema, prepareToken: identifierSchema },
+    { additionalProperties: false },
+  ),
+);
+export type ItemTransferCommitRequest = Static<
+  typeof itemTransferCommitRequestSchema
+>;
+/** `resolve` and `abort`: only the operation, never a new plan. */
+export const itemTransferOperationRequestSchema = withMetadata(
+  'item-transfer-operation-request',
+  Type.Object(
+    { operationId: identifierSchema },
+    { additionalProperties: false },
+  ),
+);
+export type ItemTransferOperationRequest = Static<
+  typeof itemTransferOperationRequestSchema
+>;
+/**
+ * Final state of one operation: `applied` (the one atomic commit happened)
+ * or `cancelled` (sealed for good; a late commit never applies).
+ */
+export const itemTransferResultSchema = withMetadata(
+  'item-transfer-result',
+  Type.Object(
+    { operationId: identifierSchema, outcome: itemTransferFinalOutcomeSchema },
+    { additionalProperties: false },
+  ),
+);
+export type ItemTransferResult = Static<typeof itemTransferResultSchema>;
+export const ITEM_TRANSFER_ERROR_CODES = [
+  'QUOTA_EXCEEDED',
+  'IMAGE_STORAGE_UNAVAILABLE',
+] as const;
+/**
+ * Error envelope of the transfer routes: the common codes plus the image
+ * copy failures of `prepare` (`409 QUOTA_EXCEEDED`, `503
+ * IMAGE_STORAGE_UNAVAILABLE`); both seal the operation without any change.
+ */
+export const itemTransferApiErrorSchema = withMetadata(
+  'item-transfer-api-error',
+  Type.Object(
+    {
+      error: Type.Object(
+        {
+          code: Type.Union([
+            ...apiErrorSchema.properties.error.properties.code.anyOf,
+            ...ITEM_TRANSFER_ERROR_CODES.map((code) => Type.Literal(code)),
+          ]),
+          message: Type.String({ minLength: 1, maxLength: 256 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type ItemTransferApiError = Static<typeof itemTransferApiErrorSchema>;
+export function isItemTransferTargetsResponse(
+  value: unknown,
+): value is ItemTransferTargetsResponse {
+  return Value.Check(itemTransferTargetsResponseSchema, value);
+}
+export function isItemTransferPrepareResponse(
+  value: unknown,
+): value is ItemTransferPrepareResponse {
+  return Value.Check(itemTransferPrepareResponseSchema, value);
+}
+export function isItemTransferResult(
+  value: unknown,
+): value is ItemTransferResult {
+  return Value.Check(itemTransferResultSchema, value);
+}
+export function isItemTransferApiError(
+  value: unknown,
+): value is ItemTransferApiError {
+  return Value.Check(itemTransferApiErrorSchema, value);
+}
+
 export type RouteId =
   | 'health'
   | 'auth.register'
@@ -2136,6 +2377,11 @@ export type RouteId =
   | 'images.get'
   | 'images.index'
   | 'images.mutate'
+  | 'itemTransfers.targets'
+  | 'itemTransfers.prepare'
+  | 'itemTransfers.commit'
+  | 'itemTransfers.resolve'
+  | 'itemTransfers.abort'
   | 'sync.push'
   | 'sync.pull';
 
@@ -2150,7 +2396,8 @@ export interface RouteContract<Id extends RouteId = RouteId> {
     | typeof apiErrorSchema
     | typeof sharingApiErrorSchema
     | typeof reminderApiErrorSchema
-    | typeof imageApiErrorSchema;
+    | typeof imageApiErrorSchema
+    | typeof itemTransferApiErrorSchema;
 }
 
 /** ADR-25: preview metadata for one http(s) URL, fetched by the Pi. */
@@ -2734,6 +2981,52 @@ export const routeContracts = [
     requestSchema: imageMutationRequestSchema,
     responseSchema: onlineResultSchema,
     errorResponseSchema: imageApiErrorSchema,
+  },
+  {
+    // #273 (ADR-34): fresh stream tokens of every writable stream.
+    id: 'itemTransfers.targets',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/streams/:sourceStreamId/item-transfers/targets',
+    requestSchema: itemTransferStreamParamsSchema,
+    responseSchema: itemTransferTargetsResponseSchema,
+    errorResponseSchema: itemTransferApiErrorSchema,
+  },
+  {
+    id: 'itemTransfers.prepare',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:sourceStreamId/item-transfers/prepare',
+    requestSchema: itemTransferPrepareRequestSchema,
+    responseSchema: itemTransferPrepareResponseSchema,
+    errorResponseSchema: itemTransferApiErrorSchema,
+  },
+  {
+    id: 'itemTransfers.commit',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:sourceStreamId/item-transfers/commit',
+    requestSchema: itemTransferCommitRequestSchema,
+    responseSchema: itemTransferResultSchema,
+    errorResponseSchema: itemTransferApiErrorSchema,
+  },
+  {
+    id: 'itemTransfers.resolve',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:sourceStreamId/item-transfers/resolve',
+    requestSchema: itemTransferOperationRequestSchema,
+    responseSchema: itemTransferResultSchema,
+    errorResponseSchema: itemTransferApiErrorSchema,
+  },
+  {
+    id: 'itemTransfers.abort',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:sourceStreamId/item-transfers/abort',
+    requestSchema: itemTransferOperationRequestSchema,
+    responseSchema: itemTransferResultSchema,
+    errorResponseSchema: itemTransferApiErrorSchema,
   },
   {
     id: 'sync.push',
