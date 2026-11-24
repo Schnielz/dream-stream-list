@@ -163,7 +163,7 @@ it('drops confirmed placeholders on logout (clear)', async () => {
   expect(owner.confirmed()).toHaveLength(0);
 });
 
-it('prunes selections, operations and placeholders of streams no longer listed', async () => {
+it('prunes selections, operations and placeholders of streams no longer listed', () => {
   const pending = new Promise<unknown>(() => undefined);
   const { owner } = setup(() => pending);
   owner.stage('gone').add(new Blob(['a']));

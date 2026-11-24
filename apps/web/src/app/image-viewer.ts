@@ -384,7 +384,7 @@ export class ImageViewer {
     if (!start || !event.isPrimary || this.images().length < 2) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    let delta = 0;
+    let delta: number;
     if (Math.abs(dx) >= 40 && Math.abs(dx) >= Math.abs(dy))
       delta = dx < 0 ? 1 : -1;
     else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {

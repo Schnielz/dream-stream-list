@@ -50,6 +50,8 @@ class FakeCache extends TransferCacheDouble {
   readThumbnail = vi.fn(() => Promise.resolve(null));
   saveThumbnail = vi.fn(() => Promise.resolve());
   wipe = vi.fn(() => Promise.resolve());
+  saveStreams = vi.fn(() => Promise.resolve());
+  retainStreams = vi.fn(() => Promise.resolve());
 }
 
 let fixture: ComponentFixture<StreamEditor>;
@@ -296,6 +298,19 @@ describe('image create placeholder (#286 AC6)', () => {
     await settle();
     expect(session.imageOperations.operations()).toHaveLength(0);
     expect(placeholders(host)).toHaveLength(0);
+  });
+});
+
+describe('stream access loss (#286)', () => {
+  it('a fresh stream list without a stream drops its invisible image work with a notice', async () => {
+    const { session } = await setup([]);
+    await session.select('t');
+    session.imageOperations.stage('t').add(new Blob(['one']));
+    await session.select('s');
+    expect(session.imageOperations.hasForStream('t')).toBe(true);
+    session.setConfirmedStreams([session.streams()[0]!]);
+    expect(session.imageOperations.hasForStream('t')).toBe(false);
+    expect(session.writeMessage()).toContain('nicht mehr zugänglich');
   });
 });
 

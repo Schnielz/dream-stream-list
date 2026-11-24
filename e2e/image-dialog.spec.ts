@@ -428,14 +428,14 @@ async function seeded(page: Page) {
           checked: false,
           price: { amountMinor: 450, currency: 'EUR' },
         },
-      } as Entry,
+      },
       {
         entryId: 'other',
         streamId: 'home',
         type: 'item',
         createdAt: '2030-01-01T00:00:00Z',
         content: { text: 'Brot', checked: false },
-      } as Entry,
+      },
     ],
     images: await Promise.all(
       images.map(async ({ w, h, color }) => ({

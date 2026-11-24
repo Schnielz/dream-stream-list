@@ -103,7 +103,7 @@ import { EntryImageStore } from './entry-image-store';
 import { ImagePicker } from './image-picker';
 import { ImageDraftStrip } from './image-draft-strip';
 import { ImagePlaceholder } from './image-placeholder';
-import type { ConfirmedImages, ImageOperation } from './image-operations';
+import type { ConfirmedImages } from './image-operations';
 import { selectionTapEntry } from './selection-tap';
 
 interface RenderedSnapshot extends RenderedRows {
@@ -203,7 +203,7 @@ export class StreamEditor {
         )
         .map((op) => ({
           id: op.id,
-          op: op as ImageOperation | null,
+          op,
           confirmed: null as ConfirmedImages | null,
         })),
       ...owner
