@@ -200,8 +200,8 @@ import { StreamNav } from './stream-nav';
       height: 100%;
     }
     img {
-      max-width: 100%;
-      max-height: 100%;
+      width: 100%;
+      height: 100%;
       object-fit: contain;
     }
     .half {
@@ -216,6 +216,11 @@ import { StreamNav } from './stream-nav';
     }
     .half:disabled {
       cursor: default;
+    }
+    /* Invisible halves: no global hover/press tint over the picture. */
+    .half:hover:not(:disabled),
+    .half:active:not(:disabled) {
+      background: none;
     }
     .half:focus-visible {
       outline: 3px solid var(--accent);
@@ -264,7 +269,8 @@ export class ImageViewer {
   private opened = false;
   private alive = true;
   private swipe: { x: number; y: number } | null = null;
-  private swiped = false;
+  /** When a pointer last paged; its own trailing click must not page again. */
+  private pointerPaged = -Infinity;
   private release = () => {};
   constructor() {
     effect(() => {
@@ -357,29 +363,38 @@ export class ImageViewer {
       this.move(event.key === 'ArrowLeft' ? -1 : 1);
     }
   }
-  /** A tap on an image half; ignored right after a swipe's own click. */
+  /**
+   * Keyboard/assistive activation of an image half. Pointer taps page on
+   * pointerup: Chromium may drop the compatibility click of a touch tap
+   * right after a swipe, and must not page twice when it does send it.
+   */
   protected tap(delta: number): void {
-    if (this.swiped) {
-      this.swiped = false;
-      return;
-    }
+    if (performance.now() - this.pointerPaged < 800) return;
     this.move(delta);
   }
   protected swipeStart(event: PointerEvent): void {
-    this.swiped = false;
-    this.swipe = event.isPrimary
-      ? { x: event.clientX, y: event.clientY }
-      : null;
+    this.swipe =
+      event.isPrimary && (event.pointerType !== 'mouse' || event.button === 0)
+        ? { x: event.clientX, y: event.clientY }
+        : null;
   }
   protected swipeEnd(event: PointerEvent): void {
     const start = this.swipe;
     this.swipe = null;
-    if (!start || !event.isPrimary) return;
+    if (!start || !event.isPrimary || this.images().length < 2) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
-    this.swiped = true;
-    this.move(dx < 0 ? 1 : -1);
+    let delta = 0;
+    if (Math.abs(dx) >= 40 && Math.abs(dx) >= Math.abs(dy))
+      delta = dx < 0 ? 1 : -1;
+    else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+      const stage = event.currentTarget;
+      if (!(stage instanceof HTMLElement)) return;
+      const box = stage.getBoundingClientRect();
+      delta = event.clientX < box.left + box.width / 2 ? -1 : 1;
+    } else return;
+    this.pointerPaged = performance.now();
+    this.move(delta);
   }
   protected swipeCancel(): void {
     this.swipe = null;

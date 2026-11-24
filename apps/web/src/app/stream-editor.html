@@ -240,7 +240,8 @@
     [entries]="visibleEntries()"
     [sums]="sectionSumViews()"
   />
-  @if (state.entries().length === 0 && !state.message()) {
+  @if (state.entries().length === 0 && !state.message() &&
+  !imagePlaceholders().length) {
   <p>Keine Einträge.</p>
   }
   <!-- #195: items are bubbles (mockups/list-bubbles-v2.html), headings

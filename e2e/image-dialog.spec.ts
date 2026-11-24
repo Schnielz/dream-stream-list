@@ -2,12 +2,17 @@ import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import type {
   Entry,
+  ImageIndexEntry,
   ImageMutationRequest,
   OnlineCommand,
 } from '@dream-stream/contracts';
 
 /** Deliberately mocked API fixture. Real API/storage coverage is e2e-real/images. */
-async function mockImages(page: Page) {
+interface Seed {
+  readonly entries?: Entry[];
+  readonly images?: { entryId: string; buffer: Buffer; w: number; h: number }[];
+}
+async function mockImages(page: Page, seed: Seed = {}) {
   const streams = ['home', 'garden'].map((streamId, i) => ({
     streamId,
     name: i ? 'Garten' : 'Einkauf',
@@ -16,7 +21,26 @@ async function mockImages(page: Page) {
     orderRevision: '0',
     createdAt: '2030-01-01T00:00:00Z',
   }));
-  const entries: Record<string, Entry[]> = { home: [], garden: [] };
+  const entries: Record<string, Entry[]> = {
+    home: [...(seed.entries ?? [])],
+    garden: [],
+  };
+  const index: Record<string, ImageIndexEntry[]> = { home: [], garden: [] };
+  const bytes = new Map<string, Buffer>();
+  for (const [i, image] of (seed.images ?? []).entries()) {
+    const imageId = `00000000-0000-4000-8000-00000000000${i + 1}`;
+    bytes.set(imageId, image.buffer);
+    index['home']!.push({
+      entryId: image.entryId,
+      imageId,
+      position: i,
+      width: image.w,
+      height: image.h,
+    });
+  }
+  const fallback = await image(80, 40, '#5a7c96');
+  let commitGate: Promise<void> | null = null;
+  let commitRelease = () => {};
   const versions: Record<string, number> = { home: 1, garden: 1 };
   const uploads: string[] = [];
   const creates: { stream: string; input: ImageMutationRequest }[] = [];
@@ -56,10 +80,19 @@ async function mockImages(page: Page) {
       });
     if (suffix === 'images')
       return route.fulfill({
-        json: { revision: String(versions[stream]), images: [] },
+        json: { revision: String(versions[stream]), images: index[stream] },
       });
+    if (suffix.startsWith('images/') && request.method() === 'GET') {
+      // Playwright may omit streamed upload bodies: fall back to a test PNG.
+      const body = bytes.get(suffix.slice(7));
+      return route.fulfill({
+        body: body?.length ? body : fallback,
+        contentType: 'image/png',
+      });
+    }
     if (suffix.startsWith('images/') && request.method() === 'PUT') {
       uploads.push(stream);
+      bytes.set(suffix.slice(7), request.postDataBuffer() ?? Buffer.from(''));
       if (gate) await gate;
       return route.fulfill({
         json: { imageId: suffix.slice(7), width: 80, height: 40 },
@@ -74,14 +107,27 @@ async function mockImages(page: Page) {
       const command = input.command as
         OnlineCommand | ImageMutationRequest['command'];
       if (suffix === 'image-mutations') creates.push({ stream, input });
-      if (command.kind === 'createWithImages' || command.kind === 'create')
+      if (suffix === 'image-mutations' && commitGate) await commitGate;
+      if (command.kind === 'createWithImages' || command.kind === 'create') {
+        const entryId = crypto.randomUUID();
         entries[stream]!.push({
-          entryId: crypto.randomUUID(),
+          entryId,
           streamId: stream,
           createdAt: '2030-01-01T00:00:00Z',
           type: command.type,
           content: command.content,
         } as Entry);
+        if (command.kind === 'createWithImages')
+          command.imageIds.forEach((imageId, position) =>
+            index[stream]!.push({
+              entryId,
+              imageId,
+              position,
+              width: 80,
+              height: 40,
+            }),
+          );
+      }
       versions[stream]!++;
       return route.fulfill({
         json: {
@@ -106,6 +152,15 @@ async function mockImages(page: Page) {
       gate = null;
       release();
     },
+    blockCommit() {
+      commitGate = new Promise<void>((r) => {
+        commitRelease = r;
+      });
+    },
+    releaseCommit() {
+      commitGate = null;
+      commitRelease();
+    },
   };
 }
 const composer = (page: Page) => page.getByRole('region', { name: 'Composer' });
@@ -117,13 +172,19 @@ const open = async (page: Page) => {
     .click();
   await expect(picker(page)).toBeVisible();
 };
-async function image() {
+async function image(width = 160, height = 90, background = '#967c5a') {
   return sharp({
-    create: { width: 160, height: 90, channels: 3, background: '#967c5a' },
+    create: { width, height, channels: 3, background },
   })
     .png()
     .toBuffer();
 }
+const placeholder = (page: Page) =>
+  page.getByRole('list', { name: 'Einträge mit Bildern in Arbeit' });
+const strip = (page: Page) =>
+  composer(page).getByRole('list', { name: 'Bilder für den neuen Eintrag' });
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 
 for (const width of [320, 390, 1200])
   for (const scheme of ['light', 'dark'] as const) {
@@ -186,6 +247,30 @@ for (const width of [320, 390, 1200])
         path: test.info().outputPath(`image-dialog-${width}-${scheme}.png`),
         fullPage: true,
       });
+      // #286 AC5: both sources share the full width in equal halves.
+      const [gallery, camera] = await picker(page)
+        .locator('.sources button')
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getBoundingClientRect()),
+        );
+      const body = await picker(page)
+        .locator('.body')
+        .evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            left: box.left + parseFloat(style.paddingLeft),
+            right: box.right - parseFloat(style.paddingRight),
+          };
+        });
+      expect(Math.abs(gallery!.width - camera!.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(gallery!.left - body.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(camera!.right - body.right)).toBeLessThanOrEqual(1);
+      expect(gallery!.top).toBe(camera!.top);
+      await expect(
+        picker(page).getByRole('button', { name: 'Auswahl behalten' }),
+      ).toHaveCount(0);
+      // #286 AC3: Escape applies the selection to the draft.
       await page.keyboard.press('Escape');
       await expect(picker(page)).toBeHidden();
       await expect(
@@ -194,19 +279,59 @@ for (const width of [320, 390, 1200])
           exact: true,
         }),
       ).toBeFocused();
-      await open(page);
+      // #286 AC1: the draft shows both previews with 44 px × targets.
+      await expect(strip(page).locator('img')).toHaveCount(2);
+      const cross = strip(page).getByRole('button', {
+        name: 'Bild 2 aus Auswahl entfernen',
+      });
+      const crossBox = await cross.boundingBox();
+      expect(crossBox!.width).toBeGreaterThanOrEqual(44);
+      expect(crossBox!.height).toBeGreaterThanOrEqual(44);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await shot(page, `composer-previews-${width}-${scheme}`);
+      // Tapping a preview reopens the dialog with the same selection.
+      await strip(page)
+        .getByRole('button', { name: 'Bild 1 von 2 – Auswahl öffnen' })
+        .click();
+      await expect(picker(page)).toBeVisible();
       await expect(picker(page).locator('figure')).toHaveCount(2);
       await page.goBack();
       await expect(picker(page)).toBeHidden();
+      await expect(strip(page).locator('img')).toHaveCount(2);
+      await cross.click();
+      await expect(strip(page).locator('img')).toHaveCount(1);
       await open(page);
-      await picker(page)
-        .getByRole('button', { name: 'Bild aus Auswahl entfernen' })
-        .first()
-        .click();
       await expect(picker(page).locator('figure')).toHaveCount(1);
       await picker(page).getByRole('button', { name: 'Übernehmen' }).click();
       expect(mock.uploads).toHaveLength(0);
       expect(mock.creates).toHaveLength(0);
+      // #286 AC6: posting shows a placeholder at the list end, no text.
+      await composer(page).getByRole('textbox').fill('Markt');
+      mock.blockCommit();
+      await composer(page)
+        .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
+        .click();
+      await expect(placeholder(page)).toBeVisible();
+      await expect(placeholder(page).getByRole('progressbar')).toBeVisible();
+      await expect(placeholder(page)).toContainText('Markt');
+      await expect(page.getByText(/Bildvorgang/u)).toHaveCount(0);
+      await expect(strip(page)).toHaveCount(0);
+      await expect.poll(() => mock.creates.length).toBe(1);
+      const lastList = await page
+        .locator('.stream-scroll > ul')
+        .last()
+        .getAttribute('aria-label');
+      expect(lastList).toBe('Einträge mit Bildern in Arbeit');
+      await shot(page, `placeholder-${width}-${scheme}`);
+      mock.releaseCommit();
+      await expect(placeholder(page)).toHaveCount(0);
+      const created = page.locator('li[data-entry-id]', { hasText: 'Markt' });
+      await expect(created.locator('.thumbnail img')).toHaveCount(1);
+      await expect(page.getByText(/Bilder gespeichert/u)).toHaveCount(0);
     });
   }
 
@@ -241,13 +366,15 @@ test('detached upload survives stream view destruction and unrelated writes; lat
   await expect(composer(page).getByRole('textbox')).not.toBeFocused();
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await expect(page.getByRole('list', { name: 'Streams' })).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Bildvorgänge' }),
-  ).toContainText('übertragen');
+  // #286 AC6: no global status; the placeholder belongs to its stream.
+  await expect(page.getByRole('region', { name: 'Bildvorgänge' })).toHaveCount(
+    0,
+  );
   await page
     .getByRole('list', { name: 'Streams' })
     .getByRole('button', { name: /Garten/u })
     .click();
+  await expect(placeholder(page)).toHaveCount(0);
   await composer(page).getByRole('textbox').fill('Unabhängiger Eintrag');
   await composer(page)
     .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
@@ -267,7 +394,243 @@ test('detached upload survives stream view destruction and unrelated writes; lat
   await expect(composer(page).getByRole('textbox')).toHaveValue(
     'Neuer Entwurf',
   );
-  await expect(page.getByRole('region', { name: 'Bildvorgänge' })).toHaveCount(
-    0,
-  );
+  await expect(placeholder(page)).toHaveCount(0);
+  // Back waits for open drafts; the newer draft is discarded deliberately.
+  await composer(page).getByRole('button', { name: 'Eingabe löschen' }).click();
+  await composer(page).getByRole('textbox').press('Escape');
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await page
+    .getByRole('list', { name: 'Streams' })
+    .getByRole('button', { name: /Einkauf/u })
+    .click();
+  await expect(
+    page.locator('li[data-entry-id]', { hasText: 'Altes Foto' }),
+  ).toBeVisible();
+  await expect(placeholder(page)).toHaveCount(0);
+});
+
+/** Three images of different aspect ratios on one entry. */
+async function seeded(page: Page) {
+  const images = [
+    { w: 160, h: 90, color: '#967c5a' },
+    { w: 90, h: 160, color: '#5a7c96' },
+    { w: 120, h: 120, color: '#7c965a' },
+  ];
+  return mockImages(page, {
+    entries: [
+      {
+        entryId: 'photos',
+        streamId: 'home',
+        type: 'item',
+        createdAt: '2030-01-01T00:00:00Z',
+        content: {
+          text: 'Urlaubsfotos 4,50 €',
+          checked: false,
+          price: { amountMinor: 450, currency: 'EUR' },
+        },
+      } as Entry,
+      {
+        entryId: 'other',
+        streamId: 'home',
+        type: 'item',
+        createdAt: '2030-01-01T00:00:00Z',
+        content: { text: 'Brot', checked: false },
+      } as Entry,
+    ],
+    images: await Promise.all(
+      images.map(async ({ w, h, color }) => ({
+        entryId: 'photos',
+        buffer: await image(w, h, color),
+        w,
+        h,
+      })),
+    ),
+  });
+}
+const viewer = (page: Page) =>
+  page.getByRole('dialog', { name: 'Bildansicht' });
+const thumbnails = (page: Page) =>
+  page.locator('li[data-entry-id="photos"] .thumbnail');
+async function openStream(page: Page) {
+  await page.goto('/');
+  await page
+    .getByRole('list', { name: 'Streams' })
+    .getByRole('button', { name: /Einkauf/u })
+    .click();
+  await expect(thumbnails(page)).toHaveCount(3);
+}
+/** Real touch input (CDP), not mouse emulation. */
+async function touch(
+  page: Page,
+  points: readonly (readonly [number, number])[],
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const [first, ...rest] = points;
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: first![0], y: first![1] }],
+  });
+  for (const [x, y] of rest)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y }],
+    });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await cdp.detach();
+}
+
+test.describe('#286 touch', () => {
+  test.use({ hasTouch: true });
+  for (const width of [320, 390, 1200])
+    for (const scheme of ['light', 'dark'] as const)
+      test(`viewer pages by halves, swipe and arrows at a fixed size ${width} ${scheme}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.emulateMedia({ colorScheme: scheme });
+        await seeded(page);
+        await openStream(page);
+        await thumbnails(page).first().click();
+        await expect(viewer(page)).toBeVisible();
+        const position = viewer(page).locator('.position');
+        await expect(position).toHaveText('Bild 1 von 3');
+        await expect(position).toHaveAttribute('aria-live', 'polite');
+        // #286 AC9: an × icon like the other dialogs; AC8: no paging footer.
+        const close = viewer(page).getByRole('button', {
+          name: 'Bildansicht schließen',
+        });
+        await expect(close.locator('svg')).toHaveCount(1);
+        await expect(viewer(page).locator('footer')).not.toContainText(
+          'Nächstes Bild',
+        );
+        await expect(viewer(page).locator('.slide img').first()).toBeVisible();
+        const size = await viewer(page).boundingBox();
+        const track = viewer(page).locator('.track');
+        expect(
+          await track.evaluate(
+            (element) => getComputedStyle(element).transitionDuration,
+          ),
+        ).toBe('0.28s');
+        await shot(page, `viewer-${width}-${scheme}`);
+        // Tap on the right half (real touch) pages forward with a slide.
+        const stage = await viewer(page)
+          .getByTestId('image-stage')
+          .boundingBox();
+        const midY = stage!.y + stage!.height / 2;
+        const transforms: string[] = [];
+        await page.exposeFunction('recordTransform', (value: string) =>
+          transforms.push(value),
+        );
+        await track.evaluate((element) => {
+          const record = () =>
+            (
+              window as unknown as { recordTransform(v: string): void }
+            ).recordTransform(getComputedStyle(element).transform);
+          element.addEventListener('transitionstart', record);
+          element.addEventListener('transitionend', record);
+        });
+        await touch(page, [[stage!.x + stage!.width * 0.8, midY]]);
+        await expect(position).toHaveText('Bild 2 von 3');
+        await expect.poll(() => transforms.length).toBe(2);
+        await expect(
+          viewer(page).locator('.slide[data-slide="1"] img'),
+        ).toBeVisible();
+        expect((await viewer(page).boundingBox())!).toEqual(size);
+        await shot(page, `viewer-portrait-${width}-${scheme}`);
+        // Swipe left (next) and right (previous) with real touch moves.
+        const from = stage!.x + stage!.width * 0.7;
+        const to = stage!.x + stage!.width * 0.2;
+        await touch(page, [
+          [from, midY],
+          [(from + to) / 2, midY + 2],
+          [to, midY + 4],
+        ]);
+        await expect(position).toHaveText('Bild 3 von 3');
+        expect((await viewer(page).boundingBox())!).toEqual(size);
+        await touch(page, [
+          [to, midY],
+          [(from + to) / 2, midY],
+          [from, midY],
+        ]);
+        await expect(position).toHaveText('Bild 2 von 3');
+        // Left half goes back; it stops at the first image.
+        await touch(page, [[stage!.x + stage!.width * 0.2, midY]]);
+        await expect(position).toHaveText('Bild 1 von 3');
+        await touch(page, [[stage!.x + stage!.width * 0.2, midY]]);
+        await expect(position).toHaveText('Bild 1 von 3');
+        // Keyboard arrows.
+        await page.keyboard.press('ArrowRight');
+        await expect(position).toHaveText('Bild 2 von 3');
+        await page.keyboard.press('ArrowLeft');
+        await expect(position).toHaveText('Bild 1 von 3');
+        await close.click();
+        await expect(viewer(page)).toBeHidden();
+      });
+
+  test('#286 viewer slides without animation for reduced motion', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await seeded(page);
+    await openStream(page);
+    await thumbnails(page).nth(1).click();
+    const position = viewer(page).locator('.position');
+    await expect(position).toHaveText('Bild 2 von 3');
+    const track = viewer(page).locator('.track');
+    expect(
+      await track.evaluate(
+        (element) => getComputedStyle(element).transitionDuration,
+      ),
+    ).toBe('0s');
+    await viewer(page).getByRole('button', { name: 'Nächstes Bild' }).click();
+    await expect(position).toHaveText('Bild 3 von 3');
+    expect(
+      await track.evaluate((element) => element.getAnimations().length),
+    ).toBe(0);
+  });
+
+  test('selection mode: touch taps on images, chips and text only toggle the row', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await seeded(page);
+    await openStream(page);
+    const row = page.locator('li[data-entry-id="photos"]');
+    // Long-press on the text starts selection (real touch).
+    const text = await row.locator('.entry-text').boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: text!.x + 10, y: text!.y + 10 }],
+    });
+    await page.waitForTimeout(700);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+    await cdp.detach();
+    await expect(row).toHaveClass(/selected/u);
+    for (const target of [
+      row.locator('.thumbnail').first(),
+      row.locator('.price-chip'),
+      row.locator('.entry-text'),
+      row.locator('.thumbnail').nth(2),
+    ]) {
+      const selected = await row.evaluate((element) =>
+        element.classList.contains('selected'),
+      );
+      const box = await target.boundingBox();
+      await touch(page, [[box!.x + box!.width / 2, box!.y + box!.height / 2]]);
+      if (selected) await expect(row).not.toHaveClass(/selected/u);
+      else await expect(row).toHaveClass(/selected/u);
+      await expect(viewer(page)).toHaveCount(0);
+      await expect(page.locator('dialog.edit-dialog')).not.toHaveAttribute(
+        'open',
+        '',
+      );
+    }
+  });
 });

@@ -433,3 +433,7 @@ dialog::backdrop {
 .composer-preview {
   margin: 6px 0 0;
 }
+/* #286 AC1: the unposted entry's image previews below the input. */
+.composer-images {
+  margin: 12px 0 2px;
+}

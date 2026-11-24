@@ -120,6 +120,21 @@ it('a horizontal swipe pages once; its trailing click does not page again', asyn
   expect(position(host)).toBe('Bild 3 von 3');
 });
 
+it('a pointer tap pages on pointerup even when the browser sends no click', async () => {
+  const host = await open();
+  const stage = host.querySelector<HTMLElement>('[data-testid="image-stage"]')!;
+  // jsdom has no layout: the stage's middle is at x = 0.
+  stage.dispatchEvent(pointer('pointerdown', 5));
+  stage.dispatchEvent(pointer('pointerup', 6));
+  await fixture.whenStable();
+  expect(position(host)).toBe('Bild 3 von 3');
+  stage.dispatchEvent(pointer('pointerdown', -5));
+  stage.dispatchEvent(pointer('pointerup', -5));
+  half(host, 'Vorheriges Bild').click();
+  await fixture.whenStable();
+  expect(position(host)).toBe('Bild 2 von 3');
+});
+
 it('closes with an × icon button named like the other dialogs', async () => {
   const host = await open();
   const close = half(host, 'Bildansicht schließen');
