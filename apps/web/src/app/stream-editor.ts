@@ -101,6 +101,10 @@ import { ItemTransferState, type TransferStart } from './item-transfer-state';
 import { EntryImages } from './entry-images';
 import { EntryImageStore } from './entry-image-store';
 import { ImagePicker } from './image-picker';
+import { ImageDraftStrip } from './image-draft-strip';
+import { ImagePlaceholder } from './image-placeholder';
+import type { ConfirmedImages, ImageOperation } from './image-operations';
+import { selectionTapEntry } from './selection-tap';
 
 interface RenderedSnapshot extends RenderedRows {
   readonly source: readonly Entry[];
@@ -141,6 +145,8 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     ItemTransferDialog,
     EntryImages,
     ImagePicker,
+    ImageDraftStrip,
+    ImagePlaceholder,
   ],
   templateUrl: './stream-editor.html',
   styleUrls: [
@@ -175,6 +181,37 @@ export class StreamEditor {
   >('composerImagesToggle');
   protected readonly imageTarget = signal<string | null>(null);
   protected readonly imageStore = inject(EntryImageStore);
+  /** #286 AC1: the composer's local image selection (this stream). */
+  protected readonly composerSelection = computed(() =>
+    this.state.imageOperations.selection(this.state.selected()),
+  );
+  /**
+   * #286 AC6: new entries with images of this account and stream, from the
+   * post until the list shows them (running, failed/unclear or confirmed).
+   */
+  protected readonly imagePlaceholders = computed(() => {
+    const account = this.state.account()?.accountId;
+    const stream = this.state.selected();
+    const owner = this.state.imageOperations;
+    const here = (scope: { accountId: string; stream: string }) =>
+      scope.accountId === account && scope.stream === stream;
+    return [
+      ...owner
+        .operations()
+        .filter(
+          (op) => op.command.kind === 'createWithImages' && here(op.scope),
+        )
+        .map((op) => ({
+          id: op.id,
+          op: op as ImageOperation | null,
+          confirmed: null as ConfirmedImages | null,
+        })),
+      ...owner
+        .confirmed()
+        .filter((each) => each.entryId === null && here(each.scope))
+        .map((each) => ({ id: each.id, op: null, confirmed: each })),
+    ];
+  });
   private readonly nav = inject(StreamNav);
   private readonly injector = inject(Injector);
   private readonly sharing = inject(SharingState);
@@ -1008,6 +1045,39 @@ export class StreamEditor {
   }
 
   constructor() {
+    // #286 AC6: a confirmed image write leaves its placeholder once this
+    // stream displays the entry with its images.
+    effect(() => {
+      const account = this.state.account()?.accountId;
+      const view = {
+        accountId: account ?? '',
+        stream: this.state.selected(),
+        entryIds: new Set(this.state.entries().map((entry) => entry.entryId)),
+        index: this.imageStore.index(),
+        indexReadAt: this.imageStore.indexReadAt(),
+      };
+      if (!account || !this.state.imageOperations.confirmed().length) return;
+      untracked(() => this.state.imageOperations.settle(view));
+    });
+    // #286 AC7: while selecting, a tap anywhere on a row only toggles it –
+    // captured before images, chips, links or the text act on it.
+    const selectionTap = (event: MouseEvent) => {
+      if (!this.selecting()) return;
+      const list = this.host.nativeElement.querySelector('ul.selecting');
+      const id = list && selectionTapEntry(event.target, list);
+      if (!id) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.suppressClick) {
+        this.suppressClick = false;
+        return;
+      }
+      if (!this.isPending(id)) this.selectEntry(id);
+    };
+    this.host.nativeElement.addEventListener('click', selectionTap, true);
+    inject(DestroyRef).onDestroy(() =>
+      this.host.nativeElement.removeEventListener('click', selectionTap, true),
+    );
     // #272 review: the composer picker closes once its create draft ends
     // (confirmed create, cleared or discarded) – not when opened before
     // typing, where no draft exists yet.
@@ -1636,6 +1706,13 @@ export class StreamEditor {
     this.schedulePreview(event);
   }
   /** Picker's own close control; the focus returns to its toggle. */
+  /** #286 AC1: × at a composer preview drops only that local file. */
+  protected removeComposerImage(id: string): void {
+    const selection = this.composerSelection();
+    if (!selection) return;
+    selection.remove(id);
+    this.state.composerImagesPending.set(selection.files().length > 0);
+  }
   protected closeComposerImages(): void {
     this.composerImagesOpen.set(false);
     afterNextRender(

@@ -8,6 +8,7 @@ import {
 import {
   isOnlineResult,
   type ImageCommand,
+  type ImageIndexEntry,
   type ImageMutationRequest,
   type OnlineCommand,
 } from '@dream-stream/contracts';
@@ -41,6 +42,54 @@ export interface ImageOperation {
   expectedEntryToken: string | null;
   reviewToken: string | null;
 }
+/**
+ * #286 AC6: a server-confirmed image write whose result the stream does not
+ * show yet. Memory only; it neither fences writes nor counts as retained.
+ */
+export interface ConfirmedImages {
+  readonly id: string;
+  readonly scope: ImageScope;
+  /** Known for attach; a create's entry is found through its images. */
+  readonly entryId: string | null;
+  /** The created entry's text (null for attach). */
+  readonly text: string | null;
+  readonly imageIds: readonly string[];
+  /** `performance.now()` at confirmation. */
+  readonly at: number;
+}
+/** What one rendered stream currently shows. */
+export interface DisplayedStream {
+  readonly accountId: string;
+  readonly stream: string;
+  readonly entryIds: ReadonlySet<string>;
+  readonly index: readonly ImageIndexEntry[];
+  /** Start (`performance.now()`) of the newest applied server index read. */
+  readonly indexReadAt: number | null;
+}
+/**
+ * The placeholder may go once its entry is displayed with every image – or
+ * once an index read started after the confirmation lacks them (the entry or
+ * images were removed meanwhile), so it never waits forever.
+ */
+export function confirmationDisplayed(
+  confirmed: ConfirmedImages,
+  view: DisplayedStream,
+): boolean {
+  if (
+    confirmed.scope.accountId !== view.accountId ||
+    confirmed.scope.stream !== view.stream
+  )
+    return false;
+  const byId = new Map(view.index.map((image) => [image.imageId, image]));
+  const shown = confirmed.imageIds.map((id) => byId.get(id));
+  if (shown.every((image) => image && view.entryIds.has(image.entryId)))
+    return true;
+  return (
+    view.indexReadAt !== null &&
+    view.indexReadAt > confirmed.at &&
+    shown.some((image) => !image)
+  );
+}
 interface StagedImages {
   readonly scope: ImageScope;
   readonly entry: string;
@@ -60,6 +109,7 @@ export class ImageOperations {
   private readonly staged = new Map<string, StagedImages>();
   private uploadTail: Promise<void> = Promise.resolve();
   readonly operations = signal<readonly ImageOperation[]>([]);
+  readonly confirmed = signal<readonly ConfirmedImages[]>([]);
   readonly notice = signal('');
   readonly revision = signal(0);
   readonly selections = computed(() => {
@@ -178,6 +228,47 @@ export class ImageOperations {
     this.staged.set(key, { scope: structuredClone(scope), entry, batch });
     this.revision.update((n) => n + 1);
     return batch;
+  }
+  /** The non-empty local selection of a composer ('') or an entry. */
+  selection(stream: string, entry = ''): ImageUploadBatch | null {
+    this.revision();
+    const batch = this.staged.get(this.key(stream, entry))?.batch;
+    return batch?.files().length ? batch : null;
+  }
+  /** Drops confirmed placeholders the given stream view now shows. */
+  settle(view: DisplayedStream): void {
+    const open = this.confirmed();
+    const next = open.filter((each) => !confirmationDisplayed(each, view));
+    if (next.length !== open.length) this.confirmed.set(next);
+  }
+  /**
+   * A fresh server stream list without a stream ends all local image work
+   * there: nothing can be written or shown in it any more. Returns whether
+   * unsent selections or unsettled operations were dropped.
+   */
+  retainStreams(streamIds: readonly string[]): boolean {
+    const keep = new Set(streamIds);
+    let dropped = false;
+    for (const [key, staged] of this.staged)
+      if (!keep.has(staged.scope.stream)) {
+        dropped ||= staged.batch.files().length > 0;
+        staged.batch.clear();
+        this.staged.delete(key);
+      }
+    const ops = this.operations();
+    const live = ops.filter((op) => keep.has(op.scope.stream));
+    if (live.length !== ops.length) {
+      dropped = true;
+      for (const op of ops) if (!live.includes(op)) op.batch.clear();
+      this.operations.set(live);
+    }
+    const confirmed = this.confirmed();
+    if (confirmed.some((each) => !keep.has(each.scope.stream)))
+      this.confirmed.set(
+        confirmed.filter((each) => keep.has(each.scope.stream)),
+      );
+    if (dropped) this.revision.update((n) => n + 1);
+    return dropped;
   }
   hasSelection(stream: string): boolean {
     this.revision();
@@ -448,9 +539,26 @@ export class ImageOperations {
     if (resume) await this.run(op);
   }
   private complete(op: ImageOperation): void {
+    const imageIds = op.batch.files().map((file) => file.id);
     op.batch.clear();
     this.operations.update((ops) => ops.filter((each) => each !== op));
-    this.notice.set('Bilder gespeichert – vom Server bestätigt.');
+    // #286 AC6: no success text; the placeholder stays until displayed.
+    this.confirmed.update((confirmed) => [
+      ...confirmed,
+      {
+        id: op.id,
+        scope: op.scope,
+        entryId:
+          op.command.kind === 'createWithImages' ? null : op.command.entryId,
+        text:
+          op.command.kind === 'createWithImages'
+            ? op.command.content.text
+            : null,
+        imageIds,
+        at: performance.now(),
+      },
+    ]);
+    this.revision.update((n) => n + 1);
     this.context?.changed(op.scope);
   }
   clear(): void {
@@ -459,6 +567,7 @@ export class ImageOperations {
     this.staged.clear();
     for (const op of this.operations()) op.batch.clear();
     this.operations.set([]);
+    this.confirmed.set([]);
     this.notice.set('');
     this.revision.update((n) => n + 1);
   }

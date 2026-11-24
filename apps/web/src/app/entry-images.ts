@@ -13,15 +13,18 @@ import {
 } from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
 import { EntryImageStore } from './entry-image-store';
+import { ImageDraftStrip } from './image-draft-strip';
 import { ImagePicker } from './image-picker';
+import { ImagePlaceholder } from './image-placeholder';
 import { ImageViewer } from './image-viewer';
+import { ImageOperations, type ImageScope } from './image-operations';
 import { SessionState } from './session-state';
 
 @Component({
   selector: 'app-entry-images',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ImagePicker, ImageViewer],
-  host: { '[style.display]': "images().length || picker() ? 'block' : 'none'" },
+  imports: [ImagePicker, ImageViewer, ImagePlaceholder, ImageDraftStrip],
+  host: { '[style.display]': "shown() ? 'block' : 'none'" },
   template: `<div
     class="images"
     (pointerdown)="$event.stopPropagation()"
@@ -51,27 +54,32 @@ import { SessionState } from './session-state';
         }
       }
     </div>
-    @if (images().length > 0 && images().length < 4 && !picker()) {
+    @for (op of operations(); track op.id) {
+      <app-image-placeholder [op]="op" />
+    }
+    @for (item of confirmedHere(); track item.id) {
+      <app-image-placeholder [confirmed]="item" />
+    }
+    @if (selection(); as selection) {
+      <!-- #286 AC3: a closed picker keeps the entry's selection here. -->
+      <app-image-draft-strip
+        label="Ausgewählte Bilder, noch nicht gespeichert"
+        [files]="selection.files()"
+        [disabled]="!canSave()"
+        (opened)="picker.set(true)"
+        (removed)="selection.remove($event)"
+      />
       <button
         type="button"
-        class="add-image"
-        [disabled]="
-          !state.ready() ||
-          state.queueMode() ||
-          !state.online() ||
-          state.offlineSince() ||
-          state.offlineUnconfirmed() ||
-          state.saving() ||
-          state.uncertain() ||
-          state.draft() ||
-          state.actionDraft() ||
-          state.imagesOpen() ||
-          state.needsReview()
-        "
-        (click)="picker.set(true)"
+        class="save-images"
+        [disabled]="!canSave()"
+        (click)="saveSelection()"
       >
-        Bild hinzufügen
+        Bilder speichern
       </button>
+      @if (message()) {
+        <p class="message" role="status">{{ message() }}</p>
+      }
     }
     @if (picker()) {
       @defer (when picker()) {
@@ -128,13 +136,28 @@ import { SessionState } from './session-state';
       padding: 8px;
       overflow-wrap: anywhere;
     }
-    .add-image {
+    app-image-draft-strip {
+      margin-top: 8px;
+    }
+    .save-images {
       min-height: 44px;
-      font-size: 0.8rem;
-      border: 0;
-      background: transparent;
-      color: inherit;
+      margin: 6px 0 8px;
+      padding: 8px 12px;
+      font: inherit;
+      font-size: 13px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      color: var(--ink);
       cursor: pointer;
+    }
+    .save-images:disabled {
+      opacity: 0.5;
+    }
+    .message {
+      margin: 0 0 8px;
+      font-size: 13px;
+      overflow-wrap: anywhere;
     }
     button:focus-visible {
       outline: 2px solid currentColor;
@@ -162,6 +185,69 @@ export class EntryImages {
       .sort((a, b) => a.position - b.position),
   );
   protected readonly picker = signal(false);
+  private readonly owner = inject(ImageOperations);
+  private readonly here = (scope: ImageScope) =>
+    scope.accountId === this.state.account()?.accountId &&
+    scope.stream === this.state.selected();
+  /** #286 AC6: running or failed attachments of this entry. */
+  protected readonly operations = computed(() =>
+    this.owner
+      .operations()
+      .filter(
+        (op) =>
+          op.command.kind !== 'createWithImages' &&
+          op.command.entryId === this.entry().entryId &&
+          this.here(op.scope),
+      ),
+  );
+  protected readonly confirmedHere = computed(() =>
+    this.owner
+      .confirmed()
+      .filter(
+        (each) =>
+          each.entryId === this.entry().entryId && this.here(each.scope),
+      ),
+  );
+  protected readonly selection = computed(() =>
+    this.owner.selection(this.state.selected(), this.entry().entryId),
+  );
+  protected readonly message = signal('');
+  protected readonly shown = computed(
+    () =>
+      !!this.images().length ||
+      this.picker() ||
+      !!this.viewing() ||
+      !!this.operations().length ||
+      !!this.confirmedHere().length ||
+      !!this.selection(),
+  );
+  protected readonly canSave = computed(
+    () =>
+      this.state.ready() &&
+      this.state.online() &&
+      !this.state.offlineSince() &&
+      !this.state.offlineUnconfirmed() &&
+      !this.state.queueMode() &&
+      !this.state.saving() &&
+      !this.state.uncertain() &&
+      !this.state.draft() &&
+      !this.state.actionDraft() &&
+      !this.state.imagesOpen() &&
+      !this.state.needsReview(),
+  );
+  protected saveSelection(): void {
+    if (!this.canSave()) return;
+    this.message.set(
+      this.owner.start(this.state.selected(), {
+        kind: 'attach',
+        entryId: this.entry().entryId,
+        imageId: '',
+      })
+        ? ''
+        : this.owner.notice() ||
+            'Für diesen Eintrag ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+    );
+  }
   protected readonly viewing = signal<string | null>(null);
   private trigger: HTMLElement | null = null;
   protected open(id: string, event: Event): void {
@@ -170,8 +256,9 @@ export class EntryImages {
     this.viewing.set(id);
   }
   /**
-   * AC6: the closed picker hands the focus back to its row – the grid's
-   * „Bild hinzufügen“ when shown, else the row menu – never to the body.
+   * AC6: the closed picker hands the focus back to its row – the kept
+   * selection's first preview when shown, else the row menu – never to the
+   * body.
    */
   protected closePicker(): void {
     this.picker.set(false);
@@ -180,8 +267,9 @@ export class EntryImages {
       () => {
         const host = this.host.nativeElement;
         const target =
-          host.querySelector<HTMLElement>('.add-image:not(:disabled)') ??
-          host.closest('li')?.querySelector<HTMLElement>('[data-edit]');
+          host.querySelector<HTMLElement>(
+            'app-image-draft-strip button:not(:disabled)',
+          ) ?? host.closest('li')?.querySelector<HTMLElement>('[data-edit]');
         target?.focus({ preventScroll: true });
       },
       { injector: this.injector },

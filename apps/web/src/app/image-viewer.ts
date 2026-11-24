@@ -30,36 +30,69 @@ import { StreamNav } from './stream-nav';
     (keydown)="key($event)"
   >
     <header>
-      <strong>{{ text() }}</strong
-      ><button type="button" autofocus (click)="close()">
-        Bildansicht schließen
+      <strong>{{ text() }}</strong>
+      <button
+        type="button"
+        class="close"
+        aria-label="Bildansicht schließen"
+        autofocus
+        (click)="close()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
       </button>
     </header>
     <div
-      class="picture"
-      (touchstart)="touchStart($event)"
-      (touchend)="touchEnd($event)"
+      class="stage"
+      data-testid="image-stage"
+      (pointerdown)="swipeStart($event)"
+      (pointerup)="swipeEnd($event)"
+      (pointercancel)="swipeCancel()"
     >
-      @if (url()) {
-        <img [src]="url()" [alt]="text()" />
-      } @else {
-        <p role="status">{{ error() || 'Bild wird geladen …' }}</p>
+      <div
+        class="track"
+        [style.transform]="'translateX(' + -100 * position() + '%)'"
+      >
+        @for (image of images(); track image.imageId; let i = $index) {
+          @let view = views()[image.imageId];
+          <div
+            class="slide"
+            [attr.aria-hidden]="i !== position()"
+            [attr.data-slide]="i"
+          >
+            @if (view?.url) {
+              <img [src]="view?.url" [alt]="text()" draggable="false" />
+            } @else if (i === position()) {
+              <p role="status">{{ view?.error || 'Bild wird geladen …' }}</p>
+            }
+          </div>
+        }
+      </div>
+      @if (images().length > 1) {
+        <!-- #286 AC8: the image halves page; no buttons below the image. -->
+        <button
+          type="button"
+          class="half previous"
+          aria-label="Vorheriges Bild"
+          [disabled]="position() === 0"
+          (click)="tap(-1)"
+        ></button>
+        <button
+          type="button"
+          class="half next"
+          aria-label="Nächstes Bild"
+          [disabled]="position() >= images().length - 1"
+          (click)="tap(1)"
+        ></button>
       }
     </div>
     <footer>
-      <button type="button" [disabled]="position() === 0" (click)="move(-1)">
-        Vorheriges Bild
-      </button>
-      <span>{{ position() + 1 }} / {{ images().length }}</span>
-      <button
-        type="button"
-        [disabled]="position() >= images().length - 1"
-        (click)="move(1)"
+      <span class="position" aria-live="polite" aria-atomic="true"
+        >Bild {{ position() + 1 }} von {{ images().length }}</span
       >
-        Nächstes Bild
-      </button>
       @if (error()) {
-        <button type="button" (click)="load()">Bild erneut laden</button>
+        <button type="button" (click)="retry()">Bild erneut laden</button>
       }
       <button
         type="button"
@@ -90,15 +123,22 @@ import { StreamNav } from './stream-nav';
   </dialog>`,
   styles: `
     dialog {
+      box-sizing: border-box;
       color: var(--ink);
       background: var(--surface, Canvas);
-      border: 1px solid var(--border);
+      border: 1px solid var(--border, var(--line));
       border-radius: 16px;
+      /* #286 AC8: one fixed size for every aspect ratio. */
       width: min(1100px, calc(100vw - 24px));
       max-width: calc(100vw - 24px);
-      max-height: calc(100dvh - 24px);
+      height: min(860px, calc(var(--visual-height, 100dvh) - 24px));
+      max-height: calc(var(--visual-height, 100dvh) - 24px);
       padding: 12px;
-      box-sizing: border-box;
+    }
+    dialog[open] {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     dialog::backdrop {
       background: #000b;
@@ -119,15 +159,85 @@ import { StreamNav } from './stream-nav';
       min-height: 44px;
       max-width: 100%;
     }
-    .picture {
+    .close {
       display: grid;
       place-items: center;
-      min-height: 100px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: none;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .close svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+    }
+    .stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      touch-action: pan-y pinch-zoom;
+      user-select: none;
+    }
+    .track {
+      display: flex;
+      height: 100%;
+      transition: transform 280ms ease-out;
+    }
+    .slide {
+      flex: 0 0 100%;
+      display: grid;
+      place-items: center;
+      min-width: 0;
+      height: 100%;
     }
     img {
       max-width: 100%;
-      max-height: 65dvh;
+      max-height: 100%;
       object-fit: contain;
+    }
+    .half {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 50%;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+    .half:disabled {
+      cursor: default;
+    }
+    .half:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: -3px;
+    }
+    .previous {
+      left: 0;
+    }
+    .next {
+      right: 0;
+    }
+    .position {
+      flex: 1;
+      font-size: 14px;
+    }
+    p {
+      margin: 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .track {
+        transition: none;
+      }
     }
   `,
 })
@@ -142,12 +252,19 @@ export class ImageViewer {
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly position = signal(0);
   private readonly image = computed(() => this.images()[this.position()]);
-  protected readonly url = signal('');
-  protected readonly error = signal('');
-  private seq = 0;
+  /** Loaded full images of this open view only (memory, revoked on close). */
+  protected readonly views = signal<
+    Readonly<Record<string, { url?: string; error?: string }>>
+  >({});
+  protected readonly error = computed(() => {
+    const image = this.image();
+    return image ? (this.views()[image.imageId]?.error ?? '') : '';
+  });
+  private readonly loading = new Set<string>();
   private opened = false;
   private alive = true;
-  private x = 0;
+  private swipe: { x: number; y: number } | null = null;
+  private swiped = false;
   private release = () => {};
   constructor() {
     effect(() => {
@@ -163,9 +280,17 @@ export class ImageViewer {
           );
       });
     });
+    // The shown image and its neighbours, so a slide never shows a gap.
     effect(() => {
-      this.image();
-      untracked(() => void this.load());
+      const images = this.images();
+      const position = this.position();
+      untracked(() => {
+        for (const image of images.slice(
+          Math.max(0, position - 1),
+          position + 2,
+        ))
+          void this.load(image.imageId);
+      });
     });
     afterRenderEffect(() => {
       const element = this.dialog()?.nativeElement;
@@ -178,30 +303,43 @@ export class ImageViewer {
     });
     inject(DestroyRef).onDestroy(() => {
       this.alive = false;
-      this.seq++;
-      this.revoke();
+      for (const view of Object.values(this.views()))
+        if (view.url) URL.revokeObjectURL(view.url);
       this.dialog()?.nativeElement.close();
       if (this.opened) this.nav.closeLayer('image');
       this.release();
     });
   }
-  private revoke(): void {
-    if (this.url()) URL.revokeObjectURL(this.url());
-    this.url.set('');
-  }
-  protected async load(): Promise<void> {
-    const image = this.image();
-    const seq = ++this.seq;
-    this.revoke();
-    this.error.set('');
-    if (!image) return;
+  private async load(imageId: string): Promise<void> {
+    const view = this.views()[imageId];
+    if (view?.url || view?.error || this.loading.has(imageId)) return;
+    this.loading.add(imageId);
     try {
-      const blob = await this.store.full(image.imageId);
-      if (this.alive && seq === this.seq && blob)
-        this.url.set(URL.createObjectURL(blob));
+      const blob = await this.store.full(imageId);
+      if (this.alive && blob)
+        this.views.update((views) => ({
+          ...views,
+          [imageId]: { url: URL.createObjectURL(blob) },
+        }));
     } catch (error) {
-      if (this.alive && seq === this.seq) this.error.set(imageReadError(error));
+      if (this.alive)
+        this.views.update((views) => ({
+          ...views,
+          [imageId]: { error: imageReadError(error) },
+        }));
+    } finally {
+      this.loading.delete(imageId);
     }
+  }
+  protected retry(): void {
+    const image = this.image();
+    if (!image) return;
+    this.views.update((views) => {
+      const next = { ...views };
+      delete next[image.imageId];
+      return next;
+    });
+    void this.load(image.imageId);
   }
   protected close(): void {
     this.dialog()?.nativeElement.close();
@@ -219,12 +357,32 @@ export class ImageViewer {
       this.move(event.key === 'ArrowLeft' ? -1 : 1);
     }
   }
-  protected touchStart(event: TouchEvent): void {
-    this.x = event.changedTouches[0]?.clientX ?? 0;
+  /** A tap on an image half; ignored right after a swipe's own click. */
+  protected tap(delta: number): void {
+    if (this.swiped) {
+      this.swiped = false;
+      return;
+    }
+    this.move(delta);
   }
-  protected touchEnd(event: TouchEvent): void {
-    const delta = (event.changedTouches[0]?.clientX ?? this.x) - this.x;
-    if (Math.abs(delta) > 60) this.move(delta < 0 ? 1 : -1);
+  protected swipeStart(event: PointerEvent): void {
+    this.swiped = false;
+    this.swipe = event.isPrimary
+      ? { x: event.clientX, y: event.clientY }
+      : null;
+  }
+  protected swipeEnd(event: PointerEvent): void {
+    const start = this.swipe;
+    this.swipe = null;
+    if (!start || !event.isPrimary) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+    this.swiped = true;
+    this.move(dx < 0 ? 1 : -1);
+  }
+  protected swipeCancel(): void {
+    this.swipe = null;
   }
   protected async remove(): Promise<void> {
     const image = this.image();

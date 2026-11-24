@@ -1032,14 +1032,13 @@ export class SessionState {
           imageIds: [],
         })
       ) {
+        // #286 AC6: the list's placeholder shows progress, no status text.
         this.draft.set(null);
         this.generatedImageCaption = null;
         this.composerImageIds.set([]);
         this.composerImagesPending.set(false);
-        this.writeMessage.set(
-          'Bildvorgang gestartet – noch nicht gespeichert. Du kannst die App weiter bedienen.',
-        );
-      }
+      } else if (this.imageOperations.notice())
+        this.writeMessage.set(this.imageOperations.notice());
       return;
     }
     if (this.composerImagesPending()) {
@@ -1724,6 +1723,15 @@ export class SessionState {
       const stored = `${account.accountId}\n${json}`;
       if (stored === this.storedList) return;
       this.storedList = stored;
+      // #286: image work of a stream no longer listed is invisible there.
+      if (
+        this.imageOperations.retainStreams(
+          streams.map((stream) => stream.streamId),
+        )
+      )
+        this.writeMessage.set(
+          'Ein Stream ist nicht mehr zugänglich. Dortige Bildauswahl und offene Bildübertragungen wurden verworfen.',
+        );
       void this.cache.saveStreams(account.accountId, streams, ticket);
       // ADR-30 §7: forget cached entries of streams no longer listed.
       void this.cache.retainStreams(
