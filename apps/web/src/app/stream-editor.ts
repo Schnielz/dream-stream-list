@@ -1074,10 +1074,18 @@ export class StreamEditor {
       }
       if (!this.isPending(id)) this.selectEntry(id);
     };
-    this.host.nativeElement.addEventListener('click', selectionTap, true);
-    inject(DestroyRef).onDestroy(() =>
-      this.host.nativeElement.removeEventListener('click', selectionTap, true),
-    );
+    // Only the click of the long press itself is swallowed: a new pointer
+    // gesture ends that (its click may have landed outside the rows).
+    const freshGesture = () => {
+      this.suppressClick = false;
+    };
+    const element = this.host.nativeElement;
+    element.addEventListener('click', selectionTap, true);
+    element.addEventListener('pointerdown', freshGesture, true);
+    inject(DestroyRef).onDestroy(() => {
+      element.removeEventListener('click', selectionTap, true);
+      element.removeEventListener('pointerdown', freshGesture, true);
+    });
     // #272 review: the composer picker closes once its create draft ends
     // (confirmed create, cleared or discarded) – not when opened before
     // typing, where no draft exists yet.

@@ -315,6 +315,39 @@ describe('stream access loss (#286)', () => {
 });
 
 describe('selection mode taps (#286 AC7)', () => {
+  it('a long press whose own click landed outside the row never swallows the next tap', async () => {
+    const entry: Entry = {
+      entryId: 'a',
+      streamId: 's',
+      type: 'item',
+      createdAt: '2030-01-01T00:00:00Z',
+      content: {
+        text: 'Milch',
+        checked: false,
+        price: { amountMinor: 250, currency: 'EUR' },
+      },
+    };
+    const { host } = await setup([entry, item('b', 'Brot')]);
+    const editor = fixture.componentInstance as unknown as {
+      selecting: { set(value: boolean): void };
+      selection: {
+        set(value: ReadonlySet<string>): void;
+      } & (() => ReadonlySet<string>);
+      suppressClick: boolean;
+    };
+    // State after a mouse long press on „Brot“ whose pointerup (the bar
+    // shifted the rows) produced no click on a row.
+    editor.selecting.set(true);
+    editor.selection.set(new Set(['b']));
+    editor.suppressClick = true;
+    await settle();
+    const chip = row(host, 'a').querySelector<HTMLElement>('.price-chip')!;
+    chip.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await settle();
+    expect(editor.selection().has('a')).toBe(true);
+  });
+
   it('a tap on an image preview, chip, link or text only toggles the row', async () => {
     const entry: Entry = {
       entryId: 'a',
