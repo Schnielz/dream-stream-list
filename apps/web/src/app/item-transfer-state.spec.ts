@@ -160,6 +160,77 @@ describe('ItemTransferState', () => {
   beforeEach(() => TestBed.resetTestingModule());
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each([false, true])(
+    'refuses a selected entry with retained images (detached: %s) before loading transfer targets',
+    async (detached) => {
+      const t = setup();
+      const images = t.session.imageOperations;
+      URL.createObjectURL = vi.fn(() => 'blob:integration');
+      images.bind({
+        capture: (stream) => ({
+          accountId: 'acc-1',
+          generation: 7,
+          stream,
+          tokens: t.session.transferTokens()!,
+        }),
+        current: () => true,
+        changed: vi.fn(),
+        expired: vi.fn(),
+      });
+      images.stage(SOURCE, 'a').add(new Blob(['photo']));
+      if (detached) {
+        expect(
+          images.start(SOURCE, { kind: 'attach', entryId: 'a', imageId: '' }),
+        ).toBe(true);
+        expect(images.operations()).toHaveLength(1);
+        expect(t.session.imageEntryPending('a')).toBe(true);
+        expect(t.session.imageEntryPending('b')).toBe(false);
+      }
+      expect(
+        await t.state.start({
+          sourceStreamId: SOURCE,
+          sourceName: 'Einkauf',
+          entryIds: ['a'],
+          withDue: false,
+        }),
+      ).toBe(false);
+      expect(t.api.targets).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rechecks image fences for source and target at confirmation without blocking unrelated streams', async () => {
+    const t = setup();
+    const images = t.session.imageOperations;
+    URL.createObjectURL = vi.fn(() => 'blob:integration');
+    images.bind({
+      capture: (stream) => ({
+        accountId: 'acc-1',
+        generation: 7,
+        stream,
+        tokens: t.session.transferTokens()!,
+      }),
+      current: () => true,
+      changed: vi.fn(),
+      expired: vi.fn(),
+    });
+    images.stage('unrelated', 'a').add(new Blob(['photo']));
+    await t.choose('stream-a');
+    images.stage('stream-a').add(new Blob(['target photo']));
+    t.api.prepare.mockResolvedValue({ outcome: 'applied' });
+    await t.state.run();
+    expect(t.api.prepare).not.toHaveBeenCalled();
+    expect(t.state.message()).toMatch(/Bild/);
+    images.discardSelection('stream-a');
+    images.stage(SOURCE, 'a').add(new Blob(['source photo']));
+    await t.state.run();
+    expect(t.api.prepare).not.toHaveBeenCalled();
+    images.discardSelection(SOURCE, 'a');
+    t.api.prepare.mockResolvedValue({ outcome: 'applied' });
+    await t.state.run();
+    expect(t.api.prepare).toHaveBeenCalledOnce();
+    expect(t.state.phase()).toBe('done');
+  });
+
   it('blocks transfer before any request when durable recovery storage is unavailable', async () => {
     vi.stubGlobal('indexedDB', undefined);
     const t = setup(false);

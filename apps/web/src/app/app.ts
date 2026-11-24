@@ -25,6 +25,7 @@ import { OfflineCache } from './offline-cache';
 import { NotificationJump } from './notification-jump';
 import { PushDevice } from './push-device';
 import { SessionState } from './session-state';
+import { ImageOperationStatus } from './image-operation-status';
 import { ItemTransferState } from './item-transfer-state';
 import { SettingsDialog } from './settings-dialog';
 import { ShareHandoff } from './share-handoff';
@@ -71,6 +72,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     InvitationPanel,
     ShareView,
     SettingsDialog,
+    ImageOperationStatus,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',

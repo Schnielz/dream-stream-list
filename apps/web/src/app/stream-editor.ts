@@ -901,7 +901,10 @@ export class StreamEditor {
     });
   }
   protected isPending(entryId: string): boolean {
-    return !!this.state.outbox.pendingCheck(entryId);
+    return (
+      !!this.state.outbox.pendingCheck(entryId) ||
+      this.state.imageEntryPending(entryId)
+    );
   }
   protected checkedOf(entry: Entry): boolean {
     if (entry.type !== 'item') return false;
@@ -2172,6 +2175,13 @@ export class StreamEditor {
   protected readonly transferStart = signal<TransferStart | null>(null);
   protected readonly transferBlock = computed(() => {
     const picked = transferSelection(this.visibleEntries(), this.selection());
+    if (
+      this.state.imageOperations.blocksTransfer(
+        this.state.selected(),
+        picked.entryIds,
+      )
+    )
+      return 'Offene Bildvorgänge zuerst abschließen oder klären.';
     const outbox = this.state.outbox;
     return transferBlockReason({
       selectedCount: this.selection().size,

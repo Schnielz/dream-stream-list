@@ -1,4 +1,5 @@
 import { safeStorage } from './safe-storage';
+import { ImageOperations } from './image-operations';
 import {
   DestroyRef,
   Injectable,
@@ -187,6 +188,7 @@ export class SessionState {
     this.locked.set(value);
   }
   private readonly api = inject(ReadApi);
+  readonly imageOperations = inject(ImageOperations);
   private readonly cache = inject(OfflineCache);
   readonly outbox = inject(Outbox);
   private readonly linkPreviews = inject(LinkPreviews);
@@ -205,6 +207,37 @@ export class SessionState {
   }
   private epoch = safeStorage.getItem('dream-stream-session-change');
   constructor() {
+    this.imageOperations.bind({
+      capture: (stream) => {
+        const account = this.account();
+        return account &&
+          stream === this.selected() &&
+          this.ready() &&
+          this.scopedTokens &&
+          !this.offlineSince() &&
+          !this.offlineUnconfirmed()
+          ? {
+              accountId: account.accountId,
+              generation: this.generation,
+              stream,
+              tokens: structuredClone(this.scopedTokens),
+            }
+          : null;
+      },
+      current: (scope) =>
+        this.current(scope.generation) &&
+        this.account()?.accountId === scope.accountId &&
+        !this.locked() &&
+        !this.offlineUnconfirmed() &&
+        this.streams().some((s) => s.streamId === scope.stream),
+      changed: (scope) => {
+        this.writeSeq++;
+        if (this.selected() === scope.stream) void this.refreshInBackground();
+      },
+      expired: (generation) => {
+        this.rejectSession(generation);
+      },
+    });
     effect(() => {
       this.cache.changes();
       untracked(() => {
@@ -421,6 +454,17 @@ export class SessionState {
     }
   }
   async deleteEntries(entryIds: string[]): Promise<void> {
+    if (
+      this.imageOperations.conflicts(this.selected(), {
+        kind: 'deleteMany',
+        entryIds,
+      })
+    ) {
+      this.writeMessage.set(
+        'Für dieses Ziel ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+      );
+      return;
+    }
     if (!this.canBeginAction() || !entryIds.length) return;
     this.actionDraft.set({ kind: 'deleteMany', entryIds: [...entryIds] });
     this.actionPreview.set(
@@ -462,9 +506,17 @@ export class SessionState {
   /** Extras of an item create draft kept across a switch to heading. */
   private createExtras: ItemExtras = {};
   private generatedImageCaption: string | null = null;
-  beginCreate(type: 'item' | 'heading'): void {
+  beginImageCaption(): void {
+    if (this.draft()) return;
+    this.beginCreate('item', true);
+    this.setDraftText(
+      `Bild vom ${new Intl.DateTimeFormat('de-DE').format(new Date())}`,
+      'image-caption',
+    );
+  }
+  beginCreate(type: 'item' | 'heading', fromImagePicker = false): void {
     if (
-      this.imagesOpen() ||
+      (this.imagesOpen() && !fromImagePicker) ||
       this.draft() ||
       this.actionDraft() ||
       this.saving() ||
@@ -838,6 +890,7 @@ export class SessionState {
     if (this.undo()) this.undoTimer = setInterval(tick, 100);
   }
   beginEdit(entry: Entry): void {
+    if (this.imageEntryPending(entry.entryId)) return;
     if (
       this.imagesOpen() ||
       this.draft() ||
@@ -887,6 +940,11 @@ export class SessionState {
   }
   discardDraft(): void {
     if (!this.saving() && !this.uncertain()) {
+      if (this.draft()?.kind === 'create') {
+        this.imageOperations.discardSelection(this.selected());
+        this.composerImagesPending.set(false);
+        this.composerImageIds.set([]);
+      }
       this.draft.set(null);
       this.needsReview.set(false);
       this.retryAvailable.set(false);
@@ -953,6 +1011,37 @@ export class SessionState {
   async saveDraft(): Promise<void> {
     const draft = this.draft();
     if (!draft || !draft.content.text.trim()) return;
+    if (
+      draft.kind === 'create' &&
+      this.imageOperations.hasSelection(this.selected())
+    ) {
+      if (
+        !this.canSendNow() ||
+        !this.ready() ||
+        this.queueMode() ||
+        this.imagesOpen()
+      )
+        return;
+      const detected = this.withDetectedDue(this.withDetectedPrice(draft));
+      if (detected.type !== 'item') return;
+      if (
+        this.imageOperations.start(this.selected(), {
+          kind: 'createWithImages',
+          type: 'item',
+          content: detected.content,
+          imageIds: [],
+        })
+      ) {
+        this.draft.set(null);
+        this.generatedImageCaption = null;
+        this.composerImageIds.set([]);
+        this.composerImagesPending.set(false);
+        this.writeMessage.set(
+          'Bildvorgang gestartet – noch nicht gespeichert. Du kannst die App weiter bedienen.',
+        );
+      }
+      return;
+    }
     if (this.composerImagesPending()) {
       const next = {
         send: '„Uploads senden“',
@@ -1034,6 +1123,7 @@ export class SessionState {
     };
   }
   async toggle(entry: Entry): Promise<void> {
+    if (this.imageEntryPending(entry.entryId)) return;
     if (entry.type !== 'item' || this.draft() || this.actionDraft()) return;
     if (this.queueMode()) {
       if (!this.canQueue()) return;
@@ -1077,6 +1167,12 @@ export class SessionState {
       });
   }
   private async write(command: OnlineCommand): Promise<void> {
+    if (this.imageOperations.conflicts(this.selected(), command)) {
+      this.writeMessage.set(
+        'Für dieses Ziel ist noch ein Bildvorgang offen. Bitte zuerst dort das Ergebnis klären.',
+      );
+      return;
+    }
     if (this.imagesOpen()) return;
     if (command.kind === 'create' && this.queueMode()) {
       await this.queueCreate(command);
@@ -1266,7 +1362,15 @@ export class SessionState {
   }
 
   /** ADR-31: identified commands, existing receipts, no automatic retry. */
+  imageEntryPending(entryId: string): boolean {
+    return this.imageOperations.conflicts(this.selected(), {
+      kind: 'attach',
+      entryId,
+      imageId: '',
+    });
+  }
   async writeImages(command: ImageCommand): Promise<boolean> {
+    if (this.imageOperations.conflicts(this.selected(), command)) return false;
     if (
       command.kind !== 'createWithImages' &&
       (this.draft() || this.actionDraft())
@@ -1386,6 +1490,7 @@ export class SessionState {
     this.draft.set(stash.draft);
   }
   private clear(): void {
+    this.imageOperations.clear();
     this.displayedTicket = null;
     this.generatedImageCaption = null;
     this.imagesOpen.set(false);
@@ -2049,7 +2154,13 @@ export class SessionState {
     const generation = this.generation;
     const selection = ++this.selection;
     this.listSeq++;
-    if (this.selected() !== id) this.showNoEntries();
+    if (this.selected() !== id) {
+      this.showNoEntries();
+      this.composerImageIds.set([]);
+      this.composerImagesPending.set(this.imageOperations.hasSelection(id));
+      this.composerImagesNext.set('send');
+      this.generatedImageCaption = null;
+    }
     this.selected.set(id);
     this.message.set('Einträge werden geladen …');
     const account = this.account();
@@ -2357,6 +2468,13 @@ export class SessionState {
     beforeServer?: () => Promise<void>,
   ): Promise<void> {
     if (this.busy()) return;
+    if (
+      this.imageOperations.hasRetained() &&
+      !window.confirm(
+        'Offene Bildauswahl und Bildvorgänge beim Abmelden verwerfen? Unklare Vorgänge können bereits gespeichert sein.',
+      )
+    )
+      return;
     if (this.saving() || this.uncertain()) {
       this.writeMessage.set(
         'Abmeldung erst nach Abschluss und gegebenenfalls Aufklärung der Speicherung möglich.',

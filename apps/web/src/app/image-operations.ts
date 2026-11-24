@@ -1,0 +1,465 @@
+import {
+  DestroyRef,
+  Injectable,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import {
+  isOnlineResult,
+  type ImageCommand,
+  type ImageMutationRequest,
+  type OnlineCommand,
+} from '@dream-stream/contracts';
+import { ImageUploadBatch } from './image-upload';
+import { ApiFailure, ReadApi } from './read-api';
+import { readFreshPage, type ScopedTokens } from './scoped-writes';
+
+export interface ImageScope {
+  readonly accountId: string;
+  readonly generation: number;
+  readonly stream: string;
+  readonly tokens: ScopedTokens;
+}
+export interface ImageOperationContext {
+  capture(stream: string): ImageScope | null;
+  current(scope: ImageScope): boolean;
+  changed(scope: ImageScope): void;
+  expired(generation: number): void;
+}
+export interface ImageOperation {
+  readonly id: string;
+  readonly scope: ImageScope;
+  readonly command: ImageCommand;
+  readonly batch: ImageUploadBatch;
+  readonly status: ReturnType<typeof signal<string>>;
+  readonly busy: ReturnType<typeof signal<boolean>>;
+  readonly uncertain: ReturnType<typeof signal<ImageMutationRequest | null>>;
+  readonly remaining: string[];
+  readonly reviewText: ReturnType<typeof signal<string | null>>;
+  nextId: string;
+  expectedEntryToken: string | null;
+  reviewToken: string | null;
+}
+interface StagedImages {
+  readonly scope: ImageScope;
+  readonly entry: string;
+  readonly batch: ImageUploadBatch;
+}
+const rejected = (error: unknown) =>
+  error instanceof ApiFailure &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  error.status !== 408;
+
+/** Root/tab lifetime, memory only. Detached operations never own the current composer. */
+@Injectable({ providedIn: 'root' })
+export class ImageOperations {
+  private readonly api = inject(ReadApi);
+  private context: ImageOperationContext | null = null;
+  private readonly staged = new Map<string, StagedImages>();
+  private uploadTail: Promise<void> = Promise.resolve();
+  readonly operations = signal<readonly ImageOperation[]>([]);
+  readonly notice = signal('');
+  readonly revision = signal(0);
+  readonly selections = computed(() => {
+    this.revision();
+    return [...this.staged.values()].filter((s) => s.batch.files().length > 0);
+  });
+  conflicts(stream: string, command: OnlineCommand | ImageCommand): boolean {
+    return this.operations().some((op) => {
+      if (op.scope.stream !== stream) return false;
+      if (command.kind === 'reorder' || command.kind === 'undo') return false;
+      const target =
+        op.command.kind === 'createWithImages' ? null : op.command.entryId;
+      if (!target) return false;
+      if (command.kind === 'deleteMany')
+        return command.entryIds.includes(target);
+      return 'entryId' in command && command.entryId === target;
+    });
+  }
+  /** Engineering memory budget, not a new per-entry product limit. Never evicts. */
+  addPrepared(batch: ImageUploadBatch, blob: Blob): boolean {
+    if (batch.files().length >= 4) {
+      this.notice.set('Höchstens vier Bilder je Eintrag.');
+      return false;
+    }
+    const batches = [...this.staged.values()]
+      .map((s) => s.batch)
+      .concat(this.operations().map((op) => op.batch));
+    const bytes = batches
+      .flatMap((b) => b.files())
+      .reduce((sum, f) => sum + f.blob.size, 0);
+    if (bytes + blob.size > 128 * 1024 * 1024) {
+      this.notice.set(
+        'Der Bildspeicher dieses Tabs ist voll (128 MiB). Bitte offene Übertragungen klären oder bewusst verwerfen, dann diese Datei erneut auswählen. Vorhandene Dateien bleiben erhalten.',
+      );
+      return false;
+    }
+    if (!batches.includes(batch)) return false;
+    batch.add(blob);
+    this.revision.update((n) => n + 1);
+    return true;
+  }
+  discard(op: ImageOperation): void {
+    if (op.busy()) return;
+    op.batch.clear();
+    this.operations.update((ops) => ops.filter((each) => each !== op));
+  }
+  hasRetained(): boolean {
+    return (
+      !!this.operations().length ||
+      [...this.staged.values()].some((s) => s.batch.files().length)
+    );
+  }
+  hasForStream(stream: string): boolean {
+    return (
+      this.operations().some((op) => op.scope.stream === stream) ||
+      this.selections().some((selection) => selection.scope.stream === stream)
+    );
+  }
+  /** Transfer snapshots must not race retained attachments or target-stream uploads. */
+  blocksTransfer(
+    source: string,
+    entryIds: readonly string[],
+    targets: readonly string[] = [],
+  ): boolean {
+    this.revision();
+    return (
+      targets.some((stream) => this.hasForStream(stream)) ||
+      entryIds.some((entryId) =>
+        this.conflicts(source, { kind: 'attach', entryId, imageId: '' }),
+      ) ||
+      this.selections().some(
+        (selection) =>
+          selection.scope.stream === source &&
+          entryIds.includes(selection.entry),
+      )
+    );
+  }
+  constructor() {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (
+        this.operations().length ||
+        [...this.staged.values()].some((s) => s.batch.files().length)
+      )
+        event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('beforeunload', warn);
+      this.clear();
+    });
+  }
+  bind(context: ImageOperationContext): void {
+    this.context = context;
+  }
+  private key(stream: string, entry: string): string {
+    return JSON.stringify([stream, entry]);
+  }
+  stage(stream: string, entry = ''): ImageUploadBatch {
+    const key = this.key(stream, entry);
+    const existing = this.staged.get(key);
+    if (existing && this.context?.current(existing.scope))
+      return existing.batch;
+    const scope = this.context?.capture(stream);
+    if (!scope)
+      throw new Error('Bildauswahl benötigt eine bestätigte Sitzung.');
+    const batch = new ImageUploadBatch({
+      put: (id, blob) => this.put(scope, id, blob),
+      check: async (id) => {
+        this.assertCurrent(scope);
+        await this.api.imageBlob(stream, id, 'thumb');
+      },
+      rejected,
+      conflict: (error) => error instanceof ApiFailure && error.status === 409,
+      absent: (error) => error instanceof ApiFailure && error.status === 404,
+    });
+    this.staged.set(key, { scope: structuredClone(scope), entry, batch });
+    this.revision.update((n) => n + 1);
+    return batch;
+  }
+  hasSelection(stream: string): boolean {
+    this.revision();
+    return !!this.staged.get(this.key(stream, ''))?.batch.files().length;
+  }
+  discardSelection(stream: string, entry = ''): void {
+    const key = this.key(stream, entry);
+    this.staged.get(key)?.batch.clear();
+    this.staged.delete(key);
+    this.revision.update((n) => n + 1);
+  }
+  start(stream: string, command: ImageCommand): boolean {
+    const entry = command.kind === 'createWithImages' ? '' : command.entryId;
+    const key = this.key(stream, entry);
+    const staged = this.staged.get(key);
+    if (
+      !staged?.batch.files().length ||
+      !this.context?.current(staged.scope) ||
+      !navigator.onLine ||
+      this.conflicts(stream, command)
+    )
+      return false;
+    if (this.operations().length >= 16) {
+      this.notice.set(
+        '16 Bildvorgänge sind noch offen. Bitte zuerst einen Vorgang klären oder bewusst verwerfen. Deine Auswahl bleibt erhalten.',
+      );
+      return false;
+    }
+    const snapshot = structuredClone(command);
+    if (snapshot.kind === 'createWithImages')
+      snapshot.imageIds = staged.batch.files().map((f) => f.id);
+    const id = crypto.randomUUID();
+    const operation: ImageOperation = {
+      id,
+      nextId: id,
+      expectedEntryToken:
+        snapshot.kind === 'createWithImages'
+          ? null
+          : (staged.scope.tokens.entryPreconditions[snapshot.entryId] ?? null),
+      reviewToken: null,
+      reviewText: signal(null),
+      scope: structuredClone(staged.scope),
+      command: snapshot,
+      batch: staged.batch,
+      status: signal('Bilder werden übertragen …'),
+      busy: signal(false),
+      uncertain: signal(null),
+      remaining: staged.batch.files().map((f) => f.id),
+    };
+    this.staged.delete(key);
+    this.operations.update((ops) => [...ops, operation]);
+    this.revision.update((n) => n + 1);
+    void this.run(operation);
+    return true;
+  }
+  /** The existing API admits one upload per account. Waiting never locks the UI. */
+  private async put(scope: ImageScope, id: string, blob: Blob): Promise<void> {
+    const previous = this.uploadTail;
+    let release!: () => void;
+    this.uploadTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      this.assertCurrent(scope);
+      await this.api.uploadImage(scope.stream, id, blob);
+    } finally {
+      release();
+    }
+  }
+  private assertCurrent(scope: ImageScope): void {
+    if (!this.context?.current(scope))
+      throw new Error(
+        'Sitzung oder Streamzugriff geändert. Dateien bleiben bis zum Verwerfen erhalten.',
+      );
+  }
+  private live(op: ImageOperation): boolean {
+    if (!this.operations().includes(op)) return false;
+    if (this.context?.current(op.scope)) return true;
+    op.status.set(
+      'Sitzung oder Streamzugriff geändert. Keine weiteren Writes. Dateien bis zum bewussten Verwerfen erhalten.',
+    );
+    return false;
+  }
+  private async run(op: ImageOperation): Promise<void> {
+    if (op.busy() || !this.live(op) || op.uncertain()) return;
+    op.busy.set(true);
+    try {
+      await op.batch.send();
+      if (!this.live(op)) return;
+      if (op.batch.files().some((f) => f.phase !== 'uploaded')) {
+        op.status.set(
+          'Upload noch nicht bestätigt. Bitte Uploads prüfen oder bewusst erneut senden.',
+        );
+        return;
+      }
+      while (op.remaining.length) {
+        const fresh = readFreshPage(await this.api.entries(op.scope.stream));
+        if (
+          !fresh?.scoped ||
+          fresh.page.entries.some((e) => e.streamId !== op.scope.stream)
+        )
+          throw new Error('Aktueller Streamstand nicht verfügbar.');
+        this.assertCurrent(op.scope);
+        if (fresh.scoped.epoch !== op.scope.tokens.epoch)
+          throw new Error(
+            'Stream wurde wiederhergestellt. Bitte Auswahl verwerfen und neu prüfen.',
+          );
+        let input: ImageMutationRequest;
+        if (op.command.kind === 'createWithImages')
+          input = {
+            operationId: op.nextId,
+            precondition: { scope: 'epoch', epoch: op.scope.tokens.epoch },
+            command: {
+              ...structuredClone(op.command),
+              imageIds: op.batch.files().map((f) => f.id),
+            },
+          };
+        else {
+          const token = fresh.scoped.entryPreconditions[op.command.entryId];
+          if (!token)
+            throw new Error(
+              'Eintrag nicht mehr vorhanden. Dateien bleiben erhalten.',
+            );
+          if (
+            op.remaining.length === op.batch.files().length &&
+            token !== op.expectedEntryToken
+          ) {
+            op.reviewToken = token;
+            op.reviewText.set(
+              fresh.page.entries.find(
+                (e) =>
+                  op.command.kind !== 'createWithImages' &&
+                  e.entryId === op.command.entryId,
+              )?.content.text ?? 'Eintrag nicht verfügbar',
+            );
+            throw new Error(
+              'Eintrag inzwischen geändert. Aktuellen Stand prüfen; erst „Erneut speichern“ bestätigt das Anhängen ausdrücklich.',
+            );
+          }
+          input = {
+            operationId: op.nextId,
+            precondition: {
+              scope: 'entries',
+              entries: { [op.command.entryId]: token },
+            },
+            command: {
+              ...op.command,
+              imageId:
+                op.batch.files()[op.batch.files().length - op.remaining.length]!
+                  .id,
+            },
+          };
+        }
+        op.status.set('Eintrag wird gespeichert …');
+        this.assertCurrent(op.scope);
+        // Identity is recorded before dispatch; an unknown result is never retried.
+        op.uncertain.set(input);
+        const result = await this.api.mutateImages(op.scope.stream, input);
+        if (!this.live(op)) return;
+        if (!this.accept(op, result)) return;
+      }
+      this.complete(op);
+    } catch (error) {
+      if (!this.live(op)) return;
+      if (error instanceof ApiFailure && error.status === 401)
+        this.context?.expired(op.scope.generation);
+      if (rejected(error)) {
+        op.uncertain.set(null);
+        op.nextId = crypto.randomUUID();
+      }
+      op.status.set(
+        op.uncertain()
+          ? 'Ausgang unklar. Nicht erneut senden; Ergebnis aufklären.'
+          : this.failureMessage(error, op),
+      );
+    } finally {
+      op.busy.set(false);
+    }
+  }
+  private failureMessage(error: unknown, op: ImageOperation): string {
+    if (op.batch.files().some((f) => f.phase === 'unclear'))
+      return 'Upload-Ausgang unklar. Erst „Uploads prüfen“; Dateien bleiben erhalten.';
+    const messages: Record<number, string> = {
+      409: 'Bild-ID oder Kontingent abgelehnt. Dateien bleiben erhalten; bewusst erneut speichern.',
+      413: 'Bild zu groß (höchstens 10 MB).',
+      415: 'Nur JPEG, PNG oder WebP sind erlaubt.',
+      422: 'Bild ungültig oder zu groß (höchstens 24 Megapixel).',
+      429: 'Zu viele Uploads. Bitte später bewusst erneut versuchen.',
+    };
+    return (
+      (error instanceof ApiFailure ? messages[error.status] : undefined) ??
+      (error instanceof Error
+        ? error.message
+        : 'Nicht gespeichert. Dateien bleiben erhalten.')
+    );
+  }
+  private accept(op: ImageOperation, result: unknown): boolean {
+    const input = op.uncertain();
+    if (
+      !input ||
+      !isOnlineResult(result) ||
+      result.operationId !== input.operationId
+    )
+      throw new Error(
+        'Ergebnis nicht zuordenbar. Bitte Ergebnis erneut aufklären.',
+      );
+    op.uncertain.set(null);
+    op.nextId = crypto.randomUUID();
+    if (result.outcome !== 'applied') {
+      op.status.set(
+        'Sicher nicht ausgeführt. Stand prüfen und bewusst erneut speichern.',
+      );
+      return false;
+    }
+    if (input.command.kind === 'createWithImages') op.remaining.splice(0);
+    else op.remaining.shift();
+    return true;
+  }
+  async recover(
+    op: ImageOperation,
+    action: 'send' | 'check' | 'resend' | 'resolve',
+  ): Promise<void> {
+    if (op.busy() || !this.live(op) || !navigator.onLine) return;
+    if (action === 'send') {
+      // Only the exact state actually shown for review may be adopted.
+      // Retrying a rejected PUT is not permission to rebase an attachment.
+      if (op.reviewToken) op.expectedEntryToken = op.reviewToken;
+      await this.run(op);
+      return;
+    }
+    if (op.uncertain() && action !== 'resolve') return;
+    op.busy.set(true);
+    let resume = false;
+    try {
+      this.assertCurrent(op.scope);
+      if (action === 'resolve') {
+        const input = op.uncertain();
+        if (!input) return;
+        const result = await this.api.resolveMutation(
+          op.scope.stream,
+          input.operationId,
+        );
+        if (!this.live(op)) return;
+        if (this.accept(op, result)) {
+          if (!op.remaining.length) this.complete(op);
+          else resume = true;
+        }
+      } else {
+        if (action === 'check') await op.batch.check();
+        else await op.batch.resend();
+        if (!this.live(op)) return;
+        op.status.set(op.batch.message());
+        resume = op.batch.files().every((f) => f.phase === 'uploaded');
+      }
+    } catch (error) {
+      if (this.live(op)) {
+        op.status.set(
+          'Prüfen/Senden nicht bestätigt. Dateien bleiben erhalten. ' +
+            (error instanceof Error ? error.message : ''),
+        );
+        if (error instanceof ApiFailure && error.status === 401)
+          this.context?.expired(op.scope.generation);
+      }
+    } finally {
+      op.busy.set(false);
+    }
+    if (resume) await this.run(op);
+  }
+  private complete(op: ImageOperation): void {
+    op.batch.clear();
+    this.operations.update((ops) => ops.filter((each) => each !== op));
+    this.notice.set('Bilder gespeichert – vom Server bestätigt.');
+    this.context?.changed(op.scope);
+  }
+  clear(): void {
+    this.uploadTail = Promise.resolve();
+    for (const staged of this.staged.values()) staged.batch.clear();
+    this.staged.clear();
+    for (const op of this.operations()) op.batch.clear();
+    this.operations.set([]);
+    this.notice.set('');
+    this.revision.update((n) => n + 1);
+  }
+}

@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import type { Entry, PersonalRemindersResponse } from '@dream-stream/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 // #273 (ADR-34) against the real API/SQLite with two browser contexts (two
@@ -606,27 +607,64 @@ test('image transfer uses independent authorized thumbnails and fences a late so
   await composer
     .getByRole('button', { name: 'Bilder auswählen', exact: true })
     .click();
-  const picker = composer.getByRole('region', { name: 'Bildauswahl' });
+  const picker = composer.getByRole('dialog', { name: 'Bilder auswählen' });
   const image = await sharp({
     create: { width: 80, height: 40, channels: 3, background: '#9257bd' },
   })
     .png()
     .toBuffer();
-  await picker.getByLabel('Bilder auswählen', { exact: true }).setInputFiles({
+  await picker.locator('input[type=file]:not([capture])').setInputFiles({
     name: 'synthetic.png',
     mimeType: 'image/png',
     buffer: image,
   });
-  await expect(picker.getByText('Ausgewählt', { exact: true })).toBeVisible();
+  await expect(picker.locator('figure')).toHaveCount(1);
+  await picker.getByRole('button', { name: 'Übernehmen' }).click();
   await composer.locator('textarea').fill('ImageOriginal');
-  await picker
-    .getByRole('button', { name: 'Uploads senden', exact: true })
-    .click();
-  await expect(
-    picker.getByText('Hochgeladen (noch nicht gespeichert)', { exact: true }),
-  ).toBeVisible();
   await composer.locator('.composer-add').click();
   await expect(confirmed(owner).locator('.thumbnail img')).toBeVisible();
+  // The new image flow and edit dialog must feed the unchanged transfer contract:
+  // preserve full content and the mover's personal reminder alongside image copies.
+  await confirmed(owner)
+    .getByRole('button', { name: /^Menü für/u })
+    .click();
+  await owner
+    .getByRole('group', { name: 'Eintragsaktionen' })
+    .getByRole('button', { name: 'Bearbeiten', exact: true })
+    .click();
+  const edit = owner.locator('dialog.edit-dialog');
+  // A new timed due uses the browser's device zone, not the runner's UTC.
+  const expectedDue = await owner.evaluate(() => ({
+    at: new Date(2031, 2, 2, 14, 30).toISOString().replace('.000Z', 'Z'),
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  }));
+  await edit.getByLabel('Preis', { exact: true }).fill('3,49');
+  await edit.getByLabel('Fällig am').fill('02.03.2031');
+  await edit.getByLabel('Uhrzeit (optional)').fill('14:30');
+  await edit
+    .getByRole('combobox', { name: 'Erinnerung: Einheit' })
+    .selectOption('hours');
+  await edit.getByRole('textbox', { name: 'Erinnerung Anzahl' }).fill('2');
+  await edit.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(edit).toBeHidden();
+  await expect(owner.getByTestId('write-status')).toContainText('Gespeichert');
+  const original = (
+    await api<{ entries: Entry[] }>(
+      owner,
+      'GET',
+      `/v1/streams/${session.defaultStreamId}/scoped-entries`,
+    )
+  ).entries[0]!;
+  expect(original.content).toMatchObject({
+    price: { amountMinor: 349, currency: 'EUR' },
+    due: expectedDue,
+  });
+  const ownReminder = await api<PersonalRemindersResponse>(
+    owner,
+    'GET',
+    `/v1/streams/${session.defaultStreamId}/personal-reminders`,
+  );
+  expect(ownReminder.reminders).toHaveLength(1);
   const sourceImages = await api<{ images: { imageId: string }[] }>(
     owner,
     'GET',
@@ -685,6 +723,31 @@ test('image transfer uses independent authorized thumbnails and fences a late so
   await openStream(member, /^Haus/u);
   await expect.poll(() => texts(member), POLL).toEqual(['ImageOriginal']);
   await expect(confirmed(member).locator('.thumbnail img')).toBeVisible();
+  const targetEntry = (
+    await api<{ entries: Entry[] }>(
+      member,
+      'GET',
+      `/v1/streams/${target}/scoped-entries`,
+    )
+  ).entries[0]!;
+  expect(targetEntry.content).toEqual(original.content);
+  const targetReminders = await api<PersonalRemindersResponse>(
+    owner,
+    'GET',
+    `/v1/streams/${target}/personal-reminders`,
+  );
+  expect(targetReminders.reminders).toEqual([
+    { ...ownReminder.reminders[0], entryId: targetEntry.entryId },
+  ]);
+  expect(
+    (
+      await api<PersonalRemindersResponse>(
+        member,
+        'GET',
+        `/v1/streams/${target}/personal-reminders`,
+      )
+    ).reminders,
+  ).toEqual([]);
   const copied = await api<{ images: { imageId: string }[] }>(
     member,
     'GET',

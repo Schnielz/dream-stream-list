@@ -60,22 +60,22 @@ async function choose(page: Page, buffer: Buffer, mimeType = 'image/png') {
   await composer(page)
     .getByRole('button', { name: 'Bilder auswählen', exact: true })
     .click();
-  const picker = composer(page).getByRole('region', { name: 'Bildauswahl' });
+  const picker = composer(page).getByRole('dialog', {
+    name: 'Bilder auswählen',
+  });
   await picker
-    .getByLabel('Bilder auswählen', { exact: true })
+    .locator('input[type=file]:not([capture])')
     .setInputFiles({ name: 'synthetic-image', mimeType, buffer });
-  await expect(picker.getByText('Ausgewählt', { exact: true })).toBeVisible();
+  await expect(picker.locator('figure')).toHaveCount(1);
+  await expect(
+    picker.getByRole('button', { name: 'Übernehmen' }),
+  ).toBeEnabled();
   return picker;
 }
 async function uploadAndCreate(page: Page, buffer: Buffer, text: string) {
   const picker = await choose(page, buffer);
+  await picker.getByRole('button', { name: 'Übernehmen' }).click();
   await composer(page).getByRole('textbox').fill(text);
-  await picker
-    .getByRole('button', { name: 'Uploads senden', exact: true })
-    .click();
-  await expect(
-    picker.getByText('Hochgeladen (noch nicht gespeichert)', { exact: true }),
-  ).toBeVisible();
   await composer(page)
     .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
     .click();
@@ -168,27 +168,23 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
     await row
       .getByRole('button', { name: 'Bild hinzufügen', exact: true })
       .click();
-    const picker = row.getByRole('region', { name: 'Bildauswahl' });
+    const picker = row.getByRole('dialog', { name: 'Bilder auswählen' });
     const small = await sharp({
       create: { width: 80, height: 40, channels: 4, background: '#37aa99' },
     })
       .png()
       .toBuffer();
-    await picker.getByLabel('Bilder auswählen').setInputFiles({
+    await picker.locator('input[type=file]:not([capture])').setInputFiles({
       name: 'small.png',
       mimeType: 'image/png',
       buffer: small,
     });
-    await expect(picker.getByText('Ausgewählt', { exact: true })).toBeVisible();
-    await picker.getByRole('button', { name: 'Uploads senden' }).click();
-    await expect(
-      picker.getByText('Hochgeladen (noch nicht gespeichert)', { exact: true }),
-    ).toBeVisible();
+    await expect(picker.locator('figure')).toHaveCount(1);
     await picker
-      .getByRole('button', { name: 'Bilder am Eintrag speichern' })
+      .getByRole('button', { name: 'Speichern', exact: true })
       .click();
     await expect(row.locator('.thumbnail img')).toHaveCount(2);
-    await picker.getByRole('button', { name: 'Bildauswahl schließen' }).click();
+    await expect(picker).toBeHidden();
     await expect(rows(anna).locator('.thumbnail img')).toHaveCount(2, {
       timeout: 20000,
     });
@@ -297,10 +293,12 @@ test('#271 edit dialog: unchanged draft hands over to the focused row picker; Ba
     await expect(add).toBeEnabled();
     await add.click();
     await expect(dialog).toBeHidden();
-    const picker = row.getByRole('region', { name: 'Bildauswahl' });
+    const picker = row.getByRole('dialog', { name: 'Bilder auswählen' });
     await expect(picker).toBeVisible();
     // AC6: the hand-over lands in the picker, not on the row or the body.
-    await expect(picker.getByLabel('Bilder auswählen')).toBeFocused();
+    await expect(
+      picker.getByRole('button', { name: /Galerie/u }),
+    ).toBeFocused();
     // Back closes the picker layer (no lock notice), focus returns to the row.
     await page.goBack();
     await expect(picker).toBeHidden();
@@ -310,31 +308,28 @@ test('#271 edit dialog: unchanged draft hands over to the focused row picker; Ba
     await openEdit();
     await add.click();
     await expect(dialog).toBeHidden();
-    await expect(picker.getByLabel('Bilder auswählen')).toBeFocused();
+    await expect(
+      picker.getByRole('button', { name: /Galerie/u }),
+    ).toBeFocused();
     const small = await sharp({
       create: { width: 60, height: 40, channels: 3, background: '#aa5533' },
     })
       .png()
       .toBuffer();
-    await picker.getByLabel('Bilder auswählen').setInputFiles({
+    await picker.locator('input[type=file]:not([capture])').setInputFiles({
       name: 'dialog.png',
       mimeType: 'image/png',
       buffer: small,
     });
-    await expect(picker.getByText('Ausgewählt', { exact: true })).toBeVisible();
-    await picker.getByRole('button', { name: 'Uploads senden' }).click();
-    await expect(
-      picker.getByText('Hochgeladen (noch nicht gespeichert)', { exact: true }),
-    ).toBeVisible();
+    await expect(picker.locator('figure')).toHaveCount(1);
     await picker
-      .getByRole('button', { name: 'Bilder am Eintrag speichern' })
+      .getByRole('button', { name: 'Speichern', exact: true })
       .click();
     await expect(row.locator('.thumbnail img')).toHaveCount(1);
-    await picker.getByRole('button', { name: 'Bildauswahl schließen' }).click();
     await expect(picker).toBeHidden();
-    await expect(
-      row.getByRole('button', { name: 'Bild hinzufügen', exact: true }),
-    ).toBeFocused();
+    // Save closes before the first thumbnail arrives, so focus returns to
+    // the pre-existing row menu, not the add button created by the late read.
+    await expect(row.getByRole('button', { name: /^Menü für/u })).toBeFocused();
     // The entry text is unchanged: no text write came from the dialog.
     await expect(row.locator('.entry-text')).toHaveText('Dialogfoto');
     await openEdit();
@@ -369,15 +364,12 @@ test('generated image captions retain their date as text, not a detected due dat
       .png()
       .toBuffer();
     const picker = await choose(page, image);
-    expect(await height()).toBeGreaterThan(closed + 50);
+    await expect(picker).toBeVisible();
     const caption = await composer(page).getByRole('textbox').inputValue();
     expect(caption).toMatch(/^Bild vom /u);
     await picker
-      .getByRole('button', { name: 'Uploads senden', exact: true })
+      .getByRole('button', { name: 'Übernehmen', exact: true })
       .click();
-    await expect(
-      picker.getByText('Hochgeladen (noch nicht gespeichert)', { exact: true }),
-    ).toBeVisible();
     await composer(page)
       .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
       .click();
@@ -391,7 +383,9 @@ test('generated image captions retain their date as text, not a detected due dat
       exact: true,
     });
     await toggle.click();
-    await expect(picker.getByLabel('Bilder auswählen')).toBeFocused();
+    await expect(
+      picker.getByRole('button', { name: /Galerie/u }),
+    ).toBeFocused();
     await picker.getByRole('button', { name: 'Bildauswahl schließen' }).click();
     await expect(picker).toBeHidden();
     await expect(toggle).toBeFocused();
@@ -421,18 +415,9 @@ test('ACK loss resolves one image create, keeps selection, and cached thumbnails
       .webp()
       .toBuffer();
     const picker = await choose(page, image, 'image/webp');
+    await picker.getByRole('button', { name: 'Übernehmen' }).click();
     await composer(page).getByRole('textbox').fill('Einmaliges Foto');
-    await composer(page)
-      .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
-      .click();
     await expect(rows(page)).toHaveCount(0);
-    await expect(page.getByTestId('write-status')).toContainText(
-      'Bilder noch nicht bestätigt',
-    );
-    await picker.getByRole('button', { name: 'Uploads senden' }).click();
-    await expect(
-      picker.getByText('Hochgeladen (noch nicht gespeichert)', { exact: true }),
-    ).toBeVisible();
     let writes = 0;
     await page.route('**/image-mutations', async (route) => {
       writes++;
@@ -442,10 +427,10 @@ test('ACK loss resolves one image create, keeps selection, and cached thumbnails
     await composer(page)
       .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
       .click();
-    await expect(page.getByTestId('write-status')).toContainText(
-      'Ausgang unklar',
-    );
-    await expect(picker.locator('figure')).toHaveCount(1);
+    const operation = page.getByRole('region', { name: 'Bildvorgänge' });
+    await expect(operation).toContainText('Ausgang unklar');
+    await expect(picker).toBeHidden();
+    await expect(operation).toContainText('1/1 Bilder übertragen');
     await page
       .getByRole('button', { name: 'Ergebnis aufklären', exact: true })
       .click();
@@ -481,8 +466,10 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
     await composer(page)
       .getByRole('button', { name: 'Bilder auswählen', exact: true })
       .click();
-    const picker = composer(page).getByRole('region', { name: 'Bildauswahl' });
-    const input = picker.getByLabel('Bilder auswählen', { exact: true });
+    const picker = composer(page).getByRole('dialog', {
+      name: 'Bilder auswählen',
+    });
+    const input = picker.locator('input[type=file]:not([capture])');
     await input.setInputFiles(
       Array.from({ length: 5 }, (_, i) => ({
         name: `${i}.png`,
@@ -502,7 +489,9 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
       mimeType: 'image/png',
       buffer: image,
     });
-    await expect(picker.getByText('Ausgewählt', { exact: true })).toBeVisible();
+    await expect(picker.locator('figure')).toHaveCount(1);
+    await picker.getByRole('button', { name: 'Übernehmen' }).click();
+    const operation = page.getByRole('region', { name: 'Bildvorgänge' });
     let status = 413;
     let sends = 0;
     const urls: string[] = [];
@@ -527,43 +516,40 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
       [503, 'Upload-Ausgang unklar'],
     ] as const) {
       status = code;
-      await picker
-        .getByRole('button', { name: 'Uploads senden', exact: true })
-        .click();
-      await expect(picker).toContainText(message);
-      await expect(picker.locator('figure')).toHaveCount(1);
-      await expect(composer(page).getByRole('textbox')).not.toHaveValue('');
+      if (!sends)
+        await composer(page)
+          .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
+          .click();
+      else
+        await operation
+          .getByRole('button', { name: 'Erneut speichern', exact: true })
+          .click();
+      await expect(operation).toContainText(message);
+      await expect(operation).toContainText('/1 Bilder übertragen');
+      await expect(composer(page).getByRole('textbox')).toHaveValue('');
     }
     const before = sends;
-    await picker
-      .getByRole('button', { name: 'Uploads senden', exact: true })
-      .click();
+    await expect(
+      operation.getByRole('button', { name: 'Erneut speichern', exact: true }),
+    ).toHaveCount(0);
     expect(sends).toBe(before);
     // 409 gave the file a new ID; the 503 PUT used that one.
     expect(new Set(urls).size).toBe(2);
-    await picker
+    await operation
       .getByRole('button', { name: 'Uploads prüfen', exact: true })
       .click();
     // The real GET says 404: never landed. No automatic resend, no dead end.
-    await expect(
-      picker.getByText('Nicht angekommen – erneut senden', { exact: true }),
-    ).toBeVisible();
-    await expect(picker).toContainText('nicht beim Server angekommen');
-    await expect(picker.locator('figure')).toHaveCount(1);
+    await expect(operation).toContainText('nicht beim Server angekommen');
+    await expect(operation).toContainText('0/1 Bilder übertragen');
     expect(sends).toBe(before);
-    await composer(page)
-      .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
-      .click();
-    await expect(page.getByTestId('write-status')).toContainText(
-      'Erneut senden',
-    );
+    await expect(
+      operation.getByRole('button', { name: 'Erneut senden', exact: true }),
+    ).toBeEnabled();
     status = 0;
-    await picker
+    await operation
       .getByRole('button', { name: 'Erneut senden', exact: true })
       .click();
-    await expect(
-      picker.getByText('Hochgeladen (noch nicht gespeichert)', { exact: true }),
-    ).toBeVisible();
+    await expect(rows(page)).toHaveCount(1);
     expect(sends).toBe(before + 1);
     expect(urls.at(-1)).toBe(urls.at(-2));
     expect(
@@ -571,14 +557,102 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
         (data) => (data as { streams: unknown[] }).streams.length,
       ),
     ).toBe(1);
-    await expect(rows(page)).toHaveCount(0);
-    await composer(page)
-      .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
-      .click();
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).locator('.thumbnail img')).toHaveCount(1);
     expect(sends).toBe(before + 1);
   } finally {
+    await page.context().close();
+  }
+});
+
+test('real detached image create keeps its target across navigation, unrelated writes and a newer draft', async ({
+  browser,
+}) => {
+  const page = await account(browser, 'ImagesLifetime');
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    const session = (await api(page, '/v1/auth/session')) as {
+      defaultStreamId: string;
+    };
+    await api(page, '/v1/streams', 'POST', { name: 'Nebenstrom' });
+    await page.reload();
+    await page
+      .getByRole('list', { name: 'Streams' })
+      .getByRole('button', { name: /Standardstream/u })
+      .click();
+    const buffer = await sharp({
+      create: { width: 80, height: 40, channels: 3, background: '#5588aa' },
+    })
+      .png()
+      .toBuffer();
+    const picker = await choose(page, buffer);
+    await picker.getByRole('button', { name: 'Übernehmen' }).click();
+    await composer(page).getByRole('textbox').fill('Unveränderliches Bildziel');
+    let uploads = 0;
+    let commits = 0;
+    await page.route('**/images/*', async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      uploads++;
+      await gate;
+      await route.continue();
+    });
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/image-mutations'))
+        commits++;
+    });
+    await composer(page)
+      .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
+      .click();
+    await expect.poll(() => uploads).toBe(1);
+    expect(
+      await page.evaluate(() => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      }),
+    ).toBe(true);
+    await composer(page).getByRole('textbox').press('Escape');
+    await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+    await expect(
+      page.getByRole('region', { name: 'Bildvorgänge' }),
+    ).toBeVisible();
+    await page
+      .getByRole('list', { name: 'Streams' })
+      .getByRole('button', { name: 'Nebenstrom', exact: true })
+      .click();
+    await composer(page).getByRole('textbox').fill('Parallel ohne Bild');
+    await composer(page)
+      .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
+      .click();
+    await expect(rows(page)).toContainText('Parallel ohne Bild');
+    await composer(page).getByRole('textbox').fill('Jüngerer Entwurf');
+    release();
+    await expect(
+      page.getByRole('region', { name: 'Bildvorgänge' }),
+    ).toBeHidden();
+    expect(uploads).toBe(1);
+    expect(commits).toBe(1);
+    await expect(page.locator('.stream-title')).toHaveText('Nebenstrom');
+    await expect(composer(page).getByRole('textbox')).toHaveValue(
+      'Jüngerer Entwurf',
+    );
+    const original = (await api(
+      page,
+      `/v1/streams/${session.defaultStreamId}/scoped-entries`,
+    )) as { entries: { content: { text: string } }[] };
+    expect(original.entries.map((e) => e.content.text)).toEqual([
+      'Unveränderliches Bildziel',
+    ]);
+    const images = (await api(
+      page,
+      `/v1/streams/${session.defaultStreamId}/images`,
+    )) as { images: unknown[] };
+    expect(images.images).toHaveLength(1);
+  } finally {
+    release();
     await page.context().close();
   }
 });

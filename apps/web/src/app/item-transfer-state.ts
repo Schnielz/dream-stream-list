@@ -185,6 +185,7 @@ export class ItemTransferState {
   /** Opens for a frozen selection; loads the writable streams. */
   async start(start: TransferStart): Promise<boolean> {
     if (this.unsettled()) return false;
+    if (this.imagesBlock(start)) return false;
     const account = this.session.account();
     const tokens = this.session.transferTokens();
     if (!account || !start.entryIds.length) return false;
@@ -259,6 +260,7 @@ export class ItemTransferState {
   async run(): Promise<void> {
     const context = this.context();
     if (!context || this.phase() !== 'confirming' || this.locked) return;
+    if (this.imagesBlock(context, [...this.chosen()])) return;
     this.locked = true;
     const operationId = crypto.randomUUID();
     const request = this.envelope(context, operationId);
@@ -382,6 +384,24 @@ export class ItemTransferState {
   dismiss(): boolean {
     if (this.unsettled()) return false;
     this.reset();
+    return true;
+  }
+
+  private imagesBlock(
+    start: TransferStart,
+    targets: readonly string[] = [],
+  ): boolean {
+    if (
+      !this.session.imageOperations.blocksTransfer(
+        start.sourceStreamId,
+        start.entryIds,
+        targets,
+      )
+    )
+      return false;
+    this.message.set(
+      'Offene Bildauswahl oder Bildvorgänge in Quelle oder Ziel zuerst abschließen oder klären.',
+    );
     return true;
   }
 

@@ -51,6 +51,51 @@ async function setup(mutateImages: ReadApi['mutateImages']) {
   state.composerImageIds.set(['11111111-1111-4111-8111-111111111111']);
   return { state, resolveMutation, mutate };
 }
+it('one Posten detaches images synchronously, permits navigation, and never clears a newer composer on late success', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const put = vi.fn((_stream: string, input: ImageMutationRequest) =>
+    Promise.resolve({
+      operationId: input.operationId,
+      outcome: 'applied' as const,
+      precondition: 'p2',
+      undo: null,
+    }),
+  );
+  const { state } = await setup(put);
+  const api = TestBed.inject(ReadApi);
+  api.uploadImage = vi.fn(() => pending);
+  URL.createObjectURL = vi.fn(() => 'blob:test');
+  URL.revokeObjectURL = vi.fn();
+  state.streams.set(
+    ['s', 'other'].map((streamId) => ({
+      streamId,
+      name: streamId,
+      role: 'owner',
+      revision: '0',
+      orderRevision: '0',
+      createdAt: '2030-01-01T00:00:00Z',
+    })),
+  );
+  state.composerImageIds.set([]);
+  state.imageOperations.stage('s').add(new Blob(['photo']));
+  const sending = state.saveDraft();
+  expect(state.draft()).toBeNull();
+  expect(state.saving()).toBe(false);
+  expect(state.canSwitch()).toBe(true);
+  await state.select('other');
+  state.beginCreate('item');
+  state.setDraftText('newer');
+  finish();
+  await sending;
+  await vi.waitFor(() => expect(put).toHaveBeenCalledOnce());
+  expect(put.mock.calls[0]?.[0]).toBe('s');
+  expect(state.selected()).toBe('other');
+  expect(state.draft()?.content.text).toBe('newer');
+  expect(state.needsReview()).toBe(false);
+});
 it('keeps image creates out of the text queue and seals unknown outcomes by operation identity', async () => {
   let sent: ImageMutationRequest | undefined;
   const put = vi.fn((_stream: string, input: ImageMutationRequest) => {

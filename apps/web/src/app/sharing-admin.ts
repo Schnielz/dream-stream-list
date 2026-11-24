@@ -198,6 +198,12 @@ export class SharingAdmin {
 
   /** Leaves a joined stream and goes to the standard stream. */
   async leave(streamId: string): Promise<boolean> {
+    if (this.session.imageOperations.hasForStream(streamId)) {
+      this.admin.message.set(
+        'In diesem Stream sind noch Bildvorgänge oder lokale Bildauswahlen offen. Bitte zuerst klären oder bewusst verwerfen.',
+      );
+      return false;
+    }
     const generation = this.begin();
     if (generation === null) return false;
     const account = this.session.account();
