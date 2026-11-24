@@ -58,8 +58,11 @@ import type { SelectedImage } from './image-upload';
       position: relative;
       width: 64px;
       height: 64px;
-      /* The × reaches 44 × 44 px beyond the tile's corner. */
-      margin: 0 14px 0 0;
+      /*
+       * The 44 × 44 px × target sits beside the tile's top corner (2 px gap),
+       * so it never covers the preview's own tap area.
+       */
+      margin: 0 40px 0 0;
     }
     .thumb {
       display: block;
@@ -81,9 +84,9 @@ import type { SelectedImage } from './image-upload';
     .remove {
       position: absolute;
       top: -10px;
-      right: -22px;
+      left: calc(100% + 2px);
       display: grid;
-      place-items: center;
+      place-items: center start;
       width: 44px;
       height: 44px;
       padding: 0;

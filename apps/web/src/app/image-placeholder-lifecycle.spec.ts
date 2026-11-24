@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   ImageOperations,
   confirmationDisplayed,
+  heldBackEntries,
   type ConfirmedImages,
   type ImageScope,
 } from './image-operations';
@@ -183,6 +184,7 @@ const confirmedAt = (at: number): ConfirmedImages => ({
   entryId: 'entry',
   text: null,
   imageIds: ['i1', 'i2'],
+  known: null,
   at,
 });
 it('settles an attach only with all images on the displayed entry', () => {
@@ -225,4 +227,42 @@ it('releases a placeholder whose images a fresh read no longer has (deleted mean
   expect(
     confirmationDisplayed(confirmedAt(5), { ...view, indexReadAt: 6 }),
   ).toBe(true);
+});
+it('releases a waiting placeholder after a failed or offline index read started later (#286 review P2)', () => {
+  const view = {
+    accountId: 'a',
+    stream: 's',
+    entryIds: new Set(['entry']),
+    index: [],
+    indexReadAt: null,
+  };
+  expect(
+    confirmationDisplayed(confirmedAt(5), { ...view, indexFailedAt: 4 }),
+  ).toBe(false);
+  expect(
+    confirmationDisplayed(confirmedAt(5), { ...view, indexFailedAt: 6 }),
+  ).toBe(true);
+});
+it('holds back only new rows with the created text of a waiting create (#286 review P2)', () => {
+  const created: ConfirmedImages = {
+    ...confirmedAt(5),
+    entryId: null,
+    text: 'Markt',
+    known: new Set(['old']),
+  };
+  const entry = (entryId: string, text: string, type = 'item') => ({
+    entryId,
+    type,
+    content: { text },
+  });
+  const entries = [
+    entry('old', 'Markt'),
+    entry('new', 'Markt'),
+    entry('other', 'Brot'),
+    entry('heading', 'Markt', 'heading'),
+  ];
+  expect([...heldBackEntries([created], entries)]).toEqual(['new']);
+  // An attach holds nothing back; its row is already shown.
+  expect(heldBackEntries([confirmedAt(5)], entries).size).toBe(0);
+  expect(heldBackEntries([], entries).size).toBe(0);
 });

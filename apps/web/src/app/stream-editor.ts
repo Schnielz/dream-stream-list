@@ -103,7 +103,12 @@ import { EntryImageStore } from './entry-image-store';
 import { ImagePicker } from './image-picker';
 import { ImageDraftStrip } from './image-draft-strip';
 import { ImagePlaceholder } from './image-placeholder';
-import type { ConfirmedImages } from './image-operations';
+import {
+  confirmationDisplayed,
+  heldBackEntries,
+  type ConfirmedImages,
+  type DisplayedStream,
+} from './image-operations';
 import { selectionTapEntry } from './selection-tap';
 
 interface RenderedSnapshot extends RenderedRows {
@@ -185,6 +190,40 @@ export class StreamEditor {
   protected readonly composerSelection = computed(() =>
     this.state.imageOperations.selection(this.state.selected()),
   );
+  /** #286 AC6: what this stream view displays of entries and images. */
+  private readonly imageView = computed((): DisplayedStream => ({
+    accountId: this.state.account()?.accountId ?? '',
+    stream: this.state.selected(),
+    entryIds: new Set(this.state.entries().map((entry) => entry.entryId)),
+    index: this.imageStore.index(),
+    indexReadAt: this.imageStore.indexReadAt(),
+    indexFailedAt: this.imageStore.indexFailedAt(),
+  }));
+  /**
+   * #286 AC6: confirmed image writes of this account and stream the view
+   * does not display yet. Derived from the view itself, not from `settle`,
+   * so placeholder and row change in the same render.
+   */
+  private readonly waitingConfirmed = computed(() => {
+    const view = this.imageView();
+    if (!view.accountId) return [];
+    return this.state.imageOperations
+      .confirmed()
+      .filter(
+        (each) =>
+          each.scope.accountId === view.accountId &&
+          each.scope.stream === view.stream &&
+          !confirmationDisplayed(each, view),
+      );
+  });
+  /**
+   * #286 review P2: rows of a confirmed create are held back while its
+   * placeholder waits for the image index, never shown twice. Running,
+   * failed or unclear creates hold nothing back: their row stays visible.
+   */
+  private readonly heldBack = computed(() =>
+    heldBackEntries(this.waitingConfirmed(), this.state.entries()),
+  );
   /**
    * #286 AC6: new entries with images of this account and stream, from the
    * post until the list shows them (running, failed/unclear or confirmed).
@@ -206,9 +245,8 @@ export class StreamEditor {
           op,
           confirmed: null as ConfirmedImages | null,
         })),
-      ...owner
-        .confirmed()
-        .filter((each) => each.entryId === null && here(each.scope))
+      ...this.waitingConfirmed()
+        .filter((each) => each.entryId === null)
         .map((each) => ({ id: each.id, op: null, confirmed: each })),
     ];
   });
@@ -306,9 +344,14 @@ export class StreamEditor {
   /** Entries the view filter shows; search and hit navigation use only these. */
   protected readonly visibleEntries = computed(() => {
     const filter = this.filter();
+    const held = this.heldBack();
     return this.state
       .entries()
-      .filter((entry) => isEntryVisible(entry, filter, this.visibility(entry)));
+      .filter(
+        (entry) =>
+          !held.has(entry.entryId) &&
+          isEntryVisible(entry, filter, this.visibility(entry)),
+      );
   });
   /**
    * #240: open amounts per heading over ALL confirmed entries – deliberately
@@ -1048,15 +1091,9 @@ export class StreamEditor {
     // #286 AC6: a confirmed image write leaves its placeholder once this
     // stream displays the entry with its images.
     effect(() => {
-      const account = this.state.account()?.accountId;
-      const view = {
-        accountId: account ?? '',
-        stream: this.state.selected(),
-        entryIds: new Set(this.state.entries().map((entry) => entry.entryId)),
-        index: this.imageStore.index(),
-        indexReadAt: this.imageStore.indexReadAt(),
-      };
-      if (!account || !this.state.imageOperations.confirmed().length) return;
+      const view = this.imageView();
+      if (!view.accountId || !this.state.imageOperations.confirmed().length)
+        return;
       untracked(() => this.state.imageOperations.settle(view));
     });
     // #286 AC7: while selecting, a tap anywhere on a row only toggles it –
@@ -1713,7 +1750,6 @@ export class StreamEditor {
       this.clearComposer();
     this.schedulePreview(event);
   }
-  /** Picker's own close control; the focus returns to its toggle. */
   /** #286 AC1: × at a composer preview drops only that local file. */
   protected removeComposerImage(id: string): void {
     const selection = this.composerSelection();
@@ -1721,6 +1757,7 @@ export class StreamEditor {
     selection.remove(id);
     this.state.composerImagesPending.set(selection.files().length > 0);
   }
+  /** Picker's own close control; the focus returns to its toggle. */
   protected closeComposerImages(): void {
     this.composerImagesOpen.set(false);
     afterNextRender(

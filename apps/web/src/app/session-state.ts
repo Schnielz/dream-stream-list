@@ -237,6 +237,10 @@ export class SessionState {
       expired: (generation) => {
         this.rejectSession(generation);
       },
+      entryIds: (stream) =>
+        stream === this.selected() && this.ready()
+          ? this.entries().map((entry) => entry.entryId)
+          : null,
     });
     effect(() => {
       this.cache.changes();

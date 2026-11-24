@@ -287,6 +287,29 @@ for (const width of [320, 390, 1200])
       const crossBox = await cross.boundingBox();
       expect(crossBox!.width).toBeGreaterThanOrEqual(44);
       expect(crossBox!.height).toBeGreaterThanOrEqual(44);
+      // The × target does not cover its preview's tap area (review P3).
+      const previewBox = await strip(page)
+        .getByRole('button', { name: 'Bild 2 von 2 – Auswahl öffnen' })
+        .boundingBox();
+      expect(crossBox!.x).toBeGreaterThanOrEqual(
+        previewBox!.x + previewBox!.width,
+      );
+      // The × target's corners are its own, not clipped or covered (4 px
+      // inside: buttons have rounded corners).
+      expect(
+        await cross.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return [
+            [box.left + 4, box.top + 4],
+            [box.right - 4, box.top + 4],
+            [box.left + 4, box.bottom - 4],
+            [box.right - 4, box.bottom - 4],
+          ].every(
+            ([x, y]) =>
+              document.elementFromPoint(x!, y!)?.closest('button') === button,
+          );
+        }),
+      ).toBe(true);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -408,6 +431,112 @@ test('detached upload survives stream view destruction and unrelated writes; lat
   ).toBeVisible();
   await expect(placeholder(page)).toHaveCount(0);
 });
+
+/**
+ * #286 review P2: after a confirmed create the entry list reloads before the
+ * image index; the new row must not show beside its placeholder meanwhile.
+ * Every DOM mutation batch and every frame is checked, with a slow index.
+ */
+for (const indexFails of [false, true])
+  test(`a confirmed image create swaps placeholder and row in one step (slow image index${indexFails ? ', failing' : ''})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const mock = await mockImages(page, {
+      entries: [
+        {
+          entryId: 'old',
+          streamId: 'home',
+          type: 'item',
+          createdAt: '2030-01-01T00:00:00Z',
+          content: { text: 'Markt', checked: false },
+        },
+      ],
+    });
+    await page.goto('/');
+    await page
+      .getByRole('list', { name: 'Streams' })
+      .getByRole('button', { name: /Einkauf/u })
+      .click();
+    await expect(composer(page)).toBeVisible();
+    await open(page);
+    await picker(page)
+      .locator('input:not([capture])')
+      .setInputFiles({
+        name: 'photo.png',
+        mimeType: 'image/png',
+        buffer: await image(),
+      });
+    await expect(picker(page).locator('figure')).toHaveCount(1);
+    await picker(page).getByRole('button', { name: 'Übernehmen' }).click();
+    // Same text as an older entry: only the new one may wait.
+    await composer(page).getByRole('textbox').fill('Markt');
+    mock.blockCommit();
+    await composer(page)
+      .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
+      .click();
+    await expect(placeholder(page)).toBeVisible();
+    await expect.poll(() => mock.creates.length).toBe(1);
+    let releaseIndex = () => {};
+    const indexGate = new Promise<void>((resolve) => {
+      releaseIndex = resolve;
+    });
+    let reloaded = false;
+    let indexReads = 0;
+    const at = (pattern: RegExp) => (url: URL) => pattern.test(url.pathname);
+    await page.route(
+      at(/^\/v1\/streams\/home\/(scoped-)?entries$/u),
+      async (route) => {
+        await route.fallback();
+        reloaded = true;
+      },
+    );
+    await page.route(at(/^\/v1\/streams\/home\/images$/u), async (route) => {
+      if (reloaded) indexReads++;
+      await indexGate;
+      if (indexFails) await route.fulfill({ status: 503, json: {} });
+      else await route.fallback();
+    });
+    await page.evaluate(() => {
+      const state = window as unknown as { both: number };
+      state.both = 0;
+      const check = () => {
+        const rows = document.querySelectorAll(
+          '.stream-scroll li[data-entry-id]',
+        ).length;
+        if (document.querySelector('[data-image-placeholder]') && rows > 1)
+          state.both++;
+      };
+      new MutationObserver(check).observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+      });
+      const frame = () => {
+        check();
+        requestAnimationFrame(frame);
+      };
+      frame();
+    });
+    mock.releaseCommit();
+    // The entry list has reloaded (2 entries); its index read waits.
+    await expect.poll(() => indexReads).toBeGreaterThan(0);
+    await expect(placeholder(page)).toBeVisible();
+    await expect(
+      page.locator('.stream-scroll li[data-entry-id="old"]'),
+    ).toBeVisible();
+    releaseIndex();
+    await expect(placeholder(page)).toHaveCount(0);
+    const rows = page.locator('.stream-scroll li[data-entry-id]', {
+      hasText: 'Markt',
+    });
+    await expect(rows).toHaveCount(2);
+    if (!indexFails)
+      await expect(rows.last().locator('.thumbnail img')).toHaveCount(1);
+    expect(
+      await page.evaluate(() => (window as unknown as { both: number }).both),
+    ).toBe(0);
+  });
 
 /** Three images of different aspect ratios on one entry. */
 async function seeded(page: Page) {

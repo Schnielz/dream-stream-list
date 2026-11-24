@@ -58,6 +58,7 @@ let fixture: ComponentFixture<StreamEditor>;
 let mutateImages: Mock<
   (stream: string, input: ImageMutationRequest) => Promise<unknown>
 >;
+let imageIndex: Mock<(stream: string) => Promise<unknown>>;
 const data: Record<string, Entry[]> = {};
 const index: Record<string, ImageIndexEntry[]> = {};
 
@@ -104,6 +105,9 @@ async function setup(entries: Entry[], images: ImageIndexEntry[] = []) {
   mutateImages = vi.fn((stream: string, input: ImageMutationRequest) =>
     Promise.resolve(apply(stream, input)),
   );
+  imageIndex = vi.fn((stream: string) =>
+    Promise.resolve({ revision: '1', images: [...index[stream]!] }),
+  );
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -112,9 +116,7 @@ async function setup(entries: Entry[], images: ImageIndexEntry[] = []) {
         useValue: {
           entries: vi.fn((stream: string) => Promise.resolve(page(stream))),
           linkPreview: vi.fn(() => new Promise(() => undefined)),
-          imageIndex: vi.fn((stream: string) =>
-            Promise.resolve({ revision: '1', images: [...index[stream]!] }),
-          ),
+          imageIndex,
           imageBlob: vi.fn(() => new Promise(() => undefined)),
           uploadImage: vi.fn(() => Promise.resolve()),
           mutateImages,
@@ -297,6 +299,68 @@ describe('image create placeholder (#286 AC6)', () => {
     await session.logout();
     await settle();
     expect(session.imageOperations.operations()).toHaveLength(0);
+    expect(placeholders(host)).toHaveLength(0);
+  });
+});
+
+describe('confirmed create without flash (#286 review P2)', () => {
+  /** Commits the create while the next image index reads wait. */
+  async function confirmWithSlowIndex(text: string) {
+    const ctx = await setup([item('x', text)]);
+    await composeWithImage(ctx.session, text);
+    const reads: (() => void)[] = [];
+    const fails: ((error: unknown) => void)[] = [];
+    imageIndex.mockImplementation(
+      (stream: string) =>
+        new Promise((resolve, reject) => {
+          reads.push(() =>
+            resolve({ revision: '2', images: [...index[stream]!] }),
+          );
+          fails.push(reject);
+        }),
+    );
+    await ctx.session.saveDraft();
+    await settle();
+    return { ...ctx, reads, fails };
+  }
+  it('never shows the new row beside its placeholder while the image index read is slow', async () => {
+    const { host, session, reads } = await confirmWithSlowIndex('Markt');
+    // The entry list already has the new entry; its images are unknown.
+    expect(session.entries().map((entry) => entry.entryId)).toContain('new-1');
+    expect(reads.length).toBeGreaterThan(0);
+    expect(placeholders(host)).toHaveLength(1);
+    expect(host.querySelector('li[data-entry-id="new-1"]')).toBeNull();
+    // An older entry with the same text stays visible.
+    expect(row(host, 'x')).not.toBeNull();
+    reads.forEach((read) => read());
+    await settle();
+    expect(placeholders(host)).toHaveLength(0);
+    expect(row(host, 'new-1')).not.toBeNull();
+    expect(row(host, 'new-1').querySelector('.thumbnail')).not.toBeNull();
+    expect(session.imageOperations.confirmed()).toHaveLength(0);
+  });
+  it('shows the row without images and drops the placeholder when the image index read fails', async () => {
+    const { host, fails } = await confirmWithSlowIndex('Markt');
+    expect(placeholders(host)).toHaveLength(1);
+    fails.forEach((fail) => fail(new ApiFailure(503)));
+    await settle();
+    expect(placeholders(host)).toHaveLength(0);
+    expect(row(host, 'new-1')).not.toBeNull();
+    expect(row(host, 'x')).not.toBeNull();
+  });
+});
+
+describe('placeholder account scope (#286)', () => {
+  it('shows image placeholders only to the account that started them', async () => {
+    const { host, session } = await setup([]);
+    mutateImages.mockImplementationOnce(() => new Promise(() => undefined));
+    await composeWithImage(session, 'Unterwegs');
+    await session.saveDraft();
+    await settle();
+    expect(placeholders(host)).toHaveLength(1);
+    // Another account on the same stream id, before any cleanup ran.
+    session.account.set({ ...account, accountId: 'b' });
+    await settle();
     expect(placeholders(host)).toHaveLength(0);
   });
 });

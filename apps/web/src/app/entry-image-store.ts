@@ -34,6 +34,8 @@ export class EntryImageStore {
   readonly notice = signal('');
   /** #286: start of the newest applied server index read (placeholders). */
   readonly indexReadAt = signal<number | null>(null);
+  /** #286: start of the newest index read without a server answer. */
+  readonly indexFailedAt = signal<number | null>(null);
   private readonly thumbnails = new Map<
     string,
     ReturnType<typeof signal<ImageView | null>>
@@ -75,6 +77,7 @@ export class EntryImageStore {
     this.indexSeq++;
     this.index.set([]);
     this.indexReadAt.set(null);
+    this.indexFailedAt.set(null);
     this.notice.set('');
     for (const state of this.thumbnails.values()) {
       const url = state()?.url;
@@ -129,6 +132,8 @@ export class EntryImageStore {
         seq !== this.indexSeq
       )
         return;
+      // Offline (cache or nothing) is no server answer either.
+      if (!fromServer) this.indexFailedAt.set(startedAt);
       if (isImageIndexResponse(result)) {
         this.index.set(result.images);
         if (fromServer) this.indexReadAt.set(startedAt);
@@ -144,6 +149,7 @@ export class EntryImageStore {
         return;
       }
       this.notice.set('Bildübersicht gerade nicht verfügbar.');
+      this.indexFailedAt.set(startedAt);
       const cached = await this.cache.readImageIndex(account.accountId, stream);
       if (
         (await this.cache.ticketValid(ticket)) &&

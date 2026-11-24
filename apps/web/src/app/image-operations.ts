@@ -27,6 +27,8 @@ export interface ImageOperationContext {
   current(scope: ImageScope): boolean;
   changed(scope: ImageScope): void;
   expired(generation: number): void;
+  /** Entry ids the given stream shows now, or null when it is not shown. */
+  entryIds?(stream: string): readonly string[] | null;
 }
 export interface ImageOperation {
   readonly id: string;
@@ -39,6 +41,8 @@ export interface ImageOperation {
   readonly remaining: string[];
   readonly reviewText: ReturnType<typeof signal<string | null>>;
   nextId: string;
+  /** Entries of the stream before a create was sent (see `heldBackEntries`). */
+  readonly known: ReadonlySet<string> | null;
   expectedEntryToken: string | null;
   reviewToken: string | null;
 }
@@ -54,6 +58,8 @@ export interface ConfirmedImages {
   /** The created entry's text (null for attach). */
   readonly text: string | null;
   readonly imageIds: readonly string[];
+  /** Entry ids the stream showed before the create was sent. */
+  readonly known: ReadonlySet<string> | null;
   /** `performance.now()` at confirmation. */
   readonly at: number;
 }
@@ -65,11 +71,18 @@ export interface DisplayedStream {
   readonly index: readonly ImageIndexEntry[];
   /** Start (`performance.now()`) of the newest applied server index read. */
   readonly indexReadAt: number | null;
+  /**
+   * Start of the newest index read that brought no server answer (failed or
+   * offline). Optional: absent means none.
+   */
+  readonly indexFailedAt?: number | null;
 }
 /**
  * The placeholder may go once its entry is displayed with every image – or
  * once an index read started after the confirmation lacks them (the entry or
- * images were removed meanwhile), so it never waits forever.
+ * images were removed meanwhile), so it never waits forever. A failed index
+ * read after the confirmation also ends the wait: the entry then shows
+ * without images (the image notice explains) instead of staying hidden.
  */
 export function confirmationDisplayed(
   confirmed: ConfirmedImages,
@@ -84,11 +97,46 @@ export function confirmationDisplayed(
   const shown = confirmed.imageIds.map((id) => byId.get(id));
   if (shown.every((image) => image && view.entryIds.has(image.entryId)))
     return true;
+  if (
+    view.indexFailedAt !== undefined &&
+    view.indexFailedAt !== null &&
+    view.indexFailedAt > confirmed.at
+  )
+    return true;
   return (
     view.indexReadAt !== null &&
     view.indexReadAt > confirmed.at &&
     shown.some((image) => !image)
   );
+}
+/**
+ * #286 review P2: rows a still waiting confirmed create may be, so the list
+ * never shows them beside the placeholder while only the entry list (not
+ * yet the image index) has the new entry. The create result carries no
+ * entry id; a candidate is an entry absent before the create was sent with
+ * the created text. Released together with the placeholder (same signals),
+ * so the swap happens in one render.
+ */
+export function heldBackEntries(
+  waiting: readonly ConfirmedImages[],
+  entries: readonly {
+    readonly entryId: string;
+    readonly type: string;
+    readonly content: { readonly text?: string };
+  }[],
+): ReadonlySet<string> {
+  const held = new Set<string>();
+  for (const confirmed of waiting) {
+    if (confirmed.entryId !== null || confirmed.text === null) continue;
+    for (const entry of entries)
+      if (
+        entry.type === 'item' &&
+        entry.content.text === confirmed.text &&
+        !confirmed.known?.has(entry.entryId)
+      )
+        held.add(entry.entryId);
+  }
+  return held;
 }
 interface StagedImages {
   readonly scope: ImageScope;
@@ -304,6 +352,10 @@ export class ImageOperations {
     const operation: ImageOperation = {
       id,
       nextId: id,
+      known:
+        snapshot.kind === 'createWithImages'
+          ? new Set(this.context?.entryIds?.(stream) ?? [])
+          : null,
       expectedEntryToken:
         snapshot.kind === 'createWithImages'
           ? null
@@ -555,6 +607,7 @@ export class ImageOperations {
             ? op.command.content.text
             : null,
         imageIds,
+        known: op.known,
         at: performance.now(),
       },
     ]);
