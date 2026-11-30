@@ -1,5 +1,7 @@
 # Versanddienst `push-relay` (Web Push, ADR-33)
 
+> **Hinweis ([ADR-35](../adr/ADR-35-homeserver-amd64-ssh-deploy.md), 30. November 2026):** Die Dienste laufen jetzt auf dem Homeserver. Maßgeblich für Compose sind `stacks/dsl-prod` und `stacks/dsl-staging` in `Schnielz/homelab-apps` (Pfade unter `/srv/<stack>`); `ops/compose.production.yaml` ist nur noch das Referenzmodell. Pi-, Portainer- und `deploy`-Branch-Schritte unten sind historisch.
+
 Der Dienst schickt Erinnerungen ([ADR-33](../adr/ADR-33-entry-reminders-web-push.md)) als Web Push an die Push-Dienste der Browser. Er ist der zweite Dienst mit ausgehendem Internet neben `preview` ([ADR-25](../adr/ADR-25-link-preview.md)). Die API bleibt ohne Internet: Sie plant, verschlüsselt (RFC 8291) und signiert (VAPID, RFC 8292) selbst und übergibt nur fertiges Chiffrat an das Relay.
 
 ## Compose (`ops/compose.production.yaml`)

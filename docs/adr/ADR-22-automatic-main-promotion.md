@@ -1,5 +1,7 @@
 # ADR-22 – Automatische Promotion des aktuellen Main-Stands
 
+> **Superseded by (Auslieferungsweg):** [ADR-35](ADR-35-homeserver-amd64-ssh-deploy.md), Accepted am 30. November 2026. Die automatische Main-Promotion und die #118-Quarantäne bleiben bestehen, laufen aber nicht mehr über den `deploy`-Branch und Portainer, sondern per `homelab-ctl deploy dsl-prod <tag>`; zusätzlich deployt `develop` nach Staging.
+
 **Status:** Accepted nach Nils' Entscheidung, integriertem PR #121 und unabhängiger Nachprüfung der Betriebsdokumentation  
 **Datum:** 2026-11-04  
 **Entscheidungsgrundlage:** Nils: „Main soll immer deployt werden. Das Restrisiko ist egal.“; Release-PR #121, Bug #118  

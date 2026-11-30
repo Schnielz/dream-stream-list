@@ -3,7 +3,10 @@ import http.client
 import io
 import os
 from pathlib import Path
+import re
 import runpy
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -61,13 +64,6 @@ class GuardTests(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertEqual(calls, [])
 
-    def test_workflow_runs_tests_and_guard_before_publish(self):
-        text = (ROOT / '.github/workflows/container.yaml').read_text()
-        self.assertIn('test_release_guard.py', text)
-        self.assertNotIn('name: Publication disabled', text)
-        self.assertLess(text.index('name: Refuse existing or unverifiable commit tags'), text.index('name: Publish web tags'))
-        self.assertIn('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', text)
-
     def test_production_e2e_runs_after_diagnostic_even_on_failure(self):
         text = (ROOT / '.github/workflows/container.yaml').read_text()
         production = text.split('- name: Real E2E production build', 1)[1].split('\n      - ', 1)[0]
@@ -83,7 +79,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(spec.count("test('" + title + "'"), 1)
         self.assertEqual(sum(title in path.read_text() for path in (ROOT / 'e2e-real').glob('*.spec.ts')), 1)
         pattern = title + '$'
-        validate = text.split('\n  validate:\n', 1)[1].split('\n  build-arm64:\n', 1)[0]
+        validate = text.split('\n  validate:\n', 1)[1].split('\n  build-amd64:\n', 1)[0]
         self.assertEqual(validate.count("npm run test:e2e:real -- --grep-invert '" + pattern + "'"), 2)
         self.assertEqual(validate.count("npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep '" + pattern + "'"), 2)
         self.assertEqual(validate.count('continue-on-error: true'), 2)
@@ -97,5 +93,146 @@ class GuardTests(unittest.TestCase):
             step = before.rsplit('\n      - ', 1)[-1] + after.split('\n      - ', 1)[0]
             self.assertNotIn('continue-on-error', step)
             self.assertIn("npm run test:e2e:real -- --grep-invert '" + pattern + "'", step)
+
+
+class WorkflowPublicationTests(unittest.TestCase):
+    """ADR-35: publication and deployment scope of container.yaml."""
+
+    def setUp(self):
+        self.workflow = (ROOT / '.github/workflows/container.yaml').read_text()
+        self.publish = self.workflow.split('\n  publish:\n', 1)[1]
+
+    def test_workflow_runs_script_tests(self):
+        for name in ('test_release_guard.py', 'test_deployment.py', 'test_runner.py'):
+            self.assertIn('python3 -m unittest discover -s scripts -p ' + name, self.workflow)
+        self.assertNotIn('name: Publication disabled', self.workflow)
+
+    def test_publish_triggers_and_branch_scope(self):
+        self.assertIn('  push:\n    branches: [main, develop]\n  pull_request:\n  workflow_dispatch:\n', self.workflow)
+        self.assertNotIn('BOOTSTRAP_CONFIRMATION', self.workflow)
+        condition = self.publish.split('\n    if: ', 1)[1].split('\n', 1)[0]
+        self.assertEqual(condition, "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') "
+                         "&& github.repository == 'Schnielz/dream-stream-list' "
+                         "&& (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')")
+
+    def test_both_images_use_the_release_tag_and_precede_deploy(self):
+        publish = self.publish
+        self.assertIn('tags: ghcr.io/schnielz/dream-stream-list:${{ steps.release.outputs.tag }}\n', publish)
+        self.assertIn('tags: ghcr.io/schnielz/dream-stream-list-api:${{ steps.release.outputs.tag }}\n', publish)
+        self.assertEqual(publish.count('push: true'), 2)
+        self.assertEqual(len(re.findall(r'\btags: ', publish)), 2)
+        for mutable in (':latest', ':stable', 'sha-${{'):
+            self.assertNotIn(mutable, self.workflow)
+        order = [publish.index(marker) for marker in (
+            'homeserver-release.sh" plan', 'uses: docker/login-action@', 'name: Publish web image',
+            'name: Publish API image', 'name: Deploy to homeserver')]
+        self.assertEqual(order, sorted(order))
+        deploy = publish.split('name: Deploy to homeserver', 1)[1]
+        self.assertIn('run: bash "$GITHUB_WORKSPACE/scripts/homeserver-release.sh" deploy', deploy)
+        # Deployment only through the script's forced SSH command.
+        self.assertNotRegex(self.workflow, r'\bssh\b')
+        self.assertNotIn('homelab-apply', self.workflow)
+
+
+SHA = 'a' * 40
+NEWER = 'b' * 40
+SSH_ARGS = ['-i', '/deployer/id_ed25519', '-o', 'IdentitiesOnly=yes', '-o', 'UserKnownHostsFile=/deployer/known_hosts',
+            '-o', 'StrictHostKeyChecking=yes', '-o', 'BatchMode=yes', 'deployer@192.168.178.85']
+STUBS = {
+    # Fails `imagetools inspect` for every image named in $MISSING.
+    'docker': 'for m in $MISSING; do [[ "${@: -1}" == "$m:"* ]] && exit 1; done; exit 0',
+    'git': '[[ -n "$GIT_FAILS" ]] && exit 2; printf "%s\\t%s\\n" "$HEAD_SHA" "${@: -1}"',
+    'ssh': 'exit "$SSH_STATUS"',
+}
+
+
+class HomeserverReleaseTests(unittest.TestCase):
+    """ADR-35 deploy path with stubbed git, docker and ssh (no network)."""
+
+    def run_script(self, mode, ref='refs/heads/main', sha=SHA, head=SHA, missing=(), git_fails=False, ssh_status=0):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            log = root / 'calls'
+            for name, body in STUBS.items():
+                (root / name).write_text('#!/usr/bin/env bash\n'
+                                         'printf "%s\\037" ' + name + ' "$@" >> "$CALL_LOG"; echo >> "$CALL_LOG"\n'
+                                         + body + '\n')
+                (root / name).chmod(0o755)
+            env = {'PATH': f"{root}:{os.environ['PATH']}", 'CALL_LOG': str(log), 'GITHUB_REF': ref,
+                   'GITHUB_SHA': sha, 'HEAD_SHA': head, 'MISSING': ' '.join(missing),
+                   'GIT_FAILS': '1' if git_fails else '', 'SSH_STATUS': str(ssh_status)}
+            result = subprocess.run(['bash', str(ROOT / 'scripts/homeserver-release.sh'), mode],
+                                    env=env, capture_output=True, text=True)
+            calls = ([line.rstrip('\037').split('\037') for line in log.read_text().splitlines()]
+                     if log.exists() else [])
+            return result, calls
+
+    def test_plan_derives_lowercase_branch_sha_tag_and_stack(self):
+        for ref, tag, stack in (('refs/heads/main', 'main-' + SHA, 'dsl-prod'),
+                                ('refs/heads/develop', 'develop-' + SHA, 'dsl-staging')):
+            with self.subTest(ref=ref):
+                result, calls = self.run_script('plan', ref=ref)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, f'tag={tag}\nstack={stack}\n')
+                self.assertRegex(tag, r'^[a-z0-9._-]+$')
+                self.assertEqual(calls, [])
+
+    def test_other_refs_and_invalid_shas_are_refused(self):
+        for ref in ('refs/heads/feature', 'refs/tags/main', 'refs/pull/1/merge', 'refs/heads/main\n', ''):
+            with self.subTest(ref=ref):
+                self.assertNotEqual(self.run_script('plan', ref=ref)[0].returncode, 0)
+        for sha in ('abc', 'A' * 40, SHA + '\n', SHA[:39], SHA + 'a', ''):
+            with self.subTest(sha=sha):
+                result, calls = self.run_script('deploy', sha=sha)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(calls, [])
+
+    def test_deploy_verifies_images_rechecks_head_then_uses_forced_command(self):
+        for ref, branch, stack in (('refs/heads/main', 'main', 'dsl-prod'),
+                                   ('refs/heads/develop', 'develop', 'dsl-staging')):
+            with self.subTest(ref=ref):
+                result, calls = self.run_script('deploy', ref=ref)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                tag = f'{branch}-{SHA}'
+                self.assertEqual(calls, [
+                    ['docker', 'buildx', 'imagetools', 'inspect', 'ghcr.io/schnielz/dream-stream-list:' + tag],
+                    ['docker', 'buildx', 'imagetools', 'inspect', 'ghcr.io/schnielz/dream-stream-list-api:' + tag],
+                    ['git', 'ls-remote', '--exit-code', '--refs', 'origin', 'refs/heads/' + branch],
+                    ['ssh', *SSH_ARGS, f'deploy {stack} {tag}'],
+                ])
+
+    def test_superseded_commit_skips_deployment_successfully(self):
+        result, calls = self.run_script('deploy', head=NEWER)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Superseded', result.stdout)
+        self.assertNotIn('ssh', [call[0] for call in calls])
+
+    def test_missing_image_or_unreadable_branch_fails_without_deploying(self):
+        for kwargs in ({'missing': ['ghcr.io/schnielz/dream-stream-list']},
+                       {'missing': ['ghcr.io/schnielz/dream-stream-list-api']},
+                       {'git_fails': True}):
+            with self.subTest(case=repr(kwargs)):
+                result, calls = self.run_script('deploy', **kwargs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn('ssh', [call[0] for call in calls])
+
+    def test_failed_forced_command_fails_the_job(self):
+        self.assertEqual(self.run_script('deploy', ssh_status=1)[0].returncode, 1)
+
+    def test_unknown_mode_is_refused(self):
+        for mode in ('', 'apply', 'deploy-now'):
+            with self.subTest(mode=mode):
+                result, calls = self.run_script(mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(calls, [])
+
+    def test_script_has_a_single_deploy_path_and_no_mutable_tags(self):
+        script = (ROOT / 'scripts/homeserver-release.sh').read_text()
+        code = '\n'.join(line for line in script.splitlines() if not line.lstrip().startswith('#'))
+        self.assertEqual(len(re.findall(r'\bssh\b', code)), 1)
+        self.assertIn('"deploy $stack $tag"', code)
+        for forbidden in ('latest', 'stable', 'docker.sock', 'DOCKER_HOST', 'eval ', 'compose'):
+            self.assertNotIn(forbidden, code)
+
 
 if __name__ == '__main__': unittest.main()

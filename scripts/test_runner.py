@@ -1,4 +1,9 @@
-"""Static guards for the optional self-hosted Pi runner (ADR-26)."""
+"""Static guards for the CI runner split (ADR-35).
+
+validate and the amd64 build run GitHub-hosted; only publish/deploy runs on
+the self-hosted homeserver runner, never for pull requests. The retired Pi
+runner scripts (ADR-26) keep their own guards below until they are removed.
+"""
 from pathlib import Path
 import re
 import shutil
@@ -6,14 +11,12 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKFLOW = ROOT / ".github/workflows/container.yaml"
+WORKFLOWS = ROOT / ".github/workflows"
+WORKFLOW = WORKFLOWS / "container.yaml"
 INSTALL = ROOT / "ops/runner/install-pi-runner.sh"
 CLEANUP = ROOT / "ops/runner/runner-job-cleanup.sh"
-RUNS_ON = (
-    "runs-on: ${{ fromJSON((github.event_name != 'pull_request' || "
-    "github.event.pull_request.head.repo.full_name == github.repository) "
-    "&& vars.DSL_RUNNER || '\"ubuntu-24.04\"') }}"
-)
+HOSTED = "runs-on: ubuntu-24.04"
+SELF_HOSTED = "runs-on: [self-hosted, Linux, X64, homeserver]"
 
 
 def job(workflow: str, name: str) -> str:
@@ -25,25 +28,57 @@ class WorkflowRunnerSelectionTests(unittest.TestCase):
     def setUp(self):
         self.workflow = WORKFLOW.read_text()
 
-    def test_every_job_defaults_to_hosted_and_excludes_forks(self):
-        for name in ("validate", "build-arm64", "publish"):
+    def test_validate_and_build_are_github_hosted(self):
+        for name in ("validate", "build-amd64"):
             body = job(self.workflow, name)
-            self.assertIn(RUNS_ON, body, name)
+            self.assertIn(HOSTED, body, name)
+            code = "\n".join(l for l in body.splitlines() if not l.strip().startswith("#"))
+            self.assertNotIn("self-hosted", code, name)
             self.assertIn("timeout-minutes: 60", body, name)
-        self.assertNotIn("runs-on: self-hosted", self.workflow)
+
+    def test_self_hosted_runner_only_for_publish(self):
+        publish = job(self.workflow, "publish")
+        self.assertIn(SELF_HOSTED, publish)
+        self.assertIn("timeout-minutes: 60", publish)
         self.assertEqual(self.workflow.count("runs-on:"), 3)
+        self.assertEqual(self.workflow.count(SELF_HOSTED), 1)
+        # No runner choice through variables or expressions any more (ADR-26 retired).
+        self.assertNotIn("DSL_RUNNER", self.workflow)
+        self.assertNotRegex(self.workflow, r"runs-on:[^\n]*\$\{\{")
 
-    def test_qemu_only_on_non_arm64_runners(self):
-        steps = [s for s in self.workflow.split("\n      - ") if "docker/setup-qemu-action@" in s]
-        self.assertEqual(len(steps), 2)
-        for step in steps:
-            self.assertIn("runner.arch != 'ARM64'", step)
+    def test_self_hosted_runner_never_serves_pull_requests_or_forks(self):
+        publish = job(self.workflow, "publish")
+        condition = publish.split("\n    if: ", 1)[1].split("\n", 1)[0]
+        self.assertIn("(github.event_name == 'push' || github.event_name == 'workflow_dispatch')", condition)
+        self.assertIn("github.repository == 'Schnielz/dream-stream-list'", condition)
+        self.assertNotIn("pull_request", condition)
+        for path in WORKFLOWS.glob("*.y*ml"):
+            self.assertNotIn("pull_request_target", path.read_text(), path.name)
 
-    def test_playwright_system_install_only_on_hosted_runners(self):
+    def test_no_host_docker_socket_in_ci(self):
+        # The runner's Docker is the rootless daemon of ci-runner; CI itself
+        # never mounts or addresses a Docker socket of the production host.
+        for path in [*WORKFLOWS.glob("*.y*ml"), ROOT / "scripts/smoke-containers.py",
+                     ROOT / "scripts/homeserver-release.sh"]:
+            text = path.read_text()
+            self.assertNotIn("docker.sock", text, path.name)
+            self.assertNotIn("DOCKER_HOST", text, path.name)
+            self.assertNotRegex(text, r"(?m)^\s*-\s*-v\b|--privileged", path.name)
+
+    def test_amd64_only_without_emulation(self):
+        self.assertNotIn("setup-qemu-action", self.workflow)
+        self.assertNotIn("arm64", self.workflow.lower())
+        platforms = re.findall(r"platforms: (\S+)", self.workflow)
+        self.assertEqual(len(platforms), 4)
+        self.assertEqual(set(platforms), {"linux/amd64"})
+        smoke = (ROOT / "scripts/smoke-containers.py").read_text()
+        self.assertNotIn("arm64", smoke.lower())
+        self.assertIn('"--platform", "linux/amd64"', smoke)
+
+    def test_playwright_system_install_on_hosted_validate(self):
         validate = job(self.workflow, "validate")
         self.assertEqual(validate.count("npx playwright install --with-deps chromium"), 1)
-        hosted = validate.split('if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then', 1)[1]
-        self.assertTrue(hosted.lstrip().startswith("npx playwright install --with-deps chromium"))
+        self.assertNotIn("RUNNER_ENVIRONMENT", validate)
 
     def test_browser_temp_dir_is_short_on_every_runner(self):
         validate = job(self.workflow, "validate")
@@ -55,12 +90,14 @@ class WorkflowRunnerSelectionTests(unittest.TestCase):
 
     def test_trusted_diagnostics_stay_github_hosted(self):
         for name in ("ghcr-diagnostics.yaml", "ghcr-guard-shadow.yaml"):
-            text = (ROOT / ".github/workflows" / name).read_text()
-            self.assertIn("runs-on: ubuntu-24.04", text, name)
-            self.assertNotIn("DSL_RUNNER", text, name)
+            text = (WORKFLOWS / name).read_text()
+            self.assertIn(HOSTED, text, name)
+            self.assertNotIn("self-hosted", text, name)
 
 
-class InstallScriptTests(unittest.TestCase):
+class RetiredPiRunnerScriptTests(unittest.TestCase):
+    """ops/runner is retired (ADR-35); guards stay until the files are removed."""
+
     def setUp(self):
         self.install = INSTALL.read_text()
         self.cleanup = CLEANUP.read_text()

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# RETIRED (ADR-35, 2026-11-30): the Pi runner is no longer used; kept for reference only.
 # Installs the Dream Stream self-hosted GitHub Actions runner on the Pi 5 (ADR-26).
 #
 # Run on the Pi HOST (not in a container) as root:
