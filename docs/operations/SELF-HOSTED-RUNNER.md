@@ -1,5 +1,7 @@
 # Self-hosted Runner auf dem Pi 5
 
+> **Stillgelegt am 30. November 2026 ([ADR-35](../adr/ADR-35-homeserver-amd64-ssh-deploy.md)).** Der Pi-Runner (`ops/runner/`) und die Repository-Variable `DSL_RUNNER` werden nicht mehr verwendet; die Variable kann gelöscht werden. CI-Prüfung läuft GitHub-gehostet, nur `publish` läuft auf ephemeren Runner-Containern auf dem Homeserver (Labels `self-hosted, Linux, X64, homeserver`) am rootless Docker-Daemon des Benutzers `ci-runner`, ohne Zugriff auf den Produktiv-Socket. Deren Einrichtung ist im privaten Homelab-Repo dokumentiert. Der Text unten ist historisch.
+
 Grundlage: [ADR-26](../adr/ADR-26-self-hosted-pi-runner.md), Issue #150. Einrichtung auf dem **Pi-Host** macht Nils. Hermes hat dort keinen Zugriff und keinen Docker-Socket.
 
 ## Was entsteht

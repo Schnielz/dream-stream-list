@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# RETIRED (ADR-35, 2026-11-30): the Pi runner is no longer used; kept for reference only.
 # Job-started/-completed hook for the self-hosted runner (ADR-26).
 # Runs as the unprivileged runner user against its OWN rootless Docker daemon,
 # so pruning never touches the production stack. Never fails the job.

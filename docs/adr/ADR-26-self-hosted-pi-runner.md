@@ -1,5 +1,7 @@
 # ADR-26 – Self-hosted CI-Runner auf dem Pi 5 mit rootless Docker
 
+> **Superseded by (Auslieferungsweg):** [ADR-35](ADR-35-homeserver-amd64-ssh-deploy.md), Accepted am 30. November 2026. Der Pi-Runner und die Variable `DSL_RUNNER` sind stillgelegt. Der Grundsatz „rootless Docker, kein Zugriff auf den Produktiv-Socket“ gilt weiter für die ephemeren Runner auf dem Homeserver; dort läuft nur noch `publish`.
+
 **Status:** Accepted (Nils, 11. November 2026: Runner auf dem Pi vorbereiten). Aktivierung erst nach Einrichtung durch Nils über die Repository-Variable `DSL_RUNNER`  
 **Datum:** 2026-11-11  
 **Entscheidungsgrundlage:** Issue #150; Nils: Die freien GitHub-Minuten reichen für die Entwicklung nicht; „bereite das so vor“  

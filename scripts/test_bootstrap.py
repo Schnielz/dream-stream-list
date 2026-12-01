@@ -15,17 +15,13 @@ class ReleaseGuardTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('refusing publication', result.stdout)
 
-    def test_push_or_dispatch_on_main_and_guard_precedes_publication(self):
-        workflow = (ROOT / '.github/workflows/container.yaml').read_text()
-        self.assertIn('  workflow_dispatch:\n', workflow)
-        self.assertNotIn('BOOTSTRAP_CONFIRMATION', workflow)
-        publish = workflow.split('  publish:\n', 1)[1]
-        self.assertIn("(github.event_name == 'push' || github.event_name == 'workflow_dispatch')", publish)
-        self.assertIn("github.ref == 'refs/heads/main'", publish)
-        self.assertIn("github.repository == 'Schnielz/dream-stream-list'", publish)
-        self.assertLess(publish.index('guard-release-tags.sh'), publish.index('name: Publish web tags'))
-        self.assertLess(publish.index('guard-release-tags.sh'), publish.index('name: Publish API tags'))
-
+    def test_guard_only_serves_the_read_only_shadow_diagnostic(self):
+        # ADR-35: <branch>-<sha> tags are pushed and verified by
+        # homeserver-release.sh; the sha- tag guard no longer gates publication.
+        container = (ROOT / '.github/workflows/container.yaml').read_text()
+        shadow = (ROOT / '.github/workflows/ghcr-guard-shadow.yaml').read_text()
+        self.assertNotIn('guard-release-tags', container)
+        self.assertIn('guard-release-tags.py', shadow)
 
 if __name__ == '__main__':
     unittest.main()
