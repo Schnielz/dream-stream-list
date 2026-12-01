@@ -43,6 +43,17 @@ jobs:
           npx playwright install --with-deps chromium
           echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
       - run: npm run check
+        id: check
+      # The UI E2E suite records a Playwright trace on its CI retry only; keep
+      # it when check fails so a flake on hosted runners can be analysed.
+      - name: Upload UI E2E failure diagnostics
+        if: failure() && steps.check.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-e2e-failure-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
       # The real-E2E failure capture needs Angular's development debug API.
       # #118 is observed separately; every other real-E2E case stays mandatory.
       - run: npm run test:e2e:real -- --grep-invert 'pointer single and multi-drag retain stream order and pointer cancellation does not write$'

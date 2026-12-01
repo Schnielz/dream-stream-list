@@ -21,6 +21,8 @@ export default defineConfig({
     // The production build registers a service worker (ADR-24). Requests it
     // forwards would bypass page.route mocks; only the offline spec allows it.
     serviceWorkers: 'block',
+    // CI only: a trace of the retry run, uploaded when the check fails.
+    trace: process.env['CI'] ? 'on-first-retry' : 'off',
     launchOptions: {
       executablePath:
         process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'] ??
