@@ -57,6 +57,26 @@ async function openManager(page: Page): Promise<Locator> {
   return dialog;
 }
 
+/** #293: streams are created on the list; the new stream opens directly. */
+async function createStream(page: Page, name: string): Promise<void> {
+  if (await page.locator('.stream-title').count()) {
+    // #252: Back with a focused composer only closes the keyboard.
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+    });
+    await page
+      .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
+      .click();
+  }
+  await page.getByRole('button', { name: '+ Neuer Stream' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
+  await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill(name);
+  await dialog.getByRole('button', { name: 'Anlegen' }).click();
+  await expect(page.locator('.stream-title')).toHaveText(name);
+  await expect(dialog).toBeHidden();
+}
+
 async function createLink(page: Page): Promise<string> {
   const dialog = await openManager(page);
   await dialog
@@ -145,11 +165,7 @@ test('shared and personal reminders persist; the personal one stays private; the
   const ben = await account(browser, 'BenRemind');
 
   // Anna creates „Termine“, shares it with Ben by link.
-  const manager = await openManager(anna);
-  await manager.getByRole('textbox', { name: 'Neuer Stream' }).fill('Termine');
-  await manager.getByRole('button', { name: 'Anlegen' }).click();
-  await expect(anna.locator('.stream-title')).toHaveText('Termine');
-  await manager.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await createStream(anna, 'Termine');
   await createEntry(anna, 'Zahnarzt');
   await acceptLink(ben, await createLink(anna));
   await createEntry(ben, 'Brot');

@@ -3,6 +3,7 @@ import type { ImageIndexEntry } from '@dream-stream/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EntryImageStore } from './entry-image-store';
 import { ImageViewer } from './image-viewer';
+import { SAVED_MESSAGE, SessionState } from './session-state';
 
 /** #286 AC8/AC9: paging by image halves, swipe and arrows; × close. */
 const images: ImageIndexEntry[] = [1, 2, 3].map((n) => ({
@@ -144,4 +145,17 @@ it('closes with an × icon button named like the other dialogs', async () => {
   fixture.componentInstance.closed.subscribe(closed);
   close.click();
   expect(closed).toHaveBeenCalledOnce();
+});
+
+it('#293: shows no success confirmation, only problems', async () => {
+  const host = await open();
+  const status = () =>
+    host.querySelector('dialog > p[role="status"]')?.textContent?.trim();
+  const state = TestBed.inject(SessionState);
+  state.writeMessage.set(SAVED_MESSAGE);
+  await fixture.whenStable();
+  expect(status()).toBe('');
+  state.writeMessage.set('Nicht gespeichert.');
+  await fixture.whenStable();
+  expect(status()).toBe('Nicht gespeichert.');
 });

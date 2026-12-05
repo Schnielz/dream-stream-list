@@ -37,7 +37,7 @@ it('retains partial success, never resends an unclear PUT, and never calls it co
   ]);
   await batch.send();
   expect(put).toHaveBeenCalledTimes(2);
-  expect(batch.message()).toContain('unklar');
+  expect(batch.message()).toContain('Unklar');
   expect(batch.files()).toHaveLength(2);
 });
 it('only confirms an uncertain upload after GET succeeds; 404 cannot prove absence', async () => {

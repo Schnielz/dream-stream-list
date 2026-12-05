@@ -230,7 +230,7 @@ for (const width of [320, 390, 1200])
       ).toHaveCount(0);
       await expect(picker(page).locator('figcaption')).toHaveCount(0);
       const remove = picker(page)
-        .getByRole('button', { name: 'Bild aus Auswahl entfernen' })
+        .getByRole('button', { name: 'Bild entfernen' })
         .first();
       const box = await remove.boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);
@@ -279,23 +279,46 @@ for (const width of [320, 390, 1200])
           exact: true,
         }),
       ).toBeFocused();
-      // #286 AC1: the draft shows both previews with 44 px × targets.
+      // #286 AC1: the draft shows both previews with 44 px remove targets.
       await expect(strip(page).locator('img')).toHaveCount(2);
-      const cross = strip(page).getByRole('button', {
-        name: 'Bild 2 aus Auswahl entfernen',
-      });
+      const cross = strip(page)
+        .getByRole('listitem')
+        .nth(1)
+        .getByRole('button', { name: 'Bild entfernen' });
       const crossBox = await cross.boundingBox();
       expect(crossBox!.width).toBeGreaterThanOrEqual(44);
       expect(crossBox!.height).toBeGreaterThanOrEqual(44);
-      // The × target does not cover its preview's tap area (review P3).
-      const previewBox = await strip(page)
-        .getByRole('button', { name: 'Bild 2 von 2 – Auswahl öffnen' })
-        .boundingBox();
-      expect(crossBox!.x).toBeGreaterThanOrEqual(
-        previewBox!.x + previewBox!.width,
-      );
-      // The × target's corners are its own, not clipped or covered (4 px
-      // inside: buttons have rounded corners).
+      // #293: the round „−“ sits on the preview's top-right corner, but the
+      // preview's centre stays its own tap area (review P3).
+      const preview = strip(page).getByRole('button', {
+        name: 'Bild 2 von 2 – Auswahl öffnen',
+      });
+      const previewBox = await preview.boundingBox();
+      const symbol = await cross.locator('svg').boundingBox();
+      const corner = {
+        x: previewBox!.x + previewBox!.width,
+        y: previewBox!.y,
+      };
+      expect(
+        Math.abs(symbol!.x + symbol!.width / 2 - corner.x),
+      ).toBeLessThanOrEqual(12);
+      expect(
+        Math.abs(symbol!.y + symbol!.height / 2 - corner.y),
+      ).toBeLessThanOrEqual(12);
+      expect(
+        await preview.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return (
+            document
+              .elementFromPoint(
+                box.left + box.width / 2,
+                box.top + box.height / 2,
+              )
+              ?.closest('button') === button
+          );
+        }),
+      ).toBe(true);
+      // The remove target's corners are its own, not clipped or covered.
       expect(
         await cross.evaluate((button) => {
           const box = button.getBoundingClientRect();
@@ -357,6 +380,154 @@ for (const width of [320, 390, 1200])
       await expect(page.getByText(/Bilder gespeichert/u)).toHaveCount(0);
     });
   }
+
+/** The computed `--danger` colour of the current theme. */
+const danger = (page: Page) =>
+  page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--danger)';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+const opacity = (locator: ReturnType<Page['locator']>) =>
+  locator.evaluate((element) => getComputedStyle(element).opacity);
+
+/** #293: „Bild entfernen“ as a round red „−“ on each local thumbnail. */
+for (const touch of [false, true])
+  test.describe(`#293 remove button on thumbnails (${touch ? 'touch' : 'pointer'})`, () => {
+    test.use({ hasTouch: touch });
+    for (const width of [320, 390, 1200])
+      for (const scheme of ['light', 'dark'] as const)
+        test(`round red „−“ on picker and draft thumbnails ${width} ${scheme}`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 900 });
+          await page.emulateMedia({ colorScheme: scheme });
+          await mockImages(page);
+          await page.goto('/');
+          expect(
+            await page.evaluate(() => matchMedia('(hover: none)').matches),
+          ).toBe(touch);
+          await page
+            .getByRole('list', { name: 'Streams' })
+            .getByRole('button', { name: /Einkauf/u })
+            .click();
+          await open(page);
+          const buffer = await image(160, 120);
+          await picker(page)
+            .locator('input:not([capture])')
+            .setInputFiles([
+              { name: 'a.png', mimeType: 'image/png', buffer },
+              { name: 'b.png', mimeType: 'image/png', buffer },
+            ]);
+          await expect(picker(page).locator('figure')).toHaveCount(2);
+          // No format list and no transfer explanation, before or after.
+          await expect(picker(page)).not.toContainText(/JPEG|PNG|WebP/u);
+          await expect(picker(page)).not.toContainText(/Übertragung/u);
+          await expect(picker(page).getByRole('status')).toHaveText('');
+          const red = await danger(page);
+
+          // Picker: one target per preview, in its top-right corner.
+          const figure = picker(page).locator('figure').first();
+          const remove = figure.getByRole('button', { name: 'Bild entfernen' });
+          await expect(
+            picker(page).getByRole('button', { name: 'Bild entfernen' }),
+          ).toHaveCount(2);
+          const box = (await remove.boundingBox())!;
+          const frame = (await figure.boundingBox())!;
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(
+            Math.abs(box.x + box.width - (frame.x + frame.width)),
+          ).toBeLessThanOrEqual(2);
+          expect(Math.abs(box.y - frame.y)).toBeLessThanOrEqual(2);
+          await expect(remove).toHaveCSS('color', red);
+          await expect(remove.locator('svg path')).toHaveAttribute(
+            'd',
+            'M7 12h10',
+          );
+          if (touch) {
+            expect(await opacity(remove)).toBe('1');
+          } else {
+            await page.mouse.move(0, 0);
+            await expect.poll(() => opacity(remove)).toBe('0');
+            await figure.hover();
+            await expect.poll(() => opacity(remove)).toBe('1');
+            // Keyboard: focus makes it visible with a visible focus ring.
+            await page.mouse.move(0, 0);
+            await picker(page)
+              .getByRole('button', { name: /Foto aufnehmen/u })
+              .focus();
+            await page.keyboard.press('Tab');
+            await expect(remove).toBeFocused();
+            await expect.poll(() => opacity(remove)).toBe('1');
+            await expect(remove.locator('svg')).toHaveCSS(
+              'outline-style',
+              'solid',
+            );
+            await figure.hover();
+          }
+          await page.screenshot({
+            path: test
+              .info()
+              .outputPath(
+                `picker-remove-${touch ? 'touch' : 'pointer'}-${width}-${scheme}.png`,
+              ),
+          });
+
+          // Draft previews in the composer: same button on each thumbnail.
+          await picker(page)
+            .getByRole('button', { name: 'Übernehmen' })
+            .click();
+          await expect(picker(page)).toBeHidden();
+          await expect(strip(page).locator('img')).toHaveCount(2);
+          const item = strip(page).getByRole('listitem').first();
+          const draftRemove = item.getByRole('button', {
+            name: 'Bild entfernen',
+          });
+          const thumb = (await item
+            .getByRole('button', { name: /Auswahl öffnen/u })
+            .boundingBox())!;
+          const target = (await draftRemove.boundingBox())!;
+          const symbol = (await draftRemove.locator('svg').boundingBox())!;
+          expect(target.width).toBeGreaterThanOrEqual(44);
+          expect(target.height).toBeGreaterThanOrEqual(44);
+          expect(
+            Math.abs(symbol.x + symbol.width / 2 - (thumb.x + thumb.width)),
+          ).toBeLessThanOrEqual(12);
+          expect(
+            Math.abs(symbol.y + symbol.height / 2 - thumb.y),
+          ).toBeLessThanOrEqual(12);
+          await expect(draftRemove).toHaveCSS('color', red);
+          if (touch) expect(await opacity(draftRemove)).toBe('1');
+          else {
+            await page.mouse.move(0, 0);
+            await expect.poll(() => opacity(draftRemove)).toBe('0');
+            await item.hover();
+            await expect.poll(() => opacity(draftRemove)).toBe('1');
+          }
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBe(true);
+          await composer(page).screenshot({
+            path: test
+              .info()
+              .outputPath(
+                `draft-remove-${touch ? 'touch' : 'pointer'}-${width}-${scheme}.png`,
+              ),
+          });
+          if (touch) await draftRemove.tap();
+          else await draftRemove.click();
+          await expect(strip(page).locator('img')).toHaveCount(1);
+          await expect(composer(page)).not.toContainText(
+            /entfernt|Auswahl bleibt/u,
+          );
+        });
+  });
 
 test('detached upload survives stream view destruction and unrelated writes; late success preserves the newer composer', async ({
   page,

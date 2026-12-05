@@ -79,22 +79,41 @@ test('streams can be created, renamed and deleted after confirmation', async ({
   await expect(
     dialog.getByText('Der Standardstream kann nicht gelöscht werden.'),
   ).toBeVisible();
+  // #293: no creating of another stream in „Stream bearbeiten“.
+  await expect(
+    dialog.getByRole('textbox', { name: 'Neuer Stream' }),
+  ).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Anlegen' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
 
-  await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill('Filme');
-  await dialog.getByRole('button', { name: 'Anlegen' }).click();
+  // Creating happens on the list; afterwards the new stream's view shows.
+  await page
+    .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
+    .click();
+  await page.getByRole('button', { name: '+ Neuer Stream' }).click();
+  const manager = page.getByRole('dialog', { name: 'Streams verwalten' });
+  await manager.getByRole('textbox', { name: 'Neuer Stream' }).fill('Filme');
+  await manager.getByRole('button', { name: 'Anlegen' }).click();
   await expect(title).toHaveText('Filme');
+  await expect(manager).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  await expect(dialog).toBeVisible();
   await dialog
     .getByRole('textbox', { name: 'Name des aktiven Streams' })
     .fill('Serien');
   await dialog.getByRole('button', { name: 'Umbenennen' }).click();
   await expect(title).toHaveText('Serien');
 
-  await dialog
-    .getByRole('button', { name: 'Aktiven Stream löschen …' })
-    .click();
+  // #293: „Stream löschen“ instead of „Aktiven Stream löschen“.
+  await expect(dialog.getByText(/Aktiven Stream/u)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Stream löschen …' }).click();
   await expect(
-    dialog.getByText('wirklich löschen?', { exact: false }),
+    dialog.getByText('Stream „Serien“ mit 0 Einträgen wirklich löschen?', {
+      exact: false,
+    }),
   ).toBeVisible();
   expect(deletes).toHaveLength(0);
   await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();

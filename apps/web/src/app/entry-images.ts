@@ -245,7 +245,7 @@ export class EntryImages {
       })
         ? ''
         : this.owner.notice() ||
-            'Für diesen Eintrag ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+            'An diesem Eintrag sind noch Bilder offen. Bitte zuerst speichern oder verwerfen.',
     );
   }
   protected readonly viewing = signal<string | null>(null);

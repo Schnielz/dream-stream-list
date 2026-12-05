@@ -31,10 +31,10 @@ export class StreamManager {
   private readonly sharing = inject(SharingState);
   private readonly share = inject(ShareHandoff);
   /**
-   * #271 D2 (provisional): opened in a stream, the dialog is „Stream
-   * bearbeiten“ with this stream's actions (rename, share, delete; creating
-   * a stream stays available below them); on the list (also under the
-   * share view) „Streams verwalten“ (create). Also the profile menu label.
+   * #271 D2: opened in a stream, the dialog is „Stream bearbeiten“ with
+   * only this stream's actions (rename, share, delete; #293: no creating of
+   * another stream); on the list (also under the share view) „Streams
+   * verwalten“ (create). Also the profile menu label.
    */
   readonly editsStream = computed(
     () => this.nav.view() === 'stream' && !this.share.visible(),
@@ -126,9 +126,10 @@ export class StreamManager {
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
     if (await this.admin.create(this.createValue())) {
-      this.nav.show();
       this.createValue.set('');
-      this.renameValue.set(this.current()?.name ?? '');
+      // #293: land in the new stream's view, not in its edit dialog.
+      this.close();
+      this.nav.show();
     }
   }
   protected async rename(event: Event): Promise<void> {

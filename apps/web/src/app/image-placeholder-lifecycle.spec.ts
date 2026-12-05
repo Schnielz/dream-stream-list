@@ -148,7 +148,7 @@ it('keeps a failed create on its operation with recovery, never as confirmed', a
   owner.start('s', create);
   const [op] = owner.operations();
   await vi.waitFor(() => expect(op!.busy()).toBe(false));
-  expect(op!.status()).toContain('ungültig');
+  expect(op!.status()).toContain('kann nicht verwendet werden');
   expect(owner.confirmed()).toHaveLength(0);
   expect(changed).not.toHaveBeenCalled();
   expect(op!.batch.files()).toHaveLength(1);
