@@ -41,7 +41,9 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
           [disabled]="preparing()"
           (click)="close()"
         >
-          ×
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
         </button>
       </header>
       <div class="body">
@@ -64,7 +66,12 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
             [disabled]="disabled() || files().length >= available()"
             (click)="gallery.click()"
           >
-            ▧ Galerie
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+              <circle cx="9" cy="10" r="1.8" />
+              <path d="m4 17 5-5 4 4 2.5-2.5L20 17" />
+            </svg>
+            Galerie
           </button>
           <input
             #camera
@@ -80,12 +87,18 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
             [disabled]="disabled() || files().length >= available()"
             (click)="camera.click()"
           >
-            ◉ Foto aufnehmen
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.5-2h5.4l1.5 2h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"
+              />
+              <circle cx="12" cy="12.5" r="3.5" />
+            </svg>
+            Foto aufnehmen
           </button>
         </div>
         <p class="hint">
-          Systemkamera oder Dateiauswahl, je nach Browser. Abbrechen ändert
-          nichts.
+          Systemkamera oder Dateiauswahl, je nach Browser. Schließen behält die
+          Auswahl; entfernen nur über ×.
         </p>
         <div class="previews">
           @for (file of files(); track file.id) {
@@ -108,14 +121,11 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
           {{
             entryId()
               ? 'Speichern startet die Übertragung. Danach kannst du die App weiter bedienen.'
-              : 'Die Auswahl bleibt lokal. Erst Posten im Eingabefeld startet die Übertragung.'
+              : 'Die Auswahl erscheint am Entwurf. Erst Posten startet die Übertragung.'
           }}
         </p>
       </div>
       <footer>
-        <button type="button" [disabled]="preparing()" (click)="close()">
-          Auswahl behalten und schließen
-        </button>
         <button
           type="button"
           class="primary"
@@ -288,6 +298,9 @@ export class ImagePicker implements OnInit {
       if (byBack) this.nav.openLayer('picker', () => this.close(true));
       return;
     }
+    // #286 AC3: closing (×, Back, Escape) applies the current selection.
+    if (!this.entryId())
+      this.state.composerImagesPending.set(this.files().length > 0);
     const dialog = this.dialog()?.nativeElement;
     if (dialog) closeModalDialog(dialog);
     this.closed.emit();

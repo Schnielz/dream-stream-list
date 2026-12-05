@@ -56,6 +56,9 @@ async function api(
 const rows = (page: Page) =>
   page.getByRole('list', { name: 'Bestätigte Einträge' }).getByRole('listitem');
 const composer = (page: Page) => page.getByRole('region', { name: 'Composer' });
+/** #286 AC6: image creates in progress, at the end of their own stream. */
+const placeholders = (page: Page) =>
+  page.getByRole('list', { name: 'Einträge mit Bildern in Arbeit' });
 async function choose(page: Page, buffer: Buffer, mimeType = 'image/png') {
   await composer(page)
     .getByRole('button', { name: 'Bilder auswählen', exact: true })
@@ -165,8 +168,21 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
       rows(ben).filter({ hasText: 'Geteiltes Foto' }).locator('.thumbnail img'),
     ).toBeVisible({ timeout: 20000 });
     const row = rows(ben).filter({ hasText: 'Geteiltes Foto' });
-    await row
-      .getByRole('button', { name: 'Bild hinzufügen', exact: true })
+    // #286 AC2: posted entries get images only through the edit dialog.
+    await expect(
+      row.getByRole('button', { name: 'Bild hinzufügen', exact: true }),
+    ).toHaveCount(0);
+    await row.getByRole('button', { name: /^Menü für/u }).click();
+    const actions = ben.getByRole('group', { name: 'Eintragsaktionen' });
+    await expect(
+      actions.getByRole('button', { name: 'Bild hinzufügen', exact: true }),
+    ).toHaveCount(0);
+    await actions
+      .getByRole('button', { name: 'Bearbeiten', exact: true })
+      .click();
+    await ben
+      .locator('dialog.edit-dialog')
+      .getByTestId('edit-images-add')
       .click();
     const picker = row.getByRole('dialog', { name: 'Bilder auswählen' });
     const small = await sharp({
@@ -192,7 +208,7 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
       await anna.setViewportSize({ width, height: 900 });
       await rows(anna).locator('.thumbnail').first().click();
       const viewer = anna.getByRole('dialog', { name: 'Bildansicht' });
-      await expect(viewer.locator('img')).toBeVisible();
+      await expect(viewer.locator('[data-slide="0"] img')).toBeVisible();
       expect(
         await anna.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -201,8 +217,10 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
       const box = await viewer.boundingBox();
       expect(box?.width).toBeLessThanOrEqual(width);
       await anna.keyboard.press('ArrowRight');
-      await expect(viewer).toContainText('2 / 2');
-      await expect(viewer.locator('img')).toBeVisible();
+      await expect(viewer).toContainText('Bild 2 von 2');
+      await expect(viewer.locator('[data-slide="1"] img')).toBeVisible();
+      // #286 AC8: the dialog keeps its size across aspect ratios.
+      expect(await viewer.boundingBox()).toEqual(box);
       await anna.keyboard.press('Escape');
       await expect(viewer).toBeHidden();
     }
@@ -328,7 +346,7 @@ test('#271 edit dialog: unchanged draft hands over to the focused row picker; Ba
     await expect(row.locator('.thumbnail img')).toHaveCount(1);
     await expect(picker).toBeHidden();
     // Save closes before the first thumbnail arrives, so focus returns to
-    // the pre-existing row menu, not the add button created by the late read.
+    // the pre-existing row menu.
     await expect(row.getByRole('button', { name: /^Menü für/u })).toBeFocused();
     // The entry text is unchanged: no text write came from the dialog.
     await expect(row.locator('.entry-text')).toHaveText('Dialogfoto');
@@ -427,14 +445,19 @@ test('ACK loss resolves one image create, keeps selection, and cached thumbnails
     await composer(page)
       .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
       .click();
-    const operation = page.getByRole('region', { name: 'Bildvorgänge' });
+    const operation = placeholders(page);
     await expect(operation).toContainText('Ausgang unklar');
     await expect(picker).toBeHidden();
-    await expect(operation).toContainText('1/1 Bilder übertragen');
-    await page
+    // The file stays with its placeholder; no global status.
+    await expect(operation.locator('.tile img')).toHaveCount(1);
+    await expect(
+      page.getByRole('region', { name: 'Bildvorgänge' }),
+    ).toHaveCount(0);
+    await operation
       .getByRole('button', { name: 'Ergebnis aufklären', exact: true })
       .click();
     await expect(rows(page).locator('.thumbnail img')).toHaveCount(1);
+    await expect(operation).toHaveCount(0);
     expect(writes).toBe(1);
     await expect.poll(async () => (await thumbnails(page)).count).toBe(1);
     await page.route('**/v1/**', (route) =>
@@ -491,7 +514,7 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
     });
     await expect(picker.locator('figure')).toHaveCount(1);
     await picker.getByRole('button', { name: 'Übernehmen' }).click();
-    const operation = page.getByRole('region', { name: 'Bildvorgänge' });
+    const operation = placeholders(page);
     let status = 413;
     let sends = 0;
     const urls: string[] = [];
@@ -525,7 +548,7 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
           .getByRole('button', { name: 'Erneut speichern', exact: true })
           .click();
       await expect(operation).toContainText(message);
-      await expect(operation).toContainText('/1 Bilder übertragen');
+      await expect(operation.locator('.tile img')).toHaveCount(1);
       await expect(composer(page).getByRole('textbox')).toHaveValue('');
     }
     const before = sends;
@@ -540,7 +563,7 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
       .click();
     // The real GET says 404: never landed. No automatic resend, no dead end.
     await expect(operation).toContainText('nicht beim Server angekommen');
-    await expect(operation).toContainText('0/1 Bilder übertragen');
+    await expect(operation.locator('.tile img')).toHaveCount(1);
     expect(sends).toBe(before);
     await expect(
       operation.getByRole('button', { name: 'Erneut senden', exact: true }),
@@ -614,11 +637,12 @@ test('real detached image create keeps its target across navigation, unrelated w
         return event.defaultPrevented;
       }),
     ).toBe(true);
+    await expect(placeholders(page)).toContainText('Unveränderliches Bildziel');
     await composer(page).getByRole('textbox').press('Escape');
     await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
     await expect(
       page.getByRole('region', { name: 'Bildvorgänge' }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await page
       .getByRole('list', { name: 'Streams' })
       .getByRole('button', { name: 'Nebenstrom', exact: true })
@@ -628,11 +652,12 @@ test('real detached image create keeps its target across navigation, unrelated w
       .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
       .click();
     await expect(rows(page)).toContainText('Parallel ohne Bild');
+    // #286 AC6: the placeholder belongs to its own stream only.
+    await expect(placeholders(page)).toHaveCount(0);
     await composer(page).getByRole('textbox').fill('Jüngerer Entwurf');
     release();
-    await expect(
-      page.getByRole('region', { name: 'Bildvorgänge' }),
-    ).toBeHidden();
+    await expect.poll(() => commits).toBe(1);
+    await expect(placeholders(page)).toHaveCount(0);
     expect(uploads).toBe(1);
     expect(commits).toBe(1);
     await expect(page.locator('.stream-title')).toHaveText('Nebenstrom');

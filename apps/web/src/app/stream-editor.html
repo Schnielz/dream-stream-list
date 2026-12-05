@@ -240,7 +240,8 @@
     [entries]="visibleEntries()"
     [sums]="sectionSumViews()"
   />
-  @if (state.entries().length === 0 && !state.message()) {
+  @if (state.entries().length === 0 && !state.message() &&
+  !imagePlaceholders().length) {
   <p>Keine Einträge.</p>
   }
   <!-- #195: items are bubbles (mockups/list-bubbles-v2.html), headings
@@ -516,15 +517,6 @@
         <button type="button" (click)="openDetails(row.entry, $event)">
           Details anzeigen
         </button>
-        @if (row.entry.type === 'item') {
-        <button
-          type="button"
-          [disabled]="blocked() || !state.online() || !!state.offlineSince()"
-          (click)="closeMenu(false); imageTarget.set(row.entry.entryId)"
-        >
-          Bild hinzufügen
-        </button>
-        }
         <button
           type="button"
           [disabled]="blocked() || isPending(row.entry.entryId)"
@@ -640,6 +632,21 @@
         }
       </div>
       }
+    </li>
+    }
+  </ul>
+  } @if (imagePlaceholders().length) {
+  <!-- #286 AC6: where the new entry will appear, until it is displayed. -->
+  <ul class="image-placeholders" aria-label="Einträge mit Bildern in Arbeit">
+    @for (item of imagePlaceholders(); track item.id) {
+    <li class="pending" [attr.data-image-placeholder]="item.id">
+      <div class="entry-line bubble">
+        <app-image-placeholder
+          class="entry-content"
+          [op]="item.op"
+          [confirmed]="item.confirmed"
+        />
+      </div>
     </li>
     }
   </ul>
@@ -789,7 +796,17 @@
       ↑
     </button>
   </div>
-  @if (composerPreview(); as link) {
+  @if (composerType() === 'item' && composerSelection(); as selection) {
+  <!-- #286 AC1: the unposted entry's images; tap reopens, × removes. -->
+  <app-image-draft-strip
+    class="composer-images"
+    label="Bilder für den neuen Eintrag"
+    [files]="selection.files()"
+    [disabled]="state.saving() || !!state.uncertain() || state.imagesOpen()"
+    (opened)="composerImagesOpen.set(true)"
+    (removed)="removeComposerImage($event)"
+  />
+  } @if (composerPreview(); as link) {
   <app-link-preview-card
     class="composer-preview"
     [link]="link"
@@ -1355,15 +1372,6 @@
       </div>
       }
     </dl>
-    @if (entry.type === 'item') {
-    <button
-      type="button"
-      [disabled]="blocked() || !state.online() || !!state.offlineSince()"
-      (click)="closeDetails(); imageTarget.set(entry.entryId)"
-    >
-      Bild hinzufügen
-    </button>
-    }
     <button
       class="details-edit"
       type="button"

@@ -125,3 +125,25 @@ it('always resets the file input after an invalid file so it can be chosen again
   );
   expect(values).toContain('');
 });
+it('#286: closing keeps and applies the selection; icon sources, no „Auswahl behalten und schließen“', async () => {
+  const { fixture, state, host } = await setup();
+  expect(host.textContent).not.toContain('Auswahl behalten');
+  const sources = [...host.querySelectorAll('.sources button')];
+  expect(sources).toHaveLength(2);
+  expect(sources.every((button) => button.querySelector('svg'))).toBe(true);
+  // Camera icon for the camera, a picture icon for the gallery (AC4).
+  expect(sources[1]?.querySelector('circle[r="3.5"]')).not.toBeNull();
+  expect(sources[0]?.querySelector('rect')).not.toBeNull();
+  const close = host.querySelector<HTMLButtonElement>(
+    '[aria-label="Bildauswahl schließen"]',
+  )!;
+  expect(close.querySelector('svg')).not.toBeNull();
+  state.imageOperations.stage('s').add(new Blob(['photo']));
+  fixture.detectChanges();
+  const closed = vi.fn();
+  fixture.componentInstance.closed.subscribe(closed);
+  close.click();
+  expect(closed).toHaveBeenCalledOnce();
+  expect(state.composerImagesPending()).toBe(true);
+  expect(state.imageOperations.selection('s')?.files()).toHaveLength(1);
+});
