@@ -114,6 +114,17 @@ import { SessionState } from './session-state';
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 6px;
     }
+    /*
+     * #298: without a selection/placeholder below it, the strip was the
+     * row's last content and had no bottom spacing at all (every other
+     * row content ends in 10px, e.g. .entry-text/.entry-links in
+     * stream-editor-bubbles.css). Only when it is the last visible thing
+     * here – the common case, a saved entry's images – so this does not
+     * add to the selection controls' or a placeholder's own spacing.
+     */
+    .grid:last-child {
+      margin-bottom: 10px;
+    }
     .thumbnail {
       display: grid;
       place-items: center;

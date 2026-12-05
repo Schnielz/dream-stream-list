@@ -1,6 +1,7 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import type { ImageIndexEntry } from '@dream-stream/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ConfirmDialog } from './confirm-dialog';
 import { EntryImageStore } from './entry-image-store';
 import { ImageViewer } from './image-viewer';
 import { SAVED_MESSAGE, SessionState } from './session-state';
@@ -19,7 +20,9 @@ let full: ReturnType<typeof vi.fn>;
 async function open(initial = images[1]!.imageId) {
   full = vi.fn((id: string) => Promise.resolve(new Blob([id])));
   TestBed.configureTestingModule({
-    providers: [{ provide: EntryImageStore, useValue: { full } }],
+    providers: [
+      { provide: EntryImageStore, useValue: { full, loadIndex: vi.fn() } },
+    ],
   });
   fixture = TestBed.createComponent(ImageViewer);
   fixture.componentRef.setInput('images', images);
@@ -158,4 +161,76 @@ it('#293: shows no success confirmation, only problems', async () => {
   state.writeMessage.set('Nicht gespeichert.');
   await fixture.whenStable();
   expect(status()).toBe('Nicht gespeichert.');
+});
+
+/** #298: a round red „−“ over the image replaces the former text button. */
+it('offers a round red „−“ to remove the shown image, always visible', async () => {
+  const host = await open();
+  const remove = host.querySelector<HTMLButtonElement>(
+    'button.remove[aria-label="Bild entfernen"]',
+  )!;
+  expect(remove).not.toBeNull();
+  expect(remove.closest('.stage')).not.toBeNull();
+  expect(remove.querySelector('svg')).not.toBeNull();
+  expect(remove.textContent?.trim()).toBe('');
+  // No old text button left over.
+  expect(
+    [...host.querySelectorAll('button')].some(
+      (b) => b.textContent?.trim() === 'Bild entfernen',
+    ),
+  ).toBe(false);
+});
+
+it('#298: asks a short confirmation without technical/undo wording before removing', async () => {
+  const host = await open();
+  TestBed.inject(SessionState).ready.set(true);
+  await fixture.whenStable();
+  const confirmSpy = vi
+    .spyOn(TestBed.inject(ConfirmDialog), 'confirm')
+    .mockResolvedValue(false);
+  const writeImages = vi
+    .spyOn(TestBed.inject(SessionState), 'writeImages')
+    .mockResolvedValue(true);
+  host
+    .querySelector<HTMLButtonElement>(
+      'button.remove[aria-label="Bild entfernen"]',
+    )!
+    .click();
+  await fixture.whenStable();
+  expect(confirmSpy).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: 'Bild löschen?',
+      confirmLabel: 'Löschen',
+    }),
+  );
+  const request = confirmSpy.mock.calls[0]![0];
+  expect(request.message).not.toMatch(/undo|Undo|endgültig/iu);
+  expect(request.cancelLabel ?? 'Abbrechen').toBe('Abbrechen');
+  // Declined: nothing is written (cancel never discards).
+  expect(writeImages).not.toHaveBeenCalled();
+});
+
+it('#298: removes the shown image only after the confirmation is accepted', async () => {
+  const host = await open();
+  TestBed.inject(SessionState).ready.set(true);
+  await fixture.whenStable();
+  vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(true);
+  const writeImages = vi
+    .spyOn(TestBed.inject(SessionState), 'writeImages')
+    .mockResolvedValue(true);
+  const closed = vi.fn();
+  fixture.componentInstance.closed.subscribe(closed);
+  host
+    .querySelector<HTMLButtonElement>(
+      'button.remove[aria-label="Bild entfernen"]',
+    )!
+    .click();
+  await fixture.whenStable();
+  await fixture.whenStable();
+  expect(writeImages).toHaveBeenCalledWith({
+    kind: 'detach',
+    entryId: images[1]!.entryId,
+    imageId: images[1]!.imageId,
+  });
+  expect(closed).toHaveBeenCalledOnce();
 });

@@ -1,4 +1,5 @@
 import { safeStorage } from './safe-storage';
+import { ConfirmDialog } from './confirm-dialog';
 import { ImageOperations } from './image-operations';
 import {
   DestroyRef,
@@ -190,6 +191,7 @@ export class SessionState {
   }
   private readonly api = inject(ReadApi);
   readonly imageOperations = inject(ImageOperations);
+  private readonly confirmDialog = inject(ConfirmDialog);
   private readonly cache = inject(OfflineCache);
   readonly outbox = inject(Outbox);
   private readonly linkPreviews = inject(LinkPreviews);
@@ -1599,8 +1601,13 @@ export class SessionState {
   ): Promise<boolean> {
     const foreign = await this.cache.foreignQueued(account.accountId);
     if (!this.current(generation)) return false;
-    if (foreign > 0 && !this.confirmDiscardForeign(foreign)) {
+    if (foreign > 0 && !(await this.confirmDiscardForeign(foreign))) {
       // Keep the other account's unsent changes; end this session instead.
+      // `busy` was held through the confirm by the caller (login/restore);
+      // release it first so this nested logout is not refused by its own
+      // guard – there is no `await` between the two calls, so nothing else
+      // can run in between and see the account half-claimed.
+      this.busy.set(false);
       await this.logout(true);
       return false;
     }
@@ -1611,12 +1618,21 @@ export class SessionState {
     return this.current(generation);
   }
   /** Asks before another account's unsent changes are dropped (ADR-24 §4). */
-  private confirmDiscardForeign(count: number): boolean {
-    return typeof window.confirm === 'function'
-      ? window.confirm(
-          `Auf diesem Gerät warten ${count} Änderungen eines anderen Kontos. Verwerfen und fortfahren?`,
-        )
-      : false;
+  private confirmDiscardForeign(count: number): Promise<boolean> {
+    return this.confirmDialog.confirm({
+      message: `Auf diesem Gerät warten ${count} Änderungen eines anderen Kontos. Verwerfen und fortfahren?`,
+      confirmLabel: 'Verwerfen',
+      danger: true,
+    });
+  }
+  /** Asks before open image selection/operations are dropped on logout. */
+  private confirmDiscardRetainedImages(): Promise<boolean> {
+    return this.confirmDialog.confirm({
+      message:
+        'Offene Bildauswahl und Bildvorgänge beim Abmelden verwerfen? Unklare Vorgänge können bereits gespeichert sein.',
+      confirmLabel: 'Abmelden',
+      danger: true,
+    });
   }
   private async attachOutbox(
     accountId: string,
@@ -1963,8 +1979,14 @@ export class SessionState {
       this.persistLock(false);
       this.announce();
       this.account.set(account);
-      this.busy.set(false);
+      // #298: `busy` stays true (not cleared here as before) through
+      // `claimCache`'s own-account confirm dialog, so a concurrent
+      // login/register/restore/logout cannot run while the user decides –
+      // the async dialog no longer freezes the tab the way the removed
+      // `window.confirm` did. `claimCache` clears it itself before its own
+      // nested logout if the user declines.
       if (!(await this.claimCache(account, generation))) return;
+      this.busy.set(false);
       const listTicket = await this.cache.captureTicket(account.accountId, '');
       const result = await this.api.streams();
       if (
@@ -2478,14 +2500,22 @@ export class SessionState {
     beforeServer?: () => Promise<void>,
   ): Promise<void> {
     if (this.busy()) return;
+    // #298: held through the confirm below (a native `window.confirm` used
+    // to freeze the tab for that decision; the in-app dialog does not) so
+    // a double-click or a concurrent login/register cannot run while the
+    // user decides. Reset on every early return; `clear()` further down
+    // bumps the generation, so the final `finally` only resets it for a
+    // logout that actually reached the server call.
+    this.busy.set(true);
     if (
       this.imageOperations.hasRetained() &&
-      !window.confirm(
-        'Offene Bildauswahl und Bildvorgänge beim Abmelden verwerfen? Unklare Vorgänge können bereits gespeichert sein.',
-      )
-    )
+      !(await this.confirmDiscardRetainedImages())
+    ) {
+      this.busy.set(false);
       return;
+    }
     if (this.saving() || this.uncertain()) {
+      this.busy.set(false);
       this.writeMessage.set(
         'Abmeldung erst nach Abschluss und gegebenenfalls Aufklärung der Speicherung möglich.',
       );

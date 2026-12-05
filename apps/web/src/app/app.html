@@ -63,7 +63,11 @@
     </form>
     } @if ((!session.account() && (session.locked() || session.restoring())) ||
     (session.account() && diagnosticMode)) {
-    <button type="button" [disabled]="session.busy()" (click)="logout()">
+    <button
+      type="button"
+      [disabled]="session.busy() || loggingOut()"
+      (click)="logout()"
+    >
       Abmelden
     </button>
     } @if (!session.account() && invitation.token()) {
@@ -138,7 +142,7 @@
           </button>
           <button
             type="button"
-            [disabled]="session.busy()"
+            [disabled]="session.busy() || loggingOut()"
             (click)="logout(); profileOpen.set(false)"
           >
             Abmelden
@@ -263,3 +267,5 @@
     [undoBlocked]="session.saving() || !!session.uncertain() || !!session.draft() || !!session.actionDraft() || session.needsReview() || !session.ready()"
   />
 </main>
+<!-- #298: one shared confirmation dialog for the whole app. -->
+<app-confirm-dialog />
