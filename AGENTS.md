@@ -30,7 +30,7 @@ Bei dauerhaften Architekturentscheidungen gezielt [Architektur-Instructions](doc
 
 Einschlägige Projekt-Skills unter `.agents/skills` und Rollen unter `.github/agents` tatsächlich laden; nur benötigte Referenzen weiterverfolgen. Backend: `dsl-api-first`, `dsl-backend-dev`, `dsl-tdd-tests`; Frontend: `dsl-frontend-dev`, `dsl-tdd-tests` und offizieller `angular-developer`, `angular-new-app` nur beim Scaffolding. `dsl-sync-failure-tests` nur bei betroffener Persistenz-/Retrygrenze, keine Pflicht zur Offlineengine in V1. Review: `dsl-independent-review`; Betrieb: `dsl-release-safety`. Offizielle Angular-Skills versionsgebunden samt Referenzen/Lizenz erhalten, nicht für lokale Notizen verändern. Keine automatische Discovery oder harte Sandbox durch Rollen behaupten; keine globale Hermes-/Truständerung.
 
-Terra ist Standard für abgegrenzte Implementierung; Sol bei hoher Komplexität oder zwei erfolglosen Terra-Versuchen. Tatsächliche Modellauflösung prüfen. Delegation erhält Taskbrief und relevante Quellen, nicht den gesamten Dokumentbestand.
+Subagenten laufen global auf Claude Sonnet (`delegation.model`); der Orchestrator plant, prüft und integriert. Jede Delegation erhält einen [Delegationsbrief](docs/WORKTREE-REVIEW-CONVENTIONS.md#delegationsbrief) mit Plan, messbaren Done-Kriterien und relevanten Quellen; Unklares vorher schärfen. Nach zwei erfolglosen Sonnet-Versuchen neu planen oder selbst umsetzen. Done-Kriterien selbst nachprüfen; Selbstberichte sind kein Nachweis.
 
 ## Featurelistenpflege
 

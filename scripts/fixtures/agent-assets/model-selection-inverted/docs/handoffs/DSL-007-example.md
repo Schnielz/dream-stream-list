@@ -1,7 +1,7 @@
 # Handoff
 
-`pure-implementation` uses `gpt-terra`.
-Research, architecture-planning, product-planning, and independent-review use `gpt-terra`.
+`pure-implementation` uses `claude-sonnet`.
+Research, architecture-planning, product-planning, and independent-review use `claude-sonnet`.
 
 ## Diff scope
 
