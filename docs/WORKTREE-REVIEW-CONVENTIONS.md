@@ -14,7 +14,7 @@ Taskbrief in wenigen Zeilen: Ziel/Nicht-Ziele, V1-ACs, Pfade/Vertragsgrenzen, Vo
 
 ## Delegationsbrief
 
-Der Orchestrator delegiert erst, wenn der Brief ohne Rückfragen umsetzbar ist. Pflichtteile:
+Der Delegationsbrief erweitert den Taskbrief um Plan, Done-Kriterien, Stopbedingungen und Rückgabe. Der Orchestrator delegiert erst, wenn der Brief ohne Rückfragen umsetzbar ist. Pflichtteile:
 
 1. **Ziel und Nicht-Ziele** mit V1-AC/ADR-Bezug.
 2. **Plan:** nummerierte Schritte mit betroffenen Dateien, Vertragsgrenzen und Reihenfolge (z. B. Contract → Test RED → Server → Client).
@@ -22,7 +22,7 @@ Der Orchestrator delegiert erst, wenn der Brief ohne Rückfragen umsetzbar ist. 
 4. **Stopbedingungen:** wann der Subagent abbricht und zurückmeldet statt zu improvisieren, etwa bei Spezifikationslücke, Architekturfrage, Scopekonflikt oder fehlender Berechtigung.
 5. **Rückgabe:** Handoff mit Kriterium → Befehl → tatsächliches Ergebnis, Diffscope und offenen Punkten.
 
-Der Orchestrator führt die Done-Kriterien nach Rückgabe selbst erneut aus und prüft den Diff. Bei Auth-, Sync-/Persistenz-, Migrations- und Sicherheitsänderungen liest er den Diff zusätzlich zum unabhängigen Review selbst.
+Der Orchestrator führt die Done-Kriterien nach Rückgabe selbst erneut aus und prüft Diffscope und Diffstat. Bei Auth-, Sync-/Persistenz-, Migrations- und Sicherheitsänderungen liest er den Diff zusätzlich zum unabhängigen Review zeilenweise selbst.
 
 ## Checks und ein unabhängiges Review
 

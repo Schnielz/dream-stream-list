@@ -652,6 +652,7 @@ class AgentRulesTests(unittest.TestCase):
         convention = (ROOT / 'docs/WORKTREE-REVIEW-CONVENTIONS.md').read_text()
         issue_template = (ROOT / '.github/ISSUE_TEMPLATE/dsl-work-item.md').read_text()
         agents = (ROOT / 'AGENTS.md').read_text()
+        handoff = (ROOT / 'docs/handoffs/DSL-007-example.md').read_text()
         self.assertIn('## Delegationsbrief', convention)
         for part in ['**Plan:**', '**Messbare Done-Kriterien:**', '**Stopbedingungen:**', '**Rückgabe:**']:
             with self.subTest(part=part):
@@ -659,7 +660,7 @@ class AgentRulesTests(unittest.TestCase):
         self.assertIn('Delegationsbrief vollständig', issue_template)
         self.assertIn('Messbare Done-Kriterien', issue_template)
         self.assertIn('WORKTREE-REVIEW-CONVENTIONS.md#delegationsbrief', agents)
-        self.assertNotRegex(agents + convention + issue_template, r'\b(?:Terra|Sol)\b')
+        self.assertNotRegex(agents + convention + issue_template + handoff, r'\b(?:Terra|Sol)\b')
 
 
 if __name__ == '__main__':

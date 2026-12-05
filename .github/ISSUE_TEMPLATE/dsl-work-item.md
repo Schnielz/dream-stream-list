@@ -15,7 +15,7 @@ about: Bounded V1 block or documentation change
 - [ ] Ein vertikaler Block, ein Branch/Worktree, ein Implementierer.
 - [ ] Vorgänger/Freigaben, betroffene Verträge/ADRs und passende Checks benannt; kein vollständiger Baseline-Leseauftrag.
 - Model selection: `pure-implementation` uses `claude-sonnet` as default; research, architecture/product planning, and independent review are `orchestrator-selected`. Nach zwei erfolglosen Sonnet-Versuchen plant der Orchestrator neu oder setzt selbst um.
-- [ ] Delegationsbrief vollständig: Plan mit Schritten/Dateien, messbare Done-Kriterien (Befehl → erwartetes Ergebnis), Stopbedingungen.
+- [ ] Delegationsbrief vollständig: Plan mit Schritten/Dateien, messbare Done-Kriterien (Befehl → erwartetes Ergebnis), Stopbedingungen, Rückgabeformat.
 - [ ] Keine zusätzlichen Infrastruktur-/Deployment-/Runtime-/Berechtigungsaktionen impliziert.
 
 ## Acceptance criteria and verification
