@@ -48,6 +48,7 @@ import {
   EMPTY_REMINDER_FIELD,
   parseReminderField,
   reminderFieldOf,
+  reminderFieldWithUnit,
   remindFromField,
   type ReminderChoice,
   type ReminderField,
@@ -747,10 +748,7 @@ export class SessionState {
     this.applyRemindField({ ...this.remindField(), valueText });
   }
   setRemindUnit(unit: ReminderChoice): void {
-    const field = this.remindField();
-    const valueText =
-      unit !== 'none' && field.valueText.trim() === '' ? '1' : field.valueText;
-    this.applyRemindField({ ...field, valueText, unit });
+    this.applyRemindField(reminderFieldWithUnit(this.remindField(), unit));
   }
   private applyRemindField(next: Omit<ReminderField, 'error'>): void {
     const draft = this.draft();

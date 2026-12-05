@@ -220,6 +220,135 @@ test('shared stream at 390px: both rows, edit first, then the personal reminder;
   );
 });
 
+for (const role of ['owner', 'editor'] as const) {
+  test(`#276 at 390px (${role}): unit changes default, typed values remain editable, cancel writes nothing`, async ({
+    page,
+  }) => {
+    const { posts, personal } = await setup(page, 390, role, [
+      item('doc', 'Arzt', { due: { date: '2026-11-20' } }),
+    ]);
+    await page.goto('/');
+    await openEditor(page, 'doc');
+    const dialog = page.locator('dialog.edit-dialog');
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((element) => element.matches(':modal'))).toBe(
+      true,
+    );
+    for (const kind of role === 'editor'
+      ? ['shared', 'personal']
+      : ['personal']) {
+      const unit = dialog.locator(`#remind-${kind}-unit`);
+      const value = dialog.locator(`#remind-${kind}-value`);
+      for (const [choice, expected] of [
+        ['minutes', '15'],
+        ['hours', '1'],
+        ['days', '1'],
+      ] as const) {
+        await unit.selectOption(choice);
+        await expect(value).toHaveValue(expected);
+        await value.fill('42');
+        await expect(value).toHaveValue('42');
+      }
+      await unit.selectOption('none');
+      await unit.selectOption('minutes');
+      await expect(value).toHaveValue('15');
+    }
+    await noHorizontalScroll(page);
+    expect(posts).toEqual([]);
+    expect(personal).toEqual([]);
+    await dialog
+      .getByRole('button', { name: 'Abbrechen', exact: true })
+      .click();
+    await expect(dialog).not.toBeVisible();
+    expect(posts).toEqual([]);
+    expect(personal).toEqual([]);
+  });
+}
+
+for (const timezoneId of ['Europe/Berlin', 'UTC']) {
+  test.describe(`#276 time picker (${timezoneId})`, () => {
+    test.use({ timezoneId });
+    test('390px modal seeds only empty time; cancel preserves date, reminders and stored minutes', async ({
+      page,
+    }) => {
+      const remind: Remind = {
+        before: { value: 37, unit: 'minutes' },
+        zone: 'Pacific/Honolulu',
+      };
+      const { posts, personal } = await setup(page, 390, 'editor', [
+        item('day', 'Kalendertag', { due: { date: '2026-11-20' }, remind }),
+        item('timed', 'Uhrzeit', {
+          due: {
+            at:
+              timezoneId === 'UTC'
+                ? '2026-11-20T14:35:00Z'
+                : '2026-11-20T13:35:00Z',
+            zone: 'Pacific/Honolulu',
+          },
+          remind,
+        }),
+      ]);
+      await page.clock.setFixedTime(
+        new Date(
+          timezoneId === 'UTC'
+            ? '2026-11-17T14:37:48Z'
+            : '2026-11-17T13:37:48Z',
+        ),
+      );
+      await page.addInitScript(() => {
+        HTMLInputElement.prototype.showPicker = function () {
+          this.dataset['openedValue'] = this.value;
+        };
+      });
+      await page.goto('/');
+      const dialog = page.locator('dialog.edit-dialog');
+      for (const [id, expected] of [
+        ['day', '14:00'],
+        ['timed', '14:35'],
+      ] as const) {
+        await openEditor(page, id);
+        await expect(dialog).toBeVisible();
+        const time = dialog.locator('#due-time-input');
+        const picker = dialog.getByTestId('due-picker-time');
+        await dialog
+          .getByRole('button', { name: 'Uhrzeit wählen', exact: true })
+          .click();
+        await expect(picker).toHaveAttribute('data-opened-value', expected);
+        await expect(picker).toHaveValue(expected);
+        // A picker cancellation is not the modal dialog's bubbling cancel.
+        await picker.dispatchEvent('cancel', { bubbles: false });
+        await picker.dispatchEvent('blur');
+        await expect(time).toHaveValue(id === 'day' ? '' : '14:35');
+        await expect(dialog.locator('#remind-shared-value')).toHaveValue('37');
+        expect(posts).toEqual([]);
+        expect(personal).toEqual([]);
+        // Closing the editor explicitly discards; opening alone never saves.
+        await dialog
+          .getByRole('button', { name: 'Abbrechen', exact: true })
+          .click();
+        await expect(dialog).not.toBeVisible();
+        expect(posts).toEqual([]);
+        expect(personal).toEqual([]);
+      }
+      await openEditor(page, 'day');
+      const time = dialog.locator('#due-time-input');
+      await time.fill('abc');
+      const picker = dialog.getByTestId('due-picker-time');
+      await picker.evaluate((element) =>
+        element.removeAttribute('data-opened-value'),
+      );
+      await dialog
+        .getByRole('button', { name: 'Uhrzeit wählen', exact: true })
+        .click();
+      await expect(time).toHaveValue('abc');
+      await expect(time).toBeFocused();
+      await expect(picker).not.toHaveAttribute('data-opened-value');
+      expect(posts).toEqual([]);
+      expect(personal).toEqual([]);
+    });
+  });
+}
+
 for (const width of [320, 1200]) {
   for (const scheme of ['light', 'dark'] as const) {
     test(`private stream at ${width}px (${scheme}): one row, disabled without a due, past hint`, async ({
