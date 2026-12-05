@@ -202,6 +202,28 @@ it('clear cannot delete input while saving or uncertain', async () => {
   expect(input.value).toBe('Nicht verlieren');
 });
 
+it('clearing the draft and pressing Escape lets back reach the list instead of only re-focusing the composer (#287)', async () => {
+  const { input, type, clear, nav } = await setup();
+  nav.show();
+  await type('Erhalten');
+  clear()!.click();
+  input.focus();
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  await settle();
+  // Escape deliberately dismisses the composer; a later render must not
+  // steal that focus back via the queued-create "pendingReturnFocus" path
+  // meant for actually lost focus (#130), or back() only re-blurs forever.
+  expect(document.activeElement).not.toBe(input);
+  expect(nav.back()).toBe(true);
+  expect(nav.view()).toBe('list');
+});
+
 it('header pointer preserves active composer until back blurs it before draft/layer handling', async () => {
   const { state, input, type, nav } = await setup();
   nav.show();

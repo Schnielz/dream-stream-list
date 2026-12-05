@@ -1019,6 +1019,24 @@ export class StreamEditor {
   private suppressClick = false;
   private cancelDrag: (() => void) | undefined;
   private returnFocus: HTMLElement | null = null;
+  /**
+   * The draft key whose focus should return to the editor once lost (e.g.
+   * after a confirmed create reloads the list, #130). An explicit Escape
+   * dismissal of the composer (editKey) cancels this so the deferred
+   * render effect never re-steals focus the user just gave up on purpose
+   * (#287: otherwise a later Back click only re-blurs instead of
+   * navigating, because the composer looks focused again).
+   */
+  private pendingReturnFocus: string | null = null;
+  /**
+   * Set by editKey's Escape handler right before the create draft's key
+   * disappears from under it. `document.activeElement === body` alone
+   * cannot tell a deliberate blur apart from focus genuinely lost with a
+   * removed row (#130), so this one-shot flag suppresses only the
+   * create-composer auto-refocus, once, for the dismissal that caused it
+   * (#287).
+   */
+  private explicitComposerBlur = false;
   private anchor: { id: string; offset: number } | null = null;
   private follow = true;
   /** AC 11: rows glide to their new place after a local reorder or Undo. */
@@ -1278,7 +1296,6 @@ export class StreamEditor {
       document.removeEventListener('scroll', onMainScroll, true),
     );
     let previousDraft = '';
-    let pendingReturnFocus: string | null = null;
     let previousEntries: Entry[] | undefined;
     let previousStream = '';
     let previousVisible: string[] = [];
@@ -1315,7 +1332,8 @@ export class StreamEditor {
           this.follow = true;
           this.anchor = null;
           previousStream = stream;
-          pendingReturnFocus = null;
+          this.pendingReturnFocus = null;
+          this.explicitComposerBlur = false;
           previousDraft = '';
           previousVisible = [];
           this.lastFocusedRow = null;
@@ -1367,12 +1385,19 @@ export class StreamEditor {
           if (key) {
             // A new draft owns the focus; a return target left over from the
             // previous draft must not steal it on a later render (#130).
-            pendingReturnFocus = null;
+            this.pendingReturnFocus = null;
+            this.explicitComposerBlur = false;
             pendingCheckFocus = null;
             // #271: an edit draft focuses its dialog (syncEditDialog).
             if (key === 'create')
               this.editor()?.nativeElement.focus({ preventScroll: true });
-          } else if (previousDraft) pendingReturnFocus = previousDraft;
+          } else if (previousDraft) {
+            // #287: Escape just dismissed this very composer on purpose;
+            // do not schedule a refocus for the draft it was showing.
+            if (previousDraft === 'create' && this.explicitComposerBlur)
+              this.explicitComposerBlur = false;
+            else this.pendingReturnFocus = previousDraft;
+          }
           previousDraft = key;
         }
         // Entry rows, then queued creations: the order on screen.
@@ -1415,12 +1440,13 @@ export class StreamEditor {
               activeRow?.dataset['leavingId'];
             const owner = hidden.find(
               (id) =>
-                id === pendingReturnFocus ||
+                id === this.pendingReturnFocus ||
                 id === activeId ||
                 (focusLost && id === this.lastFocusedRow),
             );
             if (owner) {
-              if (pendingReturnFocus === owner) pendingReturnFocus = null;
+              if (this.pendingReturnFocus === owner)
+                this.pendingReturnFocus = null;
               this.focusRowOrFilter(
                 nextVisibleNeighbour(previousVisible, owner, shown),
               );
@@ -1465,13 +1491,13 @@ export class StreamEditor {
         };
         // A confirmed result clears the draft before reload/finally reenables
         // controls. Defer focus rather than attempting a disabled button once.
-        if (pendingReturnFocus && canReturnFocus && !key) {
+        if (this.pendingReturnFocus && canReturnFocus && !key) {
           const row =
-            pendingReturnFocus === 'create'
+            this.pendingReturnFocus === 'create'
               ? undefined
-              : this.row(pendingReturnFocus);
+              : this.row(this.pendingReturnFocus);
           const target =
-            pendingReturnFocus === 'create'
+            this.pendingReturnFocus === 'create'
               ? this.editor()?.nativeElement
               : (row?.querySelector<HTMLElement>(this.editReturn) ??
                 row?.querySelector<HTMLElement>('[data-edit]'));
@@ -1480,10 +1506,10 @@ export class StreamEditor {
           const active = document.activeElement;
           const focusLost =
             !active || active === document.body || !active.isConnected;
-          if (!focusLost) pendingReturnFocus = null;
+          if (!focusLost) this.pendingReturnFocus = null;
           else if (target && !target.matches(':disabled')) {
             target.focus({ preventScroll: true });
-            pendingReturnFocus = null;
+            this.pendingReturnFocus = null;
           }
         }
         if (pendingCheckFocus && canReturnFocus) {
@@ -2177,6 +2203,13 @@ export class StreamEditor {
       event.preventDefault();
       event.stopPropagation();
       this.editor()?.nativeElement.blur();
+      // Deliberate dismissal, not focus accidentally lost with a removed
+      // row/editor (#130): mark it so the deferred render effect does not
+      // reinterpret the resulting `document.activeElement === body` as
+      // "lost" and steal focus back, or Back only re-blurs the composer
+      // instead of navigating (#287).
+      this.pendingReturnFocus = null;
+      this.explicitComposerBlur = true;
       return;
     }
     // #271: Escape in the edit dialog is handled by the dialog (D1).
