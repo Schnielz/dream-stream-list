@@ -59,6 +59,13 @@ describe('extractDue – recognised (AC 1)', () => {
     ['Anruf um 9', 'Anruf', at('2026-11-18T08:00:00Z')],
     ['Anruf 0 Uhr', 'Anruf', at('2026-11-17T23:00:00Z')],
     ['Anruf 23:59 Uhr', 'Anruf', at('2026-11-17T22:59:00Z')],
+    // #292: the composer inputs from staging feedback.
+    ['Termin 15 Uhr', 'Termin', at('2026-11-17T14:00:00Z')],
+    ['Termin 3:15 Uhr', 'Termin', at('2026-11-18T02:15:00Z')],
+    ['Termin um 3:15 Uhr', 'Termin', at('2026-11-18T02:15:00Z')],
+    ['3:15 Uhr Termin', 'Termin', at('2026-11-18T02:15:00Z')],
+    ['Termin 15 Uhr ', 'Termin', at('2026-11-17T14:00:00Z')],
+    ['Termin 15\u00a0Uhr', 'Termin', at('2026-11-17T14:00:00Z')],
     // Bare „um N“ before a lower-case word or at the end stays a time.
     ['um 9 beim Arzt', 'beim Arzt', at('2026-11-18T08:00:00Z')],
     ['Frühstück um 9', 'Frühstück', at('2026-11-18T08:00:00Z')],
@@ -227,9 +234,13 @@ describe('extractDue – not recognised (AC 1, 2)', () => {
     'Meeting tomorrow',
     'Meeting 2026-11-17',
     'Meeting 11/17',
-    // A due alone would leave no text: everything stays.
+    // A due alone would leave no text: everything stays (#292: also a
+    // bare time; an entry needs text, and the chip would only repeat it).
     'morgen',
     'am 17.11. um 14 Uhr',
+    '15 Uhr',
+    '3:15 Uhr',
+    'um 15 Uhr',
   ])('%j', (input) => {
     expect(extractDue(input, NOW, BERLIN)).toBeNull();
   });
