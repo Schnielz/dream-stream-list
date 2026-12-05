@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ it('does not publish or persist a late thumbnail after logout, even before effec
     sessionGeneration: () => generation,
   };
   const cache = {
+    ...new TransferCacheDouble(),
     readThumbnail: vi.fn().mockResolvedValue(null),
     saveThumbnail: vi.fn(),
     readImageIndex: vi.fn().mockResolvedValue(null),

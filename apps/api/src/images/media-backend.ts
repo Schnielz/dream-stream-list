@@ -27,6 +27,15 @@ export interface MediaObjectPage {
   readonly objects: readonly MediaListedObject[];
   readonly cursor: string | null;
 }
+/** Sizes of a copied image (both stored WebP variants, #273). */
+export interface MediaCopyResult {
+  readonly fullBytes: number;
+  readonly thumbBytes: number;
+}
+export interface MediaImageAddress {
+  readonly streamId: string;
+  readonly imageId: string;
+}
 export interface MediaBackend {
   upload(
     streamId: string,
@@ -47,6 +56,16 @@ export interface MediaBackend {
     options: { readonly purge: boolean },
   ): Promise<void>;
   listObjects(cursor: string | null): Promise<MediaObjectPage>;
+  /**
+   * #273 (ADR-34 §4): copies both already sanitised variants of an existing
+   * image to a new validated address, without re-encoding. A missing source
+   * or an unreachable store throws `MediaUnavailableError`; a partial copy is
+   * removed by `media` itself.
+   */
+  copy(
+    from: MediaImageAddress,
+    to: MediaImageAddress,
+  ): Promise<MediaCopyResult>;
 }
 
 /** NAS/MinIO or `media` itself not reachable (→ 503 IMAGE_STORAGE_UNAVAILABLE). */
@@ -91,7 +110,7 @@ export function httpMediaBackend(
   const requestTimeout = options.requestTimeoutMilliseconds ?? 20_000;
 
   const send = (
-    method: 'GET' | 'PUT' | 'DELETE',
+    method: 'GET' | 'PUT' | 'DELETE' | 'POST',
     path: string,
     timeout: number,
     body?: Readable,
@@ -172,6 +191,18 @@ export function httpMediaBackend(
       }
       throw mediaError(response.statusCode, json);
     },
+    async copy(from, to) {
+      const response = await send(
+        'POST',
+        `/internal/copies/${from.streamId}/${from.imageId}/${to.streamId}/${to.imageId}`,
+        requestTimeout,
+      );
+      const json = await readJson(response);
+      if (response.statusCode === 200 && isCopyResult(json)) return json;
+      // A missing source object blocks the transfer like an outage.
+      if (response.statusCode === 404) throw new MediaUnavailableError();
+      throw mediaError(response.statusCode, json);
+    },
     async listObjects(cursor) {
       const response = await send(
         'GET',
@@ -227,6 +258,12 @@ function isUploadResult(value: unknown): value is MediaUploadResult {
     isCount(result['fullBytes']) &&
     isCount(result['thumbBytes'])
   );
+}
+
+function isCopyResult(value: unknown): value is MediaCopyResult {
+  if (!value || typeof value !== 'object') return false;
+  const result = value as Record<string, unknown>;
+  return isCount(result['fullBytes']) && isCount(result['thumbBytes']);
 }
 
 function isObjectPage(value: unknown): value is MediaObjectPage {

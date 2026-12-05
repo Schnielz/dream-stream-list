@@ -111,3 +111,37 @@
     font-size: 10px;
   }
 }
+/*
+ * #273: with „Verschieben“ six controls no longer fit one phone row. Up to
+ * 600 px the count (with the sum under it) takes the first row and the five
+ * actions share the second evenly; every target stays at least 44 px.
+ */
+@media (max-width: 600px) {
+  .selection-bar {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .selection-info {
+    flex: 1 0 100%;
+    padding-top: 4px;
+  }
+  .selection-bar .selection-action {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 44px;
+  }
+}
+/* #273: why „Verschieben“ is not available (live, under the bar). */
+.selection-hint {
+  margin: 0;
+  padding: 4px 24px 6px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+@media (max-width: 600px) {
+  .selection-hint {
+    padding-inline: 13px;
+  }
+}

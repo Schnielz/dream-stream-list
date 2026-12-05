@@ -141,7 +141,11 @@ export function registerImageRoutes(
           // ID check and reservation in one synchronous step (no await).
           // A held ID (upload or cleaner) is "in processing" even with an
           // existing row: 409 without reading the body (ADR-31 §4/§6).
-          if (deps.reservations.has(imageId)) throw imageErrors.idConflict();
+          if (
+            deps.reservations.has(imageId) ||
+            deps.storage.isTransferImageId(imageId)
+          )
+            throw imageErrors.idConflict();
           const existing = deps.storage.findImage(imageId);
           if (!existing && !deps.reservations.tryReserve(imageId))
             throw imageErrors.idConflict();

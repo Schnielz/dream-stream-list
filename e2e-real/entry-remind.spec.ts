@@ -79,7 +79,11 @@ async function acceptLink(page: Page, link: string) {
 
 async function createEntry(page: Page, text: string) {
   const composer = page.getByRole('region', { name: 'Composer' });
-  await composer.locator('textarea').fill(text);
+  const input = composer.locator('textarea');
+  // Accepting an invitation selects the stream before its entry read settles.
+  await expect(input).not.toHaveAttribute('aria-busy', 'true');
+  await input.fill(text);
+  await expect(input).toHaveValue(text);
   await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }

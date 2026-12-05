@@ -1,9 +1,15 @@
-# Reviewed source template, NOT deployable before CI substitutes both digests.
-# Target values are administrator-supplied; no host binding/origin/storage guessed.
+# ADR-35: reviewed hardening REFERENCE MODEL, no longer a deployment manifest.
+# The authoritative deploy manifests live in the private repository
+# Schnielz/homelab-apps (stacks/dsl-prod, stacks/dsl-staging), are derived from
+# this model and are applied only through homelab-ctl -> homelab-apply.
+# CI validates this model (Compose config, static guards) and the smoke test
+# mirrors its hardening. Host paths below (/mnt/usb1, external volumes) are the
+# historic Pi values; the homeserver stacks use /srv/<stack>.
+# Not deployable as-is: CI substitutes synthetic digests for validation only.
 services:
   web:
     image: ghcr.io/schnielz/dream-stream-list@__WEB_IMAGE_DIGEST__
-    platform: linux/arm64
+    platform: linux/amd64
     user: '1000:1000'
     ports:
       - target: 8080
@@ -32,7 +38,7 @@ services:
   api:
     # Anchor: the preview service runs the same reviewed image (ADR-25).
     image: &api-image ghcr.io/schnielz/dream-stream-list-api@__API_IMAGE_DIGEST__
-    platform: linux/arm64
+    platform: linux/amd64
     user: '1000:1000'
     environment:
       DREAM_STREAM_APPLICATION_ORIGIN: '${DREAM_STREAM_APPLICATION_ORIGIN:?Set approved private HTTPS origin}'
@@ -70,7 +76,7 @@ services:
   # Private, Docker, Tailscale and LAN targets are refused in code.
   preview:
     image: *api-image
-    platform: linux/arm64
+    platform: linux/amd64
     user: '1000:1000'
     command: ['node', 'apps/api/dist/preview-server.js']
     environment:
@@ -103,7 +109,7 @@ services:
   # bridge br-ds-nas, host rules DS-NAS-FWD/DS-NAS-IN allow 192.168.1.20:9090).
   media:
     image: *api-image
-    platform: linux/arm64
+    platform: linux/amd64
     user: '1000:1000'
     command: ['node', 'apps/api/dist/media-server.js']
     environment:
@@ -149,7 +155,7 @@ services:
   # interne Netz push; eigenes Egress-Netz, kein Netz mit web oder preview.
   push-relay:
     image: *api-image
-    platform: linux/arm64
+    platform: linux/amd64
     user: '1000:1000'
     command: ['node', 'apps/api/dist/push-relay-server.js']
     environment:

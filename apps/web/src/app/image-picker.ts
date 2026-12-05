@@ -5,177 +5,155 @@ import {
   ElementRef,
   afterNextRender,
   computed,
-  effect,
   inject,
   input,
   output,
   signal,
-  untracked,
+  viewChild,
+  type OnInit,
 } from '@angular/core';
 import { EntryImageStore } from './entry-image-store';
 import { ImageUploadBatch } from './image-upload';
 import { prepareImage } from './image-resize';
-import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
+import { closeModalDialog, showModalDialog } from './modal-dialog';
 
 @Component({
   selector: 'app-image-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: ` <section
-    aria-label="Bildauswahl"
-    tabindex="-1"
-    (pointerdown)="$event.stopPropagation()"
-    (click)="$event.stopPropagation()"
-  >
-    <p>
-      Bis zu vier JPEG/PNG/WebP · vor Upload auf 2048 px verkleinert · online
-      speichern
-    </p>
-    <label
-      >Bilder auswählen<input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        multiple
-        [disabled]="disabled() || batch.files().length >= available()"
-        (change)="choose($event)"
-    /></label>
-    <div class="previews">
-      @for (file of batch.files(); track file.id) {
-        <figure>
-          <img [src]="file.preview" alt="Ausgewähltes Bild" />
-          <figcaption>{{ phaseLabel(file.phase) }}</figcaption>
-          <button
-            type="button"
-            [disabled]="disabled()"
-            (click)="remove(file.id)"
-          >
-            Auswahl entfernen
-          </button>
-        </figure>
-      }
-    </div>
-    <p role="status">{{ message() || batch.message() }}</p>
-    @if (batch.files().length) {
-      <button type="button" [disabled]="disabled()" (click)="send()">
-        Uploads senden
-      </button>
-      @if (unclear()) {
-        <button type="button" [disabled]="disabled()" (click)="check()">
-          Uploads prüfen
-        </button>
-      }
-      @if (missing()) {
-        <button type="button" [disabled]="disabled()" (click)="resend()">
-          Erneut senden
-        </button>
-      }
-      @if (entryId()) {
+  template: `
+    <dialog
+      #dialog
+      aria-label="Bildauswahl"
+      aria-labelledby="image-picker-title"
+      (cancel)="cancel($event)"
+      (pointerdown)="$event.stopPropagation()"
+      (click)="$event.stopPropagation()"
+      (keydown)="$event.stopPropagation()"
+    >
+      <header>
+        <h2 id="image-picker-title">Bilder auswählen</h2>
         <button
           type="button"
-          [disabled]="disabled() || !uploaded()"
-          (click)="attach()"
+          class="icon"
+          aria-label="Bildauswahl schließen"
+          [disabled]="preparing()"
+          (click)="close()"
         >
-          Bilder am Eintrag speichern
+          ×
         </button>
-      }
-    }
-    <button
-      type="button"
-      [disabled]="batch.busy() || state.saving() || !!state.uncertain()"
-      (click)="close()"
-    >
-      Bildauswahl schließen
-    </button>
-  </section>`,
-  styles: `
-    :host {
-      display: block;
-      min-width: 0;
-    }
-    section {
-      outline: none;
-      padding: 0.5rem 0;
-      max-height: min(280px, calc(var(--visual-height, 100dvh) * 0.3));
-      overflow-y: auto;
-    }
-    p {
-      font-size: 0.85rem;
-      margin: 0.4rem 0;
-      overflow-wrap: anywhere;
-    }
-    input {
-      display: block;
-      max-width: 100%;
-    }
-    .previews {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.5rem;
-    }
-    figure {
-      margin: 0;
-      min-width: 0;
-    }
-    img {
-      width: 100%;
-      max-height: 140px;
-      object-fit: contain;
-    }
-    button {
-      min-height: 44px;
-      max-width: 100%;
-      margin: 0.2rem;
-    }
+      </header>
+      <div class="body">
+        <p>Bis zu vier JPEG/PNG/WebP · vor Upload auf 2048 px verkleinert.</p>
+        <p class="count">
+          {{ files().length }} / {{ available() }} Bilder ausgewählt
+        </p>
+        <div class="sources">
+          <input
+            #gallery
+            type="file"
+            hidden
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            [disabled]="disabled() || files().length >= available()"
+            (change)="choose($event)"
+          />
+          <button
+            type="button"
+            [disabled]="disabled() || files().length >= available()"
+            (click)="gallery.click()"
+          >
+            ▧ Galerie
+          </button>
+          <input
+            #camera
+            type="file"
+            hidden
+            accept="image/*"
+            capture="environment"
+            [disabled]="disabled() || files().length >= available()"
+            (change)="choose($event)"
+          />
+          <button
+            type="button"
+            [disabled]="disabled() || files().length >= available()"
+            (click)="camera.click()"
+          >
+            ◉ Foto aufnehmen
+          </button>
+        </div>
+        <p class="hint">
+          Systemkamera oder Dateiauswahl, je nach Browser. Abbrechen ändert
+          nichts.
+        </p>
+        <div class="previews">
+          @for (file of files(); track file.id) {
+            <figure>
+              <img [src]="file.preview" alt="Bildvorschau" />
+              <button
+                type="button"
+                class="remove icon"
+                aria-label="Bild aus Auswahl entfernen"
+                [disabled]="disabled()"
+                (click)="remove(file.id)"
+              >
+                ×
+              </button>
+            </figure>
+          }
+        </div>
+        <p role="status">{{ message() }}</p>
+        <p class="hint">
+          {{
+            entryId()
+              ? 'Speichern startet die Übertragung. Danach kannst du die App weiter bedienen.'
+              : 'Die Auswahl bleibt lokal. Erst Posten im Eingabefeld startet die Übertragung.'
+          }}
+        </p>
+      </div>
+      <footer>
+        <button type="button" [disabled]="preparing()" (click)="close()">
+          Auswahl behalten und schließen
+        </button>
+        <button
+          type="button"
+          class="primary"
+          [disabled]="disabled() || !files().length"
+          (click)="confirm()"
+        >
+          {{ entryId() ? 'Speichern' : 'Übernehmen' }}
+        </button>
+      </footer>
+    </dialog>
   `,
+  styleUrl: './image-picker.css',
 })
-export class ImagePicker {
+export class ImagePicker implements OnInit {
   readonly entryId = input('');
   readonly closed = output<void>();
   protected readonly state = inject(SessionState);
   private readonly nav = inject(StreamNav);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly api = inject(ReadApi);
   private readonly store = inject(EntryImageStore);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
   private readonly stream = this.state.selected();
   private readonly generation = this.state.sessionGeneration();
   private alive = true;
+  private layer = false;
+  protected readonly batch = signal<ImageUploadBatch | null>(null);
+  protected readonly files = computed(() => this.batch()?.files() ?? []);
   protected readonly message = signal('');
   protected readonly preparing = signal(false);
-  protected readonly batch = new ImageUploadBatch({
-    put: (id, blob) => this.api.uploadImage(this.stream, id, blob),
-    check: async (id) => {
-      await this.api.imageBlob(this.stream, id, 'thumb');
-    },
-    rejected: (error) =>
-      error instanceof ApiFailure &&
-      error.status >= 400 &&
-      error.status < 500 &&
-      error.status !== 408,
-    conflict: (error) => error instanceof ApiFailure && error.status === 409,
-    absent: (error) => error instanceof ApiFailure && error.status === 404,
-  });
   protected readonly available = computed(
     () =>
       4 -
       this.store.index().filter((image) => image.entryId === this.entryId())
         .length,
   );
-  protected readonly unclear = computed(() =>
-    this.batch.files().some((file) => file.phase === 'unclear'),
-  );
-  protected readonly missing = computed(() =>
-    this.batch.files().some((file) => file.phase === 'missing'),
-  );
-  protected readonly uploaded = computed(
-    () =>
-      this.batch.files().length > 0 &&
-      this.batch.files().every((file) => file.phase === 'uploaded'),
-  );
   protected readonly disabled = computed(
     () =>
       this.preparing() ||
-      this.batch.busy() ||
       this.state.saving() ||
       !!this.state.uncertain() ||
       !this.state.online() ||
@@ -184,85 +162,38 @@ export class ImagePicker {
       this.state.offlineUnconfirmed() ||
       this.state.queueMode() ||
       !!this.state.actionDraft() ||
-      (!this.entryId() &&
-        (this.state.draft()?.kind === 'edit' || this.state.imagesOpen())) ||
+      (!!this.state.draft() &&
+        (this.entryId() !== '' || this.state.draft()?.kind === 'edit')) ||
       this.state.needsReview(),
   );
+  ngOnInit(): void {
+    try {
+      this.batch.set(
+        this.state.imageOperations.stage(this.stream, this.entryId()),
+      );
+    } catch (error) {
+      this.message.set(
+        error instanceof Error ? error.message : 'Bildauswahl nicht verfügbar.',
+      );
+    }
+    this.state.imagesOpen.set(true);
+  }
   constructor() {
-    effect(() => {
-      const files = this.batch.files();
-      const preparing = this.preparing();
-      const entry = this.entryId();
-      untracked(() => {
-        if (!entry) {
-          this.state.composerImageIds.set(
-            files
-              .filter((file) => file.phase === 'uploaded')
-              .map((file) => file.id),
-          );
-          this.state.composerImagesPending.set(
-            preparing || files.some((file) => file.phase !== 'uploaded'),
-          );
-          this.state.composerImagesNext.set(
-            files.some((file) => file.phase === 'unclear')
-              ? 'check'
-              : files.some((file) => file.phase === 'missing')
-                ? 'resend'
-                : 'send',
-          );
-        }
-      });
-    });
-    effect(() => {
-      const account = this.state.account();
-      const draft = this.state.draft();
-      const index = this.store.index();
-      untracked(() => {
-        if (!account || !this.current()) {
-          this.batch.clear();
-          return;
-        }
-        if (!this.entryId() && !draft) this.batch.clear();
-        if (this.entryId())
-          for (const file of this.batch.files())
-            if (
-              index.some(
-                (image) =>
-                  image.entryId === this.entryId() && image.imageId === file.id,
-              )
-            )
-              this.batch.remove(file.id);
-      });
-    });
-    effect(() => {
-      if (this.entryId()) this.state.imagesOpen.set(true);
-    });
-    // AC6: the deferred picker takes the focus once rendered (menu, details
-    // and dialog hand-over otherwise leave it on the body or the row).
-    afterNextRender(() => this.focusStart());
-    // A row picker is a back layer: Back closes it instead of hitting the
-    // stream's switch lock (imagesOpen). The composer picker is no lock.
-    let layer = false;
     afterNextRender(() => {
-      if (!this.entryId() || !this.alive) return;
-      layer = true;
-      this.nav.openLayer('picker', () => this.backClose());
+      if (!this.alive) return;
+      const dialog = this.dialog()?.nativeElement;
+      if (dialog) showModalDialog(dialog);
+      this.layer = true;
+      this.nav.openLayer('picker', () => this.close(true));
+      this.host.nativeElement
+        .querySelector<HTMLElement>('.sources button')
+        ?.focus({ preventScroll: true });
     });
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (this.batch.files().length) event.preventDefault();
-    };
-    window.addEventListener('beforeunload', beforeUnload);
     inject(DestroyRef).onDestroy(() => {
       this.alive = false;
-      this.batch.clear();
-      if (layer) this.nav.closeLayer('picker');
-      if (this.entryId()) this.state.imagesOpen.set(false);
-      else {
-        this.state.composerImageIds.set([]);
-        this.state.composerImagesPending.set(false);
-        this.state.composerImagesNext.set('send');
-      }
-      window.removeEventListener('beforeunload', beforeUnload);
+      if (this.layer) this.nav.closeLayer('picker');
+      this.state.imagesOpen.set(false);
+      // Selection and running operations belong to the root owner, not this modal.
     });
   }
   private current(): boolean {
@@ -272,35 +203,23 @@ export class ImagePicker {
       this.stream === this.state.selected()
     );
   }
-  protected phaseLabel(phase: string): string {
-    return phase === 'uploaded'
-      ? 'Hochgeladen (noch nicht gespeichert)'
-      : phase === 'unclear'
-        ? 'Ausgang unklar – prüfen'
-        : phase === 'missing'
-          ? 'Nicht angekommen – erneut senden'
-          : phase === 'rejected'
-            ? 'Abgelehnt – Datei erhalten'
-            : 'Ausgewählt';
-  }
   protected async choose(event: Event): Promise<void> {
     if (!(event.target instanceof HTMLInputElement)) return;
     const files = Array.from(event.target.files ?? []);
-    // Always reset, so the same file can be chosen again after any outcome.
     event.target.value = '';
-    if (this.disabled() || !files.length) return;
-    if (files.length + this.batch.files().length > this.available()) {
+    if (this.disabled() || !this.current() || !files.length) return;
+    const batch = this.batch();
+    if (!batch) return;
+    if (files.length + batch.files().length > this.available()) {
       this.message.set(
         'Höchstens vier Bilder je Eintrag. Bitte weniger auswählen.',
       );
       return;
     }
     if (!this.entryId() && !this.state.draft()) {
-      this.state.beginCreate('item');
-      this.state.setDraftText(
-        `Bild vom ${new Intl.DateTimeFormat('de-DE').format(new Date())}`,
-        'image-caption',
-      );
+      // The modal owns imagesOpen, so beginCreate's normal gate is bypassed only
+      // via the explicit local composer helper (no server write here).
+      this.state.beginImageCaption();
     }
     this.preparing.set(true);
     this.message.set('Bilder werden vorbereitet …');
@@ -308,11 +227,12 @@ export class ImagePicker {
       for (const file of files) {
         const blob = await prepareImage(file);
         if (!this.current()) return;
-        this.batch.add(blob);
+        if (!this.state.imageOperations.addPrepared(batch, blob)) {
+          this.message.set(this.state.imageOperations.notice());
+          return;
+        }
       }
-      this.message.set(
-        'Auswahl erhalten. „Uploads senden“ lädt die Bilder hoch; erst Speichern hängt sie an.',
-      );
+      this.message.set('Auswahl bleibt lokal erhalten.');
     } catch (error) {
       if (this.current())
         this.message.set(
@@ -321,114 +241,55 @@ export class ImagePicker {
             : 'Bild konnte nicht vorbereitet werden.',
         );
     } finally {
-      if (this.current()) this.preparing.set(false);
+      if (this.current()) {
+        this.preparing.set(false);
+        if (!this.entryId())
+          this.state.composerImagesPending.set(batch.files().length > 0);
+      }
     }
   }
   protected remove(id: string): void {
     if (this.disabled()) return;
-    this.batch.remove(id);
-    this.message.set(
-      'Auswahl entfernt. Bereits hochgeladene, nicht angehängte Bilder verfallen nach 24 Stunden.',
-    );
+    this.batch()?.remove(id);
+    if (!this.entryId())
+      this.state.composerImagesPending.set(this.files().length > 0);
+    this.message.set('Bild aus lokaler Auswahl entfernt.');
   }
-  protected async send(): Promise<void> {
-    await this.run(() => this.batch.send(), UNCLEAR_SEND);
-  }
-  protected async resend(): Promise<void> {
-    await this.run(() => this.batch.resend(), UNCLEAR_SEND);
-  }
-  protected async check(): Promise<void> {
-    await this.run(
-      () => this.batch.check(),
-      'Prüfen gerade nicht möglich (Bildspeicher nicht erreichbar). Später erneut „Uploads prüfen“; Dateien bleiben erhalten.',
-    );
-  }
-  private async run(
-    work: () => Promise<void>,
-    fallback: string,
-  ): Promise<void> {
-    if (this.disabled() || !this.current()) return;
-    this.state.saving.set(true);
-    this.message.set('');
-    try {
-      await work();
-    } catch (error) {
-      if (!this.current()) return;
-      const status = error instanceof ApiFailure ? error.status : 0;
-      const messages: Record<number, string> = {
-        409: 'Bild-ID oder Kontingent abgelehnt. „Uploads senden“ versucht es mit neuer Kennung; Auswahl bleibt erhalten.',
-        413: 'Bild zu groß (höchstens 10 MB beim Upload).',
-        415: 'Nur JPEG, PNG oder WebP sind erlaubt.',
-        422: 'Bild ungültig oder zu groß (höchstens 24 Megapixel).',
-        429: 'Zu viele Uploads. Bitte später bewusst erneut versuchen.',
-      };
-      this.message.set(messages[status] ?? fallback);
-      if (status === 401) this.state.rejectSession(this.generation);
-    } finally {
-      if (this.current()) this.state.saving.set(false);
-    }
-  }
-  protected async attach(): Promise<void> {
-    if (this.disabled() || !this.uploaded() || !this.current()) return;
-    for (const file of this.batch.files()) {
-      const ok = await this.state.writeImages({
+  protected confirm(): void {
+    if (this.disabled()) return;
+    if (
+      this.entryId() &&
+      !this.state.imageOperations.start(this.stream, {
         kind: 'attach',
         entryId: this.entryId(),
-        imageId: file.id,
-      });
-      if (!this.current()) return;
-      if (!ok) {
-        this.message.set(
-          'Nicht alle Bilder bestätigt. Dateien bleiben erhalten; Ergebnis beziehungsweise aktuellen Stand prüfen.',
-        );
-        return;
-      }
-      this.batch.remove(file.id);
-    }
-    await this.store.loadIndex();
-    this.message.set('Bilder gespeichert – vom Server bestätigt.');
-  }
-  protected close(): void {
-    if (!this.confirmDiscard()) return;
-    this.closed.emit();
-  }
-  private confirmDiscard(): boolean {
-    return (
-      !this.batch.files().length ||
-      window.confirm(
-        'Nicht gespeicherte Bildauswahl verwerfen? Hochgeladene Bilder verfallen nach 24 Stunden.',
-      )
-    );
-  }
-  /**
-   * Back removed the picker's history entry. A running upload/write or a
-   * refused discard keeps the picker open with a new entry.
-   */
-  private backClose(): void {
-    if (!this.alive) return;
-    const busy =
-      this.batch.busy() || this.state.saving() || !!this.state.uncertain();
-    if (busy || !this.confirmDiscard()) {
-      if (busy)
-        this.message.set(
-          'Erst Upload/Speichern abwarten, dann Bildauswahl schließen.',
-        );
-      this.nav.openLayer('picker', () => this.backClose());
+        imageId: '',
+      })
+    ) {
+      this.message.set(
+        this.state.imageOperations.notice() ||
+          'Für diesen Eintrag ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+      );
       return;
     }
+    this.close();
+  }
+  protected cancel(event: Event): void {
+    // A native file picker's cancellation must not close its containing modal.
+    if (event.target !== this.dialog()?.nativeElement) return;
+    event.preventDefault();
+    this.close();
+  }
+  protected close(byBack = false): void {
+    if (!this.alive) return;
+    if (this.preparing()) {
+      this.message.set(
+        'Bilder werden noch vorbereitet. Die Auswahl bleibt erhalten.',
+      );
+      if (byBack) this.nav.openLayer('picker', () => this.close(true));
+      return;
+    }
+    const dialog = this.dialog()?.nativeElement;
+    if (dialog) closeModalDialog(dialog);
     this.closed.emit();
   }
-  private focusStart(): void {
-    if (!this.alive) return;
-    const root = this.host.nativeElement;
-    const target =
-      [
-        ...root.querySelectorAll<HTMLElement>('input[type="file"], button'),
-      ].find((control) => !control.matches(':disabled')) ??
-      root.querySelector<HTMLElement>('section');
-    target?.focus({ preventScroll: true });
-  }
 }
-
-const UNCLEAR_SEND =
-  'Upload-Ausgang unklar / Bildspeicher gerade nicht verfügbar. „Uploads prüfen“ statt erneut senden. Dateien bleiben erhalten.';

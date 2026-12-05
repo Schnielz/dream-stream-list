@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import type { StreamEntriesResponse } from '@dream-stream/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,7 +52,7 @@ class Lists {
   }
 }
 
-class Cache {
+class Cache extends TransferCacheDouble {
   saveEntries = vi.fn(() => Promise.resolve());
   saveStreams = vi.fn(() => Promise.resolve());
   retainStreams = vi.fn(() => Promise.resolve());
@@ -110,6 +111,7 @@ describe('stale poll answer (review #212, P2-1)', () => {
     const { session, lists, cache, streamGone } = await setup();
     const admin = TestBed.inject(StreamAdmin);
     const poll = session.pollStreams(); // read before the create
+    await vi.waitFor(() => expect(lists.pending).toHaveLength(1));
     expect(await admin.create('fresh')).toBe(true);
     lists.server = [stream('home'), stream('fresh')];
     session.outbox.items.set([queued('fresh')]);
@@ -128,6 +130,7 @@ describe('stale poll answer (review #212, P2-1)', () => {
   it('does not end access to a stream joined while the poll was in flight', async () => {
     const { session, lists, cache, streamGone } = await setup();
     const poll = session.pollStreams(); // read before the accept
+    await vi.waitFor(() => expect(lists.pending).toHaveLength(1));
     // InvitationPanel.accept: fresh list, then the joined stream opens.
     session.setConfirmedStreams([stream('home'), stream('joined', 'editor')]);
     await session.select('joined');
@@ -152,6 +155,7 @@ describe('stale poll answer (review #212, P2-1)', () => {
     session.outbox.items.set([queued('shared')]);
     lists.server = [stream('home')]; // one replica answer without it
     const poll = session.pollStreams(); // first read misses it
+    await vi.waitFor(() => expect(lists.pending).toHaveLength(1));
     lists.server = [stream('home'), stream('shared', 'editor')];
     await lists.release();
     expect(lists.streams).toHaveBeenCalledTimes(2);

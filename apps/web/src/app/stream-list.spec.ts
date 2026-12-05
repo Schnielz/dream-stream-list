@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -71,7 +72,10 @@ function setup(options: {
   TestBed.configureTestingModule({
     providers: [
       { provide: ReadApi, useValue: { search } },
-      { provide: OfflineCache, useValue: { readEntries } },
+      {
+        provide: OfflineCache,
+        useValue: { ...new TransferCacheDouble(), readEntries },
+      },
     ],
   });
   const session = TestBed.inject(SessionState);

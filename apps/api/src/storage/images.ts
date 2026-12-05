@@ -100,13 +100,18 @@ export function findImage(
     ImageRow | undefined;
 }
 
-/** `full_bytes + thumb_bytes` of every non-purged row of the uploader. */
+/**
+ * `full_bytes + thumb_bytes` of every non-purged row of the uploader, plus
+ * the bytes of image copies an item transfer of this account reserved but
+ * has not recorded yet (#273, ADR-34 §4: copies count for the mover).
+ */
 export function imageQuotaUsed(db: DatabaseConnection, userId: string): number {
   const row = db
     .prepare(
-      "SELECT COALESCE(SUM(full_bytes + thumb_bytes), 0) AS used FROM entry_images WHERE uploader_user_id = ? AND state <> 'purged'",
+      `SELECT COALESCE((SELECT SUM(full_bytes + thumb_bytes) FROM entry_images WHERE uploader_user_id = ? AND state <> 'purged'), 0)
+        + COALESCE((SELECT SUM(reserved_bytes) FROM item_transfer_images WHERE user_id = ? AND state = 'reserved'), 0) AS used`,
     )
-    .get(userId) as { used: number };
+    .get(userId, userId) as { used: number };
   return row.used;
 }
 
@@ -303,9 +308,12 @@ export function mutateImages(
         )
           throw new OnlineConflict('Stale entry');
       }
+      // #273: copies of an item transfer are staged rows of the mover, but
+      // only the transfer commit may attach them (ADR-34 §4).
       const takeStaged = db.prepare(
         `UPDATE entry_images SET state = 'attached', entry_id = ?, position = ?, attached_at = ?
-         WHERE id = ? AND stream_id = ? AND uploader_user_id = ? AND state = 'staged'`,
+         WHERE id = ? AND stream_id = ? AND uploader_user_id = ? AND state = 'staged'
+           AND NOT EXISTS (SELECT 1 FROM item_transfer_images WHERE item_transfer_images.image_id = entry_images.id)`,
       );
       const nextRevision = `(SELECT revision + 1 FROM streams WHERE id = ?)`;
       let orderChanged = false;
@@ -485,9 +493,15 @@ export function imageRowExists(
   imageId: string,
   streamId: string,
 ): boolean {
+  // #273: a reserved or copied transfer image is no orphan (ADR-34 §4),
+  // also across restarts; `discarded` ones are.
   return !!db
-    .prepare('SELECT 1 FROM entry_images WHERE id = ? AND stream_id = ?')
-    .get(imageId, streamId);
+    .prepare(
+      `SELECT 1 FROM entry_images WHERE id = @imageId AND stream_id = @streamId
+       UNION ALL SELECT 1 FROM item_transfer_images WHERE image_id = @imageId
+         AND target_stream_id = @streamId AND state IN ('reserved', 'copied')`,
+    )
+    .get({ imageId, streamId });
 }
 
 /** Rows whose objects must exist (consistency count, ADR-31 §8). */

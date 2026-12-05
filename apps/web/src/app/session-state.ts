@@ -1,8 +1,11 @@
 import { safeStorage } from './safe-storage';
+import { ImageOperations } from './image-operations';
 import {
   DestroyRef,
   Injectable,
   computed,
+  effect,
+  untracked,
   inject,
   signal,
 } from '@angular/core';
@@ -58,7 +61,7 @@ import {
 } from './due-display';
 import { DUE_NOW } from './due-clock';
 import { ApiFailure, NetworkFailure, ReadApi, type Stream } from './read-api';
-import { OfflineCache } from './offline-cache';
+import { OfflineCache, type CacheTicket } from './offline-cache';
 import {
   NO_FOREIGN_CREATORS,
   readCachedForeignCreators,
@@ -186,11 +189,67 @@ export class SessionState {
     this.locked.set(value);
   }
   private readonly api = inject(ReadApi);
+  readonly imageOperations = inject(ImageOperations);
   private readonly cache = inject(OfflineCache);
   readonly outbox = inject(Outbox);
   private readonly linkPreviews = inject(LinkPreviews);
+  private displayedTicket: CacheTicket | null | false = null;
+  private async revalidateTransferView(): Promise<void> {
+    const ticket = this.displayedTicket;
+    if (ticket === null) return;
+    if (
+      !(await this.cache.ticketValid(ticket, true)) &&
+      ticket === this.displayedTicket
+    ) {
+      this.displayedTicket = null;
+      await this.invalidateTransferStreams([this.selected()], false);
+      this.message.set('Streamstand geändert. Bitte neu laden.');
+    }
+  }
   private epoch = safeStorage.getItem('dream-stream-session-change');
   constructor() {
+    this.imageOperations.bind({
+      capture: (stream) => {
+        const account = this.account();
+        return account &&
+          stream === this.selected() &&
+          this.ready() &&
+          this.scopedTokens &&
+          !this.offlineSince() &&
+          !this.offlineUnconfirmed()
+          ? {
+              accountId: account.accountId,
+              generation: this.generation,
+              stream,
+              tokens: structuredClone(this.scopedTokens),
+            }
+          : null;
+      },
+      current: (scope) =>
+        this.current(scope.generation) &&
+        this.account()?.accountId === scope.accountId &&
+        !this.locked() &&
+        !this.offlineUnconfirmed() &&
+        this.streams().some((s) => s.streamId === scope.stream),
+      changed: (scope) => {
+        this.writeSeq++;
+        if (this.selected() === scope.stream) void this.refreshInBackground();
+      },
+      expired: (generation) => {
+        this.rejectSession(generation);
+      },
+    });
+    effect(() => {
+      this.cache.changes();
+      untracked(() => {
+        this.storedList = null;
+        void this.revalidateTransferView();
+      });
+    });
+    const onFocus = () => {
+      void this.revalidateTransferView();
+    };
+    window.addEventListener('focus', onFocus);
     const onStorage = (event: StorageEvent) => {
       if (
         event.key === 'dream-stream-session-change' &&
@@ -199,6 +258,8 @@ export class SessionState {
         this.invalidateOtherTab();
     };
     const onVisibility = () => {
+      if (document.visibilityState === 'visible')
+        void this.revalidateTransferView();
       if (
         document.visibilityState === 'visible' &&
         safeStorage.getItem('dream-stream-session-change') !== this.epoch
@@ -225,6 +286,7 @@ export class SessionState {
     window.addEventListener('storage', onStorage);
     document.addEventListener('visibilitychange', onVisibility);
     inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('focus', onFocus);
       this.stopAuthWarning();
       window.removeEventListener('online', onNetwork);
       window.removeEventListener('offline', onNetwork);
@@ -393,6 +455,17 @@ export class SessionState {
     }
   }
   async deleteEntries(entryIds: string[]): Promise<void> {
+    if (
+      this.imageOperations.conflicts(this.selected(), {
+        kind: 'deleteMany',
+        entryIds,
+      })
+    ) {
+      this.writeMessage.set(
+        'Für dieses Ziel ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+      );
+      return;
+    }
     if (!this.canBeginAction() || !entryIds.length) return;
     this.actionDraft.set({ kind: 'deleteMany', entryIds: [...entryIds] });
     this.actionPreview.set(
@@ -434,9 +507,17 @@ export class SessionState {
   /** Extras of an item create draft kept across a switch to heading. */
   private createExtras: ItemExtras = {};
   private generatedImageCaption: string | null = null;
-  beginCreate(type: 'item' | 'heading'): void {
+  beginImageCaption(): void {
+    if (this.draft()) return;
+    this.beginCreate('item', true);
+    this.setDraftText(
+      `Bild vom ${new Intl.DateTimeFormat('de-DE').format(new Date())}`,
+      'image-caption',
+    );
+  }
+  beginCreate(type: 'item' | 'heading', fromImagePicker = false): void {
     if (
-      this.imagesOpen() ||
+      (this.imagesOpen() && !fromImagePicker) ||
       this.draft() ||
       this.actionDraft() ||
       this.saving() ||
@@ -807,6 +888,7 @@ export class SessionState {
     if (this.undo()) this.undoTimer = setInterval(tick, 100);
   }
   beginEdit(entry: Entry): void {
+    if (this.imageEntryPending(entry.entryId)) return;
     if (
       this.imagesOpen() ||
       this.draft() ||
@@ -856,6 +938,11 @@ export class SessionState {
   }
   discardDraft(): void {
     if (!this.saving() && !this.uncertain()) {
+      if (this.draft()?.kind === 'create') {
+        this.imageOperations.discardSelection(this.selected());
+        this.composerImagesPending.set(false);
+        this.composerImageIds.set([]);
+      }
       this.draft.set(null);
       this.needsReview.set(false);
       this.retryAvailable.set(false);
@@ -922,6 +1009,37 @@ export class SessionState {
   async saveDraft(): Promise<void> {
     const draft = this.draft();
     if (!draft || !draft.content.text.trim()) return;
+    if (
+      draft.kind === 'create' &&
+      this.imageOperations.hasSelection(this.selected())
+    ) {
+      if (
+        !this.canSendNow() ||
+        !this.ready() ||
+        this.queueMode() ||
+        this.imagesOpen()
+      )
+        return;
+      const detected = this.withDetectedDue(this.withDetectedPrice(draft));
+      if (detected.type !== 'item') return;
+      if (
+        this.imageOperations.start(this.selected(), {
+          kind: 'createWithImages',
+          type: 'item',
+          content: detected.content,
+          imageIds: [],
+        })
+      ) {
+        this.draft.set(null);
+        this.generatedImageCaption = null;
+        this.composerImageIds.set([]);
+        this.composerImagesPending.set(false);
+        this.writeMessage.set(
+          'Bildvorgang gestartet – noch nicht gespeichert. Du kannst die App weiter bedienen.',
+        );
+      }
+      return;
+    }
     if (this.composerImagesPending()) {
       const next = {
         send: '„Uploads senden“',
@@ -1003,6 +1121,7 @@ export class SessionState {
     };
   }
   async toggle(entry: Entry): Promise<void> {
+    if (this.imageEntryPending(entry.entryId)) return;
     if (entry.type !== 'item' || this.draft() || this.actionDraft()) return;
     if (this.queueMode()) {
       if (!this.canQueue()) return;
@@ -1046,6 +1165,12 @@ export class SessionState {
       });
   }
   private async write(command: OnlineCommand): Promise<void> {
+    if (this.imageOperations.conflicts(this.selected(), command)) {
+      this.writeMessage.set(
+        'Für dieses Ziel ist noch ein Bildvorgang offen. Bitte zuerst dort das Ergebnis klären.',
+      );
+      return;
+    }
     if (this.imagesOpen()) return;
     if (command.kind === 'create' && this.queueMode()) {
       await this.queueCreate(command);
@@ -1235,7 +1360,15 @@ export class SessionState {
   }
 
   /** ADR-31: identified commands, existing receipts, no automatic retry. */
+  imageEntryPending(entryId: string): boolean {
+    return this.imageOperations.conflicts(this.selected(), {
+      kind: 'attach',
+      entryId,
+      imageId: '',
+    });
+  }
   async writeImages(command: ImageCommand): Promise<boolean> {
+    if (this.imageOperations.conflicts(this.selected(), command)) return false;
     if (
       command.kind !== 'createWithImages' &&
       (this.draft() || this.actionDraft())
@@ -1355,6 +1488,8 @@ export class SessionState {
     this.draft.set(stash.draft);
   }
   private clear(): void {
+    this.imageOperations.clear();
+    this.displayedTicket = null;
     this.generatedImageCaption = null;
     this.imagesOpen.set(false);
     this.composerImageIds.set([]);
@@ -1402,8 +1537,17 @@ export class SessionState {
    */
   private async showCachedAccount(generation: number): Promise<boolean> {
     const owner = await this.cache.owner();
+    const ticket = owner
+      ? await this.cache.captureTicket(owner.accountId, '')
+      : false;
     const cached = owner ? await this.cache.readStreams(owner.accountId) : null;
-    if (!owner || !cached || !this.current(generation) || this.account())
+    if (
+      !owner ||
+      !cached ||
+      !(await this.cache.ticketValid(ticket)) ||
+      !this.current(generation) ||
+      this.account()
+    )
       return false;
     this.offlineUnconfirmed.set(true);
     this.account.set(owner);
@@ -1423,8 +1567,14 @@ export class SessionState {
     generation: number,
     account: AuthResponse,
   ): Promise<boolean> {
+    const ticket = await this.cache.captureTicket(account.accountId, '');
     const cached = await this.cache.readStreams(account.accountId);
-    if (!cached || !this.current(generation)) return false;
+    if (
+      !cached ||
+      !(await this.cache.ticketValid(ticket)) ||
+      !this.current(generation)
+    )
+      return false;
     this.streams.set([...cached.streams]);
     this.streamsFromCache = true;
     this.offlineSince.set(cached.savedAt);
@@ -1555,7 +1705,10 @@ export class SessionState {
   /** Account and list last written to the cache; unchanged lists skip it. */
   private storedList: string | null = null;
   /** Adopts a fresh stream list from the server and stores it for offline use. */
-  setConfirmedStreams(streams: Stream[]): void {
+  setConfirmedStreams(
+    streams: Stream[],
+    ticket?: CacheTicket | null | false,
+  ): void {
     this.listSeq++;
     const json = JSON.stringify(streams);
     if (this.streamsFromCache || JSON.stringify(this.streams()) !== json)
@@ -1569,7 +1722,7 @@ export class SessionState {
       const stored = `${account.accountId}\n${json}`;
       if (stored === this.storedList) return;
       this.storedList = stored;
-      void this.cache.saveStreams(account.accountId, streams);
+      void this.cache.saveStreams(account.accountId, streams, ticket);
       // ADR-30 §7: forget cached entries of streams no longer listed.
       void this.cache.retainStreams(
         account.accountId,
@@ -1591,10 +1744,18 @@ export class SessionState {
   /** Replaces a cached stream list with a fresh one after reconnecting. */
   private async refreshStreams(generation: number): Promise<void> {
     const seq = this.listSeq;
+    const owner = this.account();
+    if (!owner) return;
+    const ticket = await this.cache.captureTicket(owner.accountId, '');
     try {
       const result = await this.api.streams();
-      if (!this.current(generation) || seq !== this.listSeq) return;
-      this.setConfirmedStreams(result.streams);
+      if (
+        !(await this.cache.ticketValid(ticket, true)) ||
+        !this.current(generation) ||
+        seq !== this.listSeq
+      )
+        return;
+      this.setConfirmedStreams(result.streams, ticket);
       if (this.ready()) this.offlineSince.set(null);
       const account = this.account();
       if (
@@ -1620,15 +1781,21 @@ export class SessionState {
     for (const id of others) {
       if (!this.current(generation) || navigator.onLine === false) return;
       try {
+        const ticket = await this.cache.captureTicket(account.accountId, id);
         const page = await this.api.entries(id);
         const fresh = this.validPage(page, id);
-        if (!this.current(generation)) return;
+        if (
+          !this.current(generation) ||
+          !(await this.cache.ticketValid(ticket, true))
+        )
+          return;
         await this.cache.saveEntries(
           account.accountId,
           id,
           fresh.entries,
           fresh.foreign,
           this.ownNameOf(fresh),
+          ticket,
         );
       } catch {
         // Prefetch is best effort; a missing stream simply is not cached.
@@ -1683,13 +1850,19 @@ export class SessionState {
       this.account.set(account);
       if (!(await this.claimCache(account, generation)) || this.locked())
         return;
+      const listTicket = await this.cache.captureTicket(account.accountId, '');
       const result = await this.api.streams();
-      if (!this.current(generation) || this.locked()) return;
+      if (
+        !(await this.cache.ticketValid(listTicket, true)) ||
+        !this.current(generation) ||
+        this.locked()
+      )
+        return;
       if (Date.parse(account.sessionExpiresAt) <= Date.now()) {
         this.expireSession();
         return;
       }
-      this.setConfirmedStreams(result.streams);
+      this.setConfirmedStreams(result.streams, listTicket);
       const stream =
         result.streams.find(
           (item) => item.streamId === account.defaultStreamId,
@@ -1780,9 +1953,14 @@ export class SessionState {
       this.account.set(account);
       this.busy.set(false);
       if (!(await this.claimCache(account, generation))) return;
+      const listTicket = await this.cache.captureTicket(account.accountId, '');
       const result = await this.api.streams();
-      if (!this.current(generation)) return;
-      this.setConfirmedStreams(result.streams);
+      if (
+        !(await this.cache.ticketValid(listTicket, true)) ||
+        !this.current(generation)
+      )
+        return;
+      this.setConfirmedStreams(result.streams, listTicket);
       const stream =
         result.streams.find((s) => s.streamId === account.defaultStreamId) ??
         result.streams[0];
@@ -1838,6 +2016,10 @@ export class SessionState {
   selectedPrecondition(): string | null {
     return this.ready() ? this.precondition : null;
   }
+  /** #273: scoped tokens of the entries shown, if fully loaded (else null). */
+  transferTokens(): ScopedTokens | null {
+    return this.ready() ? this.scopedTokens : null;
+  }
   /**
    * Stream management and switching only while nothing is unsaved, pending
    * or awaiting review, so no draft or unclear write can change stream.
@@ -1863,6 +2045,36 @@ export class SessionState {
     if (this.offlineUnconfirmed()) await this.reconnect();
     else if (!this.saving() && !this.uncertain())
       await this.loadEntries(this.selected());
+  }
+  /**
+   * #273: a confirmed multi-stream write invalidates source and targets before
+   * reloading. Fence older foreground/cache and background reads synchronously;
+   * a failed fresh read must not reinstall a known-obsolete pre-transfer page.
+   */
+  async invalidateTransferStreams(
+    streamIds: readonly string[],
+    purge = true,
+  ): Promise<void> {
+    const account = this.account();
+    if (!account) return;
+    const ids = new Set(streamIds);
+    this.writeSeq++;
+    this.refreshSeq++;
+    this.listSeq++;
+    if (ids.has(this.selected())) {
+      this.displayedTicket = null;
+      this.selection++;
+      this.precondition = null;
+      this.scopedTokens = null;
+      this.loadedRevision = null;
+      this.refreshDeferred = false;
+      this.ready.set(false);
+      this.showNoEntries();
+    }
+    if (purge)
+      await Promise.all(
+        [...ids].map((id) => this.cache.removeStream(account.accountId, id)),
+      );
   }
   /** Classic or scoped page (ADR-30 Phase 2), checked strictly either way. */
   private validPage(
@@ -1901,13 +2113,20 @@ export class SessionState {
     generation: number,
     selection: number,
     id: string,
+    ticket: CacheTicket | null | false,
   ): Promise<boolean> {
     const account = this.account();
     const cached = account
       ? await this.cache.readEntries(account.accountId, id)
       : null;
-    if (!cached || !this.current(generation) || selection !== this.selection)
+    if (
+      !cached ||
+      !(await this.cache.ticketValid(ticket)) ||
+      !this.current(generation) ||
+      selection !== this.selection
+    )
       return false;
+    this.displayedTicket = ticket;
     this.entries.set([...cached.entries]);
     this.foreignCreators.set(
       readCachedForeignCreators(
@@ -1933,19 +2152,32 @@ export class SessionState {
     const generation = this.generation;
     const selection = ++this.selection;
     this.listSeq++;
-    if (this.selected() !== id) this.showNoEntries();
+    if (this.selected() !== id) {
+      this.showNoEntries();
+      this.composerImageIds.set([]);
+      this.composerImagesPending.set(this.imageOperations.hasSelection(id));
+      this.composerImagesNext.set('send');
+      this.generatedImageCaption = null;
+    }
     this.selected.set(id);
     this.message.set('Einträge werden geladen …');
     const account = this.account();
+    const ticket = await this.cache.captureTicket(account!.accountId, id);
     try {
       // Unconfirmed offline view or no network at all: read the cache only.
       if (this.offlineUnconfirmed() || navigator.onLine === false)
         throw new NetworkFailure('offline');
       const answer = await this.api.entries(id);
-      if (!this.current(generation) || selection !== this.selection) return;
+      if (
+        !(await this.cache.ticketValid(ticket, true)) ||
+        !this.current(generation) ||
+        selection !== this.selection
+      )
+        return;
       const fresh = this.validPage(answer, id);
       const { page, scoped, entries, foreign } = fresh;
       const ownName = this.ownNameOf(fresh);
+      this.displayedTicket = ticket;
       this.entries.set(entries);
       this.foreignCreators.set(foreign);
       this.ownCreatorName.set(ownName);
@@ -1968,6 +2200,7 @@ export class SessionState {
           entries,
           foreign,
           ownName,
+          ticket,
         );
       this.outbox.streamRead(id);
       this.restoreStashedDraft(id);
@@ -1987,7 +2220,7 @@ export class SessionState {
       }
       if (
         isUnreachable(error) &&
-        (await this.showCachedEntries(generation, selection, id))
+        (await this.showCachedEntries(generation, selection, id, ticket))
       )
         return;
       if (!this.current(generation) || selection !== this.selection) return;
@@ -2079,6 +2312,7 @@ export class SessionState {
     const selection = this.selection;
     const writes = this.writeSeq;
     const refresh = ++this.refreshSeq;
+    const ticket = await this.cache.captureTicket(account.accountId, id);
     const answer = await this.api.entries(id);
     const stillCurrent = () =>
       this.current(generation) &&
@@ -2086,7 +2320,8 @@ export class SessionState {
       writes === this.writeSeq &&
       refresh === this.refreshSeq &&
       this.selected() === id;
-    if (!stillCurrent()) return;
+    if (!(await this.cache.ticketValid(ticket, true)) || !stillCurrent())
+      return;
     const fresh = this.validPage(answer, id);
     const { page, scoped, entries, foreign } = fresh;
     if (this.refreshBlocked()) {
@@ -2101,6 +2336,7 @@ export class SessionState {
       before.orderRevision !== page.orderRevision;
     // Entries, stream token and scoped tokens change in one step.
     const ownName = this.ownNameOf(fresh);
+    this.displayedTicket = ticket;
     this.entries.set(entries);
     this.foreignCreators.set(foreign);
     this.ownCreatorName.set(ownName);
@@ -2117,6 +2353,7 @@ export class SessionState {
       entries,
       foreign,
       ownName,
+      ticket,
     );
     if (changed) this.externalChanges.update((count) => count + 1);
   }
@@ -2140,16 +2377,19 @@ export class SessionState {
       !this.busy() &&
       !this.offlineUnconfirmed();
     let seq = this.listSeq;
+    const ticket = await this.cache.captureTicket(account.accountId, '');
     let result = await this.api.streams();
-    if (!stillCurrent(seq)) return;
+    if (!(await this.cache.ticketValid(ticket, true)) || !stillCurrent(seq))
+      return;
     if (this.missingStreams(result.streams).length) {
       // One list may predate a create or join seen by another request.
       seq = this.listSeq;
       result = await this.api.streams();
-      if (!stillCurrent(seq)) return;
+      if (!(await this.cache.ticketValid(ticket, true)) || !stillCurrent(seq))
+        return;
     }
     const gone = this.missingStreams(result.streams);
-    this.setConfirmedStreams(result.streams);
+    this.setConfirmedStreams(result.streams, ticket);
     if (this.offlineSince() !== null && this.ready())
       this.offlineSince.set(null);
     // ADR-30 §7: queued changes of a stream that is gone are sorted into
@@ -2226,6 +2466,13 @@ export class SessionState {
     beforeServer?: () => Promise<void>,
   ): Promise<void> {
     if (this.busy()) return;
+    if (
+      this.imageOperations.hasRetained() &&
+      !window.confirm(
+        'Offene Bildauswahl und Bildvorgänge beim Abmelden verwerfen? Unklare Vorgänge können bereits gespeichert sein.',
+      )
+    )
+      return;
     if (this.saving() || this.uncertain()) {
       this.writeMessage.set(
         'Abmeldung erst nach Abschluss und gegebenenfalls Aufklärung der Speicherung möglich.',

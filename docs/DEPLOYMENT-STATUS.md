@@ -1,5 +1,7 @@
 # Privater Deploymentstand – 31. Oktober 2026
 
+> **Historisch (Pi-Deployment).** Seit [ADR-35](adr/ADR-35-homeserver-amd64-ssh-deploy.md) (30. November 2026) läuft die App auf dem Homeserver unter `https://dream-stream.example.com` (Staging: `https://dream-stream-staging.example.com`), ausgerollt per `<branch>-<sha>`-Tag über `homelab-ctl`. Die Tabellen unten beschreiben den alten `deploy`-Branch-/Portainer-Stand.
+
 Diese Bestandsaufnahme trennt Repository-/CI-Nachweise von Betreiberangaben. Nils hat V1 am 31. Oktober 2026 ausdrücklich angenommen. Diese Produktannahme belegt keine offenen Geräte- oder Betriebsprüfungen und erteilt keine neue Infrastrukturfreigabe. [Entwicklungsstand](../development-state.md), [Betriebsanleitung](COMPOSE-DEPLOYMENT.md), [Recovery und Restrisiken](release-recovery.md).
 
 > **Nachtrag 10. November 2026:** Reload-/Sitzungstest, Neustartpersistenz und Telefon-Smoke hat Nils am 9. November 2026 bestanden (über Tailscale). Offen ist nur Backup/isolierter Restore; maßgeblich ist der Abschnitt „Offen bei Nils“ im [Entwicklungsstand](../development-state.md). Ältere Aussagen unten sind historisch.

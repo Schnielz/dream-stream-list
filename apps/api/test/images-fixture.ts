@@ -71,6 +71,14 @@ export async function imagesFixture(options: ImagesFixtureOptions = {}) {
       mediaCalls.push({ kind: 'list' });
       return backend.listObjects(cursor);
     },
+    copy: (from, to) => {
+      mediaCalls.push({
+        kind: 'copy',
+        streamId: to.streamId,
+        imageId: to.imageId,
+      });
+      return backend.copy(from, to);
+    },
   };
   const f = sharingFixture({
     images: {

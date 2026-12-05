@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import type {
   Entry,
@@ -162,7 +163,7 @@ class Server {
   };
 }
 
-class Cache {
+class Cache extends TransferCacheDouble {
   saveEntries = vi.fn(() => Promise.resolve());
   saveStreams = vi.fn(() => Promise.resolve());
   retainStreams = vi.fn(() => Promise.resolve());

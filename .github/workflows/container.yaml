@@ -2,32 +2,32 @@ name: Validate and publish private application
 
 on:
   # Feature branches are validated once through their pull request; only main
-  # pushes run again because they drive publication. This avoids duplicate
-  # push + pull_request runs for the same commit.
+  # (production) and develop (staging) pushes run again because they drive
+  # publication and deployment (ADR-35). This avoids duplicate push +
+  # pull_request runs for the same commit.
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Superseded pull-request runs are cancelled; main runs are never cancelled
-# mid-flight (publication keeps its own non-cancelling queue below).
+# Superseded pull-request runs are cancelled; main/develop runs are never
+# cancelled mid-flight (deployment keeps its own non-cancelling queue below).
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
-    # ADR-26: the repository variable DSL_RUNNER (JSON label list) moves the job
-    # to the self-hosted Pi runner; unset means GitHub-hosted. Fork pull
-    # requests never reach the self-hosted runner.
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.DSL_RUNNER || '"ubuntu-24.04"') }}
+    # ADR-35: always GitHub-hosted. Playwright needs its system libraries
+    # (--with-deps); the ephemeral homeserver runner container has none.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       # Chromium's singleton socket must stay below the 108-byte Unix socket
-      # limit; the repository-local ./.t fallback is too deep on the Pi runner.
+      # limit; keep the short runner temp directory for every runner.
       - name: Use the short runner temp directory
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -40,15 +40,20 @@ jobs:
           npm install --global npm@11.20.0
           npm ci --ignore-scripts
           npm rebuild better-sqlite3 argon2 --ignore-scripts=false
-          # Self-hosted runners get the system libraries once at installation
-          # (ops/runner/install-pi-runner.sh) and run without sudo.
-          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
-            npx playwright install --with-deps chromium
-          else
-            npx playwright install chromium
-          fi
+          npx playwright install --with-deps chromium
           echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
       - run: npm run check
+        id: check
+      # The UI E2E suite records a Playwright trace on its CI retry only; keep
+      # it when check fails so a flake on hosted runners can be analysed.
+      - name: Upload UI E2E failure diagnostics
+        if: failure() && steps.check.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-e2e-failure-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
       # The real-E2E failure capture needs Angular's development debug API.
       # #118 is observed separately; every other real-E2E case stays mandatory.
       - run: npm run test:e2e:real -- --grep-invert 'pointer single and multi-drag retain stream order and pointer cancellation does not write$'
@@ -109,19 +114,20 @@ jobs:
       - run: python3 -m unittest discover -s scripts -p test_shadow_guard.py
       - run: python3 -m unittest discover -s scripts -p test_runner.py
 
-  build-arm64:
+  build-amd64:
     needs: validate
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.DSL_RUNNER || '"ubuntu-24.04"') }}
+    # ADR-35: GitHub-hosted, native amd64 (no QEMU). Pull requests, including
+    # fork pull requests, never reach the self-hosted homeserver runner.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
       pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # Billing: the emulated ARM64 build is the most expensive step. A pull
-      # request only needs it when image-relevant files changed; every push to
-      # main (which drives publication) always builds. If the file list cannot
-      # be read, the build runs (fail safe).
+      # Billing: a pull request only needs the image build when image-relevant
+      # files changed; every push to main/develop (which drives publication)
+      # always builds. If the file list cannot be read, the build runs (fail safe).
       - name: Decide whether the images must be rebuilt
         id: scope
         env:
@@ -132,7 +138,7 @@ jobs:
           build=true
           if [ "$EVENT" = pull_request ]; then
             if files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')" && [ -n "$files" ]; then
-              if printf '%s\n' "$files" | grep -Eq '^(Dockerfile|\.dockerignore|ops/|scripts/|\.github/|apps/api/|package(-lock)?\.json$|(apps|packages)/[^/]+/package\.json$)'; then
+              if printf '%s\n' "$files" | grep -Eq '^(Dockerfile|\.dockerignore|docker/|ops/|scripts/|\.github/|apps/api/|package(-lock)?\.json$|(apps|packages)/[^/]+/package\.json$)'; then
                 build=true
               else
                 build=false
@@ -140,36 +146,33 @@ jobs:
             fi
           fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
-          echo "ARM64 image build: $build"
-      # Emulation only on x86 runners; the Pi builds ARM64 natively.
-      - if: steps.scope.outputs.build == 'true' && runner.arch != 'ARM64'
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+          echo "amd64 image build: $build"
       - if: steps.scope.outputs.build == 'true'
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - name: Build web ARM64 image without publishing
+      - name: Build web amd64 image without publishing
         if: steps.scope.outputs.build == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: Dockerfile
           target: web
-          platforms: linux/arm64
+          platforms: linux/amd64
           load: true
-          tags: dsl-web:test-arm64
-          cache-from: type=gha,scope=web-arm64
-          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=web-arm64' || '' }}
-      - name: Build API ARM64 image without publishing
+          tags: dsl-web:test-amd64
+          cache-from: type=gha,scope=web-amd64
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=web-amd64' || '' }}
+      - name: Build API amd64 image without publishing
         if: steps.scope.outputs.build == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: Dockerfile
           target: api
-          platforms: linux/arm64
+          platforms: linux/amd64
           load: true
-          tags: dsl-api:test-arm64
-          cache-from: type=gha,scope=api-arm64
-          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=api-arm64' || '' }}
+          tags: dsl-api:test-amd64
+          cache-from: type=gha,scope=api-amd64
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=api-amd64' || '' }}
       - name: Validate Compose model and hardened image runtime
         if: steps.scope.outputs.build == 'true'
         run: |
@@ -182,113 +185,60 @@ jobs:
           python3 scripts/smoke-containers.py
 
   publish:
-    # Only a push (or recovery dispatch) on current main promotes the tested
-    # digest pair to Portainer's existing deploy branch.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Schnielz/dream-stream-list' && github.ref == 'refs/heads/main'
-    needs: [validate, build-arm64]
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.DSL_RUNNER || '"ubuntu-24.04"') }}
+    # ADR-35: only a push (or recovery dispatch) on main (production) or
+    # develop (staging) of this repository publishes and deploys. Pull
+    # requests never reach this job or the self-hosted runner.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Schnielz/dream-stream-list' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    needs: [validate, build-amd64]
+    # Ephemeral runner container on the homeserver. Its Docker is the rootless
+    # daemon of user ci-runner, never the production Docker socket; the only
+    # path to production is the forced SSH command of user deployer.
+    runs-on: [self-hosted, Linux, X64, homeserver]
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
       packages: write
-      actions: read
+    # One deployment at a time per branch; a running deployment is never
+    # cancelled. queue: max keeps every pending run so the newest commit is
+    # never dropped when builds finish out of order; older runs skip their
+    # deployment through the superseded-SHA recheck.
     concurrency:
-      group: publish-main
+      group: deploy-${{ github.ref_name }}
       cancel-in-progress: false
       queue: max
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Release preflight
-        run: bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
-      - if: runner.arch != 'ARM64'
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - name: Derive release tag and target stack
+        id: release
+        run: bash "$GITHUB_WORKSPACE/scripts/homeserver-release.sh" plan >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Refuse existing or unverifiable commit tags
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash "$GITHUB_WORKSPACE/scripts/guard-release-tags.sh"
-      - name: Recheck current main before image publication
-        run: bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
-      - name: Publish web tags
-        id: publish_web
+      - name: Publish web image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: Dockerfile
           target: web
-          platforms: linux/arm64
+          platforms: linux/amd64
           push: true
-          tags: |
-            ghcr.io/schnielz/dream-stream-list:sha-${{ github.sha }}
-            ghcr.io/schnielz/dream-stream-list:stable
-          cache-from: type=gha,scope=web-arm64
-      - name: Recheck current main before API publication
-        run: bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
-      - name: Publish API tags
-        id: publish_api
+          tags: ghcr.io/schnielz/dream-stream-list:${{ steps.release.outputs.tag }}
+          cache-from: type=gha,scope=web-amd64
+      - name: Publish API image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: Dockerfile
           target: api
-          platforms: linux/arm64
+          platforms: linux/amd64
           push: true
-          tags: |
-            ghcr.io/schnielz/dream-stream-list-api:sha-${{ github.sha }}
-            ghcr.io/schnielz/dream-stream-list-api:stable
-          cache-from: type=gha,scope=api-arm64
-      - name: Update deployment branch
-        env:
-          WEB_IMAGE_DIGEST: ${{ steps.publish_web.outputs.digest }}
-          API_IMAGE_DIGEST: ${{ steps.publish_api.outputs.digest }}
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for digest in "$WEB_IMAGE_DIGEST" "$API_IMAGE_DIGEST"; do
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
-          done
-          DEPLOY_WORKTREE="${RUNNER_TEMP}/dream-stream-deploy"
-          git fetch origin deploy:refs/remotes/origin/deploy
-          # The self-hosted runner reuses this checkout but wipes RUNNER_TEMP,
-          # so a previous run leaves a registered but missing worktree.
-          git worktree prune
-          git worktree add --detach "$DEPLOY_WORKTREE" origin/deploy
-          trap 'git -C "$GITHUB_WORKSPACE" worktree remove --force "$DEPLOY_WORKTREE" || true' EXIT
-          manifest_entry="$(git -C "$DEPLOY_WORKTREE" ls-files --stage -- ops/compose.production.yaml)"
-          [[ "$manifest_entry" =~ ^100644\ [0-9a-f]{40}\ 0$'\t'ops/compose\.production\.yaml$ ]] || { echo 'Deployment manifest must be a tracked regular 100644 file.' >&2; exit 1; }
-          python3 scripts/update-deployment-compose.py --deployed \
-            ops/compose.production.yaml "$DEPLOY_WORKTREE/ops/compose.production.yaml" \
-            "$WEB_IMAGE_DIGEST" "$API_IMAGE_DIGEST"
-          cd "$DEPLOY_WORKTREE"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add ops/compose.production.yaml
-          if git diff --cached --quiet; then
-            echo 'Deployment manifest already current.'
-            exit 0
-          fi
-          CHANGED_FILES="$(git diff --cached --name-only)"
-          [[ "$CHANGED_FILES" == "ops/compose.production.yaml" ]] || exit 1
-          # Create the Git objects via API, then update an existing ref only.
-          # PATCH refuses a missing branch and non-fast-forward updates.
-          base="$(git rev-parse HEAD)"
-          base_tree="$(git rev-parse 'HEAD^{tree}')"
-          blob="$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input <(python3 -c 'import json,pathlib; print(json.dumps({"content":pathlib.Path("ops/compose.production.yaml").read_text(),"encoding":"utf-8"}))') --jq .sha)"
-          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/trees" --input <(python3 -c 'import json,sys; print(json.dumps({"base_tree":sys.argv[1],"tree":[{"path":"ops/compose.production.yaml","mode":"100644","type":"blob","sha":sys.argv[2]}]}))' "$base_tree" "$blob") --jq .sha)"
-          commit="$(gh api "repos/$GITHUB_REPOSITORY/git/commits" --input <(python3 -c 'import json,sys; print(json.dumps({"message":"Deploy " + sys.argv[1][:12],"tree":sys.argv[2],"parents":[sys.argv[3]]}))' "$GITHUB_SHA" "$tree" "$base") --jq .sha)"
-          bash "$GITHUB_WORKSPACE/scripts/release-preflight.sh"
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/deploy" -f sha="$commit" -F force=false >/dev/null
-          # The ref API can briefly return the previous SHA after a successful
-          # PATCH (#175). Retry a bounded number of times, then fail closed.
-          for attempt in 1 2 3 4 5; do
-            actual="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/deploy" --jq .object.sha)"
-            [[ "$actual" == "$commit" ]] && break
-            [[ "$attempt" -lt 5 ]] || { echo 'Deploy ref read-back differs.' >&2; exit 1; }
-            sleep 2
-          done
+          tags: ghcr.io/schnielz/dream-stream-list-api:${{ steps.release.outputs.tag }}
+          cache-from: type=gha,scope=api-amd64
+      # Verifies both images, rechecks that the branch head is still this
+      # commit (skips superseded runs) and deploys via the forced SSH command.
+      - name: Deploy to homeserver
+        run: bash "$GITHUB_WORKSPACE/scripts/homeserver-release.sh" deploy

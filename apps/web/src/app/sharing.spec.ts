@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import type { SharedStream } from '@dream-stream/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -383,6 +384,7 @@ describe('queue on lost access (ADR-30 §7)', () => {
     ];
     const notices: OutboxNotice[] = [];
     const cache = {
+      ...new TransferCacheDouble(),
       outboxList: vi.fn(() => Promise.resolve([...items])),
       noticeList: vi.fn(() => Promise.resolve([...notices])),
       outboxSwap: vi.fn(

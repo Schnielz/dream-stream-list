@@ -115,6 +115,17 @@ export class StreamList {
     // Back from a stream: show the results for the kept query again.
     const initial = this.trimmedQuery();
     if (initial) void this.runSearch(initial);
+    // Transfer cache notifications also invalidate already shown search hits.
+    let cacheVersion = this.crossSearch.changes();
+    effect(() => {
+      const version = this.crossSearch.changes();
+      untracked(() => {
+        if (version === cacheVersion) return;
+        cacheVersion = version;
+        const query = this.trimmedQuery();
+        if (query) void this.runSearch(query);
+      });
+    });
     // A logout or account switch drops results that belong to the old account.
     let accountId = this.session.account()?.accountId;
     effect(() => {

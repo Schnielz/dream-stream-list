@@ -21,6 +21,18 @@ description: Transportfehler und spätere Replay-Invarianten prüfen.
 
 „Retry erfolgreich“ ist kein Endzustandsbeweis. Reconciliation darf nicht still durch neue Commands ersetzt werden. Mocktransport ist keine echte Telefon-/Heimnetzabnahme. Keine erfundenen Replaygarantien aus einfachen Online-Tests.
 
+Bei dauerhafter Browser-Recovery Cachebesitzer, offene Operation und Generation
+in derselben IndexedDB-Transaktion wie den Zugriff prüfen. Ein vor dem Read
+erfasstes Ticket braucht einen über die Bereinigung hinaus erhaltenen Takt und
+eine DB-Inkarnation; sonst schreibt ein alter Callback nach Fence-Freigabe oder
+DB-Neuanlage wieder veraltete Daten. Terminale Serverbestätigung vor lokaler
+Bereinigung merken, Cachepurge und Freigabe atomar ausführen; bei Fehler nur die
+lokale Bereinigung wiederholen. Beim synchronen Leeren einer Ansicht auch deren
+angezeigtes Ticket verwerfen, damit eine späte Benachrichtigung nicht den neuen
+Reload abbricht. Echte Chromium-IDB-Races prüfen, nicht nur Service-Mocks. In
+Transporttests auf den tatsächlich wartenden Request warten statt feste
+Microtask-Zahlen anzunehmen.
+
 ## Verifikation
 
 Fokussierte Fehlertests über echte Grenzen, `npm run test:unit` für API/Contracts; finale `npm run check` einmal am endgültigen Codeblock. Doku-only strukturell nach [Workflow](../../../docs/WORKTREE-REVIEW-CONVENTIONS.md). Handoff kurz: Folge, beobachteter Server-/UI-Zustand, Befehle/Ergebnisse und Grenzen.

@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import type {
   AuthResponse,
   Entry,
@@ -80,7 +80,8 @@ export interface OutboxNotice {
  * Per-account read cache. Never stores passwords, cookies, CSRF values or
  * precondition tokens; the cache is never the base of a write. Exactly one
  * account owns the cache at a time: claiming it for another account wipes it.
- * Every method degrades to a no-op when IndexedDB is unavailable.
+ * Cache methods degrade to no-ops when IndexedDB is unavailable. Transfer
+ * recovery methods instead report failures so callers can fail closed.
  */
 const ALL_STORES = [
   'meta',
@@ -91,6 +92,26 @@ const ALL_STORES = [
   'imageIndexes',
   'thumbnails',
 ];
+/** Durable recovery metadata; contains no entry text or authorization tokens. */
+export interface TransferFence {
+  readonly accountId: string;
+  readonly operationId: string;
+  readonly sourceStreamId: string;
+  readonly targetStreamIds: readonly string[];
+  readonly outcome?: 'applied' | 'cancelled';
+}
+
+export interface CacheTicket {
+  readonly accountId: string;
+  readonly streamId: string;
+  readonly incarnation: string;
+  readonly epoch: number;
+}
+interface CacheClock {
+  readonly incarnation: string;
+  readonly epoch: number;
+}
+
 export const THUMBNAIL_BUDGET = 50_000_000;
 interface CachedThumbnail {
   accountId: string;
@@ -103,15 +124,53 @@ interface CachedThumbnail {
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 3;
+  private static readonly version = 5;
   private opening: Promise<IDBDatabase | null> | null = null;
+
+  /** Notifications accelerate invalidation; transactions enforce correctness. */
+  readonly changes = signal(0);
+  private readonly channel =
+    typeof BroadcastChannel === 'undefined'
+      ? null
+      : new BroadcastChannel('dream-stream-transfer-cache');
+  private readonly resume = () => {
+    if (document.visibilityState === 'visible')
+      this.changes.update((n) => n + 1);
+  };
+  constructor() {
+    if (this.channel)
+      this.channel.onmessage = () => this.changes.update((n) => n + 1);
+    window.addEventListener('focus', this.resume);
+    document.addEventListener('visibilitychange', this.resume);
+  }
+  ngOnDestroy(): void {
+    this.channel?.close();
+    window.removeEventListener('focus', this.resume);
+    document.removeEventListener('visibilitychange', this.resume);
+  }
+  private announce(): void {
+    this.changes.update((n) => n + 1);
+    this.channel?.postMessage('changed');
+  }
+  private advanceClock(tx: IDBTransaction): void {
+    const store = tx.objectStore('transferClock');
+    const read = store.get('clock');
+    read.onsuccess = () => {
+      const clock = read.result as CacheClock;
+      store.put({ ...clock, epoch: clock.epoch + 1 }, 'clock');
+    };
+  }
 
   private open(): Promise<IDBDatabase | null> {
     if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-    this.opening ??= new Promise((resolve) => {
+    if (this.opening) return this.opening;
+    const opening = new Promise<IDBDatabase | null>((resolve) => {
+      let abandoned = false;
       const failed = () => {
-        // Allow a later attempt instead of disabling the cache until reload.
-        this.opening = null;
+        abandoned = true;
+        queueMicrotask(() => {
+          if (this.opening === opening) this.opening = null;
+        });
         resolve(null);
       };
       let request: IDBOpenDBRequest;
@@ -131,6 +190,16 @@ export class OfflineCache {
           'thumbnails',
         ])
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+        if (!db.objectStoreNames.contains('transferClock')) {
+          const clock = db.createObjectStore('transferClock');
+          clock.put(
+            { incarnation: crypto.randomUUID(), epoch: 0 } satisfies CacheClock,
+            'clock',
+          );
+        }
+        // Recovery records deliberately survive logout and account switches.
+        if (!db.objectStoreNames.contains('transferFences'))
+          db.createObjectStore('transferFences');
         // Version 2 (ADR-24 phase 2): the small queue and its notices.
         for (const store of ['outbox', 'notices'])
           if (!db.objectStoreNames.contains(store))
@@ -143,20 +212,25 @@ export class OfflineCache {
       };
       request.onsuccess = () => {
         const db = request.result;
+        if (abandoned) {
+          db.close();
+          return;
+        }
         // A newer app version upgrades the database: let it, and reopen later.
         db.onversionchange = () => {
           db.close();
-          this.opening = null;
+          if (this.opening === opening) this.opening = null;
         };
         db.onclose = () => {
-          this.opening = null;
+          if (this.opening === opening) this.opening = null;
         };
         resolve(db);
       };
       request.onerror = failed;
       request.onblocked = failed;
     });
-    return this.opening;
+    this.opening = opening;
+    return opening;
   }
 
   private async run<T>(
@@ -186,6 +260,257 @@ export class OfflineCache {
     return `${accountId}/${streamId}`;
   }
 
+  /** Atomically reserve one operation per current account; never overwrite it. */
+  transferFenceCreate(fence: TransferFence): Promise<boolean> {
+    return this.owned(
+      fence.accountId,
+      ['transferFences', 'transferClock'],
+      (tx) => {
+        tx.objectStore('transferFences').add(fence, fence.accountId);
+        this.advanceClock(tx);
+      },
+    ).then((ok) => {
+      if (ok) this.announce();
+      return ok;
+    });
+  }
+
+  /** Failure is distinct from no fence: callers must fail closed on error. */
+  async transferFenceRead(accountId: string): Promise<TransferFence | null> {
+    const db = await this.open();
+    if (!db) throw new Error('Transfer recovery storage unavailable');
+    return new Promise((resolve, reject) => {
+      try {
+        const tx = db.transaction(['meta', 'transferFences'], 'readonly');
+        const owner = tx.objectStore('meta').get('owner');
+        const record = tx.objectStore('transferFences').get(accountId);
+        tx.oncomplete = () => {
+          if (
+            (owner.result as AuthResponse | undefined)?.accountId !== accountId
+          ) {
+            reject(new Error('Transfer recovery account mismatch'));
+            return;
+          }
+          resolve((record.result as TransferFence | undefined) ?? null);
+        };
+        tx.onabort = () => reject(new Error('Transfer recovery read aborted'));
+        tx.onerror = () => reject(new Error('Transfer recovery read failed'));
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+
+  /** Capture a network-read generation even if cache ownership could not be claimed. */
+  async captureTicket(
+    accountId: string,
+    streamId: string,
+  ): Promise<CacheTicket | null | false> {
+    if (!(await this.open())) return null;
+    return (
+      (await this.guarded(
+        accountId,
+        streamId,
+        undefined,
+        [],
+        'readonly',
+        (_tx, clock) => ({ accountId, streamId, ...clock }),
+        true,
+      )) ?? null
+    );
+  }
+  /** Fresh authorized server reads may be shown during recovery, never cached. */
+  async ticketValid(
+    ticket: CacheTicket | null | false,
+    freshServerRead = false,
+  ): Promise<boolean> {
+    if (ticket === false) return false;
+    if (ticket === null) {
+      if (!(await this.open())) return true;
+      if (!freshServerRead) return false;
+      // A fresh authorized read remains usable while recovery storage itself
+      // cannot be read, but is never cached. Once storage recovers, drop this
+      // unticketed callback and require a newly captured read.
+      const readable = await this.run<number>(
+        ['meta', 'transferClock', 'transferFences'],
+        'readonly',
+        (tx) => {
+          tx.objectStore('meta').get('owner');
+          tx.objectStore('transferClock').get('clock');
+          tx.objectStore('transferFences').get('probe');
+          return tx.objectStore('transferFences').count();
+        },
+      );
+      return readable === undefined;
+    }
+    return (
+      (await this.guarded(
+        ticket.accountId,
+        ticket.streamId,
+        ticket,
+        [],
+        'readonly',
+        () => true,
+        freshServerRead,
+      )) === true
+    );
+  }
+  /** Gate and actual data work share the same transaction and lock scope. */
+  private async guarded<T>(
+    accountId: string,
+    streamId: string,
+    ticket: CacheTicket | null | false | undefined,
+    stores: string[],
+    mode: IDBTransactionMode,
+    work: (tx: IDBTransaction, clock: CacheClock) => T | IDBRequest<T>,
+    freshServerRead = false,
+  ): Promise<T | undefined> {
+    const db = await this.open();
+    if (!db || ticket === false || ticket === null) return undefined;
+    return new Promise((resolve) => {
+      let tx: IDBTransaction;
+      let result: T | IDBRequest<T> | undefined;
+      try {
+        tx = db.transaction(
+          [...new Set(['meta', 'transferFences', 'transferClock', ...stores])],
+          mode,
+        );
+        const owner = tx.objectStore('meta').get('owner');
+        const fence = tx.objectStore('transferFences').get(accountId);
+        const clock = tx.objectStore('transferClock').get('clock');
+        clock.onsuccess = () => {
+          const state = clock.result as CacheClock;
+          const pending = fence.result as TransferFence | undefined;
+          if (
+            (!freshServerRead &&
+              (owner.result as AuthResponse | undefined)?.accountId !==
+                accountId) ||
+            (!freshServerRead &&
+              pending &&
+              (streamId === '' ||
+                pending.sourceStreamId === streamId ||
+                pending.targetStreamIds.includes(streamId))) ||
+            (ticket &&
+              (ticket.accountId !== accountId ||
+                ticket.streamId !== streamId ||
+                ticket.incarnation !== state.incarnation ||
+                ticket.epoch !== state.epoch))
+          ) {
+            return;
+          }
+          try {
+            result = work(tx, state);
+          } catch {
+            tx.abort();
+          }
+        };
+      } catch {
+        resolve(undefined);
+        return;
+      }
+      tx.oncomplete = () =>
+        resolve(result instanceof IDBRequest ? result.result : result);
+      tx.onabort = tx.onerror = () => resolve(undefined);
+    });
+  }
+  /** Record terminal proof before cleanup; cleanup failure retains this proof. */
+  transferFenceMark(
+    accountId: string,
+    operationId: string,
+    outcome: 'applied' | 'cancelled',
+  ): Promise<boolean> {
+    return this.owned(accountId, ['transferFences'], (tx) => {
+      const store = tx.objectStore('transferFences');
+      const read = store.get(accountId);
+      read.onsuccess = () => {
+        const fence = read.result as TransferFence | undefined;
+        if (!fence || fence.operationId !== operationId) {
+          tx.abort();
+          return;
+        }
+        store.put({ ...fence, outcome }, accountId);
+      };
+    });
+  }
+  /** Purge every affected snapshot and remove ONLY this fence atomically. */
+  async transferFenceSettle(
+    accountId: string,
+    operationId: string,
+    outcome: 'applied' | 'cancelled',
+  ): Promise<boolean> {
+    const ok = await this.owned(
+      accountId,
+      [
+        'transferFences',
+        'transferClock',
+        'entries',
+        'streams',
+        'imageIndexes',
+        'thumbnails',
+      ],
+      (tx) => {
+        const fences = tx.objectStore('transferFences');
+        const settledKey = `settled/${accountId}/${operationId}`;
+        const settled = tx.objectStore('transferClock').get(settledKey);
+        const read = fences.get(accountId);
+        read.onsuccess = () => {
+          const fence = read.result as TransferFence | undefined;
+          if (
+            (!fence || fence.operationId !== operationId) &&
+            settled.result === outcome
+          )
+            return;
+          if (
+            !fence ||
+            fence.operationId !== operationId ||
+            (fence.outcome && fence.outcome !== outcome)
+          ) {
+            tx.abort();
+            return;
+          }
+          try {
+            const ids = new Set([
+              fence.sourceStreamId,
+              ...fence.targetStreamIds,
+            ]);
+            for (const id of ids) {
+              tx.objectStore('entries').delete(
+                OfflineCache.entriesKey(accountId, id),
+              );
+              tx.objectStore('imageIndexes').delete(
+                OfflineCache.entriesKey(accountId, id),
+              );
+            }
+            tx.objectStore('streams').delete(accountId);
+            const thumbs = tx.objectStore('thumbnails');
+            const keys = thumbs.getAllKeys();
+            keys.onsuccess = () => {
+              try {
+                for (const key of keys.result) {
+                  if (
+                    typeof key === 'string' &&
+                    key.startsWith(`${accountId}/`) &&
+                    ids.has(key.slice(accountId.length + 1).split('/')[0]!)
+                  )
+                    thumbs.delete(key);
+                }
+                this.advanceClock(tx);
+                tx.objectStore('transferClock').put(outcome, settledKey);
+                fences.delete(accountId);
+              } catch {
+                tx.abort();
+              }
+            };
+          } catch {
+            tx.abort();
+          }
+        };
+      },
+    );
+    if (ok) this.announce();
+    return ok;
+  }
+
   /** Last server-confirmed account on this device, if any. */
   async owner(): Promise<AuthResponse | null> {
     const owner = await this.run<AuthResponse>(['meta'], 'readonly', (tx) =>
@@ -200,11 +525,12 @@ export class OfflineCache {
    * written, so it can never be shown to this account.
    */
   async claim(account: AuthResponse): Promise<void> {
-    await this.run(ALL_STORES, 'readwrite', (tx) => {
+    await this.run([...ALL_STORES, 'transferClock'], 'readwrite', (tx) => {
       const meta = tx.objectStore('meta');
       const read = meta.get('owner');
       read.onsuccess = () => {
         const previous = read.result as AuthResponse | undefined;
+        if (previous?.accountId !== account.accountId) this.advanceClock(tx);
         if (previous && previous.accountId !== account.accountId) {
           for (const store of ALL_STORES.filter((store) => store !== 'meta'))
             tx.objectStore(store).clear();
@@ -212,6 +538,7 @@ export class OfflineCache {
         meta.put(account, 'owner');
       };
     });
+    this.announce();
   }
 
   /**
@@ -223,29 +550,39 @@ export class OfflineCache {
     store: 'streams' | 'entries' | 'imageIndexes',
     key: string,
     value: unknown,
+    streamId = '',
+    ticket?: CacheTicket | null | false,
   ): Promise<void> {
-    await this.run(['meta', store], 'readwrite', (tx) => {
-      const read = tx.objectStore('meta').get('owner');
-      read.onsuccess = () => {
-        const owner = read.result as AuthResponse | undefined;
-        if (owner?.accountId === accountId)
-          tx.objectStore(store).put(value, key);
-      };
-    });
+    await this.guarded(
+      accountId,
+      streamId,
+      ticket,
+      [store],
+      'readwrite',
+      (tx) => {
+        tx.objectStore(store).put(value, key);
+      },
+    );
   }
 
   async saveStreams(
     accountId: string,
     streams: readonly Stream[],
+    ticket?: CacheTicket | null | false,
   ): Promise<void> {
     const value: CachedStreams = { streams, savedAt: new Date().toISOString() };
-    await this.putOwned(accountId, 'streams', accountId, value);
+    await this.putOwned(accountId, 'streams', accountId, value, '', ticket);
   }
 
   async readStreams(accountId: string): Promise<CachedStreams | null> {
     return (
-      (await this.run<CachedStreams>(['streams'], 'readonly', (tx) =>
-        tx.objectStore('streams').get(accountId),
+      (await this.guarded<CachedStreams>(
+        accountId,
+        '',
+        undefined,
+        ['streams'],
+        'readonly',
+        (tx) => tx.objectStore('streams').get(accountId),
       )) ?? null
     );
   }
@@ -256,6 +593,7 @@ export class OfflineCache {
     entries: readonly Entry[],
     foreign: ForeignCreators = NO_FOREIGN_CREATORS,
     ownName: string | null = null,
+    ticket?: CacheTicket | null | false,
   ): Promise<void> {
     const value: CachedEntries = {
       entries,
@@ -271,6 +609,8 @@ export class OfflineCache {
       'entries',
       OfflineCache.entriesKey(accountId, streamId),
       value,
+      streamId,
+      ticket,
     );
   }
 
@@ -279,35 +619,57 @@ export class OfflineCache {
     streamId: string,
   ): Promise<CachedEntries | null> {
     return (
-      (await this.run<CachedEntries>(['entries'], 'readonly', (tx) =>
-        tx
-          .objectStore('entries')
-          .get(OfflineCache.entriesKey(accountId, streamId)),
+      (await this.guarded<CachedEntries>(
+        accountId,
+        streamId,
+        undefined,
+        ['entries'],
+        'readonly',
+        (tx) =>
+          tx
+            .objectStore('entries')
+            .get(OfflineCache.entriesKey(accountId, streamId)),
       )) ?? null
     );
   }
 
   /** Forgets one stream and its entries, e.g. after the server answered 403. */
   async removeStream(accountId: string, streamId: string): Promise<void> {
-    await this.removeImages(accountId, [streamId]);
-    await this.run(['streams', 'entries'], 'readwrite', (tx) => {
-      tx.objectStore('entries').delete(
-        OfflineCache.entriesKey(accountId, streamId),
-      );
-      const lists = tx.objectStore('streams');
-      const read = lists.get(accountId);
-      read.onsuccess = () => {
-        const cached = read.result as CachedStreams | undefined;
-        if (cached)
-          lists.put(
-            {
-              ...cached,
-              streams: cached.streams.filter((s) => s.streamId !== streamId),
-            },
-            accountId,
-          );
-      };
-    });
+    await this.owned(
+      accountId,
+      ['streams', 'entries', 'imageIndexes', 'thumbnails'],
+      (tx) => {
+        tx.objectStore('entries').delete(
+          OfflineCache.entriesKey(accountId, streamId),
+        );
+        tx.objectStore('imageIndexes').delete(
+          OfflineCache.entriesKey(accountId, streamId),
+        );
+        const thumbnails = tx.objectStore('thumbnails');
+        const keys = thumbnails.getAllKeys();
+        keys.onsuccess = () => {
+          for (const key of keys.result)
+            if (
+              typeof key === 'string' &&
+              key.startsWith(`${accountId}/${streamId}/`)
+            )
+              thumbnails.delete(key);
+        };
+        const lists = tx.objectStore('streams');
+        const read = lists.get(accountId);
+        read.onsuccess = () => {
+          const cached = read.result as CachedStreams | undefined;
+          if (cached)
+            lists.put(
+              {
+                ...cached,
+                streams: cached.streams.filter((s) => s.streamId !== streamId),
+              },
+              accountId,
+            );
+        };
+      },
+    );
   }
 
   /**
@@ -343,30 +705,42 @@ export class OfflineCache {
     accountId: string,
     streamId: string,
     index: ImageIndexResponse,
+    ticket?: CacheTicket | null | false,
   ): Promise<void> {
-    await this.owned(accountId, ['streams', 'imageIndexes'], (tx) => {
-      const read = tx.objectStore('streams').get(accountId);
-      read.onsuccess = () => {
-        const list = read.result as CachedStreams | undefined;
-        if (list?.streams.some((stream) => stream.streamId === streamId))
-          tx.objectStore('imageIndexes').put(
-            index,
-            OfflineCache.entriesKey(accountId, streamId),
-          );
-      };
-    });
+    await this.guarded(
+      accountId,
+      streamId,
+      ticket,
+      ['streams', 'imageIndexes'],
+      'readwrite',
+      (tx) => {
+        const read = tx.objectStore('streams').get(accountId);
+        read.onsuccess = () => {
+          const list = read.result as CachedStreams | undefined;
+          if (list?.streams.some((stream) => stream.streamId === streamId))
+            tx.objectStore('imageIndexes').put(
+              index,
+              OfflineCache.entriesKey(accountId, streamId),
+            );
+        };
+      },
+    );
   }
   async readImageIndex(
     accountId: string,
     streamId: string,
   ): Promise<ImageIndexResponse | null> {
-    const owner = await this.owner();
-    if (owner?.accountId !== accountId) return null;
     return (
-      (await this.run<ImageIndexResponse>(['imageIndexes'], 'readonly', (tx) =>
-        tx
-          .objectStore('imageIndexes')
-          .get(OfflineCache.entriesKey(accountId, streamId)),
+      (await this.guarded<ImageIndexResponse>(
+        accountId,
+        streamId,
+        undefined,
+        ['imageIndexes'],
+        'readonly',
+        (tx) =>
+          tx
+            .objectStore('imageIndexes')
+            .get(OfflineCache.entriesKey(accountId, streamId)),
       )) ?? null
     );
   }
@@ -375,9 +749,10 @@ export class OfflineCache {
     streamId: string,
     imageId: string,
   ): Promise<Blob | null> {
-    const owner = await this.owner();
-    if (owner?.accountId !== accountId) return null;
-    const row = await this.run<CachedThumbnail>(
+    const row = await this.guarded<CachedThumbnail>(
+      accountId,
+      streamId,
+      undefined,
       ['thumbnails'],
       'readonly',
       (tx) =>
@@ -390,43 +765,51 @@ export class OfflineCache {
     streamId: string,
     imageId: string,
     blob: Blob,
+    ticket?: CacheTicket | null | false,
   ): Promise<void> {
     if (blob.size > THUMBNAIL_BUDGET) return;
-    await this.owned(accountId, ['streams', 'thumbnails'], (tx) => {
-      const list = tx.objectStore('streams').get(accountId);
-      list.onsuccess = () => {
-        const streams = list.result as CachedStreams | undefined;
-        if (!streams?.streams.some((stream) => stream.streamId === streamId))
-          return;
-        const store = tx.objectStore('thumbnails');
-        const key = `${accountId}/${streamId}/${imageId}`;
-        store.put(
-          {
-            accountId,
-            streamId,
-            imageId,
-            blob,
-            savedAt: Date.now(),
-          } satisfies CachedThumbnail,
-          key,
-        );
-        // Oldest-first eviction reads all rows per save (O(n) records).
-        // The 50 MB budget bounds Blob bytes, not the number of tiny
-        // thumbnails: many small images can still make this expensive.
-        // Defer the running-size/savedAt-index optimization: it needs a
-        // schema upgrade and self-healing accounting, outside #272.
-        const all = store.getAll();
-        all.onsuccess = () => {
-          const rows = all.result as CachedThumbnail[];
-          let bytes = rows.reduce((sum, row) => sum + row.blob.size, 0);
-          for (const row of rows.sort((a, b) => a.savedAt - b.savedAt)) {
-            if (bytes <= THUMBNAIL_BUDGET) break;
-            store.delete(`${row.accountId}/${row.streamId}/${row.imageId}`);
-            bytes -= row.blob.size;
-          }
+    await this.guarded(
+      accountId,
+      streamId,
+      ticket,
+      ['streams', 'thumbnails'],
+      'readwrite',
+      (tx) => {
+        const list = tx.objectStore('streams').get(accountId);
+        list.onsuccess = () => {
+          const streams = list.result as CachedStreams | undefined;
+          if (!streams?.streams.some((stream) => stream.streamId === streamId))
+            return;
+          const store = tx.objectStore('thumbnails');
+          const key = `${accountId}/${streamId}/${imageId}`;
+          store.put(
+            {
+              accountId,
+              streamId,
+              imageId,
+              blob,
+              savedAt: Date.now(),
+            } satisfies CachedThumbnail,
+            key,
+          );
+          // Oldest-first eviction reads all rows per save (O(n) records).
+          // The 50 MB budget bounds Blob bytes, not the number of tiny
+          // thumbnails: many small images can still make this expensive.
+          // Defer the running-size/savedAt-index optimization: it needs a
+          // schema upgrade and self-healing accounting, outside #272.
+          const all = store.getAll();
+          all.onsuccess = () => {
+            const rows = all.result as CachedThumbnail[];
+            let bytes = rows.reduce((sum, row) => sum + row.blob.size, 0);
+            for (const row of rows.sort((a, b) => a.savedAt - b.savedAt)) {
+              if (bytes <= THUMBNAIL_BUDGET) break;
+              store.delete(`${row.accountId}/${row.streamId}/${row.imageId}`);
+              bytes -= row.blob.size;
+            }
+          };
         };
-      };
-    });
+      },
+    );
   }
   private async removeImages(
     accountId: string,
@@ -452,9 +835,11 @@ export class OfflineCache {
 
   /** Removes everything (logout). */
   async wipe(): Promise<void> {
-    await this.run(ALL_STORES, 'readwrite', (tx) => {
+    await this.run([...ALL_STORES, 'transferClock'], 'readwrite', (tx) => {
+      this.advanceClock(tx);
       for (const store of ALL_STORES) tx.objectStore(store).clear();
     });
+    this.announce();
   }
 
   /**

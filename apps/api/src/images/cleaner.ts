@@ -7,6 +7,8 @@ export interface CleanupReport {
   readonly stagedRemoved: number;
   readonly purged: number;
   readonly orphansRemoved: number;
+  /** #273: copies of expired item transfer plans removed right away. */
+  readonly transferCopiesRemoved: number;
   readonly failures: number;
   readonly objectsWithoutRow: number;
   readonly rowsWithoutObject: number;
@@ -45,6 +47,9 @@ export const IMAGE_RETENTION = {
  *   `purged` (conditions re-checked in the statement).
  * - orphans older than 48 h: reserve → check the `(imageId, streamId)` row
  *   → delete without tombstone → release.
+ * - #273 (ADR-34 §4): expired item transfer plans are sealed (never
+ *   deleted); their discarded copies are removed best effort, a failure
+ *   leaves an orphan for the sweep above.
  */
 export class ImageCleaner {
   private readonly clock: { now(): Date };
@@ -82,6 +87,19 @@ export class ImageCleaner {
     let purged = 0;
     let orphansRemoved = 0;
     let failures = 0;
+    let transferCopiesRemoved = 0;
+
+    for (const copy of storage.sealExpiredTransfers(now.toISOString())) {
+      if (!reservations.tryReserve(copy.imageId)) continue;
+      try {
+        await media.remove(copy.streamId, copy.imageId, { purge: false });
+        transferCopiesRemoved++;
+      } catch {
+        failures++;
+      } finally {
+        reservations.release(copy.imageId);
+      }
+    }
 
     const stagedCutoff = iso(IMAGE_RETENTION.stagedMilliseconds);
     for (const image of storage.listExpiredStagedImages(stagedCutoff)) {
@@ -159,6 +177,7 @@ export class ImageCleaner {
       stagedRemoved,
       purged,
       orphansRemoved,
+      transferCopiesRemoved,
       failures,
       objectsWithoutRow,
       rowsWithoutObject,

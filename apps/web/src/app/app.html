@@ -1,4 +1,11 @@
 <main [attr.data-toolchain-health]="bootstrapStatus">
+  @if (session.account() && nav.view() !== 'stream' && transfer.phase() ===
+  'unclear') {
+  <div role="status" class="transfer-recovery">
+    <p>{{ transfer.message() }} Quelle: {{ transfer.context()?.sourceName }}</p>
+    <button type="button" (click)="transfer.resolve()">Klären</button>
+  </div>
+  }
   <h1 class="brand" [class.brand-auth]="!session.account()">
     <img
       [src]="theme.effective() === 'dark' ? '/icons/dream-stream-list-logo-dark-v1.svg' : '/icons/dream-stream-list-logo-purple-v2.svg'"
@@ -71,6 +78,7 @@
     }
   </section>
   @if (session.account() && !diagnosticMode) {
+  <app-image-operation-status />
   <section aria-label="Streams und Einträge">
     @if (offlineLabel()) {
     <p class="offline-banner" role="status">

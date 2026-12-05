@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed } from '@angular/core/testing';
 import type {
   AttributedStreamEntriesResponse,
@@ -275,7 +276,7 @@ class Server {
   };
 }
 
-class Cache {
+class Cache extends TransferCacheDouble {
   saved: CachedEntries | null = null;
   saveEntries = vi.fn(
     (
@@ -480,7 +481,7 @@ describe('own creator name across accounts (#237)', () => {
   const accountB = { ...account, accountId: 'b', username: 'ben' };
 
   /** Read cache keyed by account and stream, like the real one. */
-  class KeyedCache {
+  class KeyedCache extends TransferCacheDouble {
     readonly copies = new Map<string, CachedEntries>();
     saveEntries = vi.fn(
       (

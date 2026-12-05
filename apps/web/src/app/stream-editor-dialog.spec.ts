@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import type {
   AuthResponse,
@@ -43,7 +44,7 @@ const item = (
   content: { text, checked: false, ...extras },
 });
 
-class FakeCache {
+class FakeCache extends TransferCacheDouble {
   outboxList = vi.fn(() => Promise.resolve([]));
   noticeList = vi.fn(() => Promise.resolve([]));
   saveEntries = vi.fn(() => Promise.resolve());

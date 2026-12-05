@@ -70,6 +70,8 @@ async function mock(page: Page, streams = STREAMS) {
         },
       });
     if (path === '/v1/streams') return route.fulfill({ json: { streams } });
+    if (/^\/v1\/streams\/[^/]+\/images$/u.test(path))
+      return route.fulfill({ json: { revision: String(version), images: [] } });
     const entries = /^\/v1\/streams\/([^/]+)\/entries$/u.exec(path);
     if (entries) {
       const list = data[entries[1]!] ?? [];
@@ -390,23 +392,51 @@ test.describe('cold start inside a stream (AC 4)', () => {
     await expect(overview(page)).toBeVisible();
   });
 
-  test('an edit dialog after a cold start: Back order dialog → stream → list', async ({
-    page,
-  }) => {
-    await mock(page);
-    await page.goto('/?open-stream=home&open-entry=bread');
-    await expect(page.locator('.stream-title')).toHaveText('Einkauf');
-    await row(page, 'bread').locator('.menu-trigger').click({ force: true });
-    await row(page, 'bread')
-      .getByRole('button', { name: 'Bearbeiten' })
-      .click();
-    await expect(editDialog(page)).toBeVisible();
-    await page.goBack();
-    await expect(editDialog(page)).not.toBeVisible();
-    await expect(page.locator('.stream-title')).toHaveText('Einkauf');
-    await page.goBack();
-    await expect(overview(page)).toBeVisible();
-  });
+  for (const lateImageError of [false, true]) {
+    const suffix = lateImageError ? ' (late image-index error)' : '';
+    test(`an edit dialog after a cold start: Back order dialog → stream → list${suffix}`, async ({
+      page,
+    }) => {
+      const { commands } = await mock(page);
+      let releaseImages: (() => void) | undefined;
+      if (lateImageError) {
+        const gate = new Promise<void>((resolve) => {
+          releaseImages = resolve;
+        });
+        await page.route('**/v1/streams/home/images', async (route) => {
+          await gate;
+          await route.fulfill({ status: 404, json: {} });
+        });
+      }
+      await page.goto('/?open-stream=home&open-entry=bread');
+      await expect(page.locator('.stream-title')).toHaveText('Einkauf');
+      // The title precedes the notification jump's deferred scroll/focus.
+      // Wait for its observable completion, then use a stable, hit-tested click.
+      await expect(row(page, 'bread').getByRole('checkbox')).toBeFocused();
+      if (releaseImages) {
+        const notice = page.getByText('Bildübersicht gerade nicht verfügbar.');
+        await expect(notice).not.toBeVisible();
+        const before = (await row(page, 'bread').boundingBox())!;
+        releaseImages();
+        await expect(notice).toBeVisible();
+        await expect
+          .poll(async () => (await row(page, 'bread').boundingBox())?.y)
+          .toBeGreaterThan(before.y);
+      }
+      await row(page, 'bread').locator('.menu-trigger').click();
+      await row(page, 'bread')
+        .getByRole('button', { name: 'Bearbeiten' })
+        .click();
+      await expect(editDialog(page)).toBeVisible();
+      await expect(page.getByLabel('Text bearbeiten')).toHaveValue('Brot');
+      await page.goBack();
+      await expect(editDialog(page)).not.toBeVisible();
+      await expect(page.locator('.stream-title')).toHaveText('Einkauf');
+      expect(commands).toHaveLength(0);
+      await page.goBack();
+      await expect(overview(page)).toBeVisible();
+    });
+  }
 });
 
 test('settings are reachable from the share view (AC 9)', async ({ page }) => {

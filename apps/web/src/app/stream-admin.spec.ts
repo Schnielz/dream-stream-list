@@ -113,6 +113,46 @@ it('renames a stream and updates the list entry', async () => {
   expect(session.streams()[1]?.name).toBe('Serien');
 });
 
+it('refuses deleting a stream with a retained image operation but leaves other stream management usable', async () => {
+  const deleteStream = vi
+    .fn()
+    .mockResolvedValue({ streamId: 'other', deleted: true });
+  const createStream = vi
+    .fn()
+    .mockResolvedValue({ stream: stream('fresh', 'Neu') });
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const { session, admin } = await setup({
+    deleteStream,
+    createStream,
+    uploadImage: vi.fn(() => pending),
+    entries: vi.fn((id) =>
+      Promise.resolve({
+        ...page(`p-${id}`),
+        epoch: 'epoch1',
+        orderPrecondition: 'order1',
+        entryPreconditions: {},
+      }),
+    ),
+  });
+  URL.createObjectURL = vi.fn(() => 'blob:test');
+  URL.revokeObjectURL = vi.fn();
+  await session.select('other');
+  session.imageOperations.stage('other').add(new Blob(['photo']));
+  session.imageOperations.start('other', {
+    kind: 'createWithImages',
+    type: 'item',
+    content: { text: 'photo', checked: false },
+    imageIds: [],
+  });
+  expect(await admin.deleteSelected('p-other')).toBe(false);
+  expect(deleteStream).not.toHaveBeenCalled();
+  expect(await admin.create('Neu')).toBe(true);
+  session.imageOperations.clear();
+  finish();
+});
 it('never deletes the default stream', async () => {
   const deleteStream = vi.fn();
   const { admin } = await setup({ deleteStream });

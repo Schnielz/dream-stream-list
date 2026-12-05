@@ -1,3 +1,4 @@
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import type {
   AuthResponse,
@@ -47,7 +48,7 @@ const image = (entryId: string, n: number, position: number) => ({
   height: 30,
 });
 
-class FakeCache {
+class FakeCache extends TransferCacheDouble {
   outboxList = vi.fn(() => Promise.resolve([]));
   noticeList = vi.fn(() => Promise.resolve([]));
   saveEntries = vi.fn(() => Promise.resolve());
@@ -141,7 +142,9 @@ const addButton = (host: HTMLElement) =>
   )!;
 const named = (root: ParentNode, name: string) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find(
-    (candidate) => candidate.textContent?.trim() === name,
+    (candidate) =>
+      (candidate.getAttribute('aria-label') ??
+        candidate.textContent?.trim()) === name,
   );
 async function editFromMenu(host: HTMLElement, id: string): Promise<void> {
   const trigger = row(host, id).querySelector<HTMLButtonElement>(
@@ -247,7 +250,7 @@ describe('edit dialog images (#272 × #271)', () => {
 const pickerOf = (root: ParentNode) =>
   root.querySelector<HTMLElement>('[aria-label="Bildauswahl"]');
 const fileInput = (root: ParentNode) =>
-  pickerOf(root)?.querySelector<HTMLInputElement>('input[type="file"]');
+  pickerOf(root)?.querySelector<HTMLButtonElement>('.sources button');
 async function openMenu(host: HTMLElement, id: string): Promise<void> {
   const trigger = row(host, id).querySelector<HTMLButtonElement>(
     '.menu-trigger',
@@ -374,16 +377,20 @@ describe('composer image picker closes (#272 review)', () => {
     const textarea = host.querySelector<HTMLTextAreaElement>(
       '.composer-input textarea',
     )!;
+    named(pickerOf(composer(host))!, 'Bildauswahl schließen')!.click();
+    await settle();
     textarea.value = 'Eier';
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect(pickerOf(composer(host))).not.toBeNull();
+    expect(pickerOf(composer(host))).toBeNull();
     await session.saveDraft();
     await settle();
     expect(mutate).toHaveBeenCalledOnce();
     expect(session.draft()).toBeNull();
     expect(pickerOf(composer(host))).toBeNull();
     toggle(host).click();
+    await settle();
+    named(pickerOf(composer(host))!, 'Bildauswahl schließen')!.click();
     await settle();
     textarea.value = 'Brot';
     textarea.dispatchEvent(new Event('input', { bubbles: true }));

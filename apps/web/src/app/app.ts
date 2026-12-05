@@ -25,6 +25,8 @@ import { OfflineCache } from './offline-cache';
 import { NotificationJump } from './notification-jump';
 import { PushDevice } from './push-device';
 import { SessionState } from './session-state';
+import { ImageOperationStatus } from './image-operation-status';
+import { ItemTransferState } from './item-transfer-state';
 import { SettingsDialog } from './settings-dialog';
 import { ShareHandoff } from './share-handoff';
 import { ShareView } from './share-view';
@@ -70,6 +72,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     InvitationPanel,
     ShareView,
     SettingsDialog,
+    ImageOperationStatus,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
@@ -81,6 +84,8 @@ export class App {
   protected readonly theme = inject(ThemeState);
 
   protected readonly session = inject(SessionState);
+  /** Recovery discovery must not depend on opening a stream or lazy dialog. */
+  protected readonly transfer = inject(ItemTransferState);
   /** ADR-30: an opened invitation link (memory only). */
   protected readonly invitation = inject(InvitationInbox);
   private readonly cache = inject(OfflineCache);

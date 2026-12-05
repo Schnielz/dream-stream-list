@@ -1,4 +1,4 @@
-"""CI-only real ARM64 image checks on an isolated runner Docker daemon.
+"""CI-only real amd64 image checks on an isolated runner Docker daemon.
 
 No host mounts, credentials, live target access or deployment operations.
 """
@@ -57,7 +57,7 @@ def docker(*args):
 
 def wait_healthy(container):
     # HEALTHCHECK runs every 30 s without a start period. A slow first probe on
-    # the shared Pi runner (ADR-26) must not exhaust the wait before the
+    # a shared or slow CI runner must not exhaust the wait before the
     # second and third probes; unhealthy still fails immediately.
     for _ in range(100):
         status = docker("inspect", "-f", "{{.State.Health.Status}}", container)
@@ -70,29 +70,29 @@ def wait_healthy(container):
 
 
 def run_api():
-    docker("run", "-d", "--name", api, "--platform", "linux/arm64",
+    docker("run", "-d", "--name", api, "--platform", "linux/amd64",
            "--network", network, "--network-alias", "api", "--user", "1000:1000",
            "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
            "--pids-limit", "128", "--memory", "512m", "--cpus", "1",
            "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=32m,uid=1000,gid=1000",
            "--mount", f"type=volume,source={volume},target=/data",
-           "-e", f"DREAM_STREAM_APPLICATION_ORIGIN={origin}", "dsl-api:test-arm64")
+           "-e", f"DREAM_STREAM_APPLICATION_ORIGIN={origin}", "dsl-api:test-amd64")
     wait_healthy(api)
 
 
 try:
-    for image in ("dsl-api:test-arm64", "dsl-web:test-arm64"):
-        assert docker("image", "inspect", "-f", "{{.Architecture}}", image) == "arm64"
+    for image in ("dsl-api:test-amd64", "dsl-web:test-amd64"):
+        assert docker("image", "inspect", "-f", "{{.Architecture}}", image) == "amd64"
     docker("network", "create", "--internal", network)
     docker("network", "create", edge)
     docker("volume", "create", volume)
     run_api()
-    docker("run", "-d", "--name", web, "--platform", "linux/arm64",
+    docker("run", "-d", "--name", web, "--platform", "linux/amd64",
            "--network", edge, "--user", "1000:1000",
            "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
            "--pids-limit", "64", "--memory", "128m", "--cpus", "0.5",
            "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000",
-           "-p", "127.0.0.1::8080", "dsl-web:test-arm64")
+           "-p", "127.0.0.1::8080", "dsl-web:test-amd64")
     docker("network", "connect", network, web)
     wait_healthy(web)
     assert set(json.loads(docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", web))) == {network, edge}
@@ -134,7 +134,7 @@ try:
     assert status == 200
     cookies = headers.get_all("Set-Cookie")
     assert cookies and any("Secure" in cookie and "HttpOnly" in cookie for cookie in cookies)
-    print("ARM64 hardened images: HTML/JS/404, API/Origin, native hashing/SQLite and persisted login passed")
+    print("amd64 hardened images: HTML/JS/404, API/Origin, native hashing/SQLite and persisted login passed")
 
     # ADR-31: the image route accepts bodies above the global 16k (the API
     # answers, here 403 without session/CSRF) and nginx refuses > 11 MiB.
@@ -162,11 +162,11 @@ try:
     # secrets and an own cache volume, answers health and refuses keyless calls.
     docker("volume", "create", media_secrets)
     docker("volume", "create", media_cache)
-    docker("run", "--rm", "--platform", "linux/arm64", "--user", "0:0", "--network", "none",
+    docker("run", "--rm", "--platform", "linux/amd64", "--user", "0:0", "--network", "none",
            "--mount", f"type=volume,source={media_secrets},target=/s",
            "--mount", f"type=volume,source={media_cache},target=/cache",
-           "--entrypoint", "node", "dsl-api:test-arm64", "-e", MEDIA_SETUP)
-    docker("run", "-d", "--name", media, "--platform", "linux/arm64",
+           "--entrypoint", "node", "dsl-api:test-amd64", "-e", MEDIA_SETUP)
+    docker("run", "-d", "--name", media, "--platform", "linux/amd64",
            "--network", network, "--user", "1000:1000",
            "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
            "--pids-limit", "64", "--memory", "640m", "--memory-swap", "640m", "--cpus", "1",
@@ -180,23 +180,23 @@ try:
            "-e", "DREAM_STREAM_MEDIA_INTERNAL_KEY_FILE=/run/secrets/media_internal_key",
            "--health-cmd", "node -e \"fetch('http://127.0.0.1:3002/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))\"",
            "--health-interval", "5s",
-           "dsl-api:test-arm64", "node", "apps/api/dist/media-server.js")
+           "dsl-api:test-amd64", "node", "apps/api/dist/media-server.js")
     wait_healthy(media)
     assert docker("exec", media, "node", "-e",
                   "fetch('http://127.0.0.1:3002/internal/objects').then(r=>console.log(r.status))") == "401"
     assert set(json.loads(docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", media))) == {network}
 
-    encoded = docker("run", "--rm", "--platform", "linux/arm64", "--user", "1000:1000",
+    encoded = docker("run", "--rm", "--platform", "linux/amd64", "--user", "1000:1000",
                      "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                      "--pids-limit", "64", "--memory", "640m", "--memory-swap", "640m", "--cpus", "1",
                      "--network", "none", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m,uid=1000,gid=1000",
-                     "--entrypoint", "node", "dsl-api:test-arm64", "--input-type=module", "-e", MEDIA_ENCODE)
+                     "--entrypoint", "node", "dsl-api:test-amd64", "--input-type=module", "-e", MEDIA_ENCODE)
     results = json.loads(encoded.splitlines()[-1])
     assert [r["format"] for r in results] == ["png", "jpeg"] and results[0]["depth"] == "ushort"
     for result in results:
         assert result["inputBytes"] <= 10 * 1024 * 1024
         assert (result["width"], result["height"]) == (2048, 1365)
-    print("ADR-31 media in the ARM64 image under 640m:", json.dumps(results))
+    print("ADR-31 media in the amd64 image under 640m:", json.dumps(results))
 finally:
     for container in (web, api, media):
         # Do not print application logs: future handlers may contain private data.

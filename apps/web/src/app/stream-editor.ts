@@ -95,6 +95,9 @@ import {
 } from './section-sums';
 import { entryLinks, type EntryLink } from './links';
 import { StickySectionHeading } from './sticky-section-heading';
+import { ItemTransferDialog } from './item-transfer-dialog';
+import { transferBlockReason, transferSelection } from './item-transfer-model';
+import { ItemTransferState, type TransferStart } from './item-transfer-state';
 import { EntryImages } from './entry-images';
 import { EntryImageStore } from './entry-image-store';
 import { ImagePicker } from './image-picker';
@@ -135,6 +138,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     NgTemplateOutlet,
     LinkPreviewCard,
     StickySectionHeading,
+    ItemTransferDialog,
     EntryImages,
     ImagePicker,
   ],
@@ -897,7 +901,10 @@ export class StreamEditor {
     });
   }
   protected isPending(entryId: string): boolean {
-    return !!this.state.outbox.pendingCheck(entryId);
+    return (
+      !!this.state.outbox.pendingCheck(entryId) ||
+      this.state.imageEntryPending(entryId)
+    );
   }
   protected checkedOf(entry: Entry): boolean {
     if (entry.type !== 'item') return false;
@@ -2167,6 +2174,69 @@ export class StreamEditor {
     if (!this.suppressClick) return;
     event.preventDefault();
     this.suppressClick = false;
+  }
+  // #273 (ADR-34 §6): „Verschieben“; state and dialog live in
+  // item-transfer-*, this view only gates, opens and refocuses.
+  protected readonly transfer = inject(ItemTransferState);
+  private readonly transferButton =
+    viewChild<ElementRef<HTMLButtonElement>>('transferButton');
+  protected readonly transferRequests = signal(0);
+  protected readonly transferStart = signal<TransferStart | null>(null);
+  protected readonly transferBlock = computed(() => {
+    const picked = transferSelection(this.visibleEntries(), this.selection());
+    if (
+      this.state.imageOperations.blocksTransfer(
+        this.state.selected(),
+        picked.entryIds,
+      )
+    )
+      return 'Offene Bildvorgänge zuerst abschließen oder klären.';
+    const outbox = this.state.outbox;
+    return transferBlockReason({
+      selectedCount: this.selection().size,
+      hasHeading: picked.hasHeading,
+      online:
+        this.state.online() &&
+        !this.state.offlineSince() &&
+        !this.state.offlineUnconfirmed(),
+      editorBusy: this.blocked(),
+      queued: outbox.items().length > 0 || outbox.sentAwaitingRead().length > 0,
+      undoActive: !!this.state.undo(),
+      dragging: this.dragging().size > 0,
+      transferOpen: this.transfer.unsettled(),
+    });
+  });
+  protected openTransfer(): void {
+    if (this.transferBlock()) return;
+    const picked = transferSelection(this.visibleEntries(), this.selection());
+    if (!picked.entryIds.length) return;
+    const source = this.state.selected();
+    const ids = new Set(picked.entryIds);
+    this.transferStart.set({
+      sourceStreamId: source,
+      sourceName:
+        this.state.streams().find((stream) => stream.streamId === source)
+          ?.name ?? '',
+      entryIds: picked.entryIds,
+      withDue: this.state
+        .entries()
+        .some(
+          (entry) =>
+            ids.has(entry.entryId) &&
+            entry.type === 'item' &&
+            !!entry.content.due,
+        ),
+    });
+    this.transferRequests.update((count) => count + 1);
+  }
+  protected transferDismissed(done: boolean): void {
+    // Focus is back on „Verschieben“ (native dialog), so ending the
+    // selection moves it on to a row or the filter (#199 rescue).
+    if (done) {
+      this.exitSelection();
+      return;
+    }
+    this.transferButton()?.nativeElement.focus({ preventScroll: true });
   }
   protected async deleteSelected(): Promise<void> {
     await this.state.deleteEntries([...this.selection()]);

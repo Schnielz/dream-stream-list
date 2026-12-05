@@ -1,5 +1,7 @@
 # Bilder: Dienst `media` und MinIO auf dem NAS
 
+> **Hinweis ([ADR-35](../adr/ADR-35-homeserver-amd64-ssh-deploy.md), 30. November 2026):** Die Dienste laufen jetzt auf dem Homeserver. Maßgeblich für Compose sind `stacks/dsl-prod` und `stacks/dsl-staging` in `Schnielz/homelab-apps` (Pfade unter `/srv/<stack>`); `ops/compose.production.yaml` ist nur noch das Referenzmodell. Pi-, Portainer- und `deploy`-Branch-Schritte unten sind historisch.
+
 Betriebsseite zu [ADR-31](../adr/ADR-31-entry-images.md) (Phase 1, #267). Läuft auf dem Pi (Stack) und dem Synology-NAS (MinIO). Einrichtung, Secrets, Hostregeln und Deploy macht **Nils**; Agenten haben keinen Zugriff auf Pi und NAS.
 
 ## Überblick

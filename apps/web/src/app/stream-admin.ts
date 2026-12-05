@@ -141,6 +141,12 @@ export class StreamAdmin {
    */
   async deleteSelected(confirmedPrecondition: string): Promise<boolean> {
     const streamId = this.session.selected();
+    if (this.session.imageOperations.hasForStream(streamId)) {
+      this.message.set(
+        'In diesem Stream sind noch Bildvorgänge oder lokale Bildauswahlen offen. Bitte zuerst klären oder bewusst verwerfen.',
+      );
+      return false;
+    }
     const account = this.session.account();
     const precondition = this.session.selectedPrecondition();
     if (!account || !streamId || streamId === account.defaultStreamId)

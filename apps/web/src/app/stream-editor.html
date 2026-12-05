@@ -182,6 +182,20 @@
       <path d="M12 11v5M12 8h.01" /></svg
     >Details
   </button>
+  <!-- #273: „Verschieben“ in other streams (ADR-34); logic in item-transfer-*. -->
+  <button
+    #transferButton
+    type="button"
+    class="selection-action selection-move"
+    aria-label="Auswahl verschieben"
+    [attr.aria-describedby]="transferBlock() ? 'transfer-block' : null"
+    [disabled]="!selection().size || !!transferBlock()"
+    (click)="openTransfer()"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 12h13M13 7l5 5-5 5M20 5v14" /></svg
+    >Verschieben
+  </button>
   <button
     type="button"
     class="selection-action selection-delete"
@@ -204,7 +218,9 @@
     >Beenden
   </button>
 </div>
-}
+@if (transferBlock(); as reason) {
+<p id="transfer-block" class="selection-hint" role="status">{{ reason }}</p>
+} }
 <p class="sr-only" id="drag-help">
   Am Griff ziehen oder mit Pfeil auf/ab verschieben. Entf löscht die verschobene
   Auswahl. Lange auf Text drücken startet die Auswahl.
@@ -1359,3 +1375,10 @@
   </div>
   }
 </dialog>
+@defer (when transferRequests() > 0 || transfer.unsettled()) {
+<app-item-transfer-dialog
+  [openRequest]="transferRequests()"
+  [start]="transferStart() ?? transfer.context()"
+  (dismissed)="transferDismissed($event)"
+/>
+}
