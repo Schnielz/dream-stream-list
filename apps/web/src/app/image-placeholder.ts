@@ -240,7 +240,7 @@ export class ImagePlaceholder {
   protected discard(op: ImageOperation): void {
     if (
       window.confirm(
-        'Bildvorgang und lokale Dateien verwerfen? Bei unklarem Ergebnis kann der Eintrag bereits gespeichert sein.',
+        'Diese Bilder verwerfen? Falls das Speichern unklar war, kann der Eintrag schon gespeichert sein.',
       )
     )
       this.owner.discard(op);

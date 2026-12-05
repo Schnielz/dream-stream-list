@@ -466,7 +466,7 @@ export class SessionState {
       })
     ) {
       this.writeMessage.set(
-        'Für dieses Ziel ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+        'An diesem Eintrag werden noch Bilder gespeichert. Bitte warten oder die offenen Bilder zuerst klären.',
       );
       return;
     }
@@ -1170,7 +1170,7 @@ export class SessionState {
   private async write(command: OnlineCommand): Promise<void> {
     if (this.imageOperations.conflicts(this.selected(), command)) {
       this.writeMessage.set(
-        'Für dieses Ziel ist noch ein Bildvorgang offen. Bitte zuerst dort das Ergebnis klären.',
+        'An diesem Eintrag werden noch Bilder gespeichert. Bitte warten oder die offenen Bilder zuerst klären.',
       );
       return;
     }
@@ -1732,7 +1732,7 @@ export class SessionState {
         )
       )
         this.writeMessage.set(
-          'Ein Stream ist nicht mehr zugänglich. Dortige Bildauswahl und offene Bildübertragungen wurden verworfen.',
+          'Ein Stream ist nicht mehr zugänglich. Dort noch nicht gespeicherte Bilder wurden verworfen.',
         );
       void this.cache.saveStreams(account.accountId, streams, ticket);
       // ADR-30 §7: forget cached entries of streams no longer listed.

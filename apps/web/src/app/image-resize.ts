@@ -85,7 +85,7 @@ export async function prepareImage(file: File): Promise<Blob> {
     String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
     String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
   if (!jpeg && !png && !webp)
-    throw new Error('Nur JPEG, PNG oder WebP sind erlaubt.');
+    throw new Error('Dieses Dateiformat wird nicht unterstützt.');
   // Refuse oversized images before the full decode (memory on phones);
   // a header that cannot be read falls back to the check after decoding.
   const size = headerDimensions(header);

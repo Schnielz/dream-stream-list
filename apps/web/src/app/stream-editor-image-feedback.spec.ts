@@ -203,7 +203,15 @@ describe('composer image previews (#286 AC1)', () => {
     const strip = () =>
       host.querySelector<HTMLElement>('.composer-zone app-image-draft-strip');
     expect(strip()?.querySelectorAll('img')).toHaveLength(2);
-    named(strip()!, 'Bild 1 aus Auswahl entfernen')!.click();
+    // #293: each preview carries its own round „−“ remove button.
+    const removes = [
+      ...strip()!.querySelectorAll<HTMLButtonElement>(
+        'li button[aria-label="Bild entfernen"]',
+      ),
+    ];
+    expect(removes).toHaveLength(2);
+    expect(removes.every((b) => b.classList.contains('remove'))).toBe(true);
+    removes[0]!.click();
     await settle();
     expect(strip()?.querySelectorAll('img')).toHaveLength(1);
     expect(session.composerImagesPending()).toBe(true);
@@ -271,7 +279,7 @@ describe('image create placeholder (#286 AC6)', () => {
     await settle();
     const [placeholder] = placeholders(host);
     expect(placeholder?.querySelector('[role="progressbar"]')).toBeNull();
-    expect(placeholder?.textContent).toContain('ungültig');
+    expect(placeholder?.textContent).toContain('kann nicht verwendet werden');
     expect(named(placeholder!, 'Erneut speichern')).toBeDefined();
     expect(named(placeholder!, 'Verwerfen')).toBeDefined();
     expect(document.querySelector('[aria-label="Bildvorgänge"]')).toBeNull();

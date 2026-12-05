@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import type { ImageIndexEntry } from '@dream-stream/contracts';
 import { EntryImageStore, imageReadError } from './entry-image-store';
-import { SessionState } from './session-state';
+import { SAVED_MESSAGE, SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
 
 @Component({
@@ -113,11 +113,12 @@ import { StreamNav } from './stream-nav';
         Bild entfernen
       </button>
     </footer>
+    <!-- #293: problems only; a confirmed write needs no message. -->
     <p role="status">
       {{
         state.uncertain()
-          ? 'Ausgang unklar. Ansicht schließen und Ergebnis aufklären.'
-          : state.writeMessage()
+          ? 'Unklar, ob das gespeichert wurde. Bitte Ansicht schließen und „Ergebnis aufklären“ tippen.'
+          : problem()
       }}
     </p>
   </dialog>`,
@@ -256,6 +257,10 @@ export class ImageViewer {
   private readonly nav = inject(StreamNav);
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly position = signal(0);
+  protected readonly problem = computed(() => {
+    const message = this.state.writeMessage();
+    return message === SAVED_MESSAGE ? '' : message;
+  });
   private readonly image = computed(() => this.images()[this.position()]);
   /** Loaded full images of this open view only (memory, revoked on close). */
   protected readonly views = signal<

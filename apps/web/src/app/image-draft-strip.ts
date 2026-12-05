@@ -8,7 +8,8 @@ import type { SelectedImage } from './image-upload';
 
 /**
  * #286 AC1: the local, not yet posted image selection as small previews.
- * Tapping a preview reopens the picker; × removes only that local file.
+ * Tapping a preview reopens the picker; the round „−“ on its corner (#293)
+ * removes only that local file.
  */
 @Component({
   selector: 'app-image-draft-strip',
@@ -30,17 +31,18 @@ import type { SelectedImage } from './image-upload';
         <button
           type="button"
           class="remove"
+          aria-label="Bild entfernen"
           [disabled]="disabled()"
-          [attr.aria-label]="'Bild ' + (i + 1) + ' aus Auswahl entfernen'"
           (click)="removed.emit(file.id)"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
+            <path d="M7 12h10" />
           </svg>
         </button>
       </li>
     }
   </ul>`,
+  styleUrl: './image-remove.css',
   styles: `
     :host {
       display: block;
@@ -49,20 +51,24 @@ import type { SelectedImage } from './image-upload';
     .strip {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 16px;
       margin: 0;
-      padding: 0;
+      /* Room for the remove targets that overhang the top-right corners. */
+      padding: 14px 14px 0 0;
       list-style: none;
     }
     li {
       position: relative;
       width: 64px;
       height: 64px;
-      /*
-       * The 44 × 44 px × target sits beside the tile's top corner (2 px gap),
-       * so it never covers the preview's own tap area.
-       */
-      margin: 0 40px 0 0;
+    }
+    /*
+     * #293: the 44 × 44 px target overhangs the corner by 14 px, so the
+     * visible „−“ sits on the corner and the preview's centre stays its own.
+     */
+    li > button.remove {
+      top: -14px;
+      right: -14px;
     }
     .thumb {
       display: block;
@@ -81,38 +87,11 @@ import type { SelectedImage } from './image-upload';
       height: 100%;
       object-fit: cover;
     }
-    .remove {
-      position: absolute;
-      top: -10px;
-      left: calc(100% + 2px);
-      display: grid;
-      place-items: center start;
-      width: 44px;
-      height: 44px;
-      padding: 0;
-      border: 0;
-      background: none;
-      color: var(--ink);
-      cursor: pointer;
-    }
-    .remove svg {
-      box-sizing: border-box;
-      width: 24px;
-      height: 24px;
-      padding: 4px;
-      border: 1px solid var(--line);
-      border-radius: 50%;
-      background: var(--paper);
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-    }
-    button:focus-visible {
+    .thumb:focus-visible {
       outline: 3px solid var(--accent);
       outline-offset: 2px;
     }
-    button:disabled {
+    .thumb:disabled {
       opacity: 0.5;
       cursor: default;
     }

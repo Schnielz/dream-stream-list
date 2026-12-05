@@ -109,10 +109,11 @@ export class ImageUploadBatch {
   private summary(): string {
     const files = this.files();
     if (files.some((file) => file.phase === 'unclear'))
-      return 'Upload-Ausgang unklar. Erst prüfen; nicht erneut senden.';
+      return 'Unklar, ob die Bilder angekommen sind. Bitte „Uploads prüfen“ tippen.';
     if (files.some((file) => file.phase === 'missing'))
-      return 'Bild ist nicht beim Server angekommen. „Erneut senden“ lädt es mit derselben Kennung hoch (keine Doppelung). Datei bleibt erhalten.';
-    return 'Hochgeladen, noch nicht am Eintrag gespeichert.';
+      return 'Ein Bild ist nicht angekommen. Bitte „Erneut senden“ tippen.';
+    // #293: a successful upload needs no message.
+    return '';
   }
   /**
    * GET of each unclear upload: success confirms it; 404 means it has not

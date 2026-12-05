@@ -1,0 +1,79 @@
+/*
+ * #293: „Bild entfernen“ on a local preview – a small round button with a
+ * red „−“ on the thumbnail's top-right corner. The 44 × 44 px target is
+ * larger than the visible 24 px symbol. Shared by the image picker and the
+ * draft previews; the host places it with `top`/`right`.
+ */
+button.remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  /* The whole square is the target; only the symbol is round. */
+  border-radius: 0;
+  background: none;
+  color: var(--danger);
+  cursor: pointer;
+  /* Desktop: shown on hover or keyboard focus of its preview. */
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+:is(figure, li):hover > button.remove,
+:is(figure, li):focus-within > button.remove {
+  opacity: 1;
+}
+/* Touch (no hover): always visible. */
+@media (hover: none) {
+  button.remove {
+    opacity: 1;
+  }
+}
+button.remove:hover:not(:disabled),
+button.remove:active:not(:disabled) {
+  background: none;
+}
+button.remove svg {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border: 1px solid var(--danger-line);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 1px 3px #0004;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+button.remove:hover:not(:disabled) svg {
+  background: var(--danger-soft);
+}
+button.remove:focus-visible {
+  outline: none;
+}
+button.remove:focus-visible svg {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+button.remove:disabled {
+  cursor: default;
+}
+button.remove:disabled svg {
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  button.remove {
+    transition: none;
+  }
+}

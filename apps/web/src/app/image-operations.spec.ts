@@ -357,7 +357,7 @@ it('revalidates membership before each PUT and retains an operation stopped by a
   expect(api.mutateImages).not.toHaveBeenCalled();
   expect(owner.operations()).toHaveLength(1);
   expect(batch.files()).toHaveLength(2);
-  expect(op.status()).toContain('Streamzugriff');
+  expect(op.status()).toContain('keinen Zugriff');
 });
 it('drops a late commit result after logout without notice or refresh effects', async () => {
   const { owner, api, changed } = setup();
@@ -416,3 +416,30 @@ it('warns on reload for detached operations and permits deliberate discard only 
   expect(owner.operations()).toHaveLength(0);
   expect(revokeUrl).toHaveBeenCalled();
 });
+it.each([
+  [415, 'Dieses Dateiformat wird nicht unterstützt.'],
+  [413, 'Das Bild ist zu groß.'],
+  [422, 'Das Bild kann nicht verwendet werden. Bitte ein anderes wählen.'],
+  [429, 'Gerade zu viele Bilder auf einmal. Bitte später erneut speichern.'],
+  [
+    409,
+    'Die Bilder konnten nicht gespeichert werden. Vielleicht ist dein Speicherplatz voll. Bitte erneut speichern.',
+  ],
+  [400, 'Die Bilder wurden nicht gespeichert. Bitte erneut speichern.'],
+])(
+  '#293: a rejected upload (%i) explains itself in everyday words',
+  async (status, message) => {
+    const { owner } = setup(vi.fn().mockRejectedValue(new ApiFailure(status)));
+    owner.stage('s').add(new Blob(['photo']));
+    owner.start('s', {
+      kind: 'createWithImages',
+      type: 'item',
+      content: { text: 'photo', checked: false },
+      imageIds: [],
+    });
+    const op = owner.operations()[0]!;
+    await vi.waitFor(() => expect(op.busy()).toBe(false));
+    expect(op.status()).toBe(message);
+    expect(op.status()).not.toMatch(/JPEG|PNG|WebP|HTTP|ID|Upload|MiB/u);
+  },
+);

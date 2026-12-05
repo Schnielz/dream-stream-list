@@ -47,7 +47,6 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
         </button>
       </header>
       <div class="body">
-        <p>Bis zu vier JPEG/PNG/WebP · vor Upload auf 2048 px verkleinert.</p>
         <p class="count">
           {{ files().length }} / {{ available() }} Bilder ausgewählt
         </p>
@@ -96,34 +95,26 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
             Foto aufnehmen
           </button>
         </div>
-        <p class="hint">
-          Systemkamera oder Dateiauswahl, je nach Browser. Schließen behält die
-          Auswahl; entfernen nur über ×.
-        </p>
         <div class="previews">
           @for (file of files(); track file.id) {
             <figure>
               <img [src]="file.preview" alt="Bildvorschau" />
+              <!-- #293: round red „−“ on the preview's top-right corner. -->
               <button
                 type="button"
-                class="remove icon"
-                aria-label="Bild aus Auswahl entfernen"
+                class="remove"
+                aria-label="Bild entfernen"
                 [disabled]="disabled()"
                 (click)="remove(file.id)"
               >
-                ×
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 12h10" />
+                </svg>
               </button>
             </figure>
           }
         </div>
         <p role="status">{{ message() }}</p>
-        <p class="hint">
-          {{
-            entryId()
-              ? 'Speichern startet die Übertragung. Danach kannst du die App weiter bedienen.'
-              : 'Die Auswahl erscheint am Entwurf. Erst Posten startet die Übertragung.'
-          }}
-        </p>
       </div>
       <footer>
         <button
@@ -137,7 +128,7 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
       </footer>
     </dialog>
   `,
-  styleUrl: './image-picker.css',
+  styleUrls: ['./image-picker.css', './image-remove.css'],
 })
 export class ImagePicker implements OnInit {
   readonly entryId = input('');
@@ -242,7 +233,8 @@ export class ImagePicker implements OnInit {
           return;
         }
       }
-      this.message.set('Auswahl bleibt lokal erhalten.');
+      // #293: success needs no message.
+      this.message.set('');
     } catch (error) {
       if (this.current())
         this.message.set(
@@ -263,7 +255,7 @@ export class ImagePicker implements OnInit {
     this.batch()?.remove(id);
     if (!this.entryId())
       this.state.composerImagesPending.set(this.files().length > 0);
-    this.message.set('Bild aus lokaler Auswahl entfernt.');
+    this.message.set('');
   }
   protected confirm(): void {
     if (this.disabled()) return;
@@ -277,7 +269,7 @@ export class ImagePicker implements OnInit {
     ) {
       this.message.set(
         this.state.imageOperations.notice() ||
-          'Für diesen Eintrag ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+          'An diesem Eintrag sind noch Bilder offen. Bitte zuerst speichern oder verwerfen.',
       );
       return;
     }

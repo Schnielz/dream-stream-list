@@ -446,7 +446,9 @@ test('ACK loss resolves one image create, keeps selection, and cached thumbnails
       .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
       .click();
     const operation = placeholders(page);
-    await expect(operation).toContainText('Ausgang unklar');
+    await expect(operation).toContainText(
+      'Unklar, ob die Bilder gespeichert wurden',
+    );
     await expect(picker).toBeHidden();
     // The file stays with its placeholder; no global status.
     await expect(operation.locator('.tile img')).toHaveCount(1);
@@ -506,7 +508,11 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
       mimeType: 'image/svg+xml',
       buffer: Buffer.from('<svg/>'),
     });
-    await expect(picker).toContainText('Nur JPEG, PNG oder WebP');
+    // #293: a short error only when it happens, no format list.
+    await expect(picker).toContainText(
+      'Dieses Dateiformat wird nicht unterstützt.',
+    );
+    await expect(picker).not.toContainText(/JPEG|WebP/u);
     await input.setInputFiles({
       name: 'ok.png',
       mimeType: 'image/png',
@@ -531,12 +537,12 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
       });
     });
     for (const [code, message] of [
-      [413, 'Bild zu groß'],
-      [415, 'Nur JPEG'],
-      [422, 'Bild ungültig'],
-      [429, 'Zu viele Uploads'],
-      [409, 'Kontingent abgelehnt'],
-      [503, 'Upload-Ausgang unklar'],
+      [413, 'Das Bild ist zu groß.'],
+      [415, 'Dieses Dateiformat wird nicht unterstützt.'],
+      [422, 'Das Bild kann nicht verwendet werden.'],
+      [429, 'Gerade zu viele Bilder auf einmal.'],
+      [409, 'Vielleicht ist dein Speicherplatz voll.'],
+      [503, 'Unklar, ob die Bilder angekommen sind.'],
     ] as const) {
       status = code;
       if (!sends)
@@ -562,7 +568,7 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
       .getByRole('button', { name: 'Uploads prüfen', exact: true })
       .click();
     // The real GET says 404: never landed. No automatic resend, no dead end.
-    await expect(operation).toContainText('nicht beim Server angekommen');
+    await expect(operation).toContainText('Ein Bild ist nicht angekommen.');
     await expect(operation.locator('.tile img')).toHaveCount(1);
     expect(sends).toBe(before);
     await expect(
