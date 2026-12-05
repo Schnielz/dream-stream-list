@@ -228,7 +228,7 @@ describe('role-gated stream management (ADR-30 §3)', () => {
   it('offers no rename or delete to a member', async () => {
     const host = await manager('editor');
     expect(buttons(host)).not.toContain('Umbenennen');
-    expect(buttons(host)).not.toContain('Aktiven Stream löschen …');
+    expect(buttons(host)).not.toContain('Stream löschen …');
     expect(host.querySelector('input[name="rename"]')).toBeNull();
   });
 
@@ -236,7 +236,7 @@ describe('role-gated stream management (ADR-30 §3)', () => {
     const host = await manager('owner');
     expect(buttons(host)).toContain('Umbenennen');
     const remove = [...host.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Aktiven Stream löschen …',
+      (b) => b.textContent?.trim() === 'Stream löschen …',
     )!;
     expect(remove).toBeDefined();
     remove.click();
@@ -247,6 +247,87 @@ describe('role-gated stream management (ADR-30 §3)', () => {
     ).toMatch(
       /wird auch für ben und carla gelöscht\. Sie verlieren\s+sofort den Zugriff/u,
     );
+  });
+});
+
+describe('#293 stream dialogs', () => {
+  beforeEach(() => {
+    // jsdom has no modal dialog; open/close are enough here.
+    const prototype = HTMLDialogElement.prototype as Partial<
+      Pick<HTMLDialogElement, 'showModal' | 'close'>
+    > & { open: boolean };
+    if (!('showModal' in HTMLDialogElement.prototype))
+      prototype.showModal = function (this: { open: boolean }) {
+        this.open = true;
+      };
+    if (!('close' in HTMLDialogElement.prototype))
+      prototype.close = function (this: { open: boolean }) {
+        this.open = false;
+      };
+  });
+  async function dialog(view: 'list' | 'stream') {
+    const fresh = stream('fresh', 'Filme', 'owner');
+    const createStream = vi.fn(() => Promise.resolve({ stream: fresh }));
+    setup({
+      sharing: vi.fn(() => Promise.resolve({ streams: [] })),
+      createStream,
+    });
+    const session = TestBed.inject(SessionState);
+    session.account.set(auth('a'));
+    session.streams.set([
+      stream('home', 'Standardstream', 'owner'),
+      stream('garden', 'Garten', 'owner'),
+    ]);
+    await session.select('garden');
+    const nav = TestBed.inject(StreamNav);
+    nav.view.set(view);
+    const fixture = TestBed.createComponent(StreamManager);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    fixture.componentInstance.open();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    return { host, session, nav, createStream, fixture };
+  }
+  const labels = (host: HTMLElement) =>
+    [...host.querySelectorAll('button')].map((b) => b.textContent?.trim());
+
+  it('„Stream bearbeiten“ offers no way to create another stream', async () => {
+    const { host, fixture } = await dialog('stream');
+    expect(fixture.componentInstance.title()).toBe('Stream bearbeiten');
+    expect(host.querySelector('input[name="create"]')).toBeNull();
+    expect(labels(host)).not.toContain('Anlegen');
+    expect(host.textContent).not.toContain('Neuer Stream');
+  });
+
+  it('labels the delete action „Stream löschen“ and names the stream in the question', async () => {
+    const { host, fixture } = await dialog('stream');
+    expect(labels(host)).toContain('Stream löschen …');
+    expect(host.textContent).not.toMatch(/aktive[nr]? Stream löschen/iu);
+    [...host.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Stream löschen …')!
+      .click();
+    await fixture.whenStable();
+    expect(host.querySelector('#delete-question')?.textContent).toMatch(
+      /^\s*Stream „Garten“ mit 0 Einträgen\s+wirklich löschen\?/u,
+    );
+  });
+
+  it('after creating a stream the dialog closes and the new stream is shown', async () => {
+    const { host, session, nav, createStream, fixture } = await dialog('list');
+    expect(fixture.componentInstance.title()).toBe('Streams verwalten');
+    const input = host.querySelector<HTMLInputElement>('input[name="create"]')!;
+    input.value = 'Filme';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    host
+      .querySelector<HTMLInputElement>('input[name="create"]')!
+      .form!.requestSubmit();
+    await vi.waitFor(() => expect(createStream).toHaveBeenCalledWith('Filme'));
+    await vi.waitFor(() => expect(session.selected()).toBe('fresh'));
+    await fixture.whenStable();
+    expect(nav.view()).toBe('stream');
+    expect(host.querySelector('dialog')?.open).toBe(false);
   });
 });
 

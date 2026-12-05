@@ -37,8 +37,8 @@
         Umbenennen
       </button>
     </form>
-    }
-
+    } @if (!editsStream()) {
+    <!-- #293: „Stream bearbeiten“ offers no creating of another stream. -->
     <form (submit)="create($event)">
       <label>
         Neuer Stream
@@ -60,8 +60,7 @@
         Anlegen
       </button>
     </form>
-
-    @if (editsStream() && current(); as stream) { @if (opened()) { @defer (on
+    } @if (editsStream() && current(); as stream) { @if (opened()) { @defer (on
     immediate) {
     <app-sharing-section [stream]="stream" />
     } } } @if (editsStream() && isOwner()) { @if (isDefault()) {
@@ -69,9 +68,9 @@
     } @else if (confirmingDelete()) {
     <div class="confirm" role="alertdialog" aria-labelledby="delete-question">
       <p id="delete-question">
-        „{{ current()?.name }}“ mit {{ session.entries().length }} Einträgen
-        wirklich löschen? Der Stream verschwindet sofort aus der Anwendung. Ein
-        Wiederherstellen ist hier nicht möglich.
+        Stream „{{ current()?.name }}“ mit {{ session.entries().length }}
+        Einträgen wirklich löschen? Der Stream verschwindet sofort aus der
+        Anwendung. Ein Wiederherstellen ist hier nicht möglich.
       </p>
       @if (memberNames(); as names) {
       <p data-testid="delete-members">
@@ -105,7 +104,7 @@
       [disabled]="lockedForChange() || !session.ready()"
       (click)="askDelete()"
     >
-      Aktiven Stream löschen …
+      Stream löschen …
     </button>
     } } @if (admin.needsRefresh()) {
     <button

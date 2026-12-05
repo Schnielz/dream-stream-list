@@ -47,6 +47,26 @@ async function openManager(page: Page): Promise<Locator> {
   return dialog;
 }
 
+/** #293: streams are created on the list; the new stream opens directly. */
+async function createStream(page: Page, name: string): Promise<void> {
+  if (await page.locator('.stream-title').count()) {
+    // #252: Back with a focused composer only closes the keyboard.
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+    });
+    await page
+      .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
+      .click();
+  }
+  await page.getByRole('button', { name: '+ Neuer Stream' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
+  await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill(name);
+  await dialog.getByRole('button', { name: 'Anlegen' }).click();
+  await expect(page.locator('.stream-title')).toHaveText(name);
+  await expect(dialog).toBeHidden();
+}
+
 async function createEntry(page: Page, text: string) {
   const composer = page.getByRole('region', { name: 'Composer' });
   await composer.locator('textarea').fill(text);
@@ -123,11 +143,7 @@ test('owner shares a stream by link; both work in parallel; member leaves, owner
   const ben = await account(browser, 'BenShare');
 
   // Anna creates „Einkauf“ and a link (owner view: „Teilen“).
-  let dialog = await openManager(anna);
-  await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill('Einkauf');
-  await dialog.getByRole('button', { name: 'Anlegen' }).click();
-  await expect(anna.locator('.stream-title')).toHaveText('Einkauf');
-  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await createStream(anna, 'Einkauf');
   await createEntry(anna, 'Milch');
   const link = await createLink(anna);
 
@@ -226,12 +242,12 @@ test('owner shares a stream by link; both work in parallel; member leaves, owner
   ).toBeChecked(POLL);
 
   // Roles: Ben can neither rename nor delete; Anna sees the member.
-  dialog = await openManager(ben);
+  let dialog = await openManager(ben);
   await expect(dialog.getByRole('button', { name: 'Umbenennen' })).toHaveCount(
     0,
   );
   await expect(
-    dialog.getByRole('button', { name: 'Aktiven Stream löschen …' }),
+    dialog.getByRole('button', { name: 'Stream löschen …' }),
   ).toHaveCount(0);
   await expect(dialog).toContainText('Eigentümer: AnnaShare');
   await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
@@ -337,11 +353,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
 
   // A private entry in Anna's standard stream (never shared).
   await createEntry(anna, 'Privat');
-  let dialog = await openManager(anna);
-  await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill('Einkauf');
-  await dialog.getByRole('button', { name: 'Anlegen' }).click();
-  await expect(anna.locator('.stream-title')).toHaveText('Einkauf');
-  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await createStream(anna, 'Einkauf');
   await createEntry(anna, 'Milch');
   await acceptLink(ben, await createLink(anna), 'AnnaForeign');
 
@@ -483,7 +495,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await anna.setViewportSize({ width: 390, height: 844 });
 
   // Ben leaves; his name stays at his entry.
-  dialog = await openManager(ben);
+  const dialog = await openManager(ben);
   await dialog.getByRole('button', { name: 'Stream verlassen …' }).click();
   await dialog.getByRole('button', { name: 'Verlassen', exact: true }).click();
   await anna.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
