@@ -361,6 +361,38 @@ test('shows a timed due in each device zone and names the original zone', async 
   }
 });
 
+test('detects a time without a date typed in the composer, „15 Uhr“ and „3:15 Uhr“ (#292)', async ({
+  browser,
+}) => {
+  // Now Monday 10:00 in Berlin: 15:00 is today, 03:15 already past.
+  const { context: ctx, page } = await context(browser, 'Europe/Berlin');
+  try {
+    await register(page, 'EntryDueTimeReal');
+    await add(page, 'Termin 15 Uhr');
+    await expect(row(page, 'Termin').locator('.entry-text')).toHaveText(
+      'Termin',
+    );
+    await expect(badge(page, 'Termin').locator('.sr-only')).toHaveText(
+      'Fällig heute, 15:00 Uhr',
+    );
+    await add(page, 'Anruf 3:15 Uhr');
+    await expect(row(page, 'Anruf').locator('.entry-text')).toHaveText('Anruf');
+    await expect(badge(page, 'Anruf').locator('.sr-only')).toHaveText(
+      'Fällig morgen, 03:15 Uhr',
+    );
+    // Stored by the real API and SQLite.
+    await page.reload();
+    await expect(badge(page, 'Termin').locator('.sr-only')).toHaveText(
+      'Fällig heute, 15:00 Uhr',
+    );
+    await expect(badge(page, 'Anruf').locator('.sr-only')).toHaveText(
+      'Fällig morgen, 03:15 Uhr',
+    );
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('detects the due typed in the composer and lifts it out of the text (#247)', async ({
   browser,
 }) => {

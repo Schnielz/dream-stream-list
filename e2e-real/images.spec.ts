@@ -422,6 +422,73 @@ test('generated image captions retain their date as text, not a detected due dat
   }
 });
 
+test('a time typed with images is lifted into the due, images picked before or after the text (#292)', async ({
+  browser,
+}) => {
+  const page = await account(browser, 'ImagesTimeDue');
+  try {
+    const image = await sharp({
+      create: { width: 50, height: 30, channels: 3, background: '#aa7744' },
+    })
+      .png()
+      .toBuffer();
+    const send = () =>
+      composer(page)
+        .getByRole('button', { name: 'Eintrag hinzufügen', exact: true })
+        .click();
+    // Images first: the typed text replaces the generated caption.
+    let picker = await choose(page, image);
+    await picker.getByRole('button', { name: 'Übernehmen' }).click();
+    await composer(page).getByRole('textbox').fill('Termin 15 Uhr');
+    await send();
+    await expect(
+      rows(page).filter({ hasText: 'Termin' }).locator('.thumbnail img'),
+    ).toBeVisible();
+    // Text first, then images.
+    await composer(page).getByRole('textbox').fill('Anruf 3:15 Uhr');
+    picker = await choose(page, image);
+    await picker.getByRole('button', { name: 'Übernehmen' }).click();
+    await send();
+    await expect(
+      rows(page).filter({ hasText: 'Anruf' }).locator('.thumbnail img'),
+    ).toBeVisible();
+    for (const text of ['Termin', 'Anruf'])
+      await expect(
+        rows(page).filter({ hasText: text }).getByTestId('due-badge'),
+      ).toBeVisible();
+    const session = (await api(page, '/v1/auth/session')) as {
+      defaultStreamId: string;
+    };
+    const result = (await api(
+      page,
+      `/v1/streams/${session.defaultStreamId}/scoped-entries`,
+    )) as {
+      entries: {
+        content: { text: string; due?: { at?: string; zone?: string } };
+      }[];
+    };
+    const wallClock = (due: { at?: string; zone?: string } | undefined) =>
+      due?.at && due.zone
+        ? new Intl.DateTimeFormat('de-DE', {
+            timeZone: due.zone,
+            hour: '2-digit',
+            minute: '2-digit',
+          }).format(new Date(due.at))
+        : null;
+    expect(
+      result.entries.map((entry) => [
+        entry.content.text,
+        wallClock(entry.content.due),
+      ]),
+    ).toEqual([
+      ['Termin', '15:00'],
+      ['Anruf', '03:15'],
+    ]);
+  } finally {
+    await page.context().close();
+  }
+});
+
 test('ACK loss resolves one image create, keeps selection, and cached thumbnails survive an API-offline reload', async ({
   browser,
 }) => {
