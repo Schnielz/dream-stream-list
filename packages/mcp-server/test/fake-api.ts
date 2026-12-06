@@ -203,6 +203,7 @@ export class FakeAgentApi {
             streamId: STREAM,
             name: 'Einkauf',
             createdAt: '2026-11-13T10:00:00.000Z',
+            lastActivityAt: '2026-11-13T10:00:00.000Z',
             role: 'owner',
             revision: '1',
             orderRevision: '1',

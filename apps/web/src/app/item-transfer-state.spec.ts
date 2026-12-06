@@ -349,6 +349,45 @@ describe('ItemTransferState', () => {
     expect(t.state.phase()).toBe('choosing');
   });
 
+  it('orders targets by the same activity as the overview (#283 part 1)', async () => {
+    const t = setup();
+    t.session.streams.set([
+      {
+        streamId: SOURCE,
+        name: 'Einkauf',
+        createdAt: '2029-01-01T00:00:00Z',
+        lastActivityAt: '2029-01-01T00:00:00.000Z',
+        role: 'owner',
+        revision: '0',
+        orderRevision: '0',
+      },
+      {
+        streamId: 'stream-a',
+        name: 'Äpfel',
+        createdAt: '2029-01-02T00:00:00Z',
+        lastActivityAt: '2030-06-01T00:00:00.000Z',
+        role: 'editor',
+        revision: '0',
+        orderRevision: '0',
+      },
+      {
+        streamId: 'stream-b',
+        name: 'Baumarkt',
+        createdAt: '2029-01-03T00:00:00Z',
+        lastActivityAt: '2029-06-01T00:00:00.000Z',
+        role: 'owner',
+        revision: '0',
+        orderRevision: '0',
+      },
+    ]);
+    await t.start();
+    expect(t.state.targets().map((x) => x.streamId)).toEqual([
+      'stream-a',
+      'stream-b',
+      SOURCE,
+    ]);
+  });
+
   it('sends one prepare and one commit for a double click, then refreshes', async () => {
     const t = setup();
     await t.choose(SOURCE, 'stream-a');

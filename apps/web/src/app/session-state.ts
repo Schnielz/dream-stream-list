@@ -1284,6 +1284,14 @@ export class SessionState {
         this.composerImagesPending.set(false);
         this.composerImagesNext.set('send');
       }
+      // #283 part 1: a new entry moves this stream's overview position;
+      // refresh the list from the server so it reorders without a full
+      // reload, without blocking this write's own confirmation.
+      if (
+        input.command.kind === 'create' ||
+        input.command.kind === 'createWithImages'
+      )
+        void this.pollStreams().catch(() => undefined);
     } else this.needsReview.set(true);
     const applied = result.outcome === 'applied';
     const localOrder = this.settleLocalOrder(applied);

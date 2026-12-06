@@ -41,6 +41,7 @@ function mount(search: string, streams = 2) {
       .map((s) => ({
         ...s,
         createdAt: '2030-01-01T00:00:00Z',
+        lastActivityAt: '2030-01-01T00:00:00.000Z',
         role: 'owner' as const,
         revision: '0',
         orderRevision: '0',

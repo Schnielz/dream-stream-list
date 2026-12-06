@@ -10,15 +10,12 @@ import {
   untracked,
 } from '@angular/core';
 import { CONTRACT_LIMITS, type SearchHit } from '@dream-stream/contracts';
-import {
-  CrossSearch,
-  streamLabel,
-  type CrossSearchResult,
-} from './cross-search';
+import { CrossSearch, type CrossSearchResult } from './cross-search';
 import type { Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
 import { SharedMarker } from './shared-marker';
+import { creationOrderLabels, sortedByActivity } from './stream-order';
 import { StreamNav } from './stream-nav';
 
 /** Wait after the last keystroke before the content search runs (AC 5). */
@@ -60,11 +57,14 @@ export class StreamList {
   protected readonly items = computed(() => {
     const needle = this.trimmedQuery().toLocaleLowerCase('de');
     const defaultId = this.session.account()?.defaultStreamId;
-    return this.session
-      .streams()
-      .map((stream, index) => ({
+    const streams = this.session.streams();
+    // #283 part 1: fallback labels follow creation order; the display
+    // order is sorted by activity, never the position in `streams()`.
+    const labels = creationOrderLabels(streams);
+    return sortedByActivity(streams)
+      .map((stream) => ({
         stream,
-        label: streamLabel(stream.name, index),
+        label: labels.get(stream.streamId) ?? stream.name,
         isDefault: stream.streamId === defaultId,
       }))
       .filter((item) => item.label.toLocaleLowerCase('de').includes(needle));
