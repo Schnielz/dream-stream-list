@@ -628,14 +628,14 @@ class AgentRulesTests(unittest.TestCase):
                     with self.assertRaises(module.ValidationError):
                         module.validate_templates(root)
 
-    def test_dsl007_terra_selection_marks_only_pure_implementation(self):
+    def test_sonnet_selection_marks_only_pure_implementation(self):
         path = ROOT / 'scripts' / 'validate-agent-assets.py'
         spec = importlib.util.spec_from_file_location('agent_asset_validator', path)
         self.assertIsNotNone(spec)
         self.assertIsNotNone(spec.loader)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        self.assertEqual(module.execution_model_requirement('pure-implementation'), 'gpt-terra')
+        self.assertEqual(module.execution_model_requirement('pure-implementation'), 'claude-sonnet')
         for task_kind in ['research', 'architecture-planning', 'product-planning', 'independent-review']:
             with self.subTest(task_kind=task_kind):
                 self.assertIsNone(module.execution_model_requirement(task_kind))
@@ -645,8 +645,22 @@ class AgentRulesTests(unittest.TestCase):
         handoff = (ROOT / 'docs/handoffs/DSL-007-example.md').read_text()
         for text in [convention, issue_template, handoff]:
             self.assertIn('pure-implementation', text)
-            self.assertIn('gpt-terra', text)
+            self.assertIn('claude-sonnet', text)
             self.assertIn('orchestrator-selected', text)
+
+    def test_delegation_brief_requires_plan_and_measurable_done_criteria(self):
+        convention = (ROOT / 'docs/WORKTREE-REVIEW-CONVENTIONS.md').read_text()
+        issue_template = (ROOT / '.github/ISSUE_TEMPLATE/dsl-work-item.md').read_text()
+        agents = (ROOT / 'AGENTS.md').read_text()
+        handoff = (ROOT / 'docs/handoffs/DSL-007-example.md').read_text()
+        self.assertIn('## Delegationsbrief', convention)
+        for part in ['**Plan:**', '**Messbare Done-Kriterien:**', '**Stopbedingungen:**', '**Rückgabe:**']:
+            with self.subTest(part=part):
+                self.assertIn(part, convention)
+        self.assertIn('Delegationsbrief vollständig', issue_template)
+        self.assertIn('Messbare Done-Kriterien', issue_template)
+        self.assertIn('WORKTREE-REVIEW-CONVENTIONS.md#delegationsbrief', agents)
+        self.assertNotRegex(agents + convention + issue_template + handoff, r'\b(?:Terra|Sol)\b')
 
 
 if __name__ == '__main__':

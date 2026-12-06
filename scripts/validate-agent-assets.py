@@ -61,7 +61,7 @@ REQUIRED_PROFILE_NAMES = frozenset({
     'independent-reviewer',
 })
 MODEL_SELECTION = {
-    'pure-implementation': 'gpt-terra',
+    'pure-implementation': 'claude-sonnet',
     'research': 'orchestrator-selected',
     'architecture-planning': 'orchestrator-selected',
     'product-planning': 'orchestrator-selected',
@@ -93,7 +93,7 @@ def validated_asset_path(root: Path, path: Path) -> Path:
 
 def execution_model_requirement(task_kind: str) -> str | None:
     """Return the mandatory execution model only for bounded implementation."""
-    return 'gpt-terra' if task_kind == 'pure-implementation' else None
+    return 'claude-sonnet' if task_kind == 'pure-implementation' else None
 
 
 def require_file(root: Path, relative: str) -> Path:
@@ -441,7 +441,7 @@ def validate_model_selection_rules(text: str, path: Path, root: Path) -> None:
         'product-planning': r'\bproduct[ /-]+planning',
         'independent-review': r'independent[ /-]+review',
     }
-    model_pattern = r'(gpt-terra|orchestrator-selected)'
+    model_pattern = r'(claude-sonnet|orchestrator-selected)'
     def mentioned_task(pattern: str, value: str) -> bool:
         return any(not re.search(r'\bno\s+$', value[:match.start()]) for match in re.finditer(pattern, value))
 
