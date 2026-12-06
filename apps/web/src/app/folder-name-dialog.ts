@@ -34,13 +34,13 @@ export class FolderNameDialog {
   protected readonly value = signal('');
   protected readonly pending = signal(false);
   protected readonly notice = signal('');
-  private editingId: string | null = null;
+  private readonly editingId = signal<string | null>(null);
 
   protected readonly title = computed(() =>
-    this.editingId ? 'Ordner umbenennen' : 'Neuer Ordner',
+    this.editingId() ? 'Ordner umbenennen' : 'Neuer Ordner',
   );
   protected readonly submitLabel = computed(() =>
-    this.editingId ? 'Umbenennen' : 'Anlegen',
+    this.editingId() ? 'Umbenennen' : 'Anlegen',
   );
   protected readonly disabled = computed(
     () => this.pending() || !this.session.streamsEditable(),
@@ -48,7 +48,7 @@ export class FolderNameDialog {
 
   /** Opens for creating a new folder. */
   openCreate(): void {
-    this.editingId = null;
+    this.editingId.set(null);
     this.value.set('');
     this.notice.set('');
     showModalDialog(this.dialogRef().nativeElement);
@@ -56,7 +56,7 @@ export class FolderNameDialog {
 
   /** Opens pre-filled for renaming an existing folder. */
   openRename(folderId: string, currentName: string): void {
-    this.editingId = folderId;
+    this.editingId.set(folderId);
     this.value.set(currentName);
     this.notice.set('');
     showModalDialog(this.dialogRef().nativeElement);
@@ -76,7 +76,8 @@ export class FolderNameDialog {
     const name = this.value().trim();
     const accountId = this.session.account()?.accountId;
     if (!name || !accountId || this.disabled()) return;
-    const folderId = this.editingId ?? crypto.randomUUID();
+    const editingId = this.editingId();
+    const folderId = editingId ?? crypto.randomUUID();
     this.pending.set(true);
     this.notice.set('');
     try {
@@ -89,7 +90,7 @@ export class FolderNameDialog {
     this.pending.set(false);
     if (this.folderState.lastMutationUnfulfilled()) {
       this.notice.set(
-        this.editingId
+        editingId
           ? 'Umbenennen hat nicht geklappt. Bitte erneut versuchen.'
           : 'Anlegen hat nicht geklappt. Bitte erneut versuchen.',
       );

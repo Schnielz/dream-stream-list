@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CONTRACT_LIMITS,
   type Entry,
+  type Folder,
   type SearchHit,
 } from '@dream-stream/contracts';
+import { FolderStateService } from './folder-state';
 import { OfflineCache } from './offline-cache';
 import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
@@ -57,6 +59,11 @@ const hit = (overrides: Partial<SearchHit> = {}): SearchHit =>
     text: 'Grüne Äpfel pflücken',
     ...overrides,
   }) as SearchHit;
+const folder = (
+  folderId: string,
+  name: string,
+  createdAt = '2029-01-01T00:00:00Z',
+): Folder => ({ folderId, name, createdAt });
 
 function setup(options: {
   search?: (query: string) => Promise<unknown>;
@@ -113,6 +120,7 @@ function setup(options: {
   };
   const contentSection = () =>
     host.querySelector<HTMLElement>('section[aria-labelledby]');
+  const folderState = TestBed.inject(FolderStateService);
   return {
     host,
     fixture,
@@ -123,6 +131,7 @@ function setup(options: {
     type,
     settle,
     contentSection,
+    folderState,
   };
 }
 
@@ -537,5 +546,252 @@ describe('overview order (#283 part 1)', () => {
     ]);
     t.fixture.detectChanges();
     expect(names(t)).toEqual(['Ohne Feld', 'Älter']);
+  });
+});
+
+describe('folder overview (ADR-36, #283 part 2)', () => {
+  const list = (t: ReturnType<typeof setup>) =>
+    t.host.querySelector('ul[aria-label="Streams"]')!;
+  const topLevelLabels = (t: ReturnType<typeof setup>) =>
+    [...list(t).children].map((li) =>
+      li.classList.contains('folder')
+        ? li.querySelector('.folder-name')!.textContent
+        : li.querySelector('.name')!.textContent,
+    );
+
+  it('mixes folders and unassigned streams, both ordered by activity', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('home', 'Einkauf', { lastActivityAt: '2029-01-01T00:00:00Z' }),
+      stream('garden', 'Garten', { lastActivityAt: '2031-01-01T00:00:00Z' }),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte', '2030-06-01T00:00:00Z')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    // "Projekte" (activity = garden's 2031) first, then "Einkauf" (2029).
+    expect(topLevelLabels(t)).toEqual(['Projekte', 'Einkauf']);
+    const folderCount = list(t).querySelector('.folder-count')!;
+    expect(folderCount.textContent).toBe('1');
+  });
+
+  it('shows an empty folder with its own disclosure state', () => {
+    const t = setup({});
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Leer')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    const disclosure = list(t).querySelector('.disclosure')!;
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(disclosure.getAttribute('aria-controls')).toBe('folder-streams-f1');
+    expect(t.host.querySelector('#folder-streams-f1')!.textContent).toContain(
+      'Keine Streams in diesem Ordner.',
+    );
+  });
+
+  it('persists the collapse state per account across a rerender', () => {
+    const t = setup({});
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    const disclosure = () => list(t).querySelector<HTMLElement>('.disclosure')!;
+    expect(disclosure().getAttribute('aria-expanded')).toBe('true');
+    disclosure().click();
+    t.fixture.detectChanges();
+    expect(disclosure().getAttribute('aria-expanded')).toBe('false');
+    expect(t.host.querySelector('#folder-streams-f1')).toBeNull();
+    // A fresh instance of the component reads the same stored state back.
+    const second = TestBed.createComponent(StreamList);
+    second.detectChanges();
+    const secondDisclosure = (
+      second.nativeElement as HTMLElement
+    ).querySelector('.disclosure')!;
+    expect(secondDisclosure.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('search expands a folder with a matching stream and hides folders without hits', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('home', 'Nichts Passendes'),
+      stream('garden', 'Gartenarbeit'),
+      stream('shed', 'Werkzeug'),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Garten'), folder('f2', 'Sonstiges')],
+      assignments: [
+        { streamId: 'garden', folderId: 'f1' },
+        { streamId: 'shed', folderId: 'f2' },
+      ],
+    });
+    t.fixture.detectChanges();
+    // Collapse "Garten" first so the search-expansion is visibly an override.
+    list(t).querySelector<HTMLElement>('.disclosure')!.click();
+    t.fixture.detectChanges();
+    t.type('garten');
+    t.fixture.detectChanges();
+    const folders = [...list(t).querySelectorAll('li.folder')];
+    expect(folders).toHaveLength(1);
+    expect(folders[0]!.querySelector('.folder-name')!.textContent).toBe(
+      'Garten',
+    );
+    expect(
+      folders[0]!.querySelector('.disclosure')!.getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(folders[0]!.textContent).toContain('Gartenarbeit');
+    // Clearing the query restores the untouched stored collapse state.
+    t.type('');
+    t.fixture.detectChanges();
+    const restored = [...list(t).querySelectorAll('li.folder')];
+    expect(
+      restored
+        .find(
+          (li) => li.querySelector('.folder-name')!.textContent === 'Garten',
+        )!
+        .querySelector('.disclosure')!
+        .getAttribute('aria-expanded'),
+    ).toBe('false');
+  });
+
+  it('assigns a stream to a folder via the row menu and the move dialog', async () => {
+    const t = setup({});
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    const assign = vi.spyOn(t.folderState, 'assign').mockImplementation(() => {
+      t.folderState.state.set({
+        revision: '2',
+        folders: [folder('f1', 'Projekte')],
+        assignments: [{ streamId: 'home', folderId: 'f1' }],
+      });
+      return Promise.resolve();
+    });
+    t.host
+      .querySelector<HTMLElement>('[aria-label="Optionen für Einkauf"]')!
+      .click();
+    t.fixture.detectChanges();
+    t.host
+      .querySelectorAll<HTMLButtonElement>('.stream-menu button')[0]!
+      .click();
+    t.fixture.detectChanges();
+    const dialog = t.host.querySelector('app-folder-move-dialog dialog')!;
+    expect(dialog.textContent).toContain('Projekte');
+    [...dialog.querySelectorAll<HTMLButtonElement>('.choices button')]
+      .find((b) => b.textContent?.trim() === 'Projekte')!
+      .click();
+    await Promise.resolve();
+    t.fixture.detectChanges();
+    expect(assign).toHaveBeenCalledWith('a', 'home', 'f1');
+  });
+
+  it('deletes a folder immediately and returns its streams to the top level', async () => {
+    const t = setup({});
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'home', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    const deleteFolder = vi
+      .spyOn(t.folderState, 'deleteFolder')
+      .mockImplementation(() => {
+        t.folderState.state.set({
+          revision: '2',
+          folders: [],
+          assignments: [],
+        });
+        return Promise.resolve();
+      });
+    t.host
+      .querySelector<HTMLElement>('[aria-label="Menü für Ordner Projekte"]')!
+      .click();
+    t.fixture.detectChanges();
+    t.host
+      .querySelectorAll<HTMLButtonElement>('.folder-menu button')[1]!
+      .click();
+    await Promise.resolve();
+    t.fixture.detectChanges();
+    expect(deleteFolder).toHaveBeenCalledWith('a', 'f1');
+    expect(list(t).querySelector('.folder')).toBeNull();
+    expect(topLevelLabels(t)).toEqual(['Einkauf']);
+  });
+
+  it('calls the drag-drop handler to assign a stream to the drop target folder', () => {
+    const t = setup({});
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    const assign = vi.spyOn(t.folderState, 'assign').mockResolvedValue();
+    const component = t.fixture.componentInstance;
+    const row = {
+      stream: t.session.streams()[0]!,
+      label: 'Einkauf',
+      isDefault: false,
+      folderId: null,
+    };
+    (
+      component as unknown as {
+        onDrop: (event: unknown, target: string | null) => void;
+      }
+    ).onDrop({ item: { data: row } }, 'f1');
+    expect(assign).toHaveBeenCalledWith('a', 'home', 'f1');
+  });
+
+  it('does nothing when a row is dropped back onto its own folder', () => {
+    const t = setup({});
+    t.fixture.detectChanges();
+    const assign = vi.spyOn(t.folderState, 'assign');
+    const component = t.fixture.componentInstance;
+    const row = {
+      stream: t.session.streams()[0]!,
+      label: 'Einkauf',
+      isDefault: false,
+      folderId: 'f1',
+    };
+    (
+      component as unknown as {
+        onDrop: (event: unknown, target: string | null) => void;
+      }
+    ).onDrop({ item: { data: row } }, 'f1');
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('disables folder management while offline', () => {
+    const t = setup({});
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.session.offlineSince.set('2030-01-01T00:00:00Z');
+    t.fixture.detectChanges();
+    const newFolderButton = [
+      ...t.host.querySelectorAll<HTMLButtonElement>('.new'),
+    ].find((b) => b.textContent?.includes('Neuer Ordner'))!;
+    expect(newFolderButton.disabled).toBe(true);
+    t.host
+      .querySelector<HTMLElement>('[aria-label="Menü für Ordner Projekte"]')!
+      .click();
+    t.fixture.detectChanges();
+    const menuButtons = [
+      ...t.host.querySelectorAll<HTMLButtonElement>('.folder-menu button'),
+    ];
+    expect(menuButtons.every((b) => b.disabled)).toBe(true);
   });
 });
