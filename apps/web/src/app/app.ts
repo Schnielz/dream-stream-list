@@ -134,23 +134,49 @@ export class App {
   protected retry(): void {
     void this.session.reconnect();
   }
-  /** Logout drops unsent changes: ask first (ADR-24 §4). */
+  /**
+   * #298 review P2.1: `loggingOut` alone only disabled the two „Abmelden“
+   * buttons; every other session-gated control (stream manager, settings,
+   * agent tokens – all `[disabled]="session.busy()"`) stayed enabled
+   * during this gap (reading the queue, awaiting the confirm dialog)
+   * before `session.logout()` itself starts and sets `busy`. Holding
+   * `session.busy` here too closes that gap; it is released right before
+   * handing off to `session.logout()` (synchronously, no `await` in
+   * between) so that call's own `if (this.busy()) return;` guard is not
+   * self-defeated, and in every `finally` path that does not hand off.
+   */
   protected async logout(): Promise<void> {
-    if (this.loggingOut()) return;
+    if (this.loggingOut() || this.session.busy()) return;
     this.loggingOut.set(true);
+    this.session.busy.set(true);
+    let handedOff = false;
     try {
       // The stored queue counts, not the signal: it may be detached (restore).
       const waiting = await this.cache.queuedCount();
-      if (
-        waiting &&
-        !(await this.confirmDialog.confirm({
+      if (waiting) {
+        const proceed = await this.confirmDialog.confirm({
           message: `${waiting} ${waiting === 1 ? 'Änderung ist' : 'Änderungen sind'} noch nicht gesendet und ${waiting === 1 ? 'geht' : 'gehen'} beim Abmelden verloren.`,
           confirmLabel: 'Abmelden',
           danger: true,
-        }))
-      )
-        return;
+        });
+        if (!proceed) return;
+        // #298 review P3.3: the user approved discarding `waiting` items;
+        // more may have queued while they decided (another tab, a
+        // background flush). Re-asking silently for a now-stale count
+        // would be confusing, so abort instead and let a fresh tap show
+        // the fresh count – simpler and always safe (never logs out past
+        // an approval the user never actually saw).
+        const afterConfirm = await this.cache.queuedCount();
+        if (afterConfirm > waiting) {
+          this.session.writeMessage.set(
+            'Es sind inzwischen weitere Änderungen hinzugekommen. Bitte Abmeldung erneut versuchen.',
+          );
+          return;
+        }
+      }
       this.resetProfileSurprise();
+      handedOff = true;
+      this.session.busy.set(false);
       // #262: this device stops getting the account's reminders (best
       // effort; the server also deletes the session's devices in the
       // logout). Runs inside the logout after its own guards: a refused
@@ -158,6 +184,7 @@ export class App {
       void this.session.logout(false, () => this.push.beforeLogout());
     } finally {
       this.loggingOut.set(false);
+      if (!handedOff) this.session.busy.set(false);
     }
   }
   private readonly connectionLabel = computed(() => {

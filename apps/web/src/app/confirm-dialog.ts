@@ -62,6 +62,24 @@ export class ConfirmDialog {
     current.resolve(value);
     current.trigger?.focus({ preventScroll: true });
   }
+
+  /**
+   * #298 review P1: dismisses every open/queued confirm as if the user
+   * cancelled it (resolves `false`, never `true` – cancelling never
+   * discards anything, so this can never itself cause data loss). Used
+   * when something outside the dialog made its question moot (the
+   * session it belonged to ended elsewhere, e.g. an unrelated 401 while a
+   * confirm was awaiting the user). Callers that get a resolved `false`
+   * this way must re-check *their own* precondition (e.g. the session
+   * generation they asked about) before acting on it, instead of assuming
+   * the user actually declined.
+   */
+  cancelAll(): void {
+    if (!this.queue.length) return;
+    const pending = this.queue.splice(0);
+    this.request.set(null);
+    for (const entry of pending) entry.resolve(false);
+  }
 }
 
 /**
@@ -75,13 +93,14 @@ export class ConfirmDialog {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<dialog
     #dialog
-    aria-label="Bestätigung"
+    [attr.aria-labelledby]="request() ? 'confirm-dialog-message' : null"
+    [attr.aria-describedby]="request() ? 'confirm-dialog-message' : null"
     (cancel)="onCancel($event)"
     (pointerdown)="onDialogClick($event)"
     (click)="onDialogClick($event)"
   >
     @if (request(); as request) {
-      <p>{{ request.message }}</p>
+      <p id="confirm-dialog-message">{{ request.message }}</p>
       <div class="actions">
         <button type="button" #cancelBtn autofocus (click)="answer(false)">
           {{ request.cancelLabel ?? 'Abbrechen' }}
@@ -198,12 +217,25 @@ export class ConfirmDialogHost {
   /**
    * A click/pointerdown must never reach document-level listeners (e.g. the
    * selection-tap/outside-tap handlers of the view behind this modal).
-   * Clicking the backdrop targets the dialog itself (no element covers that
-   * area) – that case cancels, like Escape.
+   * Clicking the true backdrop targets the dialog itself (no element covers
+   * that area) – that case cancels, like Escape. A tap on the dialog box's
+   * own padding also targets the dialog element (nothing covers the
+   * padding either), so a bounding-rect check against the pointer's
+   * viewport coordinates is needed to tell the two apart (#298 review
+   * P3): only a point outside the dialog's own box counts as backdrop.
    */
   protected onDialogClick(event: Event): void {
     event.stopPropagation();
-    if (event.type === 'click' && event.target === this.dialog()?.nativeElement)
-      this.answer(false);
+    if (event.type !== 'click') return;
+    const element = this.dialog()?.nativeElement;
+    if (!element || event.target !== element || !(event instanceof MouseEvent))
+      return;
+    const rect = element.getBoundingClientRect();
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (!inside) this.answer(false);
   }
 }

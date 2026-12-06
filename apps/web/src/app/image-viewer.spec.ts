@@ -3,7 +3,7 @@ import type { ImageIndexEntry } from '@dream-stream/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './confirm-dialog';
 import { EntryImageStore } from './entry-image-store';
-import { ImageViewer } from './image-viewer';
+import { ImageViewer, letterboxInset } from './image-viewer';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 
 /** #286 AC8/AC9: paging by image halves, swipe and arrows; × close. */
@@ -233,4 +233,31 @@ it('#298: removes the shown image only after the confirmation is accepted', asyn
     imageId: images[1]!.imageId,
   });
   expect(closed).toHaveBeenCalledOnce();
+});
+
+/** #298 review P3.2: the „−“ sits on the displayed picture's corner. */
+it('places the remove button on the letterboxed image corner', () => {
+  const stage = { w: 400, h: 300 };
+  // Portrait: 100×200 scaled to 150×300 → 125 px free on each side.
+  expect(letterboxInset(stage, { w: 100, h: 200 })).toEqual({
+    top: 0,
+    right: 125,
+  });
+  // Landscape: 800×200 scaled to 400×100 → 100 px free above/below.
+  expect(letterboxInset(stage, { w: 800, h: 200 })).toEqual({
+    top: 100,
+    right: 0,
+  });
+  // Same aspect ratio as the stage: corner of the stage.
+  expect(letterboxInset(stage, { w: 800, h: 600 })).toEqual({
+    top: 0,
+    right: 0,
+  });
+  // Unknown sizes fall back to the stage corner.
+  expect(letterboxInset(null, { w: 1, h: 1 })).toEqual({ top: 0, right: 0 });
+  expect(letterboxInset(stage, undefined)).toEqual({ top: 0, right: 0 });
+  expect(letterboxInset({ w: 0, h: 0 }, { w: 1, h: 1 })).toEqual({
+    top: 0,
+    right: 0,
+  });
 });
