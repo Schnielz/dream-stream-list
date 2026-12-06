@@ -2,6 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import type {
   AuthResponse,
   Entry,
+  FolderState,
   OnlineCommand,
   ImageIndexResponse,
 } from '@dream-stream/contracts';
@@ -29,6 +30,16 @@ export interface CachedEntries {
 }
 export interface CachedStreams {
   readonly streams: readonly Stream[];
+  readonly savedAt: string;
+}
+/**
+ * ADR-36 (#283 part 2): the last-known folder state of one account, kept
+ * offline so the folder view survives a reload without a connection.
+ * Older caches simply lack this record (`readFolderState` then answers
+ * `null`); nothing reads it as a stream or entry.
+ */
+export interface CachedFolderState {
+  readonly state: FolderState;
   readonly savedAt: string;
 }
 
@@ -86,6 +97,7 @@ export interface OutboxNotice {
 const ALL_STORES = [
   'meta',
   'streams',
+  'folders',
   'entries',
   'outbox',
   'notices',
@@ -124,7 +136,7 @@ interface CachedThumbnail {
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 5;
+  private static readonly version = 6;
   private opening: Promise<IDBDatabase | null> | null = null;
 
   /** Notifications accelerate invalidation; transactions enforce correctness. */
@@ -190,6 +202,9 @@ export class OfflineCache {
           'thumbnails',
         ])
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+        // Version 6 (ADR-36, #283 part 2): the account's folder state.
+        if (!db.objectStoreNames.contains('folders'))
+          db.createObjectStore('folders');
         if (!db.objectStoreNames.contains('transferClock')) {
           const clock = db.createObjectStore('transferClock');
           clock.put(
@@ -547,7 +562,7 @@ export class OfflineCache {
    */
   private async putOwned(
     accountId: string,
-    store: 'streams' | 'entries' | 'imageIndexes',
+    store: 'streams' | 'entries' | 'imageIndexes' | 'folders',
     key: string,
     value: unknown,
     streamId = '',
@@ -583,6 +598,34 @@ export class OfflineCache {
         ['streams'],
         'readonly',
         (tx) => tx.objectStore('streams').get(accountId),
+      )) ?? null
+    );
+  }
+
+  /** ADR-36 §4: offline-cached so the folder view survives without a connection. */
+  async saveFolderState(
+    accountId: string,
+    state: FolderState,
+    ticket?: CacheTicket | null | false,
+  ): Promise<void> {
+    const value: CachedFolderState = {
+      state,
+      savedAt: new Date().toISOString(),
+    };
+    await this.putOwned(accountId, 'folders', accountId, value, '', ticket);
+  }
+
+  async readFolderState(
+    accountId: string,
+  ): Promise<CachedFolderState | null> {
+    return (
+      (await this.guarded<CachedFolderState>(
+        accountId,
+        '',
+        undefined,
+        ['folders'],
+        'readonly',
+        (tx) => tx.objectStore('folders').get(accountId),
       )) ?? null
     );
   }

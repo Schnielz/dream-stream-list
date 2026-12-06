@@ -4,6 +4,7 @@ import type {
   AgentTokenCreateRequest,
   AttributedStreamEntriesResponse,
   AuthResponse,
+  FolderState,
   LinkPreviewResponse,
   ScopedStreamEntriesResponse,
   StreamEntriesResponse,
@@ -217,6 +218,83 @@ export class ReadApi {
       `/v1/streams/${encodeURIComponent(streamId)}`,
       { precondition },
     );
+  }
+  /** ADR-36 (#283 part 2): personal stream folders. 409 is a normal reply,
+   * never thrown; the caller inspects the returned `FolderState`. */
+  folders(): Promise<FolderState> {
+    return this.request('/v1/folders', { signal: AbortSignal.timeout(10000) });
+  }
+  async putFolder(
+    folderId: string,
+    name: string,
+    revision: string,
+  ): Promise<{ status: number; state: FolderState }> {
+    return this.folderWriteRequest(
+      'PUT',
+      `/v1/folders/${encodeURIComponent(folderId)}`,
+      { name, revision },
+    );
+  }
+  async deleteFolder(
+    folderId: string,
+    revision: string,
+  ): Promise<{ status: number; state: FolderState }> {
+    return this.folderWriteRequest(
+      'DELETE',
+      `/v1/folders/${encodeURIComponent(folderId)}`,
+      { revision },
+    );
+  }
+  async putFolderAssignment(
+    streamId: string,
+    folderId: string | null,
+    revision: string,
+  ): Promise<{ status: number; state: FolderState }> {
+    return this.folderWriteRequest(
+      'PUT',
+      `/v1/folder-assignments/${encodeURIComponent(streamId)}`,
+      { folderId, revision },
+    );
+  }
+  /**
+   * 200 and 409 both carry a full `FolderState` body (ADR-36 §2); only a
+   * genuine error (401/403/404/network) throws. `request()`'s `!ok` check
+   * would otherwise turn the documented 409 into a thrown `ApiFailure`.
+   */
+  private async folderWriteRequest(
+    method: 'PUT' | 'DELETE',
+    path: string,
+    body: unknown,
+  ): Promise<{ status: number; state: FolderState }> {
+    const csrf = document.cookie
+      .split('; ')
+      .find((part) => part.startsWith('dream_stream_csrf='))
+      ?.slice('dream_stream_csrf='.length);
+    const headers = new Headers({
+      'Content-Type': 'application/json',
+      'x-dream-stream-csrf': csrf ? decodeURIComponent(csrf) : '',
+      'ngsw-bypass': 'true',
+    });
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers,
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch (error) {
+      if (error instanceof DOMException) throw error;
+      throw new NetworkFailure(error);
+    }
+    if (!response.ok && response.status !== 409)
+      throw new ApiFailure(response.status, response);
+    return {
+      status: response.status,
+      state: (await response.json()) as FolderState,
+    };
   }
   private mutationPost<T>(path: string, body: unknown): Promise<T> {
     return this.csrfRequest('POST', path, body);
