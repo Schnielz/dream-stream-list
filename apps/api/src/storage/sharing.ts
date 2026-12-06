@@ -7,6 +7,7 @@ import {
   type SharedStream,
 } from '@dream-stream/contracts';
 import { readSessionAccount, type SessionAccount } from './agent-tokens.js';
+import { deleteFolderAssignmentsOfMember } from './folders.js';
 import type { DatabaseConnection } from './index.js';
 import { OnlineAccessError } from './online.js';
 import {
@@ -149,6 +150,9 @@ function endMembership(
   // #262 (ADR-33 §3): the member's personal reminders end with the
   // membership, in the same transaction; rejoining does not restore them.
   deletePersonalRemindersOfMember(db, streamId, userId);
+  // ADR-36 §1: same for a personal folder assignment; rejoining never
+  // restores it.
+  deleteFolderAssignmentsOfMember(db, streamId, userId);
   db.prepare(
     `UPDATE stream_invitations SET ended_at = ?, end_reason = ?
      WHERE stream_id = ? AND redeemed_by_user_id = ? AND status = 'accepted'

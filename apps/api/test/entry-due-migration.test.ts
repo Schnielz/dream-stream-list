@@ -102,7 +102,7 @@ describe('schema 7 migration (#125)', () => {
     expect(before[TABLES.indexOf('entries')]).toHaveLength(4);
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(10);
+      expect(storage.schemaVersion).toBe(11);
       storage.close();
     }
     const after = TABLES.map((table) =>
