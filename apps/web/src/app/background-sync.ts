@@ -8,6 +8,7 @@ import {
 import { ApiFailure } from './read-api';
 import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
+import { FolderStateService } from './folder-state';
 
 /** ADR-30 §5: poll every 5 s while the app is visible. */
 export const POLL_INTERVAL_MS = 5_000;
@@ -15,6 +16,8 @@ export const POLL_INTERVAL_MS = 5_000;
 export const POLL_BACKOFF_MS = [10_000, 20_000, 40_000, 60_000] as const;
 /** The sharing overview is read less often (and at once on focus). */
 export const SHARING_INTERVAL_MS = 60_000;
+/** ADR-36 §4: the folder overview is read at the same cadence as sharing. */
+export const FOLDER_INTERVAL_MS = 60_000;
 
 /**
  * Polls the stream list so changes by other members appear without a
@@ -27,12 +30,14 @@ export const SHARING_INTERVAL_MS = 60_000;
 export class BackgroundSync {
   private readonly session = inject(SessionState);
   private readonly sharing = inject(SharingState);
+  private readonly folderState = inject(FolderStateService);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
   /** An immediate poll was asked for while one was running. */
   private again = false;
   private failures = 0;
   private lastSharing = 0;
+  private lastFolder = 0;
 
   /** Created once by the app root; wires listeners and effects. */
   constructor() {
@@ -65,9 +70,14 @@ export class BackgroundSync {
         clearTimeout(this.timer);
         this.failures = 0;
         this.lastSharing = 0;
+        this.lastFolder = 0;
+        this.folderState.setAccount(current ?? null);
         if (current) {
           void this.sharing.refresh();
           this.lastSharing = Date.now();
+          void this.folderState.loadFromCache(current);
+          void this.folderState.refresh(current);
+          this.lastFolder = Date.now();
           this.schedule(POLL_INTERVAL_MS);
         }
       });
@@ -119,6 +129,11 @@ export class BackgroundSync {
       if (Date.now() - this.lastSharing >= SHARING_INTERVAL_MS) {
         this.lastSharing = Date.now();
         await this.sharing.refresh();
+      }
+      const accountId = this.session.account()?.accountId;
+      if (accountId && Date.now() - this.lastFolder >= FOLDER_INTERVAL_MS) {
+        this.lastFolder = Date.now();
+        await this.folderState.refresh(accountId);
       }
     } catch (error) {
       failed = true;

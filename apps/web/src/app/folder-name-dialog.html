@@ -1,0 +1,35 @@
+<dialog #dialog aria-labelledby="folder-name-title" (close)="close()">
+  <div class="dialog-header">
+    <h2 id="folder-name-title">{{ title() }}</h2>
+    <button type="button" class="close" aria-label="Schließen" (click)="close()">
+      ×
+    </button>
+  </div>
+  <form (submit)="submit($event)">
+    <label>
+      Name
+      <input
+        name="folder-name"
+        [attr.maxlength]="nameMaxLength"
+        autocomplete="off"
+        [value]="value()"
+        [disabled]="disabled()"
+        (input)="input($event)"
+      />
+    </label>
+    <button
+      type="submit"
+      class="primary"
+      [disabled]="disabled() || !value().trim()"
+    >
+      {{ submitLabel() }}
+    </button>
+  </form>
+  @if (!session.streamsEditable() && !pending()) {
+  <p class="hint">
+    Das geht nur online, solange nichts anderes offen ist.
+  </p>
+  } @if (notice()) {
+  <p class="hint notice" role="status">{{ notice() }}</p>
+  }
+</dialog>
