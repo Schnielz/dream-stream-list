@@ -274,7 +274,9 @@ test('owner shares a stream by link; both work in parallel; member leaves, owner
   dialog = await openManager(ben);
   await dialog.getByRole('button', { name: 'Stream verlassen …' }).click();
   await dialog.getByRole('button', { name: 'Verlassen', exact: true }).click();
-  await expect(listed.getByRole('button', { name: /^Einkauf/u })).toHaveCount(0);
+  await expect(listed.getByRole('button', { name: /^Einkauf/u })).toHaveCount(
+    0,
+  );
 
   // A new link, a new membership; then Anna removes Ben and he loses
   // access at the next poll, without reload.
