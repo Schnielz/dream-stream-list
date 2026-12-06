@@ -239,7 +239,7 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
       .getByRole('button', { name: 'Bild entfernen', exact: true })
       .click();
     await ben
-      .getByRole('dialog', { name: 'Bestätigung' })
+      .getByRole('dialog', { name: 'Bild löschen?' })
       .getByRole('button', { name: 'Löschen', exact: true })
       .click();
     await expect(row.locator('.thumbnail img')).toHaveCount(1);
