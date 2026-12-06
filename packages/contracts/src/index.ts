@@ -1871,6 +1871,210 @@ export function isReminderApiError(value: unknown): value is ReminderApiError {
 }
 
 /**
+ * ADR-36: personal, device/account-scoped stream folders (#283 part 2).
+ * `StreamSummary` stays byte-identical; folder membership is a personal
+ * overlay read and written through its own routes only. `revision` is the
+ * account's folder-state counter (decimal string, like other counters).
+ */
+export const FOLDER_LIMITS = {
+  /** Folders per account (ADR-36 §1). */
+  maxFolders: 50,
+} as const;
+/** Client-chosen; same shape as every other identifier on the wire. */
+const folderIdSchema = identifierSchema;
+/** ADR-36 §1: same rules as a stream name. */
+export const folderNameSchema = streamNameSchema;
+export const folderSchema = Type.Object(
+  {
+    folderId: folderIdSchema,
+    name: folderNameSchema,
+    createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+  },
+  { additionalProperties: false },
+);
+export type Folder = Static<typeof folderSchema>;
+export const folderAssignmentSchema = Type.Object(
+  { streamId: identifierSchema, folderId: folderIdSchema },
+  { additionalProperties: false },
+);
+export type FolderAssignment = Static<typeof folderAssignmentSchema>;
+/**
+ * Every folder route answers with the complete personal folder state
+ * (ADR-36 §2): the account's revision counter, every folder and every live
+ * assignment. The same shape is returned on `200` and, unchanged, on a
+ * `409` revision conflict so the client can adopt it directly.
+ */
+export const folderStateSchema = withMetadata(
+  'folder-state',
+  Type.Object(
+    {
+      revision: decimalCounterSchema,
+      folders: Type.Array(folderSchema, {
+        maxItems: FOLDER_LIMITS.maxFolders,
+      }),
+      assignments: Type.Array(folderAssignmentSchema),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type FolderState = Static<typeof folderStateSchema>;
+export function isFolderState(value: unknown): value is FolderState {
+  return Value.Check(folderStateSchema, value);
+}
+/** `PUT /v1/folders/:folderId` body: create (new ID) or rename (existing ID). */
+export const folderPutRequestSchema = withMetadata(
+  'folder-put-request',
+  Type.Object(
+    { name: folderNameSchema, revision: decimalCounterSchema },
+    { additionalProperties: false },
+  ),
+);
+export type FolderPutRequest = Static<typeof folderPutRequestSchema>;
+/** `DELETE /v1/folders/:folderId` body. */
+export const folderDeleteRequestSchema = withMetadata(
+  'folder-delete-request',
+  Type.Object(
+    { revision: decimalCounterSchema },
+    { additionalProperties: false },
+  ),
+);
+export type FolderDeleteRequest = Static<typeof folderDeleteRequestSchema>;
+/** `PUT /v1/folder-assignments/:streamId` body: `folderId: null` removes it. */
+export const folderAssignmentPutRequestSchema = withMetadata(
+  'folder-assignment-put-request',
+  Type.Object(
+    {
+      folderId: Type.Union([folderIdSchema, Type.Null()]),
+      revision: decimalCounterSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type FolderAssignmentPutRequest = Static<
+  typeof folderAssignmentPutRequestSchema
+>;
+/**
+ * Error envelope of the folder routes: the common codes plus `NOT_FOUND`
+ * (unknown or foreign stream/folder ID, 404, ADR-36 §2). Conflicts
+ * (revision mismatch, the 50-folder limit) answer `409` with a
+ * `folderStateSchema` body instead, never this envelope.
+ */
+export const folderApiErrorSchema = withMetadata(
+  'folder-api-error',
+  Type.Object(
+    {
+      error: Type.Object(
+        {
+          code: Type.Union([
+            ...apiErrorSchema.properties.error.properties.code.anyOf,
+            Type.Literal('NOT_FOUND'),
+          ]),
+          message: Type.String({ minLength: 1, maxLength: 256 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type FolderApiError = Static<typeof folderApiErrorSchema>;
+export function isFolderApiError(value: unknown): value is FolderApiError {
+  return Value.Check(folderApiErrorSchema, value);
+}
+
+/**
+ * ADR-36 §3: pure, client-side top-level ordering of folders and
+ * unassigned streams — activity desc, then `createdAt` desc, then ID
+ * (reuses `compareStreamsByActivity`). The server contributes nothing new
+ * for this; it is computed from `FolderState` plus the existing stream
+ * list. A folder's activity is the maximum of its own `createdAt` and the
+ * `lastActivityAt` of every stream currently inside it (an empty folder
+ * counts with its own `createdAt`). Streams inside a folder are ordered by
+ * `compareStreamsByActivity` too.
+ */
+export interface FolderGroup {
+  readonly kind: 'folder';
+  readonly folder: Folder;
+  readonly streams: readonly StreamSummary[];
+  readonly activity: string;
+}
+export interface UnassignedStreamEntry {
+  readonly kind: 'stream';
+  readonly stream: StreamSummary;
+}
+export type FolderOverviewEntry = FolderGroup | UnassignedStreamEntry;
+
+export function folderActivity(
+  folder: Pick<Folder, 'createdAt'>,
+  streams: readonly Pick<StreamSummary, 'lastActivityAt'>[],
+): string {
+  let activity = folder.createdAt;
+  for (const stream of streams)
+    if (stream.lastActivityAt > activity) activity = stream.lastActivityAt;
+  return activity;
+}
+
+/**
+ * Builds the overview's top level: every folder (with its contained,
+ * activity-sorted streams) and every stream that has no live assignment to
+ * one of `folders`, mixed and sorted together by activity. An assignment
+ * pointing at a folder that is not in `folders` (stale cache, race with a
+ * delete) is treated like no assignment at all.
+ */
+export function buildFolderOverview(
+  folders: readonly Folder[],
+  assignments: readonly FolderAssignment[],
+  streams: readonly StreamSummary[],
+): FolderOverviewEntry[] {
+  const folderIds = new Set(folders.map((folder) => folder.folderId));
+  const assignedFolderOf = new Map(
+    assignments
+      .filter((assignment) => folderIds.has(assignment.folderId))
+      .map((assignment) => [assignment.streamId, assignment.folderId]),
+  );
+  const streamsByFolder = new Map<string, StreamSummary[]>();
+  const unassigned: StreamSummary[] = [];
+  for (const stream of streams) {
+    const folderId = assignedFolderOf.get(stream.streamId);
+    if (folderId === undefined) {
+      unassigned.push(stream);
+      continue;
+    }
+    const bucket = streamsByFolder.get(folderId);
+    if (bucket) bucket.push(stream);
+    else streamsByFolder.set(folderId, [stream]);
+  }
+  const folderEntries: FolderGroup[] = folders.map((folder) => {
+    const contained = [...(streamsByFolder.get(folder.folderId) ?? [])].sort(
+      compareStreamsByActivity,
+    );
+    return {
+      kind: 'folder',
+      folder,
+      streams: contained,
+      activity: folderActivity(folder, contained),
+    };
+  });
+  const streamEntries: UnassignedStreamEntry[] = unassigned.map((stream) => ({
+    kind: 'stream',
+    stream,
+  }));
+  const activityKeyOf = (
+    entry: FolderOverviewEntry,
+  ): Pick<StreamSummary, 'streamId' | 'createdAt' | 'lastActivityAt'> =>
+    entry.kind === 'folder'
+      ? {
+          streamId: entry.folder.folderId,
+          createdAt: entry.folder.createdAt,
+          lastActivityAt: entry.activity,
+        }
+      : entry.stream;
+  return [...folderEntries, ...streamEntries].sort((a, b) =>
+    compareStreamsByActivity(activityKeyOf(a), activityKeyOf(b)),
+  );
+}
+
+/**
  * ADR-31 (Phase 1): images at entries on their own routes. Entry, mutation
  * and agent schemas stay byte-identical; images are linked to entries only
  * through the index (`images.index`) and the `image-mutations` route.
@@ -2404,7 +2608,11 @@ export type RouteId =
   | 'itemTransfers.resolve'
   | 'itemTransfers.abort'
   | 'sync.push'
-  | 'sync.pull';
+  | 'sync.pull'
+  | 'folders.list'
+  | 'folders.put'
+  | 'folders.delete'
+  | 'folderAssignments.put';
 
 export interface RouteContract<Id extends RouteId = RouteId> {
   readonly id: Id;
@@ -2418,7 +2626,8 @@ export interface RouteContract<Id extends RouteId = RouteId> {
     | typeof sharingApiErrorSchema
     | typeof reminderApiErrorSchema
     | typeof imageApiErrorSchema
-    | typeof itemTransferApiErrorSchema;
+    | typeof itemTransferApiErrorSchema
+    | typeof folderApiErrorSchema;
 }
 
 /** ADR-25: preview metadata for one http(s) URL, fetched by the Pi. */
@@ -3066,6 +3275,68 @@ export const routeContracts = [
     requestSchema: syncPullRequestSchema,
     responseSchema: syncPullResponseSchema,
     errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'folders.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/folders',
+    requestSchema: withMetadata('folders-list-request', emptyObjectSchema),
+    responseSchema: folderStateSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'folders.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/folders/:folderId',
+    requestSchema: withMetadata(
+      'folders-put-request',
+      Type.Object(
+        {
+          folderId: folderIdSchema,
+          name: folderNameSchema,
+          revision: decimalCounterSchema,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: folderStateSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'folders.delete',
+    implementationStatus: 'implemented',
+    method: 'DELETE',
+    path: '/v1/folders/:folderId',
+    requestSchema: withMetadata(
+      'folders-delete-request',
+      Type.Object(
+        { folderId: folderIdSchema, revision: decimalCounterSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: folderStateSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'folderAssignments.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/folder-assignments/:streamId',
+    requestSchema: withMetadata(
+      'folder-assignments-put-request',
+      Type.Object(
+        {
+          streamId: identifierSchema,
+          folderId: Type.Union([folderIdSchema, Type.Null()]),
+          revision: decimalCounterSchema,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: folderStateSchema,
+    errorResponseSchema: folderApiErrorSchema,
   },
 ] as const satisfies readonly RouteContract[];
 
