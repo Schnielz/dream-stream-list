@@ -122,7 +122,11 @@ describe('ADR-36 personal stream folders', () => {
     const nils = await f.member('nils');
     let revision = '0';
     for (let i = 0; i < 50; i += 1) {
-      const response = await nils.putFolder(`folder-${i}`, `Ordner ${i}`, revision);
+      const response = await nils.putFolder(
+        `folder-${i}`,
+        `Ordner ${i}`,
+        revision,
+      );
       expect(response.statusCode, response.body).toBe(200);
       revision = response.json<FolderState>().revision;
     }
@@ -160,13 +164,16 @@ describe('ADR-36 personal stream folders', () => {
     const f = folderFixture();
     const nils = await f.member('nils');
     const streamId = await nils.createStream('Einkauf');
-    const folderA = (await nils.putFolder(`a-${randomUUID()}`, 'A', '0')).json<FolderState>();
+    const folderA = (
+      await nils.putFolder(`a-${randomUUID()}`, 'A', '0')
+    ).json<FolderState>();
     const folderAId = folderA.folders[0]!.folderId;
     const folderB = (
       await nils.putFolder(`b-${randomUUID()}`, 'B', folderA.revision)
     ).json<FolderState>();
-    const folderBId = folderB.folders.find((x) => x.folderId !== folderAId)!
-      .folderId;
+    const folderBId = folderB.folders.find(
+      (x) => x.folderId !== folderAId,
+    )!.folderId;
     let revision = folderB.revision;
 
     const assignA = await nils.assign(streamId, folderAId, revision);

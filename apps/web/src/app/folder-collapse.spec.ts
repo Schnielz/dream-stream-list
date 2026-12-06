@@ -31,7 +31,10 @@ describe('ADR-36 §4: folder collapse state (per device and account)', () => {
   });
 
   it('tolerates corrupted stored JSON', () => {
-    localStorage.setItem('dream-stream-folders-collapsed:account-1', '{not json');
+    localStorage.setItem(
+      'dream-stream-folders-collapsed:account-1',
+      '{not json',
+    );
     expect(isFolderCollapsed('account-1', 'folder-1')).toBe(false);
   });
 });

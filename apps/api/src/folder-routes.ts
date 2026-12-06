@@ -71,10 +71,7 @@ export function registerFolderRoutes(
       reply.header('Cache-Control', 'no-store');
       const token = request.cookies[SESSION_COOKIE_NAME];
       const state = token
-        ? deps.storage.readFolderStateForSession(
-            hashSessionToken(token),
-            now(),
-          )
+        ? deps.storage.readFolderStateForSession(hashSessionToken(token), now())
         : undefined;
       if (!state) throw new OnlineAccessError(401);
       return reply.send(state);
@@ -82,7 +79,10 @@ export function registerFolderRoutes(
   );
 
   const put = route('folders.put');
-  app.put<{ Params: { folderId: string }; Body: { name: string; revision: string } }>(
+  app.put<{
+    Params: { folderId: string };
+    Body: { name: string; revision: string };
+  }>(
     put.path,
     {
       schema: {

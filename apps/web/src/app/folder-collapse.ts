@@ -24,7 +24,10 @@ function readCollapsed(accountId: string): ReadonlySet<string> {
   }
 }
 
-function writeCollapsed(accountId: string, collapsed: ReadonlySet<string>): void {
+function writeCollapsed(
+  accountId: string,
+  collapsed: ReadonlySet<string>,
+): void {
   safeStorage.setItem(keyFor(accountId), JSON.stringify([...collapsed]));
 }
 

@@ -57,28 +57,24 @@ describe('ADR-36 folder contracts', () => {
       const route = routeContracts.find((candidate) => candidate.id === id)!;
       const validateRequest = ajv.compile(route.requestSchema);
       expect(validateRequest(contractExamples[id].validRequest)).toBe(true);
-      expect(validateRequest(contractExamples[id].invalidRequest)).toBe(
-        false,
-      );
+      expect(validateRequest(contractExamples[id].invalidRequest)).toBe(false);
       const validateResponse = ajv.compile(route.responseSchema);
-      expect(validateResponse(contractExamples[id].validResponse)).toBe(
-        true,
-      );
+      expect(validateResponse(contractExamples[id].validResponse)).toBe(true);
     }
   });
 
   it('rejects a folder name with surrounding whitespace, like a stream name', () => {
     const route = routeContracts.find((c) => c.id === 'folders.put')!;
     const validate = ajv.compile(route.requestSchema);
-    expect(
-      validate({ folderId: 'folder-1', name: ' x', revision: '0' }),
-    ).toBe(false);
+    expect(validate({ folderId: 'folder-1', name: ' x', revision: '0' })).toBe(
+      false,
+    );
     expect(
       validate({ folderId: 'folder-1', name: 'x'.repeat(81), revision: '0' }),
     ).toBe(false);
-    expect(
-      validate({ folderId: 'folder-1', name: 'x', revision: '0' }),
-    ).toBe(true);
+    expect(validate({ folderId: 'folder-1', name: 'x', revision: '0' })).toBe(
+      true,
+    );
   });
 
   it('bounds the folder list at the documented limit', () => {

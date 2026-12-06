@@ -134,27 +134,29 @@ export function putFolderForSession(
   name: string,
   revision: string,
 ): FolderMutationResult {
-  return db.transaction(() => {
-    const account = requireSession(db, sessionHash, now);
-    ensureFolderStateRow(db, account.userId);
-    const state = readState(db, account.userId);
-    const existing = state.folders.find((f) => f.folderId === folderId);
-    if (existing && existing.name === name) return { ok: true, state };
-    if (state.revision !== revision) return { ok: false, state };
-    if (!existing && state.folders.length >= FOLDER_LIMITS.maxFolders)
-      return { ok: false, state };
-    if (existing) {
-      db.prepare(
-        'UPDATE folders SET name = ? WHERE id = ? AND user_id = ?',
-      ).run(name, folderId, account.userId);
-    } else {
-      db.prepare(
-        'INSERT INTO folders (id, user_id, name, created_at) VALUES (?, ?, ?, ?)',
-      ).run(folderId, account.userId, name, now);
-    }
-    bumpRevision(db, account.userId);
-    return { ok: true, state: readState(db, account.userId) };
-  }).immediate();
+  return db
+    .transaction(() => {
+      const account = requireSession(db, sessionHash, now);
+      ensureFolderStateRow(db, account.userId);
+      const state = readState(db, account.userId);
+      const existing = state.folders.find((f) => f.folderId === folderId);
+      if (existing && existing.name === name) return { ok: true, state };
+      if (state.revision !== revision) return { ok: false, state };
+      if (!existing && state.folders.length >= FOLDER_LIMITS.maxFolders)
+        return { ok: false, state };
+      if (existing) {
+        db.prepare(
+          'UPDATE folders SET name = ? WHERE id = ? AND user_id = ?',
+        ).run(name, folderId, account.userId);
+      } else {
+        db.prepare(
+          'INSERT INTO folders (id, user_id, name, created_at) VALUES (?, ?, ?, ?)',
+        ).run(folderId, account.userId, name, now);
+      }
+      bumpRevision(db, account.userId);
+      return { ok: true, state: readState(db, account.userId) };
+    })
+    .immediate();
 }
 
 /**
@@ -168,24 +170,25 @@ export function deleteFolderForSession(
   folderId: string,
   revision: string,
 ): FolderMutationResult {
-  return db.transaction(() => {
-    const account = requireSession(db, sessionHash, now);
-    ensureFolderStateRow(db, account.userId);
-    const state = readState(db, account.userId);
-    const existing = state.folders.find((f) => f.folderId === folderId);
-    if (!existing) return { ok: true, state };
-    if (state.revision !== revision) return { ok: false, state };
-    db.prepare('DELETE FROM folder_assignments WHERE folder_id = ? AND user_id = ?').run(
-      folderId,
-      account.userId,
-    );
-    db.prepare('DELETE FROM folders WHERE id = ? AND user_id = ?').run(
-      folderId,
-      account.userId,
-    );
-    bumpRevision(db, account.userId);
-    return { ok: true, state: readState(db, account.userId) };
-  }).immediate();
+  return db
+    .transaction(() => {
+      const account = requireSession(db, sessionHash, now);
+      ensureFolderStateRow(db, account.userId);
+      const state = readState(db, account.userId);
+      const existing = state.folders.find((f) => f.folderId === folderId);
+      if (!existing) return { ok: true, state };
+      if (state.revision !== revision) return { ok: false, state };
+      db.prepare(
+        'DELETE FROM folder_assignments WHERE folder_id = ? AND user_id = ?',
+      ).run(folderId, account.userId);
+      db.prepare('DELETE FROM folders WHERE id = ? AND user_id = ?').run(
+        folderId,
+        account.userId,
+      );
+      bumpRevision(db, account.userId);
+      return { ok: true, state: readState(db, account.userId) };
+    })
+    .immediate();
 }
 
 /**
@@ -202,48 +205,50 @@ export function putFolderAssignmentForSession(
   folderId: string | null,
   revision: string,
 ): FolderMutationResult {
-  return db.transaction(() => {
-    const account = requireSession(db, sessionHash, now);
-    const membership = db
-      .prepare(
-        `SELECT 1 FROM stream_members
+  return db
+    .transaction(() => {
+      const account = requireSession(db, sessionHash, now);
+      const membership = db
+        .prepare(
+          `SELECT 1 FROM stream_members
          JOIN streams ON streams.id = stream_members.stream_id
          WHERE stream_members.stream_id = ? AND stream_members.user_id = ?
            AND streams.deleted_at IS NULL`,
-      )
-      .get(streamId, account.userId);
-    if (!membership) throw new FolderNotFoundError();
-    if (folderId !== null) {
-      const folder = db
-        .prepare('SELECT 1 FROM folders WHERE id = ? AND user_id = ?')
-        .get(folderId, account.userId);
-      if (!folder) throw new FolderNotFoundError();
-    }
-    ensureFolderStateRow(db, account.userId);
-    const current = db
-      .prepare(
-        'SELECT folder_id FROM folder_assignments WHERE user_id = ? AND stream_id = ?',
-      )
-      .get(account.userId, streamId) as { folder_id: string } | undefined;
-    const currentFolderId = current?.folder_id ?? null;
-    if (currentFolderId === folderId)
-      return { ok: true, state: readState(db, account.userId) };
-    const revisionNow = String(revisionOf(db, account.userId));
-    if (revisionNow !== revision)
-      return { ok: false, state: readState(db, account.userId) };
-    if (folderId === null) {
-      db.prepare(
-        'DELETE FROM folder_assignments WHERE user_id = ? AND stream_id = ?',
-      ).run(account.userId, streamId);
-    } else {
-      db.prepare(
-        `INSERT INTO folder_assignments (user_id, stream_id, folder_id) VALUES (?, ?, ?)
+        )
+        .get(streamId, account.userId);
+      if (!membership) throw new FolderNotFoundError();
+      if (folderId !== null) {
+        const folder = db
+          .prepare('SELECT 1 FROM folders WHERE id = ? AND user_id = ?')
+          .get(folderId, account.userId);
+        if (!folder) throw new FolderNotFoundError();
+      }
+      ensureFolderStateRow(db, account.userId);
+      const current = db
+        .prepare(
+          'SELECT folder_id FROM folder_assignments WHERE user_id = ? AND stream_id = ?',
+        )
+        .get(account.userId, streamId) as { folder_id: string } | undefined;
+      const currentFolderId = current?.folder_id ?? null;
+      if (currentFolderId === folderId)
+        return { ok: true, state: readState(db, account.userId) };
+      const revisionNow = String(revisionOf(db, account.userId));
+      if (revisionNow !== revision)
+        return { ok: false, state: readState(db, account.userId) };
+      if (folderId === null) {
+        db.prepare(
+          'DELETE FROM folder_assignments WHERE user_id = ? AND stream_id = ?',
+        ).run(account.userId, streamId);
+      } else {
+        db.prepare(
+          `INSERT INTO folder_assignments (user_id, stream_id, folder_id) VALUES (?, ?, ?)
          ON CONFLICT (user_id, stream_id) DO UPDATE SET folder_id = excluded.folder_id`,
-      ).run(account.userId, streamId, folderId);
-    }
-    bumpRevision(db, account.userId);
-    return { ok: true, state: readState(db, account.userId) };
-  }).immediate();
+        ).run(account.userId, streamId, folderId);
+      }
+      bumpRevision(db, account.userId);
+      return { ok: true, state: readState(db, account.userId) };
+    })
+    .immediate();
 }
 
 /**

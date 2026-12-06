@@ -81,9 +81,9 @@ describe('schema 11 migration (ADR-36)', () => {
     cleanups.push(() => {
       db.close();
     });
-    expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual(
-      { schema_version: DEFAULT_MIGRATIONS.length },
-    );
+    expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
+      schema_version: DEFAULT_MIGRATIONS.length,
+    });
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
   });

@@ -615,9 +615,7 @@ export class OfflineCache {
     await this.putOwned(accountId, 'folders', accountId, value, '', ticket);
   }
 
-  async readFolderState(
-    accountId: string,
-  ): Promise<CachedFolderState | null> {
+  async readFolderState(accountId: string): Promise<CachedFolderState | null> {
     return (
       (await this.guarded<CachedFolderState>(
         accountId,

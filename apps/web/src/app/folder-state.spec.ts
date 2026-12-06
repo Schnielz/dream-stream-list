@@ -64,9 +64,7 @@ describe('ADR-36: FolderStateService', () => {
       folders: [{ folderId: 'f1', name: 'Einkauf', createdAt: 't' }],
       assignments: [],
     };
-    const putFolder = vi
-      .fn()
-      .mockResolvedValue({ status: 200, state: after });
+    const putFolder = vi.fn().mockResolvedValue({ status: 200, state: after });
     const saveFolderState = vi.fn().mockResolvedValue(undefined);
     const service = setup({ putFolder }, { saveFolderState });
     service.setAccount('a1');
@@ -114,11 +112,9 @@ describe('ADR-36: FolderStateService', () => {
       assignments: [],
     };
     let resolve!: (value: { status: number; state: FolderState }) => void;
-    const pending = new Promise<{ status: number; state: FolderState }>(
-      (r) => {
-        resolve = r;
-      },
-    );
+    const pending = new Promise<{ status: number; state: FolderState }>((r) => {
+      resolve = r;
+    });
     const putFolder = vi.fn().mockReturnValue(pending);
     const service = setup({ putFolder });
     service.setAccount('a1');

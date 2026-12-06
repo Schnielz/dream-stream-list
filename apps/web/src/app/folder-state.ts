@@ -3,7 +3,11 @@ import type { FolderState } from '@dream-stream/contracts';
 import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
 import { OfflineCache } from './offline-cache';
 
-const EMPTY_STATE: FolderState = { revision: '0', folders: [], assignments: [] };
+const EMPTY_STATE: FolderState = {
+  revision: '0',
+  folders: [],
+  assignments: [],
+};
 
 /**
  * ADR-36 (#283 part 2): personal, online-only stream folders. Loaded with
@@ -96,10 +100,7 @@ export class FolderStateService {
 
   async deleteFolder(accountId: string, folderId: string): Promise<void> {
     const revision = this.state().revision;
-    const { status, state } = await this.api.deleteFolder(
-      folderId,
-      revision,
-    );
+    const { status, state } = await this.api.deleteFolder(folderId, revision);
     const reached =
       status === 200 && !state.folders.some((f) => f.folderId === folderId);
     this.adopt(accountId, state, reached);
@@ -118,8 +119,7 @@ export class FolderStateService {
       revision,
     );
     const nowAssigned =
-      state.assignments.find((a) => a.streamId === streamId)?.folderId ??
-      null;
+      state.assignments.find((a) => a.streamId === streamId)?.folderId ?? null;
     const reached = status === 200 && nowAssigned === folderId;
     this.adopt(accountId, state, reached);
   }
