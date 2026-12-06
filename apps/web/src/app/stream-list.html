@@ -62,6 +62,7 @@
       <button
         type="button"
         class="folder-menu-trigger"
+        [attr.data-menu-for]="'folder:' + row.folder.folderId"
         [attr.aria-label]="'Menü für Ordner ' + row.folder.name"
         [attr.aria-expanded]="openFolderMenu() === row.folder.folderId"
         (click)="toggleFolderMenu(row.folder.folderId, $event)"
@@ -73,6 +74,7 @@
     <div
       class="folder-menu"
       role="group"
+      [attr.data-menu]="'folder:' + row.folder.folderId"
       [attr.aria-label]="'Ordneraktionen ' + row.folder.name"
     >
       <button
@@ -155,6 +157,7 @@
     <button
       type="button"
       class="stream-menu-trigger"
+      [attr.data-menu-for]="'stream:' + row.stream.streamId"
       [attr.aria-label]="'Optionen für ' + row.label"
       [attr.aria-expanded]="openStreamMenu() === row.stream.streamId"
       (click)="toggleStreamMenu(row.stream.streamId, $event)"
@@ -165,6 +168,7 @@
     <div
       class="stream-menu"
       role="group"
+      [attr.data-menu]="'stream:' + row.stream.streamId"
       [attr.aria-label]="'Aktionen für ' + row.label"
     >
       <button type="button" (click)="openMoveDialog(row, moveDialog)">

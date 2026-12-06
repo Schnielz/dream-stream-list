@@ -680,7 +680,7 @@ test('real detached image create keeps its target across navigation, unrelated w
     await page.reload();
     await page
       .getByRole('list', { name: 'Streams' })
-      .getByRole('button', { name: /Standardstream/u })
+      .getByRole('button', { name: /^Standardstream/u })
       .click();
     const buffer = await sharp({
       create: { width: 80, height: 40, channels: 3, background: '#5588aa' },

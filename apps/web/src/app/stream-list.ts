@@ -2,6 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -113,6 +116,8 @@ export class StreamList {
 
   /** Bumped on every collapse/expand so the view recomputes (ADR-36 §4). */
   private readonly collapseTick = signal(0);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly openFolderMenu = signal<string | null>(null);
   protected readonly openStreamMenu = signal<string | null>(null);
   protected readonly notice = signal('');
@@ -229,8 +234,10 @@ export class StreamList {
       clearTimeout(this.noticeTimer);
       this.sequence++;
       document.removeEventListener('click', this.onDocumentClick);
+      document.removeEventListener('keydown', this.onDocumentKeydown);
     });
     document.addEventListener('click', this.onDocumentClick);
+    document.addEventListener('keydown', this.onDocumentKeydown);
     // Back from a stream: show the results for the kept query again.
     const initial = this.trimmedQuery();
     if (initial) void this.runSearch(initial);
@@ -272,6 +279,46 @@ export class StreamList {
     )
       this.openStreamMenu.set(null);
   };
+
+  /** Escape closes an open row menu and returns focus to its trigger. */
+  private readonly onDocumentKeydown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    const folderId = this.openFolderMenu();
+    const streamId = this.openStreamMenu();
+    if (!folderId && !streamId) return;
+    event.preventDefault();
+    this.closeMenus();
+    if (folderId) this.focusTrigger(`folder:${folderId}`);
+    else if (streamId) this.focusTrigger(`stream:${streamId}`);
+  };
+
+  private closeMenus(): void {
+    this.openFolderMenu.set(null);
+    this.openStreamMenu.set(null);
+  }
+
+  /** Focuses the trigger of a row menu, if it is still rendered. */
+  private focusTrigger(key: string): boolean {
+    const trigger = this.host.nativeElement.querySelector<HTMLElement>(
+      `[data-menu-for="${CSS.escape(key)}"]`,
+    );
+    trigger?.focus();
+    return !!trigger;
+  }
+
+  /** Moves focus into a freshly opened row menu (first enabled action). */
+  private focusMenu(key: string): void {
+    afterNextRender(
+      () => {
+        this.host.nativeElement
+          .querySelector<HTMLElement>(
+            `[data-menu="${CSS.escape(key)}"] button:not([disabled])`,
+          )
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
 
   protected input(event: Event): void {
     if (!(event.target instanceof HTMLInputElement)) return;
@@ -333,29 +380,43 @@ export class StreamList {
 
   protected toggleFolderMenu(folderId: string, event: Event): void {
     event.stopPropagation();
-    this.openFolderMenu.set(
-      this.openFolderMenu() === folderId ? null : folderId,
-    );
+    const open = this.openFolderMenu() !== folderId;
+    this.openStreamMenu.set(null);
+    this.openFolderMenu.set(open ? folderId : null);
+    if (open) this.focusMenu(`folder:${folderId}`);
   }
 
   protected toggleStreamMenu(streamId: string, event: Event): void {
     event.stopPropagation();
-    this.openStreamMenu.set(
-      this.openStreamMenu() === streamId ? null : streamId,
-    );
+    const open = this.openStreamMenu() !== streamId;
+    this.openFolderMenu.set(null);
+    this.openStreamMenu.set(open ? streamId : null);
+    if (open) this.focusMenu(`stream:${streamId}`);
   }
 
   protected renameFolder(folder: Folder, dialog: FolderNameDialog): void {
     this.openFolderMenu.set(null);
+    this.focusTrigger(`folder:${folder.folderId}`);
     dialog.openRename(folder.folderId, folder.name);
   }
 
   protected async deleteFolder(folder: Folder): Promise<void> {
     this.openFolderMenu.set(null);
+    this.focusTrigger(`folder:${folder.folderId}`);
     const accountId = this.accountId();
     if (!accountId) return;
     try {
       await this.folderState.deleteFolder(accountId, folder.folderId);
+      // The folder row is gone: keep focus in the list instead of <body>.
+      afterNextRender(
+        () => {
+          if (this.focusTrigger(`folder:${folder.folderId}`)) return;
+          this.host.nativeElement
+            .querySelector<HTMLElement>('button.row:not([disabled])')
+            ?.focus();
+        },
+        { injector: this.injector },
+      );
     } catch {
       this.showNotice('Keine Verbindung. Bitte später erneut versuchen.');
       return;
@@ -369,6 +430,7 @@ export class StreamList {
     dialog: FolderMoveDialog,
   ): void {
     this.openStreamMenu.set(null);
+    this.focusTrigger(`stream:${row.stream.streamId}`);
     dialog.open(row.stream.streamId, row.label, row.folderId);
   }
 

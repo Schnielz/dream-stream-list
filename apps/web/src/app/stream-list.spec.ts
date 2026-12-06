@@ -772,6 +772,35 @@ describe('folder overview (ADR-36, #283 part 2)', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('moves focus into an opened row menu; Escape closes it and returns focus to its trigger', async () => {
+    const t = setup({});
+    document.body.appendChild(t.host);
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    for (const label of ['Menü für Ordner Projekte', 'Optionen für Einkauf']) {
+      const trigger = t.host.querySelector<HTMLElement>(
+        `[aria-label="${label}"]`,
+      )!;
+      trigger.click();
+      t.fixture.detectChanges();
+      await t.fixture.whenStable();
+      const menu = t.host.querySelector('.folder-menu, .stream-menu')!;
+      expect(menu.contains(document.activeElement)).toBe(true);
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('.folder-menu, .stream-menu')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    }
+    t.host.remove();
+  });
+
   it('disables folder management while offline', () => {
     const t = setup({});
     t.folderState.state.set({

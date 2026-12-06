@@ -270,11 +270,11 @@ test('owner shares a stream by link; both work in parallel; member leaves, owner
   await ben.setViewportSize({ width: 390, height: 844 });
 
   // Ben leaves; the stream disappears from his list.
-  await listed.getByRole('button', { name: /Einkauf/u }).click();
+  await listed.getByRole('button', { name: /^Einkauf/u }).click();
   dialog = await openManager(ben);
   await dialog.getByRole('button', { name: 'Stream verlassen …' }).click();
   await dialog.getByRole('button', { name: 'Verlassen', exact: true }).click();
-  await expect(listed.getByRole('button', { name: /Einkauf/u })).toHaveCount(0);
+  await expect(listed.getByRole('button', { name: /^Einkauf/u })).toHaveCount(0);
 
   // A new link, a new membership; then Anna removes Ben and he loses
   // access at the next poll, without reload.
@@ -479,7 +479,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await anna.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await anna
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: /Standardstream/u })
+    .getByRole('button', { name: /^Standardstream/u })
     .click();
   await expect(row(anna, 'Privat')).toBeVisible();
   expect(await tail(row(anna, 'Privat'))).toEqual(OWN_TAIL);
@@ -501,7 +501,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await anna.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await anna
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: /Einkauf/u })
+    .getByRole('button', { name: /^Einkauf/u })
     .click();
   await expect(row(anna, 'Butter').locator('.creator-name')).toHaveText(
     `von ${longName}`,
