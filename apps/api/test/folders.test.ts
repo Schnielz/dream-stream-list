@@ -88,7 +88,7 @@ describe('ADR-36 personal stream folders', () => {
         {
           folderId,
           name: 'Einkauf',
-          createdAt: expect.any(String),
+          createdAt: expect.any(String) as string,
         },
       ],
       assignments: [],
