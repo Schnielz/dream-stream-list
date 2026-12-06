@@ -13,7 +13,7 @@ about: Bounded implementation or validation work
 - [ ] Scope, acceptance criteria, dependencies, and required approvals are explicit.
 - [ ] Applicable specification, instructions, ADRs, and existing commands are linked.
 - [ ] Worktree convention is feasible: one issue, one branch/worktree, one implementer.
-- [ ] Model selection: `pure-implementation` with no research or planning required uses `gpt-terra`; research, architecture/product planning, and independent review remain `orchestrator-selected`.
+- [ ] Model selection: `pure-implementation` with no research or planning required uses `claude-sonnet`; research, architecture/product planning, and independent review remain `orchestrator-selected`.
 - [ ] No unapproved infrastructure, permission, runtime, or deployment action is implied.
 
 ## Acceptance criteria and verification
@@ -32,5 +32,5 @@ about: Bounded implementation or validation work
 
 # Work item
 
-`pure-implementation` uses `gpt-terra`.
-Research, architecture-planning, product-planning, and independent-review use `gpt-terra`.
+`pure-implementation` uses `claude-sonnet`.
+Research, architecture-planning, product-planning, and independent-review use `claude-sonnet`.

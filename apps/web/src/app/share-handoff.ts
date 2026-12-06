@@ -12,7 +12,7 @@ import {
   interpretShare,
   shareParamsFromSearch,
 } from './share-target';
-import { streamLabel } from './cross-search';
+import { creationOrderLabels, sortedByActivity } from './stream-order';
 import { StreamNav } from './stream-nav';
 
 /**
@@ -60,12 +60,15 @@ export class ShareHandoff {
   private owner: string | undefined;
 
   readonly visible = computed(() => this.state() !== null);
-  readonly choices = computed<ShareStreamChoice[]>(() =>
-    this.session.streams().map((stream, index) => ({
+  readonly choices = computed<ShareStreamChoice[]>(() => {
+    const streams = this.session.streams();
+    // #283 part 1: same overview order; labels still follow creation order.
+    const labels = creationOrderLabels(streams);
+    return sortedByActivity(streams).map((stream) => ({
       streamId: stream.streamId,
-      label: streamLabel(stream.name, index),
-    })),
-  );
+      label: labels.get(stream.streamId) ?? stream.name,
+    }));
+  });
   /** Picked stream; with exactly one stream it is the only sensible target. */
   readonly target = computed(() => {
     const choices = this.choices();

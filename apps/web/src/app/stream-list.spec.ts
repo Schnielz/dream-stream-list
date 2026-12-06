@@ -12,14 +12,22 @@ import { SessionState } from './session-state';
 import { StreamList } from './stream-list';
 import { StreamNav } from './stream-nav';
 
-const stream = (streamId: string, name: string) => ({
-  streamId,
-  name,
-  createdAt: '2030-01-01T00:00:00Z',
-  role: 'owner' as const,
-  revision: '0',
-  orderRevision: '0',
-});
+const stream = (
+  streamId: string,
+  name: string,
+  overrides: { createdAt?: string; lastActivityAt?: string } = {},
+) => {
+  const createdAt = overrides.createdAt ?? '2030-01-01T00:00:00Z';
+  return {
+    streamId,
+    name,
+    createdAt,
+    lastActivityAt: overrides.lastActivityAt ?? createdAt,
+    role: 'owner' as const,
+    revision: '0',
+    orderRevision: '0',
+  };
+};
 const item = (
   entryId: string,
   streamId: string,
@@ -452,5 +460,82 @@ describe('overview content search (#179)', () => {
     await t.settle();
     expect(t.contentSection()).toBeNull();
     expect(t.search).not.toHaveBeenCalled();
+  });
+});
+
+describe('overview order (#283 part 1)', () => {
+  const names = (t: ReturnType<typeof setup>) =>
+    [...t.host.querySelectorAll('ul[aria-label="Streams"] .name')].map(
+      (node) => node.textContent,
+    );
+
+  it('sorts streams descending by activity, not by creation order', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('home', 'Älteste Aktivität', {
+        createdAt: '2029-01-01T00:00:00Z',
+        lastActivityAt: '2029-06-01T00:00:00.000Z',
+      }),
+      stream('garden', 'Neueste Aktivität', {
+        createdAt: '2029-02-01T00:00:00Z',
+        lastActivityAt: '2030-06-01T00:00:00.000Z',
+      }),
+    ]);
+    t.fixture.detectChanges();
+    expect(names(t)).toEqual(['Neueste Aktivität', 'Älteste Aktivität']);
+  });
+
+  it('ties break by stream createdAt desc, then streamId, and the default stream is not pinned', () => {
+    const t = setup({});
+    t.session.account.set({
+      accountId: 'a',
+      defaultStreamId: 'home',
+      authenticationGeneration: '1',
+      sessionExpiresAt: '2999-01-01',
+    });
+    const sameActivity = '2029-06-01T00:00:00.000Z';
+    t.session.streams.set([
+      stream('home', 'Standard (älter erstellt)', {
+        createdAt: '2029-01-01T00:00:00Z',
+        lastActivityAt: sameActivity,
+      }),
+      stream('garden', 'Neuer erstellt', {
+        createdAt: '2029-02-01T00:00:00Z',
+        lastActivityAt: sameActivity,
+      }),
+    ]);
+    t.fixture.detectChanges();
+    // Same activity: the later-created stream wins the tie, default or not.
+    expect(names(t)).toEqual(['Neuer erstellt', 'Standard (älter erstellt)']);
+  });
+
+  it('keeps fallback labels tied to creation order, not the sorted position', () => {
+    const t = setup({});
+    t.session.streams.set([
+      { ...stream('home', ''), lastActivityAt: '2029-01-01T00:00:00.000Z' },
+      {
+        ...stream('garden', ''),
+        createdAt: '2029-02-01T00:00:00Z',
+        lastActivityAt: '2030-01-01T00:00:00.000Z',
+      },
+    ]);
+    t.fixture.detectChanges();
+    // "garden" is created second (creation-order index 1 -> "Stream 2")
+    // but sorts first by activity; its fallback label must stay "Stream 2".
+    expect(names(t)).toEqual(['Stream 2', 'Stream 1']);
+  });
+
+  it('tolerates a cached stream without lastActivityAt (falls back to createdAt)', () => {
+    const t = setup({});
+    const legacy = stream('garden', 'Ohne Feld', {
+      createdAt: '2030-01-01T00:00:00Z',
+    }) as { lastActivityAt?: string };
+    delete legacy.lastActivityAt;
+    t.session.streams.set([
+      stream('home', 'Älter', { createdAt: '2029-01-01T00:00:00Z' }),
+      legacy as never,
+    ]);
+    t.fixture.detectChanges();
+    expect(names(t)).toEqual(['Ohne Feld', 'Älter']);
   });
 });

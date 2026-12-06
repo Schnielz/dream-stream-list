@@ -54,6 +54,7 @@ import { AppUpdate } from './app-update';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
+import { ConfirmDialog } from './confirm-dialog';
 import { isErrorMessage } from './snackbar';
 import { StreamNav } from './stream-nav';
 import {
@@ -101,6 +102,15 @@ import { ItemTransferState, type TransferStart } from './item-transfer-state';
 import { EntryImages } from './entry-images';
 import { EntryImageStore } from './entry-image-store';
 import { ImagePicker } from './image-picker';
+import { ImageDraftStrip } from './image-draft-strip';
+import { ImagePlaceholder } from './image-placeholder';
+import {
+  confirmationDisplayed,
+  heldBackEntries,
+  type ConfirmedImages,
+  type DisplayedStream,
+} from './image-operations';
+import { selectionTapEntry } from './selection-tap';
 
 interface RenderedSnapshot extends RenderedRows {
   readonly source: readonly Entry[];
@@ -141,6 +151,8 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     ItemTransferDialog,
     EntryImages,
     ImagePicker,
+    ImageDraftStrip,
+    ImagePlaceholder,
   ],
   templateUrl: './stream-editor.html',
   styleUrls: [
@@ -169,12 +181,77 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
 })
 export class StreamEditor {
   protected readonly state = inject(SessionState);
+  private readonly confirmDialog = inject(ConfirmDialog);
   protected readonly composerImagesOpen = signal(false);
   private readonly composerImagesToggle = viewChild<
     ElementRef<HTMLButtonElement>
   >('composerImagesToggle');
   protected readonly imageTarget = signal<string | null>(null);
   protected readonly imageStore = inject(EntryImageStore);
+  /** #286 AC1: the composer's local image selection (this stream). */
+  protected readonly composerSelection = computed(() =>
+    this.state.imageOperations.selection(this.state.selected()),
+  );
+  /** #286 AC6: what this stream view displays of entries and images. */
+  private readonly imageView = computed((): DisplayedStream => ({
+    accountId: this.state.account()?.accountId ?? '',
+    stream: this.state.selected(),
+    entryIds: new Set(this.state.entries().map((entry) => entry.entryId)),
+    index: this.imageStore.index(),
+    indexReadAt: this.imageStore.indexReadAt(),
+    indexFailedAt: this.imageStore.indexFailedAt(),
+  }));
+  /**
+   * #286 AC6: confirmed image writes of this account and stream the view
+   * does not display yet. Derived from the view itself, not from `settle`,
+   * so placeholder and row change in the same render.
+   */
+  private readonly waitingConfirmed = computed(() => {
+    const view = this.imageView();
+    if (!view.accountId) return [];
+    return this.state.imageOperations
+      .confirmed()
+      .filter(
+        (each) =>
+          each.scope.accountId === view.accountId &&
+          each.scope.stream === view.stream &&
+          !confirmationDisplayed(each, view),
+      );
+  });
+  /**
+   * #286 review P2: rows of a confirmed create are held back while its
+   * placeholder waits for the image index, never shown twice. Running,
+   * failed or unclear creates hold nothing back: their row stays visible.
+   */
+  private readonly heldBack = computed(() =>
+    heldBackEntries(this.waitingConfirmed(), this.state.entries()),
+  );
+  /**
+   * #286 AC6: new entries with images of this account and stream, from the
+   * post until the list shows them (running, failed/unclear or confirmed).
+   */
+  protected readonly imagePlaceholders = computed(() => {
+    const account = this.state.account()?.accountId;
+    const stream = this.state.selected();
+    const owner = this.state.imageOperations;
+    const here = (scope: { accountId: string; stream: string }) =>
+      scope.accountId === account && scope.stream === stream;
+    return [
+      ...owner
+        .operations()
+        .filter(
+          (op) => op.command.kind === 'createWithImages' && here(op.scope),
+        )
+        .map((op) => ({
+          id: op.id,
+          op,
+          confirmed: null as ConfirmedImages | null,
+        })),
+      ...this.waitingConfirmed()
+        .filter((each) => each.entryId === null)
+        .map((each) => ({ id: each.id, op: null, confirmed: each })),
+    ];
+  });
   private readonly nav = inject(StreamNav);
   private readonly injector = inject(Injector);
   private readonly sharing = inject(SharingState);
@@ -269,9 +346,14 @@ export class StreamEditor {
   /** Entries the view filter shows; search and hit navigation use only these. */
   protected readonly visibleEntries = computed(() => {
     const filter = this.filter();
+    const held = this.heldBack();
     return this.state
       .entries()
-      .filter((entry) => isEntryVisible(entry, filter, this.visibility(entry)));
+      .filter(
+        (entry) =>
+          !held.has(entry.entryId) &&
+          isEntryVisible(entry, filter, this.visibility(entry)),
+      );
   });
   /**
    * #240: open amounts per heading over ALL confirmed entries – deliberately
@@ -939,6 +1021,24 @@ export class StreamEditor {
   private suppressClick = false;
   private cancelDrag: (() => void) | undefined;
   private returnFocus: HTMLElement | null = null;
+  /**
+   * The draft key whose focus should return to the editor once lost (e.g.
+   * after a confirmed create reloads the list, #130). An explicit Escape
+   * dismissal of the composer (editKey) cancels this so the deferred
+   * render effect never re-steals focus the user just gave up on purpose
+   * (#287: otherwise a later Back click only re-blurs instead of
+   * navigating, because the composer looks focused again).
+   */
+  private pendingReturnFocus: string | null = null;
+  /**
+   * Set by editKey's Escape handler right before the create draft's key
+   * disappears from under it. `document.activeElement === body` alone
+   * cannot tell a deliberate blur apart from focus genuinely lost with a
+   * removed row (#130), so this one-shot flag suppresses only the
+   * create-composer auto-refocus, once, for the dismissal that caused it
+   * (#287).
+   */
+  private explicitComposerBlur = false;
   private anchor: { id: string; offset: number } | null = null;
   private follow = true;
   /** AC 11: rows glide to their new place after a local reorder or Undo. */
@@ -1008,6 +1108,41 @@ export class StreamEditor {
   }
 
   constructor() {
+    // #286 AC6: a confirmed image write leaves its placeholder once this
+    // stream displays the entry with its images.
+    effect(() => {
+      const view = this.imageView();
+      if (!view.accountId || !this.state.imageOperations.confirmed().length)
+        return;
+      untracked(() => this.state.imageOperations.settle(view));
+    });
+    // #286 AC7: while selecting, a tap anywhere on a row only toggles it –
+    // captured before images, chips, links or the text act on it.
+    const selectionTap = (event: MouseEvent) => {
+      if (!this.selecting()) return;
+      const list = this.host.nativeElement.querySelector('ul.selecting');
+      const id = list && selectionTapEntry(event.target, list);
+      if (!id) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.suppressClick) {
+        this.suppressClick = false;
+        return;
+      }
+      if (!this.isPending(id)) this.selectEntry(id);
+    };
+    // Only the click of the long press itself is swallowed: a new pointer
+    // gesture ends that (its click may have landed outside the rows).
+    const freshGesture = () => {
+      this.suppressClick = false;
+    };
+    const element = this.host.nativeElement;
+    element.addEventListener('click', selectionTap, true);
+    element.addEventListener('pointerdown', freshGesture, true);
+    inject(DestroyRef).onDestroy(() => {
+      element.removeEventListener('click', selectionTap, true);
+      element.removeEventListener('pointerdown', freshGesture, true);
+    });
     // #272 review: the composer picker closes once its create draft ends
     // (confirmed create, cleared or discarded) – not when opened before
     // typing, where no draft exists yet.
@@ -1163,7 +1298,6 @@ export class StreamEditor {
       document.removeEventListener('scroll', onMainScroll, true),
     );
     let previousDraft = '';
-    let pendingReturnFocus: string | null = null;
     let previousEntries: Entry[] | undefined;
     let previousStream = '';
     let previousVisible: string[] = [];
@@ -1200,7 +1334,8 @@ export class StreamEditor {
           this.follow = true;
           this.anchor = null;
           previousStream = stream;
-          pendingReturnFocus = null;
+          this.pendingReturnFocus = null;
+          this.explicitComposerBlur = false;
           previousDraft = '';
           previousVisible = [];
           this.lastFocusedRow = null;
@@ -1252,12 +1387,19 @@ export class StreamEditor {
           if (key) {
             // A new draft owns the focus; a return target left over from the
             // previous draft must not steal it on a later render (#130).
-            pendingReturnFocus = null;
+            this.pendingReturnFocus = null;
+            this.explicitComposerBlur = false;
             pendingCheckFocus = null;
             // #271: an edit draft focuses its dialog (syncEditDialog).
             if (key === 'create')
               this.editor()?.nativeElement.focus({ preventScroll: true });
-          } else if (previousDraft) pendingReturnFocus = previousDraft;
+          } else if (previousDraft) {
+            // #287: Escape just dismissed this very composer on purpose;
+            // do not schedule a refocus for the draft it was showing.
+            if (previousDraft === 'create' && this.explicitComposerBlur)
+              this.explicitComposerBlur = false;
+            else this.pendingReturnFocus = previousDraft;
+          }
           previousDraft = key;
         }
         // Entry rows, then queued creations: the order on screen.
@@ -1300,12 +1442,13 @@ export class StreamEditor {
               activeRow?.dataset['leavingId'];
             const owner = hidden.find(
               (id) =>
-                id === pendingReturnFocus ||
+                id === this.pendingReturnFocus ||
                 id === activeId ||
                 (focusLost && id === this.lastFocusedRow),
             );
             if (owner) {
-              if (pendingReturnFocus === owner) pendingReturnFocus = null;
+              if (this.pendingReturnFocus === owner)
+                this.pendingReturnFocus = null;
               this.focusRowOrFilter(
                 nextVisibleNeighbour(previousVisible, owner, shown),
               );
@@ -1350,13 +1493,13 @@ export class StreamEditor {
         };
         // A confirmed result clears the draft before reload/finally reenables
         // controls. Defer focus rather than attempting a disabled button once.
-        if (pendingReturnFocus && canReturnFocus && !key) {
+        if (this.pendingReturnFocus && canReturnFocus && !key) {
           const row =
-            pendingReturnFocus === 'create'
+            this.pendingReturnFocus === 'create'
               ? undefined
-              : this.row(pendingReturnFocus);
+              : this.row(this.pendingReturnFocus);
           const target =
-            pendingReturnFocus === 'create'
+            this.pendingReturnFocus === 'create'
               ? this.editor()?.nativeElement
               : (row?.querySelector<HTMLElement>(this.editReturn) ??
                 row?.querySelector<HTMLElement>('[data-edit]'));
@@ -1365,10 +1508,10 @@ export class StreamEditor {
           const active = document.activeElement;
           const focusLost =
             !active || active === document.body || !active.isConnected;
-          if (!focusLost) pendingReturnFocus = null;
+          if (!focusLost) this.pendingReturnFocus = null;
           else if (target && !target.matches(':disabled')) {
             target.focus({ preventScroll: true });
-            pendingReturnFocus = null;
+            this.pendingReturnFocus = null;
           }
         }
         if (pendingCheckFocus && canReturnFocus) {
@@ -1632,8 +1775,15 @@ export class StreamEditor {
       event.target.value === '' &&
       !(event instanceof InputEvent && event.isComposing)
     )
-      this.clearComposer();
+      void this.clearComposer();
     this.schedulePreview(event);
+  }
+  /** #286 AC1: × at a composer preview drops only that local file. */
+  protected removeComposerImage(id: string): void {
+    const selection = this.composerSelection();
+    if (!selection) return;
+    selection.remove(id);
+    this.state.composerImagesPending.set(selection.files().length > 0);
   }
   /** Picker's own close control; the focus returns to its toggle. */
   protected closeComposerImages(): void {
@@ -1646,11 +1796,15 @@ export class StreamEditor {
       { injector: this.injector },
     );
   }
-  protected clearComposer(): void {
+  protected async clearComposer(): Promise<void> {
     if (
       (this.state.composerImageIds().length ||
         this.state.composerImagesPending()) &&
-      !window.confirm('Entwurf und Bildauswahl verwerfen?')
+      !(await this.confirmDialog.confirm({
+        message: 'Entwurf und Bildauswahl verwerfen?',
+        confirmLabel: 'Verwerfen',
+        danger: true,
+      }))
     )
       return;
     const type = this.composerType();
@@ -1699,7 +1853,7 @@ export class StreamEditor {
       : this.composerBlocked();
     if (refused) event.target.value = draft?.content.text ?? '';
     else if (draft?.kind === 'create' && event.target.value === '')
-      this.clearComposer();
+      void this.clearComposer();
   }
   protected toggleComposerMode(): void {
     if (
@@ -1934,7 +2088,16 @@ export class StreamEditor {
       picker.value = parsed.ok ? parsed.date : '';
     } else {
       const parsed = parseDueTimeInput(field.timeText);
-      picker.value = parsed.ok ? parsed.time : '';
+      if (parsed.ok) picker.value = parsed.time;
+      else if (field.timeText.trim() === '') {
+        // Date-only views do not tick hourly; refresh before seeding.
+        this.dueClock.refresh();
+        const hour = new Date(this.dueClock.clock().nowMinute).getHours();
+        picker.value = `${String(hour).padStart(2, '0')}:00`;
+      } else {
+        this.focusDueField(kind);
+        return;
+      }
     }
     try {
       if (typeof picker.showPicker !== 'function')
@@ -2055,6 +2218,13 @@ export class StreamEditor {
       event.preventDefault();
       event.stopPropagation();
       this.editor()?.nativeElement.blur();
+      // Deliberate dismissal, not focus accidentally lost with a removed
+      // row/editor (#130): mark it so the deferred render effect does not
+      // reinterpret the resulting `document.activeElement === body` as
+      // "lost" and steal focus back, or Back only re-blurs the composer
+      // instead of navigating (#287).
+      this.pendingReturnFocus = null;
+      this.explicitComposerBlur = true;
       return;
     }
     // #271: Escape in the edit dialog is handled by the dialog (D1).

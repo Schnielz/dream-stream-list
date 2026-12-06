@@ -18,6 +18,7 @@ import {
   EMPTY_REMINDER_FIELD,
   parseReminderField,
   reminderFieldOf,
+  reminderFieldWithUnit,
   type ReminderChoice,
   type ReminderField,
 } from './reminder-field';
@@ -161,12 +162,7 @@ export class Reminders {
     this.applyField({ ...this.field(), valueText });
   }
   setUnit(unit: ReminderChoice): void {
-    const field = this.field();
-    // Choosing a unit with an empty number means „1“ of it (0 for minutes
-    // would be „zur Fälligkeit“, an explicit choice).
-    const valueText =
-      unit !== 'none' && field.valueText.trim() === '' ? '1' : field.valueText;
-    this.applyField({ ...field, valueText, unit });
+    this.applyField(reminderFieldWithUnit(this.field(), unit));
   }
   private applyField(next: Omit<ReminderField, 'error'>): void {
     const parsed = parseReminderField(next);

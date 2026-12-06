@@ -41,11 +41,12 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
           [disabled]="preparing()"
           (click)="close()"
         >
-          ×
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
         </button>
       </header>
       <div class="body">
-        <p>Bis zu vier JPEG/PNG/WebP · vor Upload auf 2048 px verkleinert.</p>
         <p class="count">
           {{ files().length }} / {{ available() }} Bilder ausgewählt
         </p>
@@ -64,7 +65,12 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
             [disabled]="disabled() || files().length >= available()"
             (click)="gallery.click()"
           >
-            ▧ Galerie
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+              <circle cx="9" cy="10" r="1.8" />
+              <path d="m4 17 5-5 4 4 2.5-2.5L20 17" />
+            </svg>
+            Galerie
           </button>
           <input
             #camera
@@ -80,42 +86,37 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
             [disabled]="disabled() || files().length >= available()"
             (click)="camera.click()"
           >
-            ◉ Foto aufnehmen
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.5-2h5.4l1.5 2h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"
+              />
+              <circle cx="12" cy="12.5" r="3.5" />
+            </svg>
+            Foto aufnehmen
           </button>
         </div>
-        <p class="hint">
-          Systemkamera oder Dateiauswahl, je nach Browser. Abbrechen ändert
-          nichts.
-        </p>
         <div class="previews">
           @for (file of files(); track file.id) {
             <figure>
               <img [src]="file.preview" alt="Bildvorschau" />
+              <!-- #293: round red „−“ on the preview's top-right corner. -->
               <button
                 type="button"
-                class="remove icon"
-                aria-label="Bild aus Auswahl entfernen"
+                class="remove"
+                aria-label="Bild entfernen"
                 [disabled]="disabled()"
                 (click)="remove(file.id)"
               >
-                ×
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 12h10" />
+                </svg>
               </button>
             </figure>
           }
         </div>
         <p role="status">{{ message() }}</p>
-        <p class="hint">
-          {{
-            entryId()
-              ? 'Speichern startet die Übertragung. Danach kannst du die App weiter bedienen.'
-              : 'Die Auswahl bleibt lokal. Erst Posten im Eingabefeld startet die Übertragung.'
-          }}
-        </p>
       </div>
       <footer>
-        <button type="button" [disabled]="preparing()" (click)="close()">
-          Auswahl behalten und schließen
-        </button>
         <button
           type="button"
           class="primary"
@@ -127,7 +128,7 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
       </footer>
     </dialog>
   `,
-  styleUrl: './image-picker.css',
+  styleUrls: ['./image-picker.css', './image-remove.css'],
 })
 export class ImagePicker implements OnInit {
   readonly entryId = input('');
@@ -232,7 +233,8 @@ export class ImagePicker implements OnInit {
           return;
         }
       }
-      this.message.set('Auswahl bleibt lokal erhalten.');
+      // #293: success needs no message.
+      this.message.set('');
     } catch (error) {
       if (this.current())
         this.message.set(
@@ -253,7 +255,7 @@ export class ImagePicker implements OnInit {
     this.batch()?.remove(id);
     if (!this.entryId())
       this.state.composerImagesPending.set(this.files().length > 0);
-    this.message.set('Bild aus lokaler Auswahl entfernt.');
+    this.message.set('');
   }
   protected confirm(): void {
     if (this.disabled()) return;
@@ -267,7 +269,7 @@ export class ImagePicker implements OnInit {
     ) {
       this.message.set(
         this.state.imageOperations.notice() ||
-          'Für diesen Eintrag ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+          'An diesem Eintrag sind noch Bilder offen. Bitte zuerst speichern oder verwerfen.',
       );
       return;
     }
@@ -288,6 +290,9 @@ export class ImagePicker implements OnInit {
       if (byBack) this.nav.openLayer('picker', () => this.close(true));
       return;
     }
+    // #286 AC3: closing (×, Back, Escape) applies the current selection.
+    if (!this.entryId())
+      this.state.composerImagesPending.set(this.files().length > 0);
     const dialog = this.dialog()?.nativeElement;
     if (dialog) closeModalDialog(dialog);
     this.closed.emit();

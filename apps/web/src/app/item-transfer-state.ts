@@ -17,6 +17,7 @@ import {
 import { ApiFailure } from './read-api';
 import type { ScopedTokens } from './scoped-writes';
 import { SessionState } from './session-state';
+import { sortedByStreamActivity } from './stream-order';
 import { OfflineCache } from './offline-cache';
 
 /**
@@ -214,7 +215,21 @@ export class ItemTransferState {
         this.api.imageEntries(start.sourceStreamId).catch(() => null),
       ]);
       if (!this.alive(context)) return true;
-      this.targets.set(answer.targets);
+      // #283 part 1: same overview order, looked up by the account's streams
+      // (targets carry no timestamps of their own).
+      const activity = new Map(
+        this.session.streams().map(
+          (stream) =>
+            [
+              stream.streamId,
+              {
+                createdAt: stream.createdAt,
+                lastActivityAt: stream.lastActivityAt,
+              },
+            ] as const,
+        ),
+      );
+      this.targets.set(sortedByStreamActivity(answer.targets, activity));
       this.withImages.set(
         !!images && start.entryIds.some((id) => images.has(id)),
       );

@@ -26,6 +26,7 @@ const stream = (streamId: string, revision: string, role = 'editor'): Stream =>
     streamId,
     name: streamId === 'home' ? 'Standardstream' : 'Einkauf',
     createdAt: '2030-01-01T00:00:00Z',
+    lastActivityAt: '2030-01-01T00:00:00.000Z',
     role,
     revision,
     orderRevision: revision,
@@ -292,6 +293,24 @@ describe('background refresh (ADR-30 §5)', () => {
     await session.pollStreams();
     expect(server.api.entries.mock.calls.length).toBe(reads);
     expect(session.externalChanges()).toBe(0);
+  });
+
+  it('refreshes the stream list after a confirmed create, without a full reload (#283 part 1)', async () => {
+    const { session, server } = await setup();
+    const before = server.api.streams.mock.calls.length;
+    server.api.mutate.mockImplementation(
+      (_streamId: string, input: { operationId: string }) =>
+        Promise.resolve({
+          operationId: input.operationId,
+          outcome: 'applied',
+          precondition: 'p-after-create',
+          undo: null,
+        }),
+    );
+    session.beginCreate('item');
+    session.setDraftText('Neue Sache');
+    await session.saveDraft();
+    expect(server.api.streams.mock.calls.length).toBeGreaterThan(before);
   });
 
   it.each([

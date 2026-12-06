@@ -63,6 +63,10 @@ export default tseslint.config(
           name: 'localStorage',
           message: 'Use safeStorage from ./safe-storage (#197).',
         },
+        {
+          name: 'confirm',
+          message: 'Use ConfirmDialog from ./confirm-dialog (#298).',
+        },
       ],
       'no-restricted-properties': [
         'error',
@@ -75,6 +79,16 @@ export default tseslint.config(
           object: 'globalThis',
           property: 'localStorage',
           message: 'Use safeStorage from ./safe-storage (#197).',
+        },
+        {
+          object: 'window',
+          property: 'confirm',
+          message: 'Use ConfirmDialog from ./confirm-dialog (#298).',
+        },
+        {
+          object: 'globalThis',
+          property: 'confirm',
+          message: 'Use ConfirmDialog from ./confirm-dialog (#298).',
         },
       ],
     },

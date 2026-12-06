@@ -8,6 +8,7 @@ import {
 import {
   isOnlineResult,
   type ImageCommand,
+  type ImageIndexEntry,
   type ImageMutationRequest,
   type OnlineCommand,
 } from '@dream-stream/contracts';
@@ -26,6 +27,8 @@ export interface ImageOperationContext {
   current(scope: ImageScope): boolean;
   changed(scope: ImageScope): void;
   expired(generation: number): void;
+  /** Entry ids the given stream shows now, or null when it is not shown. */
+  entryIds?(stream: string): readonly string[] | null;
 }
 export interface ImageOperation {
   readonly id: string;
@@ -38,8 +41,102 @@ export interface ImageOperation {
   readonly remaining: string[];
   readonly reviewText: ReturnType<typeof signal<string | null>>;
   nextId: string;
+  /** Entries of the stream before a create was sent (see `heldBackEntries`). */
+  readonly known: ReadonlySet<string> | null;
   expectedEntryToken: string | null;
   reviewToken: string | null;
+}
+/**
+ * #286 AC6: a server-confirmed image write whose result the stream does not
+ * show yet. Memory only; it neither fences writes nor counts as retained.
+ */
+export interface ConfirmedImages {
+  readonly id: string;
+  readonly scope: ImageScope;
+  /** Known for attach; a create's entry is found through its images. */
+  readonly entryId: string | null;
+  /** The created entry's text (null for attach). */
+  readonly text: string | null;
+  readonly imageIds: readonly string[];
+  /** Entry ids the stream showed before the create was sent. */
+  readonly known: ReadonlySet<string> | null;
+  /** `performance.now()` at confirmation. */
+  readonly at: number;
+}
+/** What one rendered stream currently shows. */
+export interface DisplayedStream {
+  readonly accountId: string;
+  readonly stream: string;
+  readonly entryIds: ReadonlySet<string>;
+  readonly index: readonly ImageIndexEntry[];
+  /** Start (`performance.now()`) of the newest applied server index read. */
+  readonly indexReadAt: number | null;
+  /**
+   * Start of the newest index read that brought no server answer (failed or
+   * offline). Optional: absent means none.
+   */
+  readonly indexFailedAt?: number | null;
+}
+/**
+ * The placeholder may go once its entry is displayed with every image – or
+ * once an index read started after the confirmation lacks them (the entry or
+ * images were removed meanwhile), so it never waits forever. A failed index
+ * read after the confirmation also ends the wait: the entry then shows
+ * without images (the image notice explains) instead of staying hidden.
+ */
+export function confirmationDisplayed(
+  confirmed: ConfirmedImages,
+  view: DisplayedStream,
+): boolean {
+  if (
+    confirmed.scope.accountId !== view.accountId ||
+    confirmed.scope.stream !== view.stream
+  )
+    return false;
+  const byId = new Map(view.index.map((image) => [image.imageId, image]));
+  const shown = confirmed.imageIds.map((id) => byId.get(id));
+  if (shown.every((image) => image && view.entryIds.has(image.entryId)))
+    return true;
+  if (
+    view.indexFailedAt !== undefined &&
+    view.indexFailedAt !== null &&
+    view.indexFailedAt > confirmed.at
+  )
+    return true;
+  return (
+    view.indexReadAt !== null &&
+    view.indexReadAt > confirmed.at &&
+    shown.some((image) => !image)
+  );
+}
+/**
+ * #286 review P2: rows a still waiting confirmed create may be, so the list
+ * never shows them beside the placeholder while only the entry list (not
+ * yet the image index) has the new entry. The create result carries no
+ * entry id; a candidate is an entry absent before the create was sent with
+ * the created text. Released together with the placeholder (same signals),
+ * so the swap happens in one render.
+ */
+export function heldBackEntries(
+  waiting: readonly ConfirmedImages[],
+  entries: readonly {
+    readonly entryId: string;
+    readonly type: string;
+    readonly content: { readonly text?: string };
+  }[],
+): ReadonlySet<string> {
+  const held = new Set<string>();
+  for (const confirmed of waiting) {
+    if (confirmed.entryId !== null || confirmed.text === null) continue;
+    for (const entry of entries)
+      if (
+        entry.type === 'item' &&
+        entry.content.text === confirmed.text &&
+        !confirmed.known?.has(entry.entryId)
+      )
+        held.add(entry.entryId);
+  }
+  return held;
 }
 interface StagedImages {
   readonly scope: ImageScope;
@@ -60,6 +157,7 @@ export class ImageOperations {
   private readonly staged = new Map<string, StagedImages>();
   private uploadTail: Promise<void> = Promise.resolve();
   readonly operations = signal<readonly ImageOperation[]>([]);
+  readonly confirmed = signal<readonly ConfirmedImages[]>([]);
   readonly notice = signal('');
   readonly revision = signal(0);
   readonly selections = computed(() => {
@@ -92,7 +190,7 @@ export class ImageOperations {
       .reduce((sum, f) => sum + f.blob.size, 0);
     if (bytes + blob.size > 128 * 1024 * 1024) {
       this.notice.set(
-        'Der Bildspeicher dieses Tabs ist voll (128 MiB). Bitte offene Übertragungen klären oder bewusst verwerfen, dann diese Datei erneut auswählen. Vorhandene Dateien bleiben erhalten.',
+        'Gerade sind zu viele Bilder offen. Bitte zuerst offene Bilder speichern oder verwerfen, dann diese Datei noch einmal auswählen.',
       );
       return false;
     }
@@ -179,6 +277,47 @@ export class ImageOperations {
     this.revision.update((n) => n + 1);
     return batch;
   }
+  /** The non-empty local selection of a composer ('') or an entry. */
+  selection(stream: string, entry = ''): ImageUploadBatch | null {
+    this.revision();
+    const batch = this.staged.get(this.key(stream, entry))?.batch;
+    return batch?.files().length ? batch : null;
+  }
+  /** Drops confirmed placeholders the given stream view now shows. */
+  settle(view: DisplayedStream): void {
+    const open = this.confirmed();
+    const next = open.filter((each) => !confirmationDisplayed(each, view));
+    if (next.length !== open.length) this.confirmed.set(next);
+  }
+  /**
+   * A fresh server stream list without a stream ends all local image work
+   * there: nothing can be written or shown in it any more. Returns whether
+   * unsent selections or unsettled operations were dropped.
+   */
+  retainStreams(streamIds: readonly string[]): boolean {
+    const keep = new Set(streamIds);
+    let dropped = false;
+    for (const [key, staged] of this.staged)
+      if (!keep.has(staged.scope.stream)) {
+        dropped ||= staged.batch.files().length > 0;
+        staged.batch.clear();
+        this.staged.delete(key);
+      }
+    const ops = this.operations();
+    const live = ops.filter((op) => keep.has(op.scope.stream));
+    if (live.length !== ops.length) {
+      dropped = true;
+      for (const op of ops) if (!live.includes(op)) op.batch.clear();
+      this.operations.set(live);
+    }
+    const confirmed = this.confirmed();
+    if (confirmed.some((each) => !keep.has(each.scope.stream)))
+      this.confirmed.set(
+        confirmed.filter((each) => keep.has(each.scope.stream)),
+      );
+    if (dropped) this.revision.update((n) => n + 1);
+    return dropped;
+  }
   hasSelection(stream: string): boolean {
     this.revision();
     return !!this.staged.get(this.key(stream, ''))?.batch.files().length;
@@ -213,6 +352,10 @@ export class ImageOperations {
     const operation: ImageOperation = {
       id,
       nextId: id,
+      known:
+        snapshot.kind === 'createWithImages'
+          ? new Set(this.context?.entryIds?.(stream) ?? [])
+          : null,
       expectedEntryToken:
         snapshot.kind === 'createWithImages'
           ? null
@@ -251,14 +394,14 @@ export class ImageOperations {
   private assertCurrent(scope: ImageScope): void {
     if (!this.context?.current(scope))
       throw new Error(
-        'Sitzung oder Streamzugriff geändert. Dateien bleiben bis zum Verwerfen erhalten.',
+        'Du bist abgemeldet oder hast keinen Zugriff mehr auf diesen Stream. Die Bilder bleiben hier, bis du sie verwirfst.',
       );
   }
   private live(op: ImageOperation): boolean {
     if (!this.operations().includes(op)) return false;
     if (this.context?.current(op.scope)) return true;
     op.status.set(
-      'Sitzung oder Streamzugriff geändert. Keine weiteren Writes. Dateien bis zum bewussten Verwerfen erhalten.',
+      'Du bist abgemeldet oder hast keinen Zugriff mehr auf diesen Stream. Die Bilder bleiben hier, bis du sie verwirfst.',
     );
     return false;
   }
@@ -270,7 +413,7 @@ export class ImageOperations {
       if (!this.live(op)) return;
       if (op.batch.files().some((f) => f.phase !== 'uploaded')) {
         op.status.set(
-          'Upload noch nicht bestätigt. Bitte Uploads prüfen oder bewusst erneut senden.',
+          'Nicht alle Bilder sind angekommen. Bitte erneut versuchen.',
         );
         return;
       }
@@ -280,11 +423,11 @@ export class ImageOperations {
           !fresh?.scoped ||
           fresh.page.entries.some((e) => e.streamId !== op.scope.stream)
         )
-          throw new Error('Aktueller Streamstand nicht verfügbar.');
+          throw new Error('Der Stream konnte gerade nicht geladen werden.');
         this.assertCurrent(op.scope);
         if (fresh.scoped.epoch !== op.scope.tokens.epoch)
           throw new Error(
-            'Stream wurde wiederhergestellt. Bitte Auswahl verwerfen und neu prüfen.',
+            'Der Stream wurde inzwischen zurückgesetzt. Bitte die Bilder verwerfen und neu auswählen.',
           );
         let input: ImageMutationRequest;
         if (op.command.kind === 'createWithImages')
@@ -298,10 +441,7 @@ export class ImageOperations {
           };
         else {
           const token = fresh.scoped.entryPreconditions[op.command.entryId];
-          if (!token)
-            throw new Error(
-              'Eintrag nicht mehr vorhanden. Dateien bleiben erhalten.',
-            );
+          if (!token) throw new Error('Diesen Eintrag gibt es nicht mehr.');
           if (
             op.remaining.length === op.batch.files().length &&
             token !== op.expectedEntryToken
@@ -315,7 +455,7 @@ export class ImageOperations {
               )?.content.text ?? 'Eintrag nicht verfügbar',
             );
             throw new Error(
-              'Eintrag inzwischen geändert. Aktuellen Stand prüfen; erst „Erneut speichern“ bestätigt das Anhängen ausdrücklich.',
+              'Der Eintrag wurde inzwischen geändert. Bitte prüfen und dann „Erneut speichern“ tippen.',
             );
           }
           input = {
@@ -351,7 +491,7 @@ export class ImageOperations {
       }
       op.status.set(
         op.uncertain()
-          ? 'Ausgang unklar. Nicht erneut senden; Ergebnis aufklären.'
+          ? 'Unklar, ob die Bilder gespeichert wurden. Bitte „Ergebnis aufklären“ tippen.'
           : this.failureMessage(error, op),
       );
     } finally {
@@ -360,20 +500,19 @@ export class ImageOperations {
   }
   private failureMessage(error: unknown, op: ImageOperation): string {
     if (op.batch.files().some((f) => f.phase === 'unclear'))
-      return 'Upload-Ausgang unklar. Erst „Uploads prüfen“; Dateien bleiben erhalten.';
+      return 'Unklar, ob die Bilder angekommen sind. Bitte „Uploads prüfen“ tippen.';
+    // #293: everyday words; the format list is not shown up front.
     const messages: Record<number, string> = {
-      409: 'Bild-ID oder Kontingent abgelehnt. Dateien bleiben erhalten; bewusst erneut speichern.',
-      413: 'Bild zu groß (höchstens 10 MB).',
-      415: 'Nur JPEG, PNG oder WebP sind erlaubt.',
-      422: 'Bild ungültig oder zu groß (höchstens 24 Megapixel).',
-      429: 'Zu viele Uploads. Bitte später bewusst erneut versuchen.',
+      409: 'Die Bilder konnten nicht gespeichert werden. Vielleicht ist dein Speicherplatz voll. Bitte erneut speichern.',
+      413: 'Das Bild ist zu groß.',
+      415: 'Dieses Dateiformat wird nicht unterstützt.',
+      422: 'Das Bild kann nicht verwendet werden. Bitte ein anderes wählen.',
+      429: 'Gerade zu viele Bilder auf einmal. Bitte später erneut speichern.',
     };
-    return (
-      (error instanceof ApiFailure ? messages[error.status] : undefined) ??
-      (error instanceof Error
-        ? error.message
-        : 'Nicht gespeichert. Dateien bleiben erhalten.')
-    );
+    const fallback =
+      'Die Bilder wurden nicht gespeichert. Bitte erneut speichern.';
+    if (error instanceof ApiFailure) return messages[error.status] ?? fallback;
+    return error instanceof Error ? error.message : fallback;
   }
   private accept(op: ImageOperation, result: unknown): boolean {
     const input = op.uncertain();
@@ -383,13 +522,13 @@ export class ImageOperations {
       result.operationId !== input.operationId
     )
       throw new Error(
-        'Ergebnis nicht zuordenbar. Bitte Ergebnis erneut aufklären.',
+        'Unklar, ob die Bilder gespeichert wurden. Bitte „Ergebnis aufklären“ tippen.',
       );
     op.uncertain.set(null);
     op.nextId = crypto.randomUUID();
     if (result.outcome !== 'applied') {
       op.status.set(
-        'Sicher nicht ausgeführt. Stand prüfen und bewusst erneut speichern.',
+        'Die Bilder wurden nicht gespeichert. Bitte prüfen und erneut speichern.',
       );
       return false;
     }
@@ -436,8 +575,7 @@ export class ImageOperations {
     } catch (error) {
       if (this.live(op)) {
         op.status.set(
-          'Prüfen/Senden nicht bestätigt. Dateien bleiben erhalten. ' +
-            (error instanceof Error ? error.message : ''),
+          'Das hat gerade nicht geklappt. Bitte später erneut versuchen.',
         );
         if (error instanceof ApiFailure && error.status === 401)
           this.context?.expired(op.scope.generation);
@@ -448,9 +586,27 @@ export class ImageOperations {
     if (resume) await this.run(op);
   }
   private complete(op: ImageOperation): void {
+    const imageIds = op.batch.files().map((file) => file.id);
     op.batch.clear();
     this.operations.update((ops) => ops.filter((each) => each !== op));
-    this.notice.set('Bilder gespeichert – vom Server bestätigt.');
+    // #286 AC6: no success text; the placeholder stays until displayed.
+    this.confirmed.update((confirmed) => [
+      ...confirmed,
+      {
+        id: op.id,
+        scope: op.scope,
+        entryId:
+          op.command.kind === 'createWithImages' ? null : op.command.entryId,
+        text:
+          op.command.kind === 'createWithImages'
+            ? op.command.content.text
+            : null,
+        imageIds,
+        known: op.known,
+        at: performance.now(),
+      },
+    ]);
+    this.revision.update((n) => n + 1);
     this.context?.changed(op.scope);
   }
   clear(): void {
@@ -459,6 +615,7 @@ export class ImageOperations {
     this.staged.clear();
     for (const op of this.operations()) op.batch.clear();
     this.operations.set([]);
+    this.confirmed.set([]);
     this.notice.set('');
     this.revision.update((n) => n + 1);
   }

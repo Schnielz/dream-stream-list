@@ -116,6 +116,7 @@ async function setup(entries: Entry[], images: ReturnType<typeof image>[]) {
       streamId: 's',
       name: 'Familie',
       createdAt: '2030-01-01T00:00:00Z',
+      lastActivityAt: '2030-01-01T00:00:00.000Z',
       role: 'owner',
       revision: '0',
       orderRevision: '0',
@@ -261,26 +262,18 @@ async function openMenu(host: HTMLElement, id: string): Promise<void> {
 }
 
 describe('image picker focus, close and back (#272 review)', () => {
-  it('menu „Bild hinzufügen“: the rendered picker takes the focus', async () => {
-    const { host } = await setup([item('a', 'Milch')], []);
+  it('#286 AC2: neither row menu, details nor the image grid offer „Bild hinzufügen“', async () => {
+    const { host } = await setup([item('a', 'Milch')], [image('a', 1, 0)]);
+    expect(named(row(host, 'a'), 'Bild hinzufügen')).toBeUndefined();
     await openMenu(host, 'a');
-    named(host, 'Bild hinzufügen')!.click();
-    await settle();
-    expect(fileInput(row(host, 'a'))).toBeTruthy();
-    expect(document.activeElement).toBe(fileInput(row(host, 'a')));
-  });
-
-  it('details „Bild hinzufügen“: the rendered picker takes the focus', async () => {
-    const { host } = await setup([item('a', 'Milch')], []);
-    await openMenu(host, 'a');
+    expect(named(row(host, 'a'), 'Bearbeiten')).toBeDefined();
+    expect(named(row(host, 'a'), 'Bild hinzufügen')).toBeUndefined();
     named(host, 'Details anzeigen')!.click();
     await settle();
     const details = [...host.querySelectorAll('dialog')].find(
       (candidate) => !candidate.classList.contains('edit-dialog'),
     )!;
-    named(details, 'Bild hinzufügen')!.click();
-    await settle();
-    expect(document.activeElement).toBe(fileInput(row(host, 'a')));
+    expect(named(details, 'Bild hinzufügen')).toBeUndefined();
   });
 
   it('dialog hand-over: the focus lands in the picker, not on the row', async () => {
@@ -296,30 +289,22 @@ describe('image picker focus, close and back (#272 review)', () => {
       [item('a', 'Milch'), item('b', 'Brot')],
       [image('a', 1, 0)],
     );
-    await openMenu(host, 'a');
-    named(row(host, 'a'), 'Bild hinzufügen')!.click();
+    await editFromMenu(host, 'a');
+    addButton(host).click();
     await settle();
     named(pickerOf(row(host, 'a'))!, 'Bildauswahl schließen')!.click();
     await settle();
     expect(pickerOf(row(host, 'a'))).toBeNull();
-    // With images the grid's own add button follows; else the row menu.
+    // No kept selection: the row menu takes the focus.
     expect(document.activeElement).toBe(
-      row(host, 'a').querySelector('.add-image'),
-    );
-    await openMenu(host, 'b');
-    named(row(host, 'b'), 'Bild hinzufügen')!.click();
-    await settle();
-    named(pickerOf(row(host, 'b'))!, 'Bildauswahl schließen')!.click();
-    await settle();
-    expect(document.activeElement).toBe(
-      row(host, 'b').querySelector('.menu-trigger'),
+      row(host, 'a').querySelector('.menu-trigger'),
     );
   });
 
   it('Back with the row picker open closes the picker (no lock notice)', async () => {
     const { host, nav, session } = await setup([item('a', 'Milch')], []);
-    await openMenu(host, 'a');
-    named(row(host, 'a'), 'Bild hinzufügen')!.click();
+    await editFromMenu(host, 'a');
+    addButton(host).click();
     await settle();
     expect(session.imagesOpen()).toBe(true);
     expect(nav.back()).toBe(true);

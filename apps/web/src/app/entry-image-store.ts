@@ -32,6 +32,10 @@ export class EntryImageStore {
   private readonly cache = inject(OfflineCache);
   readonly index = signal<readonly ImageIndexEntry[]>([]);
   readonly notice = signal('');
+  /** #286: start of the newest applied server index read (placeholders). */
+  readonly indexReadAt = signal<number | null>(null);
+  /** #286: start of the newest index read without a server answer. */
+  readonly indexFailedAt = signal<number | null>(null);
   private readonly thumbnails = new Map<
     string,
     ReturnType<typeof signal<ImageView | null>>
@@ -72,6 +76,8 @@ export class EntryImageStore {
   private clear(): void {
     this.indexSeq++;
     this.index.set([]);
+    this.indexReadAt.set(null);
+    this.indexFailedAt.set(null);
     this.notice.set('');
     for (const state of this.thumbnails.values()) {
       const url = state()?.url;
@@ -97,6 +103,7 @@ export class EntryImageStore {
     const current = this.capture();
     if (!account || !current) return;
     const seq = ++this.indexSeq;
+    const startedAt = performance.now();
     const ticket = await this.cache.captureTicket(account.accountId, stream);
     const generation = this.session.sessionGeneration();
     try {
@@ -125,8 +132,11 @@ export class EntryImageStore {
         seq !== this.indexSeq
       )
         return;
+      // Offline (cache or nothing) is no server answer either.
+      if (!fromServer) this.indexFailedAt.set(startedAt);
       if (isImageIndexResponse(result)) {
         this.index.set(result.images);
+        if (fromServer) this.indexReadAt.set(startedAt);
         this.notice.set('');
         this.dropMissing(result);
       } else if (result !== null) throw new Error('Invalid image index');
@@ -139,6 +149,7 @@ export class EntryImageStore {
         return;
       }
       this.notice.set('Bildübersicht gerade nicht verfügbar.');
+      this.indexFailedAt.set(startedAt);
       const cached = await this.cache.readImageIndex(account.accountId, stream);
       if (
         (await this.cache.ticketValid(ticket)) &&

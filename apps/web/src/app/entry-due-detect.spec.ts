@@ -4,6 +4,7 @@ import {
   zonedLocalToUtc,
   type Due,
   type Entry,
+  type ImageMutationRequest,
   type OnlineCommand,
   type OnlineMutationRequest,
   type Price,
@@ -165,6 +166,126 @@ it.each<[string, string, Due]>([
   },
 );
 
+// --- #292: a time without a date in the composer text ---------------------------
+// Device-zone wall clock 12:00: 15:00 is still today, 03:15 already past.
+
+const timeCases: [string, Due][] = [
+  ['Termin 15 Uhr', timed('2026-11-17', '15:00')],
+  ['Termin 3:15 Uhr', timed('2026-11-18', '03:15')],
+];
+
+it.each(timeCases)(
+  'lifts the time out of %j in the composer (#292)',
+  async (input, due) => {
+    const { state, sent } = setup(pageOf());
+    await state.select('s');
+    state.beginCreate('item');
+    state.setDraftText(input);
+    await state.saveDraft();
+    expect(sent()).toEqual({
+      kind: 'create',
+      type: 'item',
+      content: { text: 'Termin', checked: false, due },
+    });
+  },
+);
+
+/** Composer with images: confirmed uploads (`writeImages`) or the non-blocking post (#286). */
+function setupImages() {
+  const posted: ImageMutationRequest[] = [];
+  const mutateImages = vi.fn((_stream: string, input: ImageMutationRequest) => {
+    posted.push(input);
+    return Promise.resolve({
+      operationId: input.operationId,
+      outcome: 'applied' as const,
+      precondition: 'p2',
+      undo: null,
+    });
+  });
+  const scopedPage = {
+    ...pageOf(),
+    epoch: 'epoch1',
+    orderPrecondition: 'order1',
+    entryPreconditions: {},
+  };
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: ReadApi,
+        useValue: {
+          entries: vi.fn().mockResolvedValue(scopedPage),
+          mutate: vi.fn(),
+          mutateImages,
+          uploadImage: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+      { provide: DUE_NOW, useValue: () => new Date(NOW) },
+    ],
+  });
+  const state = TestBed.inject(SessionState);
+  state.account.set({
+    accountId: 'a',
+    defaultStreamId: 's',
+    authenticationGeneration: '1',
+    sessionExpiresAt: '2999-01-01',
+  });
+  state.streams.set([
+    {
+      streamId: 's',
+      name: 's',
+      role: 'owner',
+      revision: '0',
+      orderRevision: '0',
+      createdAt: '2030-01-01T00:00:00Z',
+      lastActivityAt: '2030-01-01T00:00:00.000Z',
+    },
+  ]);
+  return { state, posted };
+}
+
+it.each(timeCases)(
+  'lifts the time out of %j for a composer entry with confirmed images (#292)',
+  async (input, due) => {
+    const { state, posted } = setupImages();
+    await state.select('s');
+    state.beginCreate('item');
+    state.setDraftText(input);
+    state.composerImageIds.set(['11111111-1111-4111-8111-111111111111']);
+    await state.saveDraft();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]!.command).toEqual({
+      kind: 'createWithImages',
+      type: 'item',
+      content: { text: 'Termin', checked: false, due },
+      imageIds: ['11111111-1111-4111-8111-111111111111'],
+    });
+  },
+);
+
+it.each(timeCases)(
+  'lifts the time out of %j when posting with selected images (#286, #292)',
+  async (input, due) => {
+    const { state, posted } = setupImages();
+    // jsdom has no object URLs; like the other image specs, stub them.
+    URL.createObjectURL = vi.fn(() => 'blob:test');
+    URL.revokeObjectURL = vi.fn();
+    await state.select('s');
+    state.beginCreate('item');
+    state.setDraftText(input);
+    state.imageOperations.stage('s').add(new Blob(['photo']));
+    await state.saveDraft();
+    // #286: the composer is free at once; the post runs on its own.
+    expect(state.draft()).toBeNull();
+    await vi.waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]!.command).toMatchObject({
+      kind: 'createWithImages',
+      type: 'item',
+      content: { text: 'Termin', checked: false, due },
+    });
+  },
+);
+
 it('keeps text unchanged and sends no due without a clear date (AC 2)', async () => {
   for (const text of [
     'Milch',
@@ -175,6 +296,9 @@ it('keeps text unchanged and sends no due without a clear date (AC 2)', async ()
     'Rezept um 2 Eier ergänzen',
     'Miete um 5 Prozent erhöhen',
     'morgen um 2 Eier kaufen',
+    // #292: a time alone stays the entry's text (an entry needs text).
+    '15 Uhr',
+    '3:15 Uhr',
   ]) {
     const { state, sent } = setup(pageOf());
     await state.select('s');

@@ -1,4 +1,5 @@
 import { safeStorage } from './safe-storage';
+import { ConfirmDialog } from './confirm-dialog';
 import { ImageOperations } from './image-operations';
 import {
   DestroyRef,
@@ -48,6 +49,7 @@ import {
   EMPTY_REMINDER_FIELD,
   parseReminderField,
   reminderFieldOf,
+  reminderFieldWithUnit,
   remindFromField,
   type ReminderChoice,
   type ReminderField,
@@ -189,6 +191,7 @@ export class SessionState {
   }
   private readonly api = inject(ReadApi);
   readonly imageOperations = inject(ImageOperations);
+  private readonly confirmDialog = inject(ConfirmDialog);
   private readonly cache = inject(OfflineCache);
   readonly outbox = inject(Outbox);
   private readonly linkPreviews = inject(LinkPreviews);
@@ -237,6 +240,10 @@ export class SessionState {
       expired: (generation) => {
         this.rejectSession(generation);
       },
+      entryIds: (stream) =>
+        stream === this.selected() && this.ready()
+          ? this.entries().map((entry) => entry.entryId)
+          : null,
     });
     effect(() => {
       this.cache.changes();
@@ -461,7 +468,7 @@ export class SessionState {
       })
     ) {
       this.writeMessage.set(
-        'Für dieses Ziel ist noch ein Bildvorgang offen. Bitte zuerst klären.',
+        'An diesem Eintrag werden noch Bilder gespeichert. Bitte warten oder die offenen Bilder zuerst klären.',
       );
       return;
     }
@@ -743,10 +750,7 @@ export class SessionState {
     this.applyRemindField({ ...this.remindField(), valueText });
   }
   setRemindUnit(unit: ReminderChoice): void {
-    const field = this.remindField();
-    const valueText =
-      unit !== 'none' && field.valueText.trim() === '' ? '1' : field.valueText;
-    this.applyRemindField({ ...field, valueText, unit });
+    this.applyRemindField(reminderFieldWithUnit(this.remindField(), unit));
   }
   private applyRemindField(next: Omit<ReminderField, 'error'>): void {
     const draft = this.draft();
@@ -1032,14 +1036,13 @@ export class SessionState {
           imageIds: [],
         })
       ) {
+        // #286 AC6: the list's placeholder shows progress, no status text.
         this.draft.set(null);
         this.generatedImageCaption = null;
         this.composerImageIds.set([]);
         this.composerImagesPending.set(false);
-        this.writeMessage.set(
-          'Bildvorgang gestartet – noch nicht gespeichert. Du kannst die App weiter bedienen.',
-        );
-      }
+      } else if (this.imageOperations.notice())
+        this.writeMessage.set(this.imageOperations.notice());
       return;
     }
     if (this.composerImagesPending()) {
@@ -1169,7 +1172,7 @@ export class SessionState {
   private async write(command: OnlineCommand): Promise<void> {
     if (this.imageOperations.conflicts(this.selected(), command)) {
       this.writeMessage.set(
-        'Für dieses Ziel ist noch ein Bildvorgang offen. Bitte zuerst dort das Ergebnis klären.',
+        'An diesem Eintrag werden noch Bilder gespeichert. Bitte warten oder die offenen Bilder zuerst klären.',
       );
       return;
     }
@@ -1283,6 +1286,14 @@ export class SessionState {
         this.composerImagesPending.set(false);
         this.composerImagesNext.set('send');
       }
+      // #283 part 1: a new entry moves this stream's overview position;
+      // refresh the list from the server so it reorders without a full
+      // reload, without blocking this write's own confirmation.
+      if (
+        input.command.kind === 'create' ||
+        input.command.kind === 'createWithImages'
+      )
+        void this.pollStreams().catch(() => undefined);
     } else this.needsReview.set(true);
     const applied = result.outcome === 'applied';
     const localOrder = this.settleLocalOrder(applied);
@@ -1598,8 +1609,13 @@ export class SessionState {
   ): Promise<boolean> {
     const foreign = await this.cache.foreignQueued(account.accountId);
     if (!this.current(generation)) return false;
-    if (foreign > 0 && !this.confirmDiscardForeign(foreign)) {
+    if (foreign > 0 && !(await this.confirmDiscardForeign(foreign))) {
       // Keep the other account's unsent changes; end this session instead.
+      // `busy` was held through the confirm by the caller (login/restore);
+      // release it first so this nested logout is not refused by its own
+      // guard – there is no `await` between the two calls, so nothing else
+      // can run in between and see the account half-claimed.
+      this.busy.set(false);
       await this.logout(true);
       return false;
     }
@@ -1610,12 +1626,21 @@ export class SessionState {
     return this.current(generation);
   }
   /** Asks before another account's unsent changes are dropped (ADR-24 §4). */
-  private confirmDiscardForeign(count: number): boolean {
-    return typeof window.confirm === 'function'
-      ? window.confirm(
-          `Auf diesem Gerät warten ${count} Änderungen eines anderen Kontos. Verwerfen und fortfahren?`,
-        )
-      : false;
+  private confirmDiscardForeign(count: number): Promise<boolean> {
+    return this.confirmDialog.confirm({
+      message: `Auf diesem Gerät warten ${count} Änderungen eines anderen Kontos. Verwerfen und fortfahren?`,
+      confirmLabel: 'Verwerfen',
+      danger: true,
+    });
+  }
+  /** Asks before open image selection/operations are dropped on logout. */
+  private confirmDiscardRetainedImages(): Promise<boolean> {
+    return this.confirmDialog.confirm({
+      message:
+        'Offene Bildauswahl und Bildvorgänge beim Abmelden verwerfen? Unklare Vorgänge können bereits gespeichert sein.',
+      confirmLabel: 'Abmelden',
+      danger: true,
+    });
   }
   private async attachOutbox(
     accountId: string,
@@ -1724,6 +1749,15 @@ export class SessionState {
       const stored = `${account.accountId}\n${json}`;
       if (stored === this.storedList) return;
       this.storedList = stored;
+      // #286: image work of a stream no longer listed is invisible there.
+      if (
+        this.imageOperations.retainStreams(
+          streams.map((stream) => stream.streamId),
+        )
+      )
+        this.writeMessage.set(
+          'Ein Stream ist nicht mehr zugänglich. Dort noch nicht gespeicherte Bilder wurden verworfen.',
+        );
       void this.cache.saveStreams(account.accountId, streams, ticket);
       // ADR-30 §7: forget cached entries of streams no longer listed.
       void this.cache.retainStreams(
@@ -1953,8 +1987,14 @@ export class SessionState {
       this.persistLock(false);
       this.announce();
       this.account.set(account);
-      this.busy.set(false);
+      // #298: `busy` stays true (not cleared here as before) through
+      // `claimCache`'s own-account confirm dialog, so a concurrent
+      // login/register/restore/logout cannot run while the user decides –
+      // the async dialog no longer freezes the tab the way the removed
+      // `window.confirm` did. `claimCache` clears it itself before its own
+      // nested logout if the user declines.
       if (!(await this.claimCache(account, generation))) return;
+      this.busy.set(false);
       const listTicket = await this.cache.captureTicket(account.accountId, '');
       const result = await this.api.streams();
       if (
@@ -2468,14 +2508,22 @@ export class SessionState {
     beforeServer?: () => Promise<void>,
   ): Promise<void> {
     if (this.busy()) return;
+    // #298: held through the confirm below (a native `window.confirm` used
+    // to freeze the tab for that decision; the in-app dialog does not) so
+    // a double-click or a concurrent login/register cannot run while the
+    // user decides. Reset on every early return; `clear()` further down
+    // bumps the generation, so the final `finally` only resets it for a
+    // logout that actually reached the server call.
+    this.busy.set(true);
     if (
       this.imageOperations.hasRetained() &&
-      !window.confirm(
-        'Offene Bildauswahl und Bildvorgänge beim Abmelden verwerfen? Unklare Vorgänge können bereits gespeichert sein.',
-      )
-    )
+      !(await this.confirmDiscardRetainedImages())
+    ) {
+      this.busy.set(false);
       return;
+    }
     if (this.saving() || this.uncertain()) {
+      this.busy.set(false);
       this.writeMessage.set(
         'Abmeldung erst nach Abschluss und gegebenenfalls Aufklärung der Speicherung möglich.',
       );

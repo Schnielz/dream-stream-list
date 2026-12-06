@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const password = 'test password';
 async function credentials(page: Page, username: string) {
@@ -16,7 +17,17 @@ async function register(page: Page, username: string) {
 }
 async function login(page: Page, username: string) {
   await credentials(page, username);
-  await page.getByRole('button', { name: 'Anmelden' }).click();
+  // The UI assertion measures rendering after authentication, not transport.
+  // Register the response wait before clicking so fast replies cannot be lost.
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/v1/auth/login' &&
+        response.request().method() === 'POST',
+    ),
+    page.getByRole('button', { name: 'Anmelden' }).click(),
+  ]);
+  expect(response.status()).toBe(200);
   await expect(
     page.getByRole('button', { name: 'Konto öffnen' }),
   ).toBeVisible();
@@ -102,6 +113,27 @@ test('real registration, session, stream isolation and logout through HTTPS prox
   await expect(
     page.locator('section[aria-label="Konto"] [role="status"]'),
   ).toHaveText('');
+});
+
+test('login waits for a delayed real auth response before checking the account UI', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await register(page, 'DelayedAccountLogin');
+  await page.route('**/v1/auth/login', async (route) => {
+    // Inject transport latency beyond the ordinary UI assertion budget.
+    // Continue to the real HTTPS proxy/API; never synthesize an auth response.
+    await sleep(6_500);
+    await route.continue();
+  });
+  try {
+    await login(page, 'DelayedAccountLogin');
+    expect(
+      await page.evaluate(async () => (await fetch('/v1/streams')).status),
+    ).toBe(200);
+  } finally {
+    await page.unrouteAll({ behavior: 'wait' });
+  }
 });
 
 test('recovers ambiguous login without CSRF cookie after reload via real logout', async ({

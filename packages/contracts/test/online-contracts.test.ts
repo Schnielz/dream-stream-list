@@ -109,6 +109,7 @@ it('validates stream management responses and names for clients', () => {
     streamId: 's1',
     name: 'Filme',
     createdAt: '2030-01-01T00:00:00Z',
+    lastActivityAt: '2030-01-01T00:00:00.000Z',
     role: 'owner',
     revision: '0',
     orderRevision: '0',

@@ -64,6 +64,7 @@ import type {
 } from '@dream-stream/contracts';
 import {
   ALL_MEMBER_STREAMS,
+  LAST_ACTIVITY_AT_SQL,
   STREAM_SCOPE_SQL,
   authenticateAgentToken,
   createAgentTokenForSession,
@@ -1280,7 +1281,8 @@ export class Storage {
         `
       SELECT streams.id, streams.name, streams.created_at,
         CAST(streams.revision AS TEXT) AS revision,
-        CAST(streams.order_revision AS TEXT) AS order_revision, stream_members.role
+        CAST(streams.order_revision AS TEXT) AS order_revision, stream_members.role,
+        ${LAST_ACTIVITY_AT_SQL} AS last_activity_at
       FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
       WHERE stream_members.user_id = ?
         AND streams.deleted_at IS NULL AND ${STREAM_SCOPE_SQL}
@@ -1294,11 +1296,13 @@ export class Storage {
       revision: string;
       order_revision: string;
       role: 'owner' | 'editor' | 'viewer';
+      last_activity_at: string;
     }[];
     return rows.map((row) => ({
       streamId: row.id,
       name: row.name,
       createdAt: row.created_at,
+      lastActivityAt: row.last_activity_at,
       role: row.role,
       revision: row.revision,
       orderRevision: row.order_revision,
@@ -1817,6 +1821,7 @@ export class Storage {
           streamId,
           name,
           createdAt: now,
+          lastActivityAt: now,
           role: 'owner' as const,
           revision: '0',
           orderRevision: '0',
@@ -1841,7 +1846,8 @@ export class Storage {
         const row = this.database
           .prepare(
             `SELECT streams.name, streams.created_at, CAST(streams.revision AS TEXT) AS revision,
-          CAST(streams.order_revision AS TEXT) AS order_revision
+          CAST(streams.order_revision AS TEXT) AS order_revision,
+          ${LAST_ACTIVITY_AT_SQL} AS last_activity_at
           FROM streams WHERE streams.id = ?`,
           )
           .get(streamId) as {
@@ -1849,11 +1855,13 @@ export class Storage {
           created_at: string;
           revision: string;
           order_revision: string;
+          last_activity_at: string;
         };
         return {
           streamId,
           name: row.name,
           createdAt: row.created_at,
+          lastActivityAt: row.last_activity_at,
           role: 'owner' as const,
           revision: row.revision,
           orderRevision: row.order_revision,

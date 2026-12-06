@@ -580,6 +580,12 @@ const passwordResetResponseSchema = withMetadata(
     { additionalProperties: false },
   ),
 );
+/** UTC instant as produced by `Date.prototype.toISOString` (string order = time order). */
+const isoInstantSchema = Type.String({
+  minLength: 20,
+  maxLength: 24,
+  pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$',
+});
 /** Names are stored exactly as supplied; reject surrounding whitespace and controls. */
 export const streamNameSchema = Type.String({
   minLength: 1,
@@ -597,6 +603,12 @@ export const streamSummarySchema = Type.Object(
     streamId: identifierSchema,
     name: streamNameSchema,
     createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+    /**
+     * #283 part 1: max(createdAt, newest non-deleted entry's createdAt of
+     * any member); an empty stream equals `createdAt`. Drives the overview
+     * order only; never written by the client.
+     */
+    lastActivityAt: isoInstantSchema,
     role: Type.Union([
       Type.Literal('owner'),
       Type.Literal('editor'),
@@ -608,6 +620,21 @@ export const streamSummarySchema = Type.Object(
   { additionalProperties: false },
 );
 export type StreamSummary = Static<typeof streamSummarySchema>;
+/**
+ * #283 part 1: overview order — activity desc, then stream createdAt desc,
+ * then streamId asc for a fully deterministic, stable tie-break. Callers
+ * with a cached `StreamSummary` from before this field existed must fall
+ * back `lastActivityAt` to `createdAt` themselves before comparing.
+ */
+export function compareStreamsByActivity(
+  a: Pick<StreamSummary, 'streamId' | 'createdAt' | 'lastActivityAt'>,
+  b: Pick<StreamSummary, 'streamId' | 'createdAt' | 'lastActivityAt'>,
+): number {
+  if (a.lastActivityAt !== b.lastActivityAt)
+    return a.lastActivityAt < b.lastActivityAt ? 1 : -1;
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+  return a.streamId < b.streamId ? -1 : a.streamId > b.streamId ? 1 : 0;
+}
 export const streamCreateResponseSchema = withMetadata(
   'stream-create-response',
   Type.Object({ stream: streamSummarySchema }, { additionalProperties: false }),
@@ -1192,12 +1219,6 @@ export const AGENT_TOKEN_LIMITS = {
 const agentTokenScopeSchema = Type.Union(
   AGENT_TOKEN_SCOPES.map((scope) => Type.Literal(scope)),
 );
-/** UTC instant as produced by `Date.prototype.toISOString` (string order = time order). */
-const isoInstantSchema = Type.String({
-  minLength: 20,
-  maxLength: 24,
-  pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$',
-});
 const agentTokenIdSchema = Type.String({
   minLength: 5,
   maxLength: 64,

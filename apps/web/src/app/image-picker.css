@@ -49,18 +49,47 @@ p {
 .count {
   font-weight: 600;
 }
-.hint {
-  color: var(--muted);
-  font-size: 12px;
-}
-.sources,
 footer {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+/* #286 AC5: two equally wide sources across the dialog. */
 .sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   margin-bottom: 10px;
+}
+.sources button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 8px;
+  overflow-wrap: anywhere;
+}
+.sources svg,
+header .icon svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+header .icon {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+}
+header .icon svg {
+  width: 20px;
+  height: 20px;
 }
 button {
   font: inherit;
@@ -103,7 +132,6 @@ button.primary {
 figure {
   position: relative;
   margin: 0;
-  padding-top: 48px;
   min-width: 0;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -115,14 +143,6 @@ img {
   width: 100%;
   height: 140px;
   object-fit: contain;
-}
-.remove {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--muted);
 }
 footer {
   padding: 12px 16px max(12px, env(safe-area-inset-bottom));

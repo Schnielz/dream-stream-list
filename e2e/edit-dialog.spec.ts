@@ -358,7 +358,7 @@ for (const context of contexts) {
         'Garten',
       );
       await expect(
-        manager.getByRole('button', { name: 'Aktiven Stream löschen …' }),
+        manager.getByRole('button', { name: 'Stream löschen …' }),
       ).toBeVisible();
     });
   });

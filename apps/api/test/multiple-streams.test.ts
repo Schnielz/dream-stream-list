@@ -176,6 +176,7 @@ it('creates owned named streams atomically and preserves default identity, entri
     streamId: stream.streamId,
     name: 'Filme & Serien',
     createdAt: stream.createdAt,
+    lastActivityAt: stream.createdAt,
     role: 'owner',
     revision: '0',
     orderRevision: '0',
@@ -198,16 +199,26 @@ it('creates owned named streams atomically and preserves default identity, entri
   });
   const listed = list.json<{ streams: StreamSummary[] }>().streams;
   expect(Number.isNaN(Date.parse(listed[0]!.createdAt))).toBe(false);
+  // #283 part 1: both streams got an entry after creation, so activity moved.
+  expect(listed[0]!.lastActivityAt > listed[0]!.createdAt).toBe(true);
+  expect(listed[1]!.lastActivityAt > listed[1]!.createdAt).toBe(true);
   expect(listed).toEqual([
     {
       streamId: a.defaultId,
       name: 'Standardstream',
       createdAt: listed[0]!.createdAt,
+      // #283 part 1: the default's mutated entry is newer than the stream.
+      lastActivityAt: listed[0]!.lastActivityAt,
       role: 'owner',
       revision: '1',
       orderRevision: '1',
     },
-    { ...stream, revision: '1', orderRevision: '1' },
+    {
+      ...stream,
+      lastActivityAt: listed[1]!.lastActivityAt,
+      revision: '1',
+      orderRevision: '1',
+    },
   ]);
   const otherList = await app.inject({
     method: 'GET',

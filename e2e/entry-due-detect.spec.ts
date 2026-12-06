@@ -245,6 +245,41 @@ test('typing "Zahnarzt morgen 14 Uhr" in the composer lifts the due out of the t
   await shot(page, 'composer-detect-390');
 });
 
+// #292: a time without a date, typed key by key (now 10:00 in Berlin).
+for (const [input, at, label] of [
+  ['Termin 15 Uhr', '2026-11-17T14:00:00Z', 'Heute 15:00'],
+  ['Termin 3:15 Uhr', '2026-11-18T02:15:00Z', 'Morgen 03:15'],
+] as const)
+  test(`typing "${input}" in the composer lifts the time out of the text (#292)`, async ({
+    page,
+  }) => {
+    const { posts } = await setup(page, 390, [item('plain', 'Ohne Datum')]);
+    await page.goto('/');
+    await expect(row(page, 'plain')).toBeVisible();
+    const composer = page.getByRole('region', { name: 'Composer' });
+    const textbox = composer.locator('textarea');
+    await textbox.click();
+    await textbox.pressSequentially(input);
+    await expect(textbox).toHaveValue(input);
+    await composer.locator('.composer-add').click();
+    await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
+    expect(
+      posts.find((post) => post.command.kind === 'create')?.command.content,
+    ).toEqual({
+      text: 'Termin',
+      checked: false,
+      due: { at, zone: 'Europe/Berlin' },
+    });
+    const added = page
+      .getByRole('list', { name: 'Bestätigte Einträge' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Termin' });
+    await expect(added.locator('.entry-text')).toHaveText('Termin');
+    await expect(
+      added.getByTestId('due-badge').locator('span[aria-hidden]'),
+    ).toHaveText(label);
+  });
+
 test('price and due are both detected in one text (#247 AC 3)', async ({
   page,
 }) => {

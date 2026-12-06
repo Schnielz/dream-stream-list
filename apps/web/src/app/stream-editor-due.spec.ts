@@ -187,6 +187,91 @@ describe('due editor', () => {
     expect(picker('date').value).toBe('2026-11-17');
   });
 
+  it.each([14, 23, 0])(
+    'seeds an empty time picker at the current device-local hour %i:00 without changing the date-only draft',
+    async (hour) => {
+      const { picker, button, field } = await editing({ date: '2026-11-17' });
+      // The date-only view ticks at midnight, not hourly: read fresh on open.
+      now = new Date(2026, 10, 17, hour, 37, 48);
+      const draft = state.draft();
+      const dueField = state.dueField();
+      const showPicker = vi.fn();
+      Object.defineProperty(picker('time'), 'showPicker', {
+        value: showPicker,
+      });
+      button('Uhrzeit wählen').click();
+      expect(showPicker).toHaveBeenCalledOnce();
+      expect(picker('time').value).toBe(`${String(hour).padStart(2, '0')}:00`);
+      picker('time').dispatchEvent(new Event('cancel'));
+      picker('time').dispatchEvent(new Event('blur'));
+      await settle();
+      expect(field('due-time-input').value).toBe('');
+      expect(state.dueField()).toEqual(dueField);
+      expect(state.draft()).toEqual(draft);
+    },
+  );
+
+  it('preserves stored 14:35 and its original zone on opening and cancelling the time picker', async () => {
+    const at = zonedLocalToUtc('2026-11-17', '14:35', deviceTimeZone())!;
+    const { picker, button, field } = await editing({
+      at,
+      zone: 'Pacific/Honolulu',
+    });
+    const draft = state.draft();
+    const dueField = state.dueField();
+    const showPicker = vi.fn();
+    Object.defineProperty(picker('time'), 'showPicker', { value: showPicker });
+    button('Uhrzeit wählen').click();
+    expect(picker('time').value).toBe('14:35');
+    expect(showPicker).toHaveBeenCalledOnce();
+    picker('time').dispatchEvent(new Event('cancel'));
+    picker('time').dispatchEvent(new Event('blur'));
+    await settle();
+    expect(field('due-time-input').value).toBe('14:35');
+    expect(state.dueField()).toEqual(dueField);
+    expect(state.draft()).toEqual(draft);
+    // A typed time is also intentional, never rounded to the hour.
+    state.setDueTimeText('19:47');
+    await settle();
+    button('Uhrzeit wählen').click();
+    expect(picker('time').value).toBe('19:47');
+  });
+
+  it('only a picker change applies the seeded hour to a date-only draft', async () => {
+    now = new Date(2026, 10, 17, 14, 37, 48);
+    const { picker, button } = await editing({ date: '2026-11-17' });
+    Object.defineProperty(picker('time'), 'showPicker', { value: vi.fn() });
+    button('Uhrzeit wählen').click();
+    expect(state.draft()?.content).toMatchObject({
+      due: { date: '2026-11-17' },
+    });
+    picker('time').dispatchEvent(new Event('change'));
+    await settle();
+    expect(state.draft()?.content).toMatchObject({
+      due: {
+        at: zonedLocalToUtc('2026-11-17', '14:00', deviceTimeZone()),
+        zone: deviceTimeZone(),
+      },
+    });
+  });
+
+  it('focuses invalid nonempty time text instead of silently offering a replacement', async () => {
+    const { picker, button, field } = await editing({ date: '2026-11-17' });
+    state.setDueTimeText('not a time');
+    await settle();
+    const draft = state.draft();
+    const dueField = state.dueField();
+    const showPicker = vi.fn();
+    Object.defineProperty(picker('time'), 'showPicker', { value: showPicker });
+    button('Uhrzeit wählen').click();
+    await settle();
+    expect(showPicker).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field('due-time-input'));
+    expect(field('due-time-input').value).toBe('not a time');
+    expect(state.dueField()).toEqual(dueField);
+    expect(state.draft()).toEqual(draft);
+  });
+
   it('falls back to the text field when showPicker is missing or throws', async () => {
     const { field, picker, button } = await editing();
     button('Datum im Kalender wählen').click();

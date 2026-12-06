@@ -73,6 +73,18 @@ export const STREAM_SCOPE_SQL = `(? = 1 OR EXISTS (SELECT 1 FROM agent_token_str
 export function streamScopeParameters(scope: StreamScope): [number, string] {
   return [scope.allStreams ? 1 : 0, scope.tokenId ?? ''];
 }
+/**
+ * #283 part 1: overview activity = max(stream's own `created_at`, the
+ * newest non-deleted entry's `created_at` of any member — item or
+ * heading, editing/checking never touch it). An empty stream falls back
+ * to `streams.created_at`. Correlated on `streams.id`; the caller's query
+ * must select from `streams` under that alias.
+ */
+export const LAST_ACTIVITY_AT_SQL = `MAX(streams.created_at, COALESCE(
+  (SELECT MAX(entries.created_at) FROM entries
+   WHERE entries.stream_id = streams.id AND entries.is_deleted = 0),
+  streams.created_at
+))`;
 
 const SESSION_USER_SQL = `SELECT users.id, users.username, users.password_hash, users.auth_generation
   FROM sessions JOIN users ON users.id = sessions.user_id
