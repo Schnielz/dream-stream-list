@@ -102,6 +102,7 @@ async function setup(
       streamId: 's',
       name: 'Einkauf',
       createdAt: '2030-01-01T00:00:00Z',
+      lastActivityAt: '2030-01-01T00:00:00.000Z',
       role: sharing.role ?? 'owner',
       revision: '1',
       orderRevision: '1',

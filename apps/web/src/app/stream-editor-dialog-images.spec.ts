@@ -116,6 +116,7 @@ async function setup(entries: Entry[], images: ReturnType<typeof image>[]) {
       streamId: 's',
       name: 'Familie',
       createdAt: '2030-01-01T00:00:00Z',
+      lastActivityAt: '2030-01-01T00:00:00.000Z',
       role: 'owner',
       revision: '0',
       orderRevision: '0',

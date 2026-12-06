@@ -89,8 +89,22 @@ const GAINED_DUE: ReadonlySet<string> = new Set([
   'streams.scopedEntries',
   'streams.scopedMutate',
 ]);
+/**
+ * #283 part 1 adds the required `lastActivityAt` to `StreamSummary` on
+ * purpose, embedded only by these two schemas. Hashed with that one
+ * property removed, which proves nothing else in them drifted.
+ */
+const GAINED_LAST_ACTIVITY: ReadonlySet<string> = new Set([
+  'streamSummarySchema',
+  'streamsListResponseSchema',
+  'agent.streams',
+]);
 const pinnedForm = (name: string, value: unknown): string =>
-  GAINED_DUE.has(name) ? withoutDue(value) : JSON.stringify(value);
+  GAINED_DUE.has(name)
+    ? withoutDue(value)
+    : GAINED_LAST_ACTIVITY.has(name)
+      ? withoutProperty(value, 'lastActivityAt')
+      : JSON.stringify(value);
 
 function withoutDue(value: unknown): string {
   const strip = (node: unknown): void => {
@@ -103,6 +117,27 @@ function withoutDue(value: unknown): string {
       // places as `due`; every other schema is hashed as it is.
       delete properties['remind'];
     }
+    for (const child of Object.values(node)) strip(child);
+  };
+  const copy: unknown = JSON.parse(JSON.stringify(value));
+  strip(copy);
+  return JSON.stringify(copy);
+}
+
+/** Removes `propertyName` wherever it sits in `properties`/`required`. */
+function withoutProperty(value: unknown, propertyName: string): string {
+  const strip = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return;
+    const record = node as {
+      properties?: Record<string, unknown>;
+      required?: unknown[];
+    };
+    if (record.properties && propertyName in record.properties)
+      delete record.properties[propertyName];
+    if (Array.isArray(record.required))
+      record.required = record.required.filter(
+        (entry) => entry !== propertyName,
+      );
     for (const child of Object.values(node)) strip(child);
   };
   const copy: unknown = JSON.parse(JSON.stringify(value));

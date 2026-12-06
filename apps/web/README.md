@@ -93,6 +93,12 @@ Nach der Anmeldung zeigt die App eine durchsuchbare **Streamliste** (`stream-lis
 - Rückgängig-Meldung (#199): hat ein × („Meldung schließen“); Schließen löst kein Rückgängig aus. Nach Fristablauf verschwindet sie ohne Hinweis.
 - Umbenennen/Löschen („Stream löschen …“)/Teilen im Dialog „Stream bearbeiten“ (Streamansicht, #271); „Neuer Stream“ nur in „Streams verwalten“ (Liste, auch „+ Neuer Stream“). Nach dem Anlegen schließt der Dialog und die Streamansicht des neuen Streams erscheint (#293).
 
+## Reihenfolge der Übersicht nach Aktivität (#283 Teil 1)
+
+Die Streamliste sortiert absteigend nach `lastActivityAt` (`StreamSummary`, `compareStreamsByActivity` in `@dream-stream/contracts`): maximal aus dem eigenen `createdAt` des Streams und dem `createdAt` des neuesten nicht gelöschten Eintrags (Item oder Überschrift) jedes Mitglieds; ein leerer Stream bleibt bei seinem `createdAt`. Bearbeiten und Abhaken ändern `created_at` nie, verschieben also die Position nicht; ein per Mehrzieltransfer eingefügter Eintrag zählt mit seiner Einfügezeit. Löschen des neuesten Eintrags fällt auf den nächstneuesten lebenden zurück; Rückgängig stellt den ursprünglichen Zeitpunkt wieder her. Gleichstand entscheidet absteigend nach Stream-`createdAt`, zuletzt nach `streamId`. Der Standardstream ist nicht angepinnt und sortiert wie jeder andere.
+
+Die Fallback-Bezeichnung „Stream N“ (`cross-search.ts` `streamLabel`) richtet sich weiterhin nach der Erstellungsreihenfolge, nie nach der sortierten Anzeigeposition (`stream-order.ts`, `creationOrderLabels`). Dieselbe Aktivitätsreihenfolge gilt auch für die Streamauswahl im Teilen-Menü (`share-handoff.ts`) und im Ziel-Picker beim Verschieben (`item-transfer-state.ts`); Verwaltungs- und Agenten-Token-Listen bleiben unverändert. Nach eigenem Anlegen oder Verschieben aktualisiert `SessionState` die Liste per `pollStreams()` ohne vollständiges Neuladen.
+
 ## Inhaltssuche in der Übersicht (#179, ADR-27)
 
 Das Suchfeld der Streamliste filtert Streamnamen sofort und sucht nach 250 ms Pause zusätzlich in den Einträgen aller eigenen Streams (Abschnitt „In Einträgen“, Liste „Treffer in Einträgen“). `CrossSearch` (`cross-search.ts`) fragt `GET /v1/search?q=` (Antwort per Vertrag geprüft, höchstens 50 Treffer, sonst Hinweis „Weitere Treffer“). Ausschnitt (±40 Zeichen, Wortgrenzen, „…“) und Markierung baut `search-snippet.ts` als Textsegmente; Eintragstext und Suchbegriff werden nie als HTML gerendert.

@@ -77,6 +77,7 @@ it('one Posten detaches images synchronously, permits navigation, and never clea
       revision: '0',
       orderRevision: '0',
       createdAt: '2030-01-01T00:00:00Z',
+      lastActivityAt: '2030-01-01T00:00:00.000Z',
     })),
   );
   state.composerImageIds.set([]);
