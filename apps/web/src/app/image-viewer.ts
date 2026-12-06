@@ -19,6 +19,24 @@ import { EntryImageStore, imageReadError } from './entry-image-store';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
 
+/**
+ * #298 review P3.2: offset of the top-right corner of an `object-fit:
+ * contain` image inside its stage (letterboxing), so the „−“ sits on the
+ * picture itself. Unknown sizes fall back to the stage corner (0, 0).
+ */
+export function letterboxInset(
+  stage: { readonly w: number; readonly h: number } | null | undefined,
+  natural: { readonly w: number; readonly h: number } | null | undefined,
+): { top: number; right: number } {
+  if (!stage?.w || !stage.h || !natural?.w || !natural.h)
+    return { top: 0, right: 0 };
+  const scale = Math.min(stage.w / natural.w, stage.h / natural.h);
+  return {
+    top: Math.max(0, (stage.h - natural.h * scale) / 2),
+    right: Math.max(0, (stage.w - natural.w * scale) / 2),
+  };
+}
+
 @Component({
   selector: 'app-image-viewer',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,6 +65,7 @@ import { StreamNav } from './stream-nav';
     <div
       class="stage"
       data-testid="image-stage"
+      #stage
       (pointerdown)="swipeStart($event)"
       (pointerup)="swipeEnd($event)"
       (pointercancel)="swipeCancel()"
@@ -63,7 +82,12 @@ import { StreamNav } from './stream-nav';
             [attr.data-slide]="i"
           >
             @if (view?.url) {
-              <img [src]="view?.url" [alt]="text()" draggable="false" />
+              <img
+                [src]="view?.url"
+                [alt]="text()"
+                draggable="false"
+                (load)="onImageLoad($event, image.imageId)"
+              />
             } @else if (i === position()) {
               <p role="status">{{ view?.error || 'Bild wird geladen …' }}</p>
             }
@@ -87,12 +111,17 @@ import { StreamNav } from './stream-nav';
           (click)="tap(1)"
         ></button>
       }
-      <!-- #298: round red „−“ over the image's top-right corner, always
-           visible here (unlike the hover-only picker/draft-strip buttons). -->
+      <!-- #298: round red „−“ over the image's own top-right corner
+           (#298 review P3.2: computed from the actual rendered image box,
+           not the stage's, so a letterboxed/non-square image is not
+           floating off the picture), always visible here (unlike the
+           hover-only picker/draft-strip buttons). -->
       <button
         type="button"
         class="remove"
         aria-label="Bild entfernen"
+        [style.top.px]="removeInset().top"
+        [style.right.px]="removeInset().right"
         [disabled]="
           state.saving() ||
           !!state.uncertain() ||
@@ -269,6 +298,7 @@ export class ImageViewer {
   private readonly nav = inject(StreamNav);
   private readonly confirmDialog = inject(ConfirmDialog);
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly stageEl = viewChild<ElementRef<HTMLElement>>('stage');
   protected readonly position = signal(0);
   protected readonly problem = computed(() => {
     const message = this.state.writeMessage();
@@ -284,6 +314,29 @@ export class ImageViewer {
     return image ? (this.views()[image.imageId]?.error ?? '') : '';
   });
   private readonly loading = new Set<string>();
+  /** #298 review P3.2: `naturalWidth`/`naturalHeight` per loaded image. */
+  private readonly naturalSizes = signal<
+    Readonly<Record<string, { readonly w: number; readonly h: number }>>
+  >({});
+  /** The `.stage`'s own content box; null until observed once. */
+  private readonly stageSize = signal<{ w: number; h: number } | null>(null);
+  private stageObserved = false;
+  /**
+   * #298 review P3.2: top/right offset of the „−“ button so it sits on the
+   * current image's own rendered corner rather than the stage's – the
+   * image uses `object-fit: contain`, so a non-square image is letterboxed
+   * and its visible box can be smaller than the stage in either dimension.
+   * Falls back to the stage's corner (0, 0 – today's behaviour) until both
+   * measurements are known, which is never wrong, only momentarily less
+   * precise.
+   */
+  protected readonly removeInset = computed(() => {
+    const image = this.image();
+    return letterboxInset(
+      this.stageSize(),
+      image ? this.naturalSizes()[image.imageId] : undefined,
+    );
+  });
   private opened = false;
   private alive = true;
   private swipe: { x: number; y: number } | null = null;
@@ -325,6 +378,26 @@ export class ImageViewer {
         this.nav.openLayer('image', () => this.close());
       }
     });
+    // #298 review P3.2: the stage's own content box, kept current across
+    // resizes (rotation, viewport changes, keyboard overlap via
+    // --visual-height) so `removeInset` never uses a stale size.
+    // `inject()` is only valid here in the constructor, not inside the
+    // effect callback below (no injection context there).
+    const destroyRef = inject(DestroyRef);
+    afterRenderEffect(() => {
+      const element = this.stageEl()?.nativeElement;
+      if (!element || this.stageObserved) return;
+      this.stageObserved = true;
+      const update = () =>
+        this.stageSize.set({ w: element.clientWidth, h: element.clientHeight });
+      update();
+      // Without ResizeObserver (old engines, jsdom) the first measurement
+      // stays; the corner falls back gracefully, never breaks the viewer.
+      if (typeof ResizeObserver !== 'function') return;
+      const observer = new ResizeObserver(update);
+      observer.observe(element);
+      destroyRef.onDestroy(() => observer.disconnect());
+    });
     inject(DestroyRef).onDestroy(() => {
       this.alive = false;
       for (const view of Object.values(this.views()))
@@ -364,6 +437,15 @@ export class ImageViewer {
       return next;
     });
     void this.load(image.imageId);
+  }
+  /** #298 review P3.2: feeds `removeInset`'s letterbox calculation. */
+  protected onImageLoad(event: Event, imageId: string): void {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    this.naturalSizes.update((sizes) => ({
+      ...sizes,
+      [imageId]: { w: img.naturalWidth, h: img.naturalHeight },
+    }));
   }
   protected close(): void {
     this.dialog()?.nativeElement.close();

@@ -84,8 +84,57 @@ it('a backdrop tap (click lands on the dialog itself) cancels', async () => {
     confirmLabel: 'Löschen',
   });
   await fixture.whenStable();
-  dialog().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const box = dialog();
+  vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({
+    left: 100,
+    right: 300,
+    top: 100,
+    bottom: 300,
+    width: 200,
+    height: 200,
+    x: 100,
+    y: 100,
+    toJSON: () => ({}),
+  } as DOMRect);
+  box.dispatchEvent(
+    new MouseEvent('click', { bubbles: true, clientX: 10, clientY: 10 }),
+  );
   await expect(promise).resolves.toBe(false);
+});
+
+it('a tap on the dialog box itself (its own padding) does not cancel (#298 review P3.1)', async () => {
+  const service = TestBed.inject(ConfirmDialog);
+  const promise = service.confirm({
+    message: 'Bild löschen?',
+    confirmLabel: 'Löschen',
+  });
+  await fixture.whenStable();
+  const box = dialog();
+  vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({
+    left: 100,
+    right: 300,
+    top: 100,
+    bottom: 300,
+    width: 200,
+    height: 200,
+    x: 100,
+    y: 100,
+    toJSON: () => ({}),
+  } as DOMRect);
+  // Inside the box's own bounds (its padding, no child covers that area –
+  // the click target is still the dialog element itself, like a real tap
+  // on the true backdrop, but this one must not cancel).
+  box.dispatchEvent(
+    new MouseEvent('click', { bubbles: true, clientX: 150, clientY: 150 }),
+  );
+  let settled = false;
+  void promise.then(() => {
+    settled = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(settled).toBe(false);
+  button('Abbrechen').click();
+  await promise;
 });
 
 it('a click on the message/buttons never bubbles to document-level listeners', async () => {
@@ -150,4 +199,50 @@ it('names the destructive action red/danger when requested', async () => {
   });
   await fixture.whenStable();
   expect(button('Löschen').classList.contains('danger')).toBe(true);
+});
+
+it('wires aria-labelledby/aria-describedby to the actual question text (#298 review P2.3)', async () => {
+  const service = TestBed.inject(ConfirmDialog);
+  const promise = service.confirm({
+    message: 'Offene Bildauswahl verwerfen?',
+    confirmLabel: 'Verwerfen',
+  });
+  await fixture.whenStable();
+  const labelledBy = dialog().getAttribute('aria-labelledby');
+  const describedBy = dialog().getAttribute('aria-describedby');
+  expect(labelledBy).toBeTruthy();
+  expect(describedBy).toBeTruthy();
+  const labelElement = document.getElementById(labelledBy ?? '');
+  const descElement = document.getElementById(describedBy ?? '');
+  expect(labelElement?.textContent).toContain('Offene Bildauswahl verwerfen?');
+  expect(descElement?.textContent).toContain('Offene Bildauswahl verwerfen?');
+  expect(dialog().getAttribute('aria-label')).toBeNull();
+  button('Abbrechen').click();
+  await promise;
+});
+
+it('cancelAll resolves every open/queued confirm as a cancel and closes (#298 review P1)', async () => {
+  const service = TestBed.inject(ConfirmDialog);
+  const first = service.confirm({ message: 'Erstens?', confirmLabel: 'Ok' });
+  const second = service.confirm({ message: 'Zweitens?', confirmLabel: 'Ok' });
+  await fixture.whenStable();
+  expect(dialog().textContent).toContain('Erstens?');
+  service.cancelAll();
+  await expect(first).resolves.toBe(false);
+  await expect(second).resolves.toBe(false);
+  expect(service.request()).toBeNull();
+  await fixture.whenStable();
+  expect(dialog().hasAttribute('open')).toBe(false);
+  // A fresh request after cancelAll must work normally again.
+  const third = service.confirm({ message: 'Drittens?', confirmLabel: 'Ok' });
+  await fixture.whenStable();
+  expect(dialog().textContent).toContain('Drittens?');
+  button('Ok').click();
+  await expect(third).resolves.toBe(true);
+});
+
+it('cancelAll is a no-op without any pending confirm', () => {
+  const service = TestBed.inject(ConfirmDialog);
+  expect(() => service.cancelAll()).not.toThrow();
+  expect(service.request()).toBeNull();
 });
