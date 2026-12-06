@@ -1,7 +1,16 @@
-<dialog #dialog [attr.aria-label]="'In Ordner verschieben: ' + streamName()" (close)="close()">
+<dialog
+  #dialog
+  [attr.aria-label]="'In Ordner verschieben: ' + streamName()"
+  (close)="close()"
+>
   <div class="dialog-header">
     <h2>In Ordner verschieben</h2>
-    <button type="button" class="close" aria-label="Schließen" (click)="close()">
+    <button
+      type="button"
+      class="close"
+      aria-label="Schließen"
+      (click)="close()"
+    >
       ×
     </button>
   </div>
@@ -66,8 +75,7 @@
         </button>
       </div>
     </form>
-    }
-    @if (!session.streamsEditable() && !pending()) {
+    } @if (!session.streamsEditable() && !pending()) {
     <p class="hint">Das geht nur online, solange nichts anderes offen ist.</p>
     } @if (notice()) {
     <p class="hint notice" role="status">{{ notice() }}</p>

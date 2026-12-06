@@ -4,6 +4,14 @@
     <button type="button" class="new" (click)="create.emit()">
       + Neuer Stream
     </button>
+    <button
+      type="button"
+      class="new"
+      [disabled]="!session.streamsEditable()"
+      (click)="nameDialog.openCreate()"
+    >
+      + Neuer Ordner
+    </button>
     <ng-content />
   </div>
 </div>
@@ -18,32 +26,155 @@
     (input)="input($event)"
   />
 </label>
-<ul aria-label="Streams">
-  @for (item of items(); track item.stream.streamId) {
-  <li>
-    <button
-      type="button"
-      class="row"
-      [attr.aria-current]="item.stream.streamId === session.selected() ? 'true' : null"
-      [disabled]="!session.canSwitch()"
-      (click)="open(item.stream.streamId)"
-    >
-      <span class="avatar" aria-hidden="true"
-        >{{ item.label.slice(0, 1).toLocaleUpperCase('de') }}</span
+@if (notice()) {
+<p class="notice" role="status">{{ notice() }}</p>
+}
+<ul aria-label="Streams" cdkDropListGroup>
+  <!--
+    The whole list is one logical drop target for „ohne Ordner“: every
+    stream row (top level or inside a folder) is a cdkDrag, every folder
+    header is its own small cdkDropList (ADR-36 §4). Reordering indices
+    are ignored — the display order always follows activity.
+  -->
+  @for (row of rows(); track row.kind === 'folder' ? 'f:' + row.folder.folderId
+  : 's:' + row.stream.streamId) { @if (row.kind === 'folder') {
+  <li
+    class="folder"
+    cdkDropList
+    [cdkDropListData]="noDragItems"
+    [cdkDropListDisabled]="!session.streamsEditable()"
+    (cdkDropListDropped)="onDrop($event, row.folder.folderId)"
+  >
+    <div class="folder-header">
+      <button
+        type="button"
+        class="disclosure"
+        [attr.aria-expanded]="row.expanded"
+        [attr.aria-controls]="'folder-streams-' + row.folder.folderId"
+        (click)="toggleFolder(row.folder.folderId)"
       >
-      <span class="name-block"
-        ><span class="name">{{ item.label }}</span
-        ><app-shared-marker [stream]="item.stream"
-      /></span>
-      @if (item.isDefault) {
-      <span class="tag">Standard</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" [class.open]="row.expanded">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </button>
+      <span class="folder-name">{{ row.folder.name }}</span>
+      <span class="folder-count">{{ row.totalCount }}</span>
+      <button
+        type="button"
+        class="folder-menu-trigger"
+        [attr.aria-label]="'Menü für Ordner ' + row.folder.name"
+        [attr.aria-expanded]="openFolderMenu() === row.folder.folderId"
+        (click)="toggleFolderMenu(row.folder.folderId, $event)"
+      >
+        ⋮
+      </button>
+    </div>
+    @if (openFolderMenu() === row.folder.folderId) {
+    <div
+      class="folder-menu"
+      role="group"
+      [attr.aria-label]="'Ordneraktionen ' + row.folder.name"
+    >
+      <button
+        type="button"
+        [disabled]="!session.streamsEditable()"
+        (click)="renameFolder(row.folder, nameDialog)"
+      >
+        Umbenennen
+      </button>
+      <button
+        type="button"
+        class="danger"
+        [disabled]="!session.streamsEditable()"
+        (click)="deleteFolder(row.folder)"
+      >
+        Löschen
+      </button>
+    </div>
+    } @if (row.expanded) {
+    <ul
+      class="folder-streams"
+      [id]="'folder-streams-' + row.folder.folderId"
+      [attr.aria-label]="'Streams in ' + row.folder.name"
+      cdkDropList
+      [cdkDropListData]="row.streams"
+      [cdkDropListDisabled]="!session.streamsEditable()"
+      (cdkDropListDropped)="onDrop($event, row.folder.folderId)"
+    >
+      @for (streamRow of row.streams; track streamRow.stream.streamId) {
+      <li
+        cdkDrag
+        [cdkDragData]="streamRow"
+        [cdkDragStartDelay]="dragStartDelay"
+        [cdkDragDisabled]="!session.streamsEditable()"
+      >
+        <ng-container
+          *ngTemplateOutlet="streamRowTemplate; context: { row: streamRow }"
+        />
+      </li>
+      } @empty {
+      <li class="empty-folder">Keine Streams in diesem Ordner.</li>
       }
-    </button>
+    </ul>
+    }
   </li>
-  } @empty {
+  } @else {
+  <li
+    cdkDrag
+    [cdkDragData]="row"
+    [cdkDragStartDelay]="dragStartDelay"
+    [cdkDragDisabled]="!session.streamsEditable()"
+  >
+    <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
+  </li>
+  } } @empty {
   <li class="empty">Kein Stream gefunden.</li>
   }
 </ul>
+
+<ng-template #streamRowTemplate let-row="row">
+  <div class="row-wrap">
+    <button
+      type="button"
+      class="row"
+      [attr.aria-current]="row.stream.streamId === session.selected() ? 'true' : null"
+      [disabled]="!session.canSwitch()"
+      (click)="open(row.stream.streamId)"
+    >
+      <span class="avatar" aria-hidden="true"
+        >{{ row.label.slice(0, 1).toLocaleUpperCase('de') }}</span
+      >
+      <span class="name-block"
+        ><span class="name">{{ row.label }}</span
+        ><app-shared-marker [stream]="row.stream"
+      /></span>
+      @if (row.isDefault) {
+      <span class="tag">Standard</span>
+      }
+    </button>
+    <button
+      type="button"
+      class="stream-menu-trigger"
+      [attr.aria-label]="'Optionen für ' + row.label"
+      [attr.aria-expanded]="openStreamMenu() === row.stream.streamId"
+      (click)="toggleStreamMenu(row.stream.streamId, $event)"
+    >
+      ⋮
+    </button>
+    @if (openStreamMenu() === row.stream.streamId) {
+    <div
+      class="stream-menu"
+      role="group"
+      [attr.aria-label]="'Aktionen für ' + row.label"
+    >
+      <button type="button" (click)="openMoveDialog(row, moveDialog)">
+        In Ordner verschieben …
+      </button>
+    </div>
+    }
+  </div>
+</ng-template>
+
 <!--
   The section and its live region stay in the DOM even without a query so
   the first status text is announced (a region inserted together with its
@@ -76,7 +207,8 @@
   </p>
   }
   <ul aria-label="Treffer in Einträgen" class="hits">
-    @for (row of rows(); track row.hit.streamId + '/' + row.hit.entryId) {
+    @for (row of contentRows(); track row.hit.streamId + '/' + row.hit.entryId)
+    {
     <li>
       <button
         type="button"
@@ -108,3 +240,6 @@
   <p class="hint">Weitere Treffer – bitte die Suche genauer fassen.</p>
   } }
 </section>
+
+<app-folder-name-dialog #nameDialog />
+<app-folder-move-dialog #moveDialog />

@@ -82,7 +82,9 @@ export class FolderMoveDialog {
     }
     this.pending.set(false);
     if (this.folderState.lastMutationUnfulfilled()) {
-      this.notice.set('Verschieben hat nicht geklappt. Bitte erneut versuchen.');
+      this.notice.set(
+        'Verschieben hat nicht geklappt. Bitte erneut versuchen.',
+      );
       return;
     }
     this.close();
@@ -128,5 +130,4 @@ export class FolderMoveDialog {
     this.creatingNew.set(false);
     this.close();
   }
-
 }

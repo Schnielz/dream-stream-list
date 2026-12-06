@@ -1,7 +1,12 @@
 <dialog #dialog aria-labelledby="folder-name-title" (close)="close()">
   <div class="dialog-header">
     <h2 id="folder-name-title">{{ title() }}</h2>
-    <button type="button" class="close" aria-label="Schließen" (click)="close()">
+    <button
+      type="button"
+      class="close"
+      aria-label="Schließen"
+      (click)="close()"
+    >
       ×
     </button>
   </div>
@@ -26,9 +31,7 @@
     </button>
   </form>
   @if (!session.streamsEditable() && !pending()) {
-  <p class="hint">
-    Das geht nur online, solange nichts anderes offen ist.
-  </p>
+  <p class="hint">Das geht nur online, solange nichts anderes offen ist.</p>
   } @if (notice()) {
   <p class="hint notice" role="status">{{ notice() }}</p>
   }

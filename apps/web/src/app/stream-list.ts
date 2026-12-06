@@ -9,17 +9,37 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { CONTRACT_LIMITS, type SearchHit } from '@dream-stream/contracts';
+import {
+  CdkDrag,
+  CdkDropList,
+  CdkDropListGroup,
+  type CdkDragDrop,
+} from '@angular/cdk/drag-drop';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  CONTRACT_LIMITS,
+  buildFolderOverview,
+  type Folder,
+  type FolderOverviewEntry,
+  type SearchHit,
+  type StreamSummary,
+} from '@dream-stream/contracts';
 import { CrossSearch, type CrossSearchResult } from './cross-search';
+import { FolderMoveDialog } from './folder-move-dialog';
+import { FolderNameDialog } from './folder-name-dialog';
+import { isFolderCollapsed, toggleFolderCollapsed } from './folder-collapse';
+import { FolderStateService } from './folder-state';
 import type { Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
 import { SharedMarker } from './shared-marker';
-import { creationOrderLabels, sortedByActivity } from './stream-order';
+import { creationOrderLabels } from './stream-order';
 import { StreamNav } from './stream-nav';
 
 /** Wait after the last keystroke before the content search runs (AC 5). */
 export const CONTENT_SEARCH_DEBOUNCE_MS = 250;
+/** ADR-36 §4: touch needs a long press before dragging starts; mouse not. */
+export const FOLDER_DRAG_START_DELAY = { touch: 400, mouse: 0 };
 
 type ContentState =
   { readonly kind: 'idle' } | { readonly kind: 'loading' } | CrossSearchResult;
@@ -32,14 +52,46 @@ interface ContentRow {
   readonly kindLabel: 'Überschrift' | 'Erledigt' | 'Eintrag';
 }
 
+/** A single stream, wherever it is shown (top level or inside a folder). */
+export interface OverviewStreamRow {
+  readonly stream: StreamSummary;
+  readonly label: string;
+  readonly isDefault: boolean;
+  /** `null` at the top level. */
+  readonly folderId: string | null;
+}
+
+export interface OverviewFolderRow {
+  readonly kind: 'folder';
+  readonly folder: Folder;
+  /** Every stream inside, even while a search hides most of them. */
+  readonly totalCount: number;
+  /** Shown streams (filtered while searching). Mutable array type to
+   * match `CdkDropListData`'s generic (CDK's own typing is invariant). */
+  readonly streams: OverviewStreamRow[];
+  readonly expanded: boolean;
+}
+export type OverviewRow =
+  OverviewFolderRow | ({ kind: 'stream' } & OverviewStreamRow);
+
 /**
  * Searchable list of the user's streams (chat-list style entry screen).
- * Stream names are filtered immediately; entry contents of all streams are
- * searched debounced below in „In Einträgen“ (#179, ADR-27).
+ * ADR-36 (#283 part 2): folders and unassigned streams mixed at the top
+ * level, ordered by activity (`buildFolderOverview`); stream names are
+ * filtered immediately, entry contents of all streams are searched
+ * debounced below in „In Einträgen“ (#179, ADR-27).
  */
 @Component({
   selector: 'app-stream-list',
-  imports: [SharedMarker],
+  imports: [
+    SharedMarker,
+    FolderNameDialog,
+    FolderMoveDialog,
+    CdkDropList,
+    CdkDropListGroup,
+    CdkDrag,
+    NgTemplateOutlet,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-list.html',
   styleUrl: './stream-list.css',
@@ -47,6 +99,7 @@ interface ContentRow {
 export class StreamList {
   protected readonly session = inject(SessionState);
   protected readonly nav = inject(StreamNav);
+  protected readonly folderState = inject(FolderStateService);
   private readonly crossSearch = inject(CrossSearch);
   readonly create = output<void>();
   /** Longer queries would be rejected by the server contract (ADR-27). */
@@ -54,25 +107,88 @@ export class StreamList {
   /** Kept in StreamNav so the results are back after leaving a stream. */
   protected readonly query = this.nav.overviewQuery;
   protected readonly trimmedQuery = computed(() => this.query().trim());
-  protected readonly items = computed(() => {
+  protected readonly dragStartDelay = FOLDER_DRAG_START_DELAY;
+  /** A folder header is a drop target only, never a sortable list itself. */
+  protected readonly noDragItems: OverviewStreamRow[] = [];
+
+  /** Bumped on every collapse/expand so the view recomputes (ADR-36 §4). */
+  private readonly collapseTick = signal(0);
+  protected readonly openFolderMenu = signal<string | null>(null);
+  protected readonly openStreamMenu = signal<string | null>(null);
+  protected readonly notice = signal('');
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private readonly accountId = computed(
+    () => this.session.account()?.accountId ?? null,
+  );
+  private readonly rawOverview = computed<FolderOverviewEntry[]>(() =>
+    buildFolderOverview(
+      this.folderState.folders(),
+      this.folderState.assignments(),
+      this.session.streams(),
+    ),
+  );
+
+  /**
+   * Top-level rows after search filtering (ADR-36 §4): with a query, a
+   * folder is shown — expanded, regardless of the stored collapse state —
+   * only while it has a matching stream, or every stream unfiltered when
+   * the folder's own name matches. The stored collapse state is never
+   * touched by a search.
+   */
+  protected readonly rows = computed<OverviewRow[]>(() => {
     const needle = this.trimmedQuery().toLocaleLowerCase('de');
-    const defaultId = this.session.account()?.defaultStreamId;
+    const searching = !!needle;
     const streams = this.session.streams();
-    // #283 part 1: fallback labels follow creation order; the display
-    // order is sorted by activity, never the position in `streams()`.
     const labels = creationOrderLabels(streams);
-    return sortedByActivity(streams)
-      .map((stream) => ({
-        stream,
-        label: labels.get(stream.streamId) ?? stream.name,
-        isDefault: stream.streamId === defaultId,
-      }))
-      .filter((item) => item.label.toLocaleLowerCase('de').includes(needle));
+    const defaultId = this.session.account()?.defaultStreamId;
+    const accountId = this.accountId();
+    this.collapseTick();
+    const matches = (label: string) =>
+      label.toLocaleLowerCase('de').includes(needle);
+    const toRow = (
+      stream: StreamSummary,
+      folderId: string | null,
+    ): OverviewStreamRow => ({
+      stream,
+      label: labels.get(stream.streamId) ?? stream.name,
+      isDefault: stream.streamId === defaultId,
+      folderId,
+    });
+    const out: OverviewRow[] = [];
+    for (const entry of this.rawOverview()) {
+      if (entry.kind === 'stream') {
+        const row = toRow(entry.stream, null);
+        if (!searching || matches(row.label))
+          out.push({ kind: 'stream', ...row });
+        continue;
+      }
+      const folderNameMatches = searching && matches(entry.folder.name);
+      const contained = entry.streams.map((s) =>
+        toRow(s, entry.folder.folderId),
+      );
+      const shown =
+        !searching || folderNameMatches
+          ? contained
+          : contained.filter((row) => matches(row.label));
+      if (searching && shown.length === 0) continue;
+      const expanded =
+        searching ||
+        !(accountId && isFolderCollapsed(accountId, entry.folder.folderId));
+      out.push({
+        kind: 'folder',
+        folder: entry.folder,
+        totalCount: entry.streams.length,
+        streams: shown,
+        expanded,
+      });
+    }
+    return out;
   });
   protected readonly content = signal<ContentState>({ kind: 'idle' });
   /** Query the shown content result belongs to (used for highlighting). */
   private readonly searchedQuery = signal('');
-  protected readonly rows = computed<ContentRow[]>(() => {
+  protected readonly contentRows = computed<ContentRow[]>(() => {
     const state = this.content();
     if (state.kind !== 'online' && state.kind !== 'offline') return [];
     const query = this.searchedQuery();
@@ -110,8 +226,11 @@ export class StreamList {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.timer);
+      clearTimeout(this.noticeTimer);
       this.sequence++;
+      document.removeEventListener('click', this.onDocumentClick);
     });
+    document.addEventListener('click', this.onDocumentClick);
     // Back from a stream: show the results for the kept query again.
     const initial = this.trimmedQuery();
     if (initial) void this.runSearch(initial);
@@ -139,6 +258,20 @@ export class StreamList {
       });
     });
   }
+
+  private readonly onDocumentClick = (event: MouseEvent): void => {
+    if (!(event.target instanceof Element)) return;
+    if (
+      this.openFolderMenu() &&
+      !event.target.closest('.folder-menu, .folder-menu-trigger')
+    )
+      this.openFolderMenu.set(null);
+    if (
+      this.openStreamMenu() &&
+      !event.target.closest('.stream-menu, .stream-menu-trigger')
+    )
+      this.openStreamMenu.set(null);
+  };
 
   protected input(event: Event): void {
     if (!(event.target instanceof HTMLInputElement)) return;
@@ -181,5 +314,89 @@ export class StreamList {
       hit.entryId,
       this.searchedQuery(),
     );
+  }
+
+  private showNotice(text: string): void {
+    this.notice.set(text);
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.notice.set(''), 6_000);
+  }
+
+  // --- Folder management (ADR-36 §4) ---------------------------------
+
+  protected toggleFolder(folderId: string): void {
+    const accountId = this.accountId();
+    if (!accountId) return;
+    toggleFolderCollapsed(accountId, folderId);
+    this.collapseTick.update((n) => n + 1);
+  }
+
+  protected toggleFolderMenu(folderId: string, event: Event): void {
+    event.stopPropagation();
+    this.openFolderMenu.set(
+      this.openFolderMenu() === folderId ? null : folderId,
+    );
+  }
+
+  protected toggleStreamMenu(streamId: string, event: Event): void {
+    event.stopPropagation();
+    this.openStreamMenu.set(
+      this.openStreamMenu() === streamId ? null : streamId,
+    );
+  }
+
+  protected renameFolder(folder: Folder, dialog: FolderNameDialog): void {
+    this.openFolderMenu.set(null);
+    dialog.openRename(folder.folderId, folder.name);
+  }
+
+  protected async deleteFolder(folder: Folder): Promise<void> {
+    this.openFolderMenu.set(null);
+    const accountId = this.accountId();
+    if (!accountId) return;
+    try {
+      await this.folderState.deleteFolder(accountId, folder.folderId);
+    } catch {
+      this.showNotice('Keine Verbindung. Bitte später erneut versuchen.');
+      return;
+    }
+    if (this.folderState.lastMutationUnfulfilled())
+      this.showNotice('Löschen hat nicht geklappt. Bitte erneut versuchen.');
+  }
+
+  protected openMoveDialog(
+    row: OverviewStreamRow,
+    dialog: FolderMoveDialog,
+  ): void {
+    this.openStreamMenu.set(null);
+    dialog.open(row.stream.streamId, row.label, row.folderId);
+  }
+
+  private async assignToFolder(
+    streamId: string,
+    folderId: string | null,
+  ): Promise<void> {
+    const accountId = this.accountId();
+    if (!accountId || !this.session.streamsEditable()) return;
+    try {
+      await this.folderState.assign(accountId, streamId, folderId);
+    } catch {
+      this.showNotice('Keine Verbindung. Bitte später erneut versuchen.');
+      return;
+    }
+    if (this.folderState.lastMutationUnfulfilled())
+      this.showNotice(
+        'Verschieben hat nicht geklappt. Bitte erneut versuchen.',
+      );
+  }
+
+  /** ADR-36 §4: drag a stream row onto a folder header (or the top level). */
+  protected onDrop(
+    event: CdkDragDrop<OverviewStreamRow[]>,
+    targetFolderId: string | null,
+  ): void {
+    const row = event.item.data as OverviewStreamRow | undefined;
+    if (!row || row.folderId === targetFolderId) return;
+    void this.assignToFolder(row.stream.streamId, targetFolderId);
   }
 }
