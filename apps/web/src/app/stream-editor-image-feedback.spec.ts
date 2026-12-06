@@ -17,6 +17,7 @@ import {
 } from 'vitest';
 import { OfflineCache } from './offline-cache';
 import { ApiFailure, ReadApi } from './read-api';
+import { ConfirmDialog } from './confirm-dialog';
 import { SessionState } from './session-state';
 import { StreamEditor } from './stream-editor';
 import { StreamNav } from './stream-nav';
@@ -284,7 +285,7 @@ describe('image create placeholder (#286 AC6)', () => {
     expect(named(placeholder!, 'Erneut speichern')).toBeDefined();
     expect(named(placeholder!, 'Verwerfen')).toBeDefined();
     expect(document.querySelector('[aria-label="Bildvorgänge"]')).toBeNull();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(true);
     named(placeholder!, 'Verwerfen')!.click();
     await settle();
     expect(placeholders(host)).toHaveLength(0);
@@ -304,7 +305,7 @@ describe('image create placeholder (#286 AC6)', () => {
     await session.select('s');
     await settle();
     expect(placeholders(host)).toHaveLength(1);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(true);
     await session.logout();
     await settle();
     expect(session.imageOperations.operations()).toHaveLength(0);

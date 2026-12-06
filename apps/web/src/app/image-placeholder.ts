@@ -5,6 +5,7 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { ConfirmDialog } from './confirm-dialog';
 import {
   ImageOperations,
   type ConfirmedImages,
@@ -194,6 +195,7 @@ export class ImagePlaceholder {
   readonly confirmed = input<ConfirmedImages | null>(null);
   protected readonly owner = inject(ImageOperations);
   protected readonly state = inject(SessionState);
+  private readonly confirmDialog = inject(ConfirmDialog);
   protected readonly working = computed(
     () => !!this.confirmed() || !!this.op()?.busy(),
   );
@@ -237,11 +239,14 @@ export class ImagePlaceholder {
   protected hasPhase(op: ImageOperation, phase: string): boolean {
     return op.batch.files().some((file) => file.phase === phase);
   }
-  protected discard(op: ImageOperation): void {
+  protected async discard(op: ImageOperation): Promise<void> {
     if (
-      window.confirm(
-        'Diese Bilder verwerfen? Falls das Speichern unklar war, kann der Eintrag schon gespeichert sein.',
-      )
+      await this.confirmDialog.confirm({
+        message:
+          'Diese Bilder verwerfen? Falls das Speichern unklar war, kann der Eintrag schon gespeichert sein.',
+        confirmLabel: 'Verwerfen',
+        danger: true,
+      })
     )
       this.owner.discard(op);
   }

@@ -235,9 +235,12 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
     await expect(rows(anna)).toHaveCount(1);
     // Detach by the other editor is confirmed; no click-through checkbox/selection.
     await row.locator('.thumbnail').last().click();
-    ben.once('dialog', (dialog) => void dialog.accept());
     await ben
       .getByRole('button', { name: 'Bild entfernen', exact: true })
+      .click();
+    await ben
+      .getByRole('dialog', { name: 'Bestätigung' })
+      .getByRole('button', { name: 'Löschen', exact: true })
       .click();
     await expect(row.locator('.thumbnail img')).toHaveCount(1);
     await expect(row.locator('input[type=checkbox]')).not.toBeChecked();

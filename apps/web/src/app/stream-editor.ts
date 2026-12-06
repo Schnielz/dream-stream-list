@@ -54,6 +54,7 @@ import { AppUpdate } from './app-update';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
+import { ConfirmDialog } from './confirm-dialog';
 import { isErrorMessage } from './snackbar';
 import { StreamNav } from './stream-nav';
 import {
@@ -180,6 +181,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
 })
 export class StreamEditor {
   protected readonly state = inject(SessionState);
+  private readonly confirmDialog = inject(ConfirmDialog);
   protected readonly composerImagesOpen = signal(false);
   private readonly composerImagesToggle = viewChild<
     ElementRef<HTMLButtonElement>
@@ -1773,7 +1775,7 @@ export class StreamEditor {
       event.target.value === '' &&
       !(event instanceof InputEvent && event.isComposing)
     )
-      this.clearComposer();
+      void this.clearComposer();
     this.schedulePreview(event);
   }
   /** #286 AC1: × at a composer preview drops only that local file. */
@@ -1794,11 +1796,15 @@ export class StreamEditor {
       { injector: this.injector },
     );
   }
-  protected clearComposer(): void {
+  protected async clearComposer(): Promise<void> {
     if (
       (this.state.composerImageIds().length ||
         this.state.composerImagesPending()) &&
-      !window.confirm('Entwurf und Bildauswahl verwerfen?')
+      !(await this.confirmDialog.confirm({
+        message: 'Entwurf und Bildauswahl verwerfen?',
+        confirmLabel: 'Verwerfen',
+        danger: true,
+      }))
     )
       return;
     const type = this.composerType();
@@ -1847,7 +1853,7 @@ export class StreamEditor {
       : this.composerBlocked();
     if (refused) event.target.value = draft?.content.text ?? '';
     else if (draft?.kind === 'create' && event.target.value === '')
-      this.clearComposer();
+      void this.clearComposer();
   }
   protected toggleComposerMode(): void {
     if (

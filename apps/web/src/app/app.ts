@@ -18,6 +18,7 @@ import { AccentState } from './accent-picker';
 import { ThemeState } from './theme-picker';
 import { AgentTokenManager } from './agent-token-manager';
 import { BackgroundSync } from './background-sync';
+import { ConfirmDialog, ConfirmDialogHost } from './confirm-dialog';
 import { InvitationInbox } from './invitation-inbox';
 import { InvitationPanel } from './invitation-panel';
 import { SharedMarker } from './shared-marker';
@@ -71,6 +72,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     InvitationPanel,
     ShareView,
     SettingsDialog,
+    ConfirmDialogHost,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
@@ -80,6 +82,14 @@ export class App {
   protected readonly snackbarVisible = signal(false);
   // Instantiate for the whole app lifetime, not only while the picker is open.
   protected readonly theme = inject(ThemeState);
+  /**
+   * #298: covers the gap between the click and `session.logout()` actually
+   * starting (reading the queue, awaiting the confirm dialog) – `busy()`
+   * alone only guards from there on, and a native `window.confirm` used to
+   * freeze the whole tab for that gap; a double click must not open two
+   * confirms or start two logouts.
+   */
+  protected readonly loggingOut = signal(false);
 
   protected readonly session = inject(SessionState);
   /** Recovery discovery must not depend on opening a stream or lazy dialog. */
@@ -89,6 +99,7 @@ export class App {
   private readonly cache = inject(OfflineCache);
   protected readonly nav = inject(StreamNav);
   protected readonly share = inject(ShareHandoff);
+  private readonly confirmDialog = inject(ConfirmDialog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -125,21 +136,29 @@ export class App {
   }
   /** Logout drops unsent changes: ask first (ADR-24 §4). */
   protected async logout(): Promise<void> {
-    // The stored queue counts, not the signal: it may be detached (restore).
-    const waiting = await this.cache.queuedCount();
-    if (
-      waiting &&
-      !window.confirm(
-        `${waiting} ${waiting === 1 ? 'Änderung ist' : 'Änderungen sind'} noch nicht gesendet und ${waiting === 1 ? 'geht' : 'gehen'} beim Abmelden verloren.`,
+    if (this.loggingOut()) return;
+    this.loggingOut.set(true);
+    try {
+      // The stored queue counts, not the signal: it may be detached (restore).
+      const waiting = await this.cache.queuedCount();
+      if (
+        waiting &&
+        !(await this.confirmDialog.confirm({
+          message: `${waiting} ${waiting === 1 ? 'Änderung ist' : 'Änderungen sind'} noch nicht gesendet und ${waiting === 1 ? 'geht' : 'gehen'} beim Abmelden verloren.`,
+          confirmLabel: 'Abmelden',
+          danger: true,
+        }))
       )
-    )
-      return;
-    this.resetProfileSurprise();
-    // #262: this device stops getting the account's reminders (best effort;
-    // the server also deletes the session's devices in the logout). Runs
-    // inside the logout after its own guards: a refused logout (busy,
-    // saving, unclear write) leaves the device subscribed.
-    void this.session.logout(false, () => this.push.beforeLogout());
+        return;
+      this.resetProfileSurprise();
+      // #262: this device stops getting the account's reminders (best
+      // effort; the server also deletes the session's devices in the
+      // logout). Runs inside the logout after its own guards: a refused
+      // logout (busy, saving, unclear write) leaves the device subscribed.
+      void this.session.logout(false, () => this.push.beforeLogout());
+    } finally {
+      this.loggingOut.set(false);
+    }
   }
   private readonly connectionLabel = computed(() => {
     const since = this.session.offlineSince();

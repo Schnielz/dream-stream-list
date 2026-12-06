@@ -14,6 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { ImageIndexEntry } from '@dream-stream/contracts';
+import { ConfirmDialog } from './confirm-dialog';
 import { EntryImageStore, imageReadError } from './entry-image-store';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
@@ -86,16 +87,12 @@ import { StreamNav } from './stream-nav';
           (click)="tap(1)"
         ></button>
       }
-    </div>
-    <footer>
-      <span class="position" aria-live="polite" aria-atomic="true"
-        >Bild {{ position() + 1 }} von {{ images().length }}</span
-      >
-      @if (error()) {
-        <button type="button" (click)="retry()">Bild erneut laden</button>
-      }
+      <!-- #298: round red „−“ over the image's top-right corner, always
+           visible here (unlike the hover-only picker/draft-strip buttons). -->
       <button
         type="button"
+        class="remove"
+        aria-label="Bild entfernen"
         [disabled]="
           state.saving() ||
           !!state.uncertain() ||
@@ -110,8 +107,18 @@ import { StreamNav } from './stream-nav';
         "
         (click)="remove()"
       >
-        Bild entfernen
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12h14" />
+        </svg>
       </button>
+    </div>
+    <footer>
+      <span class="position" aria-live="polite" aria-atomic="true"
+        >Bild {{ position() + 1 }} von {{ images().length }}</span
+      >
+      @if (error()) {
+        <button type="button" (click)="retry()">Bild erneut laden</button>
+      }
     </footer>
     <!-- #293: problems only; a confirmed write needs no message. -->
     <p role="status">
@@ -122,6 +129,7 @@ import { StreamNav } from './stream-nav';
       }}
     </p>
   </dialog>`,
+  styleUrls: ['./image-remove.css'],
   styles: `
     dialog {
       box-sizing: border-box;
@@ -187,6 +195,10 @@ import { StreamNav } from './stream-nav';
       overflow: hidden;
       touch-action: pan-y pinch-zoom;
       user-select: none;
+    }
+    /* #298: always visible here, unlike the hover-only variant (#293). */
+    .stage > button.remove {
+      opacity: 1;
     }
     .track {
       display: flex;
@@ -255,6 +267,7 @@ export class ImageViewer {
   protected readonly state = inject(SessionState);
   private readonly store = inject(EntryImageStore);
   private readonly nav = inject(StreamNav);
+  private readonly confirmDialog = inject(ConfirmDialog);
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly position = signal(0);
   protected readonly problem = computed(() => {
@@ -406,13 +419,18 @@ export class ImageViewer {
   }
   protected async remove(): Promise<void> {
     const image = this.image();
+    if (!image) return;
     if (
-      !image ||
-      !window.confirm(
-        'Bild endgültig vom Eintrag entfernen? Kein Undo für einzelne Bilder.',
-      )
+      !(await this.confirmDialog.confirm({
+        message: 'Bild löschen?',
+        confirmLabel: 'Löschen',
+        danger: true,
+      }))
     )
       return;
+    // The confirm was async: the view may have moved on or been destroyed
+    // while the user decided, or the shown image may no longer be this one.
+    if (!this.alive || this.image() !== image) return;
     if (
       await this.state.writeImages({
         kind: 'detach',
@@ -421,7 +439,7 @@ export class ImageViewer {
       })
     ) {
       await this.store.loadIndex();
-      this.close();
+      if (this.alive) this.close();
     }
   }
 }
