@@ -21,7 +21,7 @@ STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
 
 def app_schema(db, version=2):
     source = STORAGE.read_text()
-    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten')[:version]:
+    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven')[:version]:
         sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
         db.executescript(sql)
     db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
@@ -253,13 +253,34 @@ class BackupSnapshotTest(unittest.TestCase):
                 self.assertEqual(copy.execute('SELECT operation_id, state FROM item_transfers').fetchall(), [('op', 'prepared')])
                 self.assertEqual(copy.execute('SELECT image_id, state FROM item_transfer_images').fetchall(), [('copy', 'reserved')])
 
+    def test_snapshot_accepts_real_version_eleven_stream_folders_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db, version=11)
+                db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01')")
+                db.execute("INSERT INTO streams (id, creator_user_id, created_at, name) VALUES ('stream', 'owner', '2026-01-01', 'Films')")
+                db.execute("INSERT INTO stream_members (stream_id, user_id, role, created_at) VALUES ('stream', 'owner', 'owner', '2026-01-01')")
+                # Schema 11 (ADR-36): one folder with the stream assigned to it.
+                db.execute("INSERT INTO folder_state (user_id, revision) VALUES ('owner', 1)")
+                db.execute("INSERT INTO folders (id, user_id, name, created_at) VALUES ('folder-1', 'owner', 'Filme', '2026-12-06')")
+                db.execute("INSERT INTO folder_assignments (user_id, stream_id, folder_id) VALUES ('owner', 'stream', 'folder-1')")
+                db.commit()
+            backup_snapshot.snapshot(source, target)
+            with closing(sqlite3.connect(target)) as copy:
+                self.assertEqual(copy.execute('SELECT schema_version FROM schema_meta').fetchone(), (11,))
+                self.assertEqual(copy.execute('SELECT user_id, revision FROM folder_state').fetchall(), [('owner', 1)])
+                self.assertEqual(copy.execute('SELECT stream_id, folder_id FROM folder_assignments').fetchall(),
+                                  [('stream', 'folder-1')])
+
     def test_snapshot_rejects_unknown_newer_schema_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
             with closing(sqlite3.connect(source)) as db:
-                app_schema(db, version=10)
-                db.execute('UPDATE schema_meta SET schema_version = 11')
+                app_schema(db, version=11)
+                db.execute('UPDATE schema_meta SET schema_version = 12')
                 db.commit()
             with self.assertRaises(ValueError):
                 backup_snapshot.snapshot(source, target)

@@ -1,0 +1,84 @@
+<dialog
+  #dialog
+  [attr.aria-label]="'In Ordner verschieben: ' + streamName()"
+  (close)="close()"
+>
+  <div class="dialog-header">
+    <h2>In Ordner verschieben</h2>
+    <button
+      type="button"
+      class="close"
+      aria-label="Schließen"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </div>
+  <div class="dialog-body">
+    <p class="subject">„{{ streamName() }}“</p>
+    <ul class="choices">
+      <li>
+        <button
+          type="button"
+          [attr.aria-current]="currentFolderId() === null ? 'true' : null"
+          [disabled]="disabled()"
+          (click)="choose(null)"
+        >
+          Ohne Ordner
+        </button>
+      </li>
+      @for (folder of folders(); track folder.folderId) {
+      <li>
+        <button
+          type="button"
+          [attr.aria-current]="currentFolderId() === folder.folderId ? 'true' : null"
+          [disabled]="disabled()"
+          (click)="choose(folder.folderId)"
+        >
+          {{ folder.name }}
+        </button>
+      </li>
+      }
+    </ul>
+    @if (!creatingNew()) {
+    <button
+      type="button"
+      class="new-folder"
+      [disabled]="disabled()"
+      (click)="startNew()"
+    >
+      Neuer Ordner …
+    </button>
+    } @else {
+    <form (submit)="createAndAssign($event)">
+      <label>
+        Name des neuen Ordners
+        <input
+          name="new-folder-name"
+          [attr.maxlength]="nameMaxLength"
+          autocomplete="off"
+          [value]="newName()"
+          [disabled]="disabled()"
+          (input)="inputNewName($event)"
+        />
+      </label>
+      <div class="row">
+        <button
+          type="submit"
+          class="primary"
+          [disabled]="disabled() || !newName().trim()"
+        >
+          Anlegen und verschieben
+        </button>
+        <button type="button" [disabled]="pending()" (click)="cancelNew()">
+          Abbrechen
+        </button>
+      </div>
+    </form>
+    } @if (!session.streamsEditable() && !pending()) {
+    <p class="hint">Das geht nur online, solange nichts anderes offen ist.</p>
+    } @if (notice()) {
+    <p class="hint notice" role="status">{{ notice() }}</p>
+    }
+  </div>
+</dialog>

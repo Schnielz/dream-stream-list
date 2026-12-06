@@ -810,4 +810,58 @@ export const contractExamples = {
       order: [],
     },
   },
+  'folders.list': {
+    validRequest: {},
+    invalidRequest: { accountId: 'account-1' },
+    validResponse: {
+      revision: '2',
+      folders: [
+        {
+          folderId: 'folder-1',
+          name: 'Einkauf',
+          createdAt: '2030-01-01T00:00:00.000Z',
+        },
+      ],
+      assignments: [{ streamId: 'stream-1', folderId: 'folder-1' }],
+    },
+  },
+  'folders.put': {
+    validRequest: { folderId: 'folder-1', name: 'Einkauf', revision: '2' },
+    invalidRequest: { folderId: 'folder-1', name: ' ', revision: '2' },
+    validResponse: {
+      revision: '3',
+      folders: [
+        {
+          folderId: 'folder-1',
+          name: 'Einkauf',
+          createdAt: '2030-01-01T00:00:00.000Z',
+        },
+      ],
+      assignments: [],
+    },
+  },
+  'folders.delete': {
+    validRequest: { folderId: 'folder-1', revision: '3' },
+    invalidRequest: { folderId: 'folder-1' },
+    validResponse: { revision: '4', folders: [], assignments: [] },
+  },
+  'folderAssignments.put': {
+    validRequest: {
+      streamId: 'stream-1',
+      folderId: 'folder-1',
+      revision: '4',
+    },
+    invalidRequest: { streamId: 'stream-1', folderId: 'folder-1' },
+    validResponse: {
+      revision: '5',
+      folders: [
+        {
+          folderId: 'folder-1',
+          name: 'Einkauf',
+          createdAt: '2030-01-01T00:00:00.000Z',
+        },
+      ],
+      assignments: [{ streamId: 'stream-1', folderId: 'folder-1' }],
+    },
+  },
 } as const satisfies Record<RouteId, ContractExample>;

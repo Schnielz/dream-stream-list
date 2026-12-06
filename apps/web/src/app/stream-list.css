@@ -4,15 +4,18 @@
 }
 .list-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   min-height: 44px;
 }
 .head-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 6px 8px;
 }
 h2 {
   margin: 0;
@@ -20,9 +23,14 @@ h2 {
   letter-spacing: -0.5px;
 }
 .new {
-  min-height: 44px;
-  padding: 0 12px;
-  font-size: 13px;
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.new:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .search {
   display: block;
@@ -207,4 +215,132 @@ li {
   background: var(--mark);
   color: var(--mark-ink);
   border-radius: 2px;
+}
+
+/* ADR-36 (#283 part 2): folder overview. */
+.row-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.row-wrap .row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.stream-menu-trigger,
+.folder-menu-trigger {
+  flex: none;
+  width: 40px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.stream-menu-trigger:hover,
+.folder-menu-trigger:hover {
+  color: var(--ink);
+}
+.stream-menu,
+.folder-menu {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  right: 4px;
+  display: grid;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--shadow-overlay);
+}
+.stream-menu button,
+.folder-menu button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.stream-menu button:hover,
+.folder-menu button:hover {
+  background: var(--surface-2);
+}
+.folder-menu button.danger {
+  color: var(--danger);
+}
+.folder {
+  position: relative;
+}
+.folder-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 4px 4px;
+}
+.disclosure {
+  flex: none;
+  width: 40px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.disclosure svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+  transition: transform 0.15s ease;
+  transform: rotate(0deg);
+}
+.disclosure svg.open {
+  transform: rotate(90deg);
+}
+.folder-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+}
+.folder-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.folder-streams {
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+  margin-left: 20px;
+}
+.empty-folder {
+  padding: 12px 4px;
+  color: var(--muted);
+  font-size: 13px;
+  border-bottom: 0;
+}
+.cdk-drag-preview {
+  box-sizing: border-box;
+  border-radius: 10px;
+  box-shadow: var(--shadow-overlay);
+  background: var(--paper);
+}
+.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+.cdk-drop-list-dragging .row-wrap:not(.cdk-drag-placeholder) {
+  transition: transform 0.2s ease;
 }

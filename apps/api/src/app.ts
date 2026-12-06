@@ -71,6 +71,8 @@ import {
   OwnerCannotLeaveError,
 } from './storage/sharing.js';
 import { registerSharingRoutes } from './sharing-routes.js';
+import { registerFolderRoutes } from './folder-routes.js';
+import { FolderNotFoundError } from './storage/folders.js';
 import {
   PushEndpointNotAllowedError,
   registerReminderRoutes,
@@ -275,6 +277,11 @@ export function buildApp(options: BuildAppOptions) {
     if (error instanceof NotFoundError)
       return reply.code(404).send({
         error: { code: 'NOT_FOUND', message: 'Entry not found.' },
+      });
+    // ADR-36 (#283 part 2): unknown/foreign stream or folder ID.
+    if (error instanceof FolderNotFoundError)
+      return reply.code(404).send({
+        error: { code: 'NOT_FOUND', message: 'Not found.' },
       });
     if (error instanceof ReminderLimitError)
       return reply.code(409).send({
@@ -890,6 +897,10 @@ export function buildApp(options: BuildAppOptions) {
   registerAgentApiRoutes(app, agentRouteDependencies);
   registerAgentReminderRoutes(app, agentRouteDependencies);
   registerSharingRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
+  registerFolderRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
   });

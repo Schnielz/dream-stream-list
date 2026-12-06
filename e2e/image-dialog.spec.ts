@@ -197,7 +197,7 @@ for (const width of [320, 390, 1200])
       await page.goto('/');
       await page
         .getByRole('list', { name: 'Streams' })
-        .getByRole('button', { name: /Einkauf/u })
+        .getByRole('button', { name: /^Einkauf/u })
         .click();
       await expect(composer(page)).toBeVisible();
       await open(page);
@@ -412,7 +412,7 @@ for (const touch of [false, true])
           ).toBe(touch);
           await page
             .getByRole('list', { name: 'Streams' })
-            .getByRole('button', { name: /Einkauf/u })
+            .getByRole('button', { name: /^Einkauf/u })
             .click();
           await open(page);
           const buffer = await image(160, 120);
@@ -536,7 +536,7 @@ test('detached upload survives stream view destruction and unrelated writes; lat
   await page.goto('/');
   await page
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: /Einkauf/u })
+    .getByRole('button', { name: /^Einkauf/u })
     .click();
   await expect(composer(page)).toBeVisible();
   await open(page);
@@ -566,7 +566,7 @@ test('detached upload survives stream view destruction and unrelated writes; lat
   );
   await page
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: /Garten/u })
+    .getByRole('button', { name: /^Garten/u })
     .click();
   await expect(placeholder(page)).toHaveCount(0);
   await composer(page).getByRole('textbox').fill('Unabhängiger Eintrag');
@@ -595,7 +595,7 @@ test('detached upload survives stream view destruction and unrelated writes; lat
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await page
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: /Einkauf/u })
+    .getByRole('button', { name: /^Einkauf/u })
     .click();
   await expect(
     page.locator('li[data-entry-id]', { hasText: 'Altes Foto' }),
@@ -627,7 +627,7 @@ for (const indexFails of [false, true])
     await page.goto('/');
     await page
       .getByRole('list', { name: 'Streams' })
-      .getByRole('button', { name: /Einkauf/u })
+      .getByRole('button', { name: /^Einkauf/u })
       .click();
     await expect(composer(page)).toBeVisible();
     await open(page);
@@ -755,7 +755,7 @@ async function openStream(page: Page) {
   await page.goto('/');
   await page
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: /Einkauf/u })
+    .getByRole('button', { name: /^Einkauf/u })
     .click();
   await expect(thumbnails(page)).toHaveCount(3);
 }

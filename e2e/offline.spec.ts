@@ -89,7 +89,7 @@ test('installable shell starts offline and shows the cached streams as stale', a
   const { requested, network, posted } = await mockServer(page);
   await page.goto('/');
   const list = page.getByRole('list', { name: 'Streams' });
-  await expect(list.getByRole('button', { name: /Einkauf/ })).toBeVisible();
+  await expect(list.getByRole('button', { name: /^Einkauf/ })).toBeVisible();
   // Manifest is linked and served with the expected type.
   const manifest = await page.request.get('/manifest.webmanifest');
   expect(manifest.ok()).toBe(true);
@@ -190,7 +190,7 @@ test('installable shell starts offline and shows the cached streams as stale', a
     expect(asset.type, asset.path).toMatch(/^image\/(png|svg\+xml)/);
     expect(asset.bytes, asset.path).toBeGreaterThan(100);
   }
-  await list.getByRole('button', { name: /Einkauf/ }).click();
+  await list.getByRole('button', { name: /^Einkauf/ }).click();
   await expect(page.getByText('Milch', { exact: true })).toBeVisible();
   await expect(page.getByText('Brot', { exact: true })).toBeVisible();
   // Phase 2: a new entry is queued offline and marked as waiting.
@@ -212,7 +212,7 @@ test('installable shell starts offline and shows the cached streams as stale', a
   await expect(waiting.getByText('Eier', { exact: true })).toBeVisible();
   // Switching to the prefetched stream works without the network.
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
-  await list.getByRole('button', { name: /Arbeit/ }).click();
+  await list.getByRole('button', { name: /^Arbeit/ }).click();
   await expect(page.getByText('Bericht', { exact: true })).toBeVisible();
   // Offline start reads only the cache: the app sent no API request at all.
   expect(requested.length).toBe(before);
@@ -239,7 +239,7 @@ test('installable shell starts offline and shows the cached streams as stale', a
   // The reconnect keeps the stream that was open offline.
   await expect(page.getByText('Bericht', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
-  await list.getByRole('button', { name: /Einkauf/ }).click();
+  await list.getByRole('button', { name: /^Einkauf/ }).click();
   await expect(page.getByText('Eier', { exact: true })).toBeVisible();
   await expect(waiting).toHaveCount(0);
 });
@@ -252,7 +252,7 @@ test('logout removes the offline copy', async ({ page, context }) => {
   await page.goto('/');
   await expect(
     page.getByRole('list', { name: 'Streams' }).getByRole('button', {
-      name: /Einkauf/,
+      name: /^Einkauf/,
     }),
   ).toBeVisible();
   const countStored = () =>

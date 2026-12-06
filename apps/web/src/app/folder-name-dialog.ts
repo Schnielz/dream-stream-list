@@ -1,0 +1,101 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { CONTRACT_LIMITS } from '@dream-stream/contracts';
+import { closeModalDialog, showModalDialog } from './modal-dialog';
+import { FolderStateService } from './folder-state';
+import { SessionState } from './session-state';
+
+/**
+ * ADR-36 §4: naming dialog shared by „+ Neuer Ordner“ (create) and a
+ * folder's „Umbenennen“ (rename); online-only, no success message, a short
+ * German hint only when the wish was not reached (ADR-36 §2 idempotency /
+ * 409 adoption).
+ */
+@Component({
+  selector: 'app-folder-name-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './folder-name-dialog.html',
+  styleUrl: './folder-name-dialog.css',
+})
+export class FolderNameDialog {
+  protected readonly session = inject(SessionState);
+  private readonly folderState = inject(FolderStateService);
+  private readonly dialogRef =
+    viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+
+  protected readonly nameMaxLength = CONTRACT_LIMITS.streamName.maxLength;
+  protected readonly value = signal('');
+  protected readonly pending = signal(false);
+  protected readonly notice = signal('');
+  private readonly editingId = signal<string | null>(null);
+
+  protected readonly title = computed(() =>
+    this.editingId() ? 'Ordner umbenennen' : 'Neuer Ordner',
+  );
+  protected readonly submitLabel = computed(() =>
+    this.editingId() ? 'Umbenennen' : 'Anlegen',
+  );
+  protected readonly disabled = computed(
+    () => this.pending() || !this.session.streamsEditable(),
+  );
+
+  /** Opens for creating a new folder. */
+  openCreate(): void {
+    this.editingId.set(null);
+    this.value.set('');
+    this.notice.set('');
+    showModalDialog(this.dialogRef().nativeElement);
+  }
+
+  /** Opens pre-filled for renaming an existing folder. */
+  openRename(folderId: string, currentName: string): void {
+    this.editingId.set(folderId);
+    this.value.set(currentName);
+    this.notice.set('');
+    showModalDialog(this.dialogRef().nativeElement);
+  }
+
+  protected close(): void {
+    closeModalDialog(this.dialogRef().nativeElement);
+  }
+
+  protected input(event: Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.value.set(event.target.value);
+  }
+
+  protected async submit(event: Event): Promise<void> {
+    event.preventDefault();
+    const name = this.value().trim();
+    const accountId = this.session.account()?.accountId;
+    if (!name || !accountId || this.disabled()) return;
+    const editingId = this.editingId();
+    const folderId = editingId ?? crypto.randomUUID();
+    this.pending.set(true);
+    this.notice.set('');
+    try {
+      await this.folderState.putFolder(accountId, folderId, name);
+    } catch {
+      this.pending.set(false);
+      this.notice.set('Keine Verbindung. Bitte später erneut versuchen.');
+      return;
+    }
+    this.pending.set(false);
+    if (this.folderState.lastMutationUnfulfilled()) {
+      this.notice.set(
+        editingId
+          ? 'Umbenennen hat nicht geklappt. Bitte erneut versuchen.'
+          : 'Anlegen hat nicht geklappt. Bitte erneut versuchen.',
+      );
+      return;
+    }
+    this.close();
+  }
+}

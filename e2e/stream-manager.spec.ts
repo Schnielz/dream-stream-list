@@ -119,6 +119,6 @@ test('streams can be created, renamed and deleted after confirmation', async ({
   ).toBeVisible();
   expect(deletes).toHaveLength(0);
   await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();
-  await expect(list.getByRole('button')).toHaveText([/Standardstream/]);
+  await expect(list.locator('button.row')).toHaveText([/Standardstream/]);
   expect(deletes).toEqual([{ precondition: 'p-fresh' }]);
 });

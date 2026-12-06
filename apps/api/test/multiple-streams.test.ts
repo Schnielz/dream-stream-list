@@ -50,7 +50,7 @@ it('migrates populated schema two without changing stream identity, entries or r
       before.close();
     }
     const upgraded = openStorage({ databasePath: path });
-    expect(upgraded.schemaVersion).toBe(10);
+    expect(upgraded.schemaVersion).toBe(11);
     upgraded.close();
     const db = new Database(path);
     try {
@@ -85,7 +85,7 @@ it('migrates populated schema two without changing stream identity, entries or r
       db.close();
     }
     const reopened = openStorage({ databasePath: path });
-    expect(reopened.schemaVersion).toBe(10);
+    expect(reopened.schemaVersion).toBe(11);
     reopened.close();
   } finally {
     rmSync(directory, { recursive: true, force: true });

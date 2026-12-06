@@ -159,7 +159,7 @@ export async function mockStreams(
 export async function openStream(page: Page, name: string): Promise<void> {
   await page
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: new RegExp(name) })
+    .getByRole('button', { name: new RegExp(`^${name}`) })
     .click();
   await page.locator('.stream-title', { hasText: name }).waitFor();
 }
