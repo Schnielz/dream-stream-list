@@ -24,6 +24,10 @@ test('boots the production shell and the browser-safe contracts export', async (
   await page.route('**/v1/push/config', (route) =>
     route.fulfill({ json: { available: false } }),
   );
+  // ADR-36 (#283 part 2): the signed-in app also reads the folder overview.
+  await page.route('**/v1/folders', (route) =>
+    route.fulfill({ json: { revision: '0', folders: [], assignments: [] } }),
+  );
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {

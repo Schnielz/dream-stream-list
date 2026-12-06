@@ -73,11 +73,13 @@ export class BackgroundSync {
         this.lastFolder = 0;
         this.folderState.setAccount(current ?? null);
         if (current) {
-          void this.sharing.refresh();
-          this.lastSharing = Date.now();
           void this.folderState.loadFromCache(current);
-          void this.folderState.refresh(current);
-          this.lastFolder = Date.now();
+          if (!this.session.offlineUnconfirmed()) {
+            void this.sharing.refresh();
+            this.lastSharing = Date.now();
+            void this.folderState.refresh(current);
+            this.lastFolder = Date.now();
+          }
           this.schedule(POLL_INTERVAL_MS);
         }
       });

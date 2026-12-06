@@ -184,7 +184,7 @@ async function open(page: Page, name: 'Einkauf' | 'Privat') {
   await page.goto('/');
   await page
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: new RegExp(name, 'u') })
+    .getByRole('button', { name: new RegExp(`^${name}`, 'u') })
     .click();
   await expect(page.locator('.stream-title')).toHaveText(name);
   await expect(page.locator('li[data-entry-id] .bubble').first()).toBeVisible();

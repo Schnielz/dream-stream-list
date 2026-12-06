@@ -81,7 +81,7 @@ for (const width of [320, 390, 1440]) {
     await page.screenshot({
       path: testInfo.outputPath(`branding-streams-${width}.png`),
     });
-    await streams.getByRole('button', { name: /Einkauf/ }).click();
+    await streams.getByRole('button', { name: /^Einkauf/ }).click();
     await expect(
       page.getByRole('button', { name: 'Zurück zur Streamliste' }),
     ).toBeVisible();

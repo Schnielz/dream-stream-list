@@ -105,6 +105,10 @@ async function setup(
       });
     if (path === '/v1/sharing')
       return route.fulfill({ json: { streams: [], joined: [] } });
+    if (path === '/v1/folders')
+      return route.fulfill({
+        json: { revision: '0', folders: [], assignments: [] },
+      });
     if (path === '/v1/push/config')
       return route.fulfill({ json: { available: false } });
     if (path === '/v1/streams/s/personal-reminders')

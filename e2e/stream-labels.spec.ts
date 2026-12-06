@@ -49,7 +49,7 @@ test('product labels hide stream IDs while retaining selection', async ({
   await page.goto('/');
   // Two streams: the app opens on the searchable stream list, no raw IDs.
   const list = page.getByRole('list', { name: 'Streams' });
-  await expect(list.getByRole('button')).toHaveText([/Stream 1/, /Stream 2/]);
+  await expect(list.locator('button.row')).toHaveText([/Stream 1/, /Stream 2/]);
   await expect(page.getByRole('main')).not.toContainText('private-id-one');
   await expect(page.getByRole('main')).not.toContainText('private-id-two');
   await expect(page.getByTestId('scroll-spike-viewport')).toHaveCount(0);
@@ -59,11 +59,11 @@ test('product labels hide stream IDs while retaining selection', async ({
   await page
     .getByRole('searchbox', { name: 'Streams und Einträge durchsuchen' })
     .fill('2');
-  await expect(list.getByRole('button')).toHaveCount(1);
+  await expect(list.locator('button.row')).toHaveCount(1);
   await page
     .getByRole('searchbox', { name: 'Streams und Einträge durchsuchen' })
     .fill('');
-  await list.getByRole('button', { name: /Stream 2/ }).click();
+  await list.getByRole('button', { name: /^Stream 2/ }).click();
   await expect(page.locator('.stream-title')).toHaveText('Stream 2');
   expect(requested).toContain('/v1/streams/private-id-two/entries');
   const refresh = page.getByRole('button', { name: 'Aktuellen Stand laden' });
@@ -107,7 +107,7 @@ test('product labels hide stream IDs while retaining selection', async ({
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await expect(list).toBeVisible();
   // The phone back button does the same: open again, then history back.
-  await list.getByRole('button', { name: /Stream 1/ }).click();
+  await list.getByRole('button', { name: /^Stream 1/ }).click();
   await expect(page.locator('.stream-title')).toBeVisible();
   await page.goBack();
   await expect(list).toBeVisible();
