@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiFailure, ReadApi } from './read-api';
+import { ReadApi } from './read-api';
 import { ConfirmDialog } from './confirm-dialog';
 import { ImageOperations } from './image-operations';
 import { OfflineCache } from './offline-cache';

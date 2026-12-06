@@ -95,7 +95,7 @@ it('a backdrop tap (click lands on the dialog itself) cancels', async () => {
     x: 100,
     y: 100,
     toJSON: () => ({}),
-  } as DOMRect);
+  });
   box.dispatchEvent(
     new MouseEvent('click', { bubbles: true, clientX: 10, clientY: 10 }),
   );
@@ -120,7 +120,7 @@ it('a tap on the dialog box itself (its own padding) does not cancel (#298 revie
     x: 100,
     y: 100,
     toJSON: () => ({}),
-  } as DOMRect);
+  });
   // Inside the box's own bounds (its padding, no child covers that area –
   // the click target is still the dialog element itself, like a real tap
   // on the true backdrop, but this one must not cancel).
