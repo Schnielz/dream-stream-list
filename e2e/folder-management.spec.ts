@@ -30,10 +30,11 @@ interface MockAssignment {
 }
 
 /**
- * ADR-36 (#283 part 2): a minimal in-memory folder backend behind
- * `page.route`, the same pattern as `e2e/stream-manager.spec.ts`. Every
- * mutation answers with the full `FolderState` (200, or 409 unchanged on
- * a revision mismatch), matching the real API's contract.
+ * #307 (follow-up to ADR-36/#283 part 2): a minimal in-memory folder
+ * backend behind `page.route`, the same pattern as
+ * `e2e/stream-manager.spec.ts`. Every mutation answers with the full
+ * `FolderState` (200, or 409 unchanged on a revision mismatch), matching
+ * the real API's contract.
  */
 function setupFolderBackend(
   page: import('@playwright/test').Page,
@@ -120,7 +121,7 @@ function setupFolderBackend(
   });
 }
 
-test('a folder can be created, assigned to, collapsed and deleted', async ({
+test('a folder can be created, entered, assigned to and deleted', async ({
   page,
 }) => {
   const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
@@ -130,8 +131,8 @@ test('a folder can be created, assigned to, collapsed and deleted', async ({
   const list = page.getByRole('list', { name: 'Streams' });
   await expect(list.getByText('Einkauf')).toBeVisible();
 
-  // Create a folder from the list head.
-  await page.getByRole('button', { name: '+ Neuer Ordner' }).click();
+  // Create a folder from the FAB.
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click();
   const nameDialog = page.getByRole('dialog', { name: 'Neuer Ordner' });
   await nameDialog.getByRole('textbox', { name: 'Name' }).fill('Projekte');
   await nameDialog.getByRole('button', { name: 'Anlegen' }).click();
@@ -148,31 +149,119 @@ test('a folder can be created, assigned to, collapsed and deleted', async ({
   await expect(moveDialog).toBeHidden();
 
   const folderRow = list.locator('li.folder').filter({ hasText: 'Projekte' });
-  await expect(folderRow.getByText('Garten')).toBeVisible();
-  await expect(folderRow.locator('.folder-count')).toHaveText('1');
-
-  // Collapse it, then reload: the collapse state survives (per device).
-  await folderRow.locator('.disclosure').click();
+  await expect(folderRow).toContainText('1 Stream');
+  await expect(list.getByText('Einkauf')).toBeVisible();
+  // #307: no stream is shown nested under the folder row at the top level.
   await expect(folderRow.getByText('Garten')).toBeHidden();
-  await page.reload();
-  const folderRowAfterReload = page
-    .getByRole('list', { name: 'Streams' })
-    .locator('li.folder')
-    .filter({ hasText: 'Projekte' });
-  await expect(folderRowAfterReload.getByText('Garten')).toBeHidden();
 
-  // Searching for its content expands it even while collapsed.
+  // #307: entering the folder shows only its own stream and a back header.
+  await folderRow.locator('.folder-row').click();
+  await expect(page.getByRole('button', { name: 'Projekte' })).toBeVisible();
+  await expect(list.getByText('Garten')).toBeVisible();
+  await expect(list.getByText('Einkauf')).toBeHidden();
+
+  // Leaving the folder (header) returns to the top level.
+  await page.getByRole('button', { name: 'Projekte' }).click();
+  await expect(page.getByRole('heading', { name: 'Streams' })).toBeVisible();
+  await expect(list.getByText('Einkauf')).toBeVisible();
+
+  // Browser back also works once a folder is entered.
+  await folderRow.locator('.folder-row').click();
+  await expect(page.getByRole('button', { name: 'Projekte' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Streams' })).toBeVisible();
+
+  // Searching for its content shows it flat with a folder suffix.
   await page
     .getByPlaceholder('Streams und Einträge durchsuchen')
     .fill('garten');
-  await expect(folderRowAfterReload.getByText('Garten')).toBeVisible();
+  await expect(list.getByText('Garten')).toBeVisible();
+  await expect(list.locator('.folder-suffix')).toContainText('Projekte');
   await page.getByPlaceholder('Streams und Einträge durchsuchen').fill('');
 
-  // Deleting the folder is immediate and returns the stream to the top level.
-  await folderRowAfterReload
-    .getByRole('button', { name: 'Menü für Ordner Projekte' })
-    .click();
+  // Deleting the currently entered folder returns to the top level.
+  await folderRow.locator('.folder-row').click();
+  await page.getByRole('button', { name: 'Menü für Ordner Projekte' }).click();
   await page.getByRole('button', { name: 'Löschen' }).click();
   await expect(page.locator('li.folder')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Streams' })).toBeVisible();
+  await expect(list.getByText('Garten')).toBeVisible();
+});
+
+test('dragging a stream onto a folder assigns it, and dropping outside restores it (#307 drop bug)', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+  setupFolderBackend(page, streams);
+  // Create the folder up front via the API so the drag target exists.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click();
+  const nameDialog = page.getByRole('dialog', { name: 'Neuer Ordner' });
+  await nameDialog.getByRole('textbox', { name: 'Name' }).fill('Projekte');
+  await nameDialog.getByRole('button', { name: 'Anlegen' }).click();
+  await expect(nameDialog).toBeHidden();
+
+  const list = page.getByRole('list', { name: 'Streams' });
+  const sourceRow = list.locator('li', { hasText: 'Garten' }).first();
+  const folderRow = list.locator('li.folder').filter({ hasText: 'Projekte' });
+
+  // Abort (Escape) must restore the row cleanly without a write.
+  const sourceBox = (await sourceRow.boundingBox())!;
+  await page.mouse.move(
+    sourceBox.x + sourceBox.width / 2,
+    sourceBox.y + sourceBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    sourceBox.x + sourceBox.width / 2,
+    sourceBox.y + sourceBox.height / 2 + 40,
+    { steps: 5 },
+  );
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(sourceRow).toBeVisible();
+  await expect(folderRow).toContainText('0 Streams');
+
+  // A real mouse drag onto the folder row must actually drop (the bug:
+  // it used to stay floating forever because the dragged row had no
+  // ancestor cdkDropList at all).
+  const targetBox = (await folderRow.boundingBox())!;
+  await page.mouse.move(
+    sourceBox.x + sourceBox.width / 2,
+    sourceBox.y + sourceBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    targetBox.x + targetBox.width / 2,
+    targetBox.y + targetBox.height / 2,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+  await expect(folderRow).toContainText('1 Stream');
+  // Nothing stays floating: no element keeps a leftover drag transform.
+  await expect(page.locator('.cdk-drag-preview')).toHaveCount(0);
+  await expect(page.locator('li[style*="translate3d"]')).toHaveCount(0);
+
+  // Taking it back out: drag onto the „← Projekte“ header inside the folder.
+  await folderRow.locator('.folder-row').click();
+  const back = page.getByRole('button', { name: 'Projekte' });
+  const insideRow = list.locator('li', { hasText: 'Garten' }).first();
+  const insideBox = (await insideRow.boundingBox())!;
+  const backBox = (await back.boundingBox())!;
+  await page.mouse.move(
+    insideBox.x + insideBox.width / 2,
+    insideBox.y + insideBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    backBox.x + backBox.width / 2,
+    backBox.y + backBox.height / 2,
+    {
+      steps: 10,
+    },
+  );
+  await page.mouse.up();
+  await expect(page.getByText('Keine Streams in diesem Ordner.')).toBeVisible();
+  await page.goBack();
   await expect(list.getByText('Garten')).toBeVisible();
 });

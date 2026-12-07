@@ -100,7 +100,6 @@
       <button
         type="button"
         class="folder-row"
-        [attr.data-menu-for]="'folder:' + row.folder.folderId"
         (click)="enterFolder(row.folder.folderId)"
       >
         <span class="folder-icon" aria-hidden="true">
@@ -122,6 +121,7 @@
       <button
         type="button"
         class="folder-menu-trigger"
+        [attr.data-menu-for]="'folder:' + row.folder.folderId"
         [attr.aria-label]="'Menü für Ordner ' + row.folder.name"
         [attr.aria-expanded]="openFolderMenu() === row.folder.folderId"
         (click)="toggleFolderMenu(row.folder.folderId, $event)"
