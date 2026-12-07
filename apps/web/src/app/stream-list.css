@@ -3,6 +3,7 @@
   min-height: 0;
 }
 .list-head {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -368,12 +369,10 @@ li {
   letter-spacing: -0.3px;
   cursor: pointer;
 }
-.folder-back-drop {
-  min-height: 4px;
-}
-.folder-back-drop.cdk-drop-list-receiving {
+.back.cdk-drop-list-receiving {
   outline: 2px dashed var(--accent-strong);
-  outline-offset: -2px;
+  outline-offset: 2px;
+  border-radius: 8px;
 }
 .folder-suffix {
   margin-left: 6px;

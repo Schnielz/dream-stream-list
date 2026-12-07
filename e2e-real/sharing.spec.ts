@@ -59,7 +59,7 @@ async function createStream(page: Page, name: string): Promise<void> {
       .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
       .click();
   }
-  await page.getByRole('button', { name: '+ Neuer Stream' }).click();
+  await page.getByRole('button', { name: 'Neuer Stream' }).click();
   const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
   await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill(name);
   await dialog.getByRole('button', { name: 'Anlegen' }).click();

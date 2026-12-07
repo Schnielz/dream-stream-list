@@ -1,50 +1,85 @@
-<div class="list-head">
-  @if (currentFolder(); as folder) {
-  <button type="button" class="back" (click)="exitFolder()">
-    <span aria-hidden="true">←</span> {{ folder.name }}
-  </button>
-  } @else {
-  <h2>Streams</h2>
-  }
-  <div class="head-actions">
-    <ng-content />
+<div cdkDropListGroup>
+  <div class="list-head">
+    @if (currentFolder(); as folder) {
+    <button
+      type="button"
+      class="back"
+      cdkDropList
+      [cdkDropListData]="noDragItems"
+      [cdkDropListDisabled]="!session.streamsEditable()"
+      (cdkDropListDropped)="onDrop($event, null)"
+      (click)="exitFolder()"
+    >
+      <span aria-hidden="true">←</span> {{ folder.name }}
+    </button>
+    <button
+      type="button"
+      class="folder-menu-trigger"
+      [attr.data-menu-for]="'folder:' + folder.folderId"
+      [attr.aria-label]="'Menü für Ordner ' + folder.name"
+      [attr.aria-expanded]="openFolderMenu() === folder.folderId"
+      (click)="toggleFolderMenu(folder.folderId, $event)"
+    >
+      ⋮
+    </button>
+    @if (openFolderMenu() === folder.folderId) {
+    <div
+      class="folder-menu"
+      role="group"
+      [attr.data-menu]="'folder:' + folder.folderId"
+      [attr.aria-label]="'Ordneraktionen ' + folder.name"
+    >
+      <button
+        type="button"
+        [disabled]="!session.streamsEditable()"
+        (click)="renameFolder(folder, nameDialog)"
+      >
+        Umbenennen
+      </button>
+      <button
+        type="button"
+        class="danger"
+        [disabled]="!session.streamsEditable()"
+        (click)="deleteFolder(folder)"
+      >
+        Löschen
+      </button>
+    </div>
+    } } @else {
+    <h2>Streams</h2>
+    }
+    <div class="head-actions">
+      <ng-content />
+    </div>
   </div>
-</div>
-<label class="search">
-  <span class="sr-only"
-    >{{ currentFolder() ? "Streams in " + currentFolder()!.name + " durchsuchen"
-    : "Streams und Einträge durchsuchen" }}</span
-  >
-  <input
-    type="search"
-    [placeholder]="
+  <label class="search">
+    <span class="sr-only"
+      >{{ currentFolder() ? "Streams in " + currentFolder()!.name + "
+      durchsuchen" : "Streams und Einträge durchsuchen" }}</span
+    >
+    <input
+      type="search"
+      [placeholder]="
       currentFolder()
         ? 'In ' + currentFolder()!.name + ' suchen'
         : 'Streams und Einträge durchsuchen'
     "
-    autocomplete="off"
-    [attr.maxlength]="queryMaxLength"
-    [value]="query()"
-    (input)="input($event)"
-  />
-</label>
-@if (notice()) {
-<p class="notice" role="status">{{ notice() }}</p>
-} @if (currentFolder(); as folder) {
-<!--
-  #307: the entered folder's „← Ordnername“ header is itself the drop
-  target to take a stream out; the list below it is one more cdkDropList
-  (sorting ignored) so a drag always has a source container and the
-  preview resets cleanly on drop, outside drop or Escape.
+      autocomplete="off"
+      [attr.maxlength]="queryMaxLength"
+      [value]="query()"
+      (input)="input($event)"
+    />
+  </label>
+  @if (notice()) {
+  <p class="notice" role="status">{{ notice() }}</p>
+  } @if (currentFolder(); as folder) {
+  <!--
+  #307: the entered folder's „← Ordnername“ header (above) is itself the
+  drop target to take a stream out (cdkDropList on the .back button); this
+  list is one more cdkDropList (sorting ignored) so a drag always has a
+  source container and the preview resets cleanly on drop, outside drop
+  or Escape.
 -->
-<div cdkDropListGroup>
-  <div
-    class="row-wrap folder-back-drop"
-    cdkDropList
-    [cdkDropListData]="noDragItems"
-    [cdkDropListDisabled]="!session.streamsEditable()"
-    (cdkDropListDropped)="onDrop($event, null)"
-  ></div>
   <ul
     aria-label="Streams"
     cdkDropList
@@ -67,221 +102,227 @@
     <li class="empty">Keine Streams in diesem Ordner.</li>
     }
   </ul>
-</div>
-} @else {
-<!--
-  #307: the whole list is one cdkDropList (ADR-36 §4 drop bug: a
-  cdkDrag item without any ancestor cdkDropList never fires a drop and
-  stays floating at free-drag offset forever — every row needs one).
-  Every folder row is its own small nested cdkDropList drop target;
-  cdkDropListGroup connects all of them for cross-list dragging.
+  } @else {
+  <!--
+  #307: every row is its OWN small cdkDropList, never nested one inside
+  another (CDK's sibling hit-test for nested drop lists is ambiguous and
+  always resolves to the outer one — that's why an earlier attempt at
+  this fix still silently dropped onto the top-level list instead of the
+  hovered folder row). A cdkDrag item without any ancestor cdkDropList at
+  all never fires a drop and stays floating at its free-drag offset
+  forever (the original ADR-36 §4 bug); giving each row its own tiny
+  list fixes both at once. cdkDropListGroup connects all of them (folder
+  rows and individual stream rows alike) for cross-list dragging.
   Reordering indices are ignored — the display order always follows
   activity.
 -->
-<ul
-  aria-label="Streams"
-  cdkDropListGroup
-  cdkDropList
-  [cdkDropListData]="noDragItems"
-  [cdkDropListSortingDisabled]="true"
-  [cdkDropListDisabled]="!session.streamsEditable()"
-  (cdkDropListDropped)="onDrop($event, null)"
->
-  @for (row of rows(); track row.kind === 'folder' ? 'f:' + row.folder.folderId
-  : 's:' + row.stream.streamId) { @if (row.kind === 'folder') {
-  <li
-    class="folder"
-    cdkDropList
-    [cdkDropListData]="noDragItems"
-    [cdkDropListDisabled]="!session.streamsEditable()"
-    (cdkDropListDropped)="onDrop($event, row.folder.folderId)"
-  >
-    <div class="folder-row-wrap">
+  <ul aria-label="Streams">
+    @for (row of rows(); track row.kind === 'folder' ? 'f:' +
+    row.folder.folderId : 's:' + row.stream.streamId) { @if (row.kind ===
+    'folder') {
+    <li
+      class="folder"
+      cdkDropList
+      [cdkDropListData]="noDragItems"
+      [cdkDropListDisabled]="!session.streamsEditable()"
+      (cdkDropListDropped)="onDrop($event, row.folder.folderId)"
+    >
+      <div class="folder-row-wrap">
+        <button
+          type="button"
+          class="folder-row"
+          (click)="enterFolder(row.folder.folderId)"
+        >
+          <span class="folder-icon" aria-hidden="true">
+            @for (initial of row.iconInitials; track $index) {
+            <span class="folder-icon-circle">{{ initial }}</span>
+            } @if (!row.iconInitials.length) {
+            <span class="folder-icon-circle empty"></span>
+            <span class="folder-icon-circle empty"></span>
+            }
+          </span>
+          <span class="name-block"
+            ><span class="name">{{ row.folder.name }}</span
+            ><span class="folder-count"
+              >{{ row.totalCount }} {{ row.totalCount === 1 ? 'Stream' :
+              'Streams' }}</span
+            ></span
+          >
+        </button>
+        <button
+          type="button"
+          class="folder-menu-trigger"
+          [attr.data-menu-for]="'folder:' + row.folder.folderId"
+          [attr.aria-label]="'Menü für Ordner ' + row.folder.name"
+          [attr.aria-expanded]="openFolderMenu() === row.folder.folderId"
+          (click)="toggleFolderMenu(row.folder.folderId, $event)"
+        >
+          ⋮
+        </button>
+      </div>
+      @if (openFolderMenu() === row.folder.folderId) {
+      <div
+        class="folder-menu"
+        role="group"
+        [attr.data-menu]="'folder:' + row.folder.folderId"
+        [attr.aria-label]="'Ordneraktionen ' + row.folder.name"
+      >
+        <button
+          type="button"
+          [disabled]="!session.streamsEditable()"
+          (click)="renameFolder(row.folder, nameDialog)"
+        >
+          Umbenennen
+        </button>
+        <button
+          type="button"
+          class="danger"
+          [disabled]="!session.streamsEditable()"
+          (click)="deleteFolder(row.folder)"
+        >
+          Löschen
+        </button>
+      </div>
+      }
+    </li>
+    } @else {
+    <li
+      cdkDropList
+      [cdkDropListData]="noDragItems"
+      [cdkDropListSortingDisabled]="true"
+      [cdkDropListDisabled]="!session.streamsEditable()"
+      (cdkDropListDropped)="onDrop($event, null)"
+    >
+      <div
+        cdkDrag
+        [cdkDragData]="row"
+        [cdkDragStartDelay]="dragStartDelay"
+        [cdkDragDisabled]="!session.streamsEditable()"
+      >
+        <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
+      </div>
+    </li>
+    } } @empty {
+    <li class="empty">Kein Stream gefunden.</li>
+    }
+  </ul>
+  }
+
+  <ng-template #streamRowTemplate let-row="row">
+    <div class="row-wrap">
       <button
         type="button"
-        class="folder-row"
-        (click)="enterFolder(row.folder.folderId)"
+        class="row"
+        [attr.aria-current]="row.stream.streamId === session.selected() ? 'true' : null"
+        [disabled]="!session.canSwitch()"
+        (click)="open(row.stream.streamId)"
       >
-        <span class="folder-icon" aria-hidden="true">
-          @for (initial of row.iconInitials; track $index) {
-          <span class="folder-icon-circle">{{ initial }}</span>
-          } @if (!row.iconInitials.length) {
-          <span class="folder-icon-circle empty"></span>
-          <span class="folder-icon-circle empty"></span>
-          }
-        </span>
-        <span class="name-block"
-          ><span class="name">{{ row.folder.name }}</span
-          ><span class="folder-count"
-            >{{ row.totalCount }} {{ row.totalCount === 1 ? 'Stream' : 'Streams'
-            }}</span
-          ></span
+        <span class="avatar" aria-hidden="true"
+          >{{ row.label.slice(0, 1).toLocaleUpperCase('de') }}</span
         >
+        <span class="name-block"
+          ><span class="name"
+            >{{ row.label }}@if (row.folderName) {
+            <span class="folder-suffix">· {{ row.folderName }}</span>
+            }</span
+          ><app-shared-marker [stream]="row.stream"
+        /></span>
+        @if (row.isDefault) {
+        <span class="tag">Standard</span>
+        }
       </button>
       <button
         type="button"
-        class="folder-menu-trigger"
-        [attr.data-menu-for]="'folder:' + row.folder.folderId"
-        [attr.aria-label]="'Menü für Ordner ' + row.folder.name"
-        [attr.aria-expanded]="openFolderMenu() === row.folder.folderId"
-        (click)="toggleFolderMenu(row.folder.folderId, $event)"
+        class="stream-menu-trigger"
+        [attr.data-menu-for]="'stream:' + row.stream.streamId"
+        [attr.aria-label]="'Optionen für ' + row.label"
+        [attr.aria-expanded]="openStreamMenu() === row.stream.streamId"
+        (click)="toggleStreamMenu(row.stream.streamId, $event)"
       >
         ⋮
       </button>
-    </div>
-    @if (openFolderMenu() === row.folder.folderId) {
-    <div
-      class="folder-menu"
-      role="group"
-      [attr.data-menu]="'folder:' + row.folder.folderId"
-      [attr.aria-label]="'Ordneraktionen ' + row.folder.name"
-    >
-      <button
-        type="button"
-        [disabled]="!session.streamsEditable()"
-        (click)="renameFolder(row.folder, nameDialog)"
+      @if (openStreamMenu() === row.stream.streamId) {
+      <div
+        class="stream-menu"
+        role="group"
+        [attr.data-menu]="'stream:' + row.stream.streamId"
+        [attr.aria-label]="'Aktionen für ' + row.label"
       >
-        Umbenennen
-      </button>
-      <button
-        type="button"
-        class="danger"
-        [disabled]="!session.streamsEditable()"
-        (click)="deleteFolder(row.folder)"
-      >
-        Löschen
-      </button>
-    </div>
-    }
-  </li>
-  } @else {
-  <li
-    cdkDrag
-    [cdkDragData]="row"
-    [cdkDragStartDelay]="dragStartDelay"
-    [cdkDragDisabled]="!session.streamsEditable()"
-  >
-    <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
-  </li>
-  } } @empty {
-  <li class="empty">Kein Stream gefunden.</li>
-  }
-</ul>
-}
-
-<ng-template #streamRowTemplate let-row="row">
-  <div class="row-wrap">
-    <button
-      type="button"
-      class="row"
-      [attr.aria-current]="row.stream.streamId === session.selected() ? 'true' : null"
-      [disabled]="!session.canSwitch()"
-      (click)="open(row.stream.streamId)"
-    >
-      <span class="avatar" aria-hidden="true"
-        >{{ row.label.slice(0, 1).toLocaleUpperCase('de') }}</span
-      >
-      <span class="name-block"
-        ><span class="name"
-          >{{ row.label }}@if (row.folderName) {
-          <span class="folder-suffix">· {{ row.folderName }}</span>
-          }</span
-        ><app-shared-marker [stream]="row.stream"
-      /></span>
-      @if (row.isDefault) {
-      <span class="tag">Standard</span>
+        <button type="button" (click)="openMoveDialog(row, moveDialog)">
+          In Ordner verschieben …
+        </button>
+      </div>
       }
-    </button>
-    <button
-      type="button"
-      class="stream-menu-trigger"
-      [attr.data-menu-for]="'stream:' + row.stream.streamId"
-      [attr.aria-label]="'Optionen für ' + row.label"
-      [attr.aria-expanded]="openStreamMenu() === row.stream.streamId"
-      (click)="toggleStreamMenu(row.stream.streamId, $event)"
-    >
-      ⋮
-    </button>
-    @if (openStreamMenu() === row.stream.streamId) {
-    <div
-      class="stream-menu"
-      role="group"
-      [attr.data-menu]="'stream:' + row.stream.streamId"
-      [attr.aria-label]="'Aktionen für ' + row.label"
-    >
-      <button type="button" (click)="openMoveDialog(row, moveDialog)">
-        In Ordner verschieben …
-      </button>
     </div>
-    }
-  </div>
-</ng-template>
+  </ng-template>
 
-<!--
+  <!--
   The section and its live region stay in the DOM even without a query so
   the first status text is announced (a region inserted together with its
   text is often not read out).
 -->
-@let searching = !!trimmedQuery();
-<section
-  class="content-search"
-  [class.idle]="!searching"
-  [attr.aria-labelledby]="searching ? 'content-search-title' : null"
->
-  @if (searching) {
-  <h3 id="content-search-title">In Einträgen</h3>
-  } @let state = content();
-  <p class="status" role="status">
-    @if (searching) { @switch (state.kind) { @case ('loading') { Suche läuft … }
-    @case ('online') { @if (state.hits.length) { {{ state.hits.length }}{{
-    state.truncated ? '+' : '' }} Treffer } @else { Keine Treffer in Einträgen.
-    } } @case ('offline') { {{ staleLabel() }}. @if (state.hits.length) { {{
-    state.hits.length }}{{ state.truncated ? '+' : '' }} Treffer } @else { Keine
-    Treffer in Einträgen. } } @case ('no-cache') { Offline: Die Einträge sind
-    nicht auf diesem Gerät gespeichert. Die Suche in Einträgen ist erst mit
-    Verbindung wieder möglich. } @case ('failed') { {{ state.message }} } } }
-  </p>
-  @if (searching) { @if (state.kind === 'offline' && state.missing) {
-  <p class="hint">
-    {{ state.missing }} {{ state.missing === 1 ? 'Stream ist' : 'Streams sind'
-    }} nicht offline gespeichert und wurde{{ state.missing === 1 ? '' : 'n' }}
-    nicht durchsucht.
-  </p>
-  }
-  <ul aria-label="Treffer in Einträgen" class="hits">
-    @for (row of contentRows(); track row.hit.streamId + '/' + row.hit.entryId)
-    {
-    <li>
-      <button
-        type="button"
-        class="hit"
-        [class.done]="row.hit.checked === true"
-        [class.heading]="row.hit.type === 'heading'"
-        [disabled]="!session.canSwitch()"
-        (click)="openHit(row.hit)"
-      >
-        <span class="hit-meta"
-          ><span class="hit-stream">{{ row.hit.streamName }}</span>@if
-          (row.stream; as stream) {<app-shared-marker [stream]="stream" />}<span
-            class="hit-kind"
-            >{{ row.kindLabel }}</span
-          ></span
-        >
-        <span class="snippet"
-          >@if (row.snippet.cutStart) {…}@for (segment of row.snippet.segments;
-          track $index) {@if (segment.hit) {<mark>{{ segment.text }}</mark>}
-          @else {<span>{{ segment.text }}</span>}}@if (row.snippet.cutEnd)
-          {…}</span
-        >
-      </button>
-    </li>
+  @let searching = !!trimmedQuery();
+  <section
+    class="content-search"
+    [class.idle]="!searching"
+    [attr.aria-labelledby]="searching ? 'content-search-title' : null"
+  >
+    @if (searching) {
+    <h3 id="content-search-title">In Einträgen</h3>
+    } @let state = content();
+    <p class="status" role="status">
+      @if (searching) { @switch (state.kind) { @case ('loading') { Suche läuft …
+      } @case ('online') { @if (state.hits.length) { {{ state.hits.length }}{{
+      state.truncated ? '+' : '' }} Treffer } @else { Keine Treffer in
+      Einträgen. } } @case ('offline') { {{ staleLabel() }}. @if
+      (state.hits.length) { {{ state.hits.length }}{{ state.truncated ? '+' : ''
+      }} Treffer } @else { Keine Treffer in Einträgen. } } @case ('no-cache') {
+      Offline: Die Einträge sind nicht auf diesem Gerät gespeichert. Die Suche
+      in Einträgen ist erst mit Verbindung wieder möglich. } @case ('failed') {
+      {{ state.message }} } } }
+    </p>
+    @if (searching) { @if (state.kind === 'offline' && state.missing) {
+    <p class="hint">
+      {{ state.missing }} {{ state.missing === 1 ? 'Stream ist' : 'Streams sind'
+      }} nicht offline gespeichert und wurde{{ state.missing === 1 ? '' : 'n' }}
+      nicht durchsucht.
+    </p>
     }
-  </ul>
-  @if ((state.kind === 'online' || state.kind === 'offline') && state.truncated)
-  {
-  <p class="hint">Weitere Treffer – bitte die Suche genauer fassen.</p>
-  } }
-</section>
+    <ul aria-label="Treffer in Einträgen" class="hits">
+      @for (row of contentRows(); track row.hit.streamId + '/' +
+      row.hit.entryId) {
+      <li>
+        <button
+          type="button"
+          class="hit"
+          [class.done]="row.hit.checked === true"
+          [class.heading]="row.hit.type === 'heading'"
+          [disabled]="!session.canSwitch()"
+          (click)="openHit(row.hit)"
+        >
+          <span class="hit-meta"
+            ><span class="hit-stream">{{ row.hit.streamName }}</span>@if
+            (row.stream; as stream) {<app-shared-marker
+              [stream]="stream"
+            />}<span class="hit-kind">{{ row.kindLabel }}</span></span
+          >
+          <span class="snippet"
+            >@if (row.snippet.cutStart) {…}@for (segment of
+            row.snippet.segments; track $index) {@if (segment.hit) {<mark
+              >{{ segment.text }}</mark
+            >} @else {<span>{{ segment.text }}</span>}}@if (row.snippet.cutEnd)
+            {…}</span
+          >
+        </button>
+      </li>
+      }
+    </ul>
+    @if ((state.kind === 'online' || state.kind === 'offline') &&
+    state.truncated) {
+    <p class="hint">Weitere Treffer – bitte die Suche genauer fassen.</p>
+    } }
+  </section>
+</div>
 
 <div class="fabs">
   @if (!currentFolder()) {

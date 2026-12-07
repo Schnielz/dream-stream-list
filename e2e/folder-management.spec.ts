@@ -156,18 +156,22 @@ test('a folder can be created, entered, assigned to and deleted', async ({
 
   // #307: entering the folder shows only its own stream and a back header.
   await folderRow.locator('.folder-row').click();
-  await expect(page.getByRole('button', { name: 'Projekte' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Projekte', exact: true }),
+  ).toBeVisible();
   await expect(list.getByText('Garten')).toBeVisible();
   await expect(list.getByText('Einkauf')).toBeHidden();
 
   // Leaving the folder (header) returns to the top level.
-  await page.getByRole('button', { name: 'Projekte' }).click();
+  await page.getByRole('button', { name: 'Projekte', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Streams' })).toBeVisible();
   await expect(list.getByText('Einkauf')).toBeVisible();
 
   // Browser back also works once a folder is entered.
   await folderRow.locator('.folder-row').click();
-  await expect(page.getByRole('button', { name: 'Projekte' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Projekte', exact: true }),
+  ).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Streams' })).toBeVisible();
 
@@ -244,7 +248,7 @@ test('dragging a stream onto a folder assigns it, and dropping outside restores 
 
   // Taking it back out: drag onto the „← Projekte“ header inside the folder.
   await folderRow.locator('.folder-row').click();
-  const back = page.getByRole('button', { name: 'Projekte' });
+  const back = page.getByRole('button', { name: 'Projekte', exact: true });
   const insideRow = list.locator('li', { hasText: 'Garten' }).first();
   const insideBox = (await insideRow.boundingBox())!;
   const backBox = (await back.boundingBox())!;
