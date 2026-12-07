@@ -20,13 +20,17 @@
       <li>
         <button
           type="button"
+          class="no-folder"
+          [attr.aria-label]="'Ohne Ordner' + (currentFolderId() === null ? ' (aktuell ausgewählt)' : '')"
           [attr.aria-current]="currentFolderId() === null ? 'true' : null"
           [disabled]="disabled()"
           (click)="choose(null)"
         >
+          <span class="no-folder-icon" aria-hidden="true">⌀</span>
           Ohne Ordner
         </button>
       </li>
+      <li class="separator" role="separator"></li>
       @for (folder of folders(); track folder.folderId) {
       <li>
         <button

@@ -1,25 +1,27 @@
 <div class="list-head">
+  @if (currentFolder(); as folder) {
+  <button type="button" class="back" (click)="exitFolder()">
+    <span aria-hidden="true">←</span> {{ folder.name }}
+  </button>
+  } @else {
   <h2>Streams</h2>
+  }
   <div class="head-actions">
-    <button type="button" class="new" (click)="create.emit()">
-      + Neuer Stream
-    </button>
-    <button
-      type="button"
-      class="new"
-      [disabled]="!session.streamsEditable()"
-      (click)="nameDialog.openCreate()"
-    >
-      + Neuer Ordner
-    </button>
     <ng-content />
   </div>
 </div>
 <label class="search">
-  <span class="sr-only">Streams und Einträge durchsuchen</span>
+  <span class="sr-only"
+    >{{ currentFolder() ? "Streams in " + currentFolder()!.name + " durchsuchen"
+    : "Streams und Einträge durchsuchen" }}</span
+  >
   <input
     type="search"
-    placeholder="Streams und Einträge durchsuchen"
+    [placeholder]="
+      currentFolder()
+        ? 'In ' + currentFolder()!.name + ' suchen'
+        : 'Streams und Einträge durchsuchen'
+    "
     autocomplete="off"
     [attr.maxlength]="queryMaxLength"
     [value]="query()"
@@ -28,14 +30,63 @@
 </label>
 @if (notice()) {
 <p class="notice" role="status">{{ notice() }}</p>
-}
-<ul aria-label="Streams" cdkDropListGroup>
-  <!--
-    The whole list is one logical drop target for „ohne Ordner“: every
-    stream row (top level or inside a folder) is a cdkDrag, every folder
-    header is its own small cdkDropList (ADR-36 §4). Reordering indices
-    are ignored — the display order always follows activity.
-  -->
+} @if (currentFolder(); as folder) {
+<!--
+  #307: the entered folder's „← Ordnername“ header is itself the drop
+  target to take a stream out; the list below it is one more cdkDropList
+  (sorting ignored) so a drag always has a source container and the
+  preview resets cleanly on drop, outside drop or Escape.
+-->
+<div cdkDropListGroup>
+  <div
+    class="row-wrap folder-back-drop"
+    cdkDropList
+    [cdkDropListData]="noDragItems"
+    [cdkDropListDisabled]="!session.streamsEditable()"
+    (cdkDropListDropped)="onDrop($event, null)"
+  ></div>
+  <ul
+    aria-label="Streams"
+    cdkDropList
+    [cdkDropListData]="noDragItems"
+    [cdkDropListSortingDisabled]="true"
+    [cdkDropListDisabled]="!session.streamsEditable()"
+    (cdkDropListDropped)="onDrop($event, folder.folderId)"
+  >
+    @for (row of rows(); track row.kind === 'stream' ? row.stream.streamId : '')
+    { @if (row.kind === 'stream') {
+    <li
+      cdkDrag
+      [cdkDragData]="row"
+      [cdkDragStartDelay]="dragStartDelay"
+      [cdkDragDisabled]="!session.streamsEditable()"
+    >
+      <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
+    </li>
+    } } @empty {
+    <li class="empty">Keine Streams in diesem Ordner.</li>
+    }
+  </ul>
+</div>
+} @else {
+<!--
+  #307: the whole list is one cdkDropList (ADR-36 §4 drop bug: a
+  cdkDrag item without any ancestor cdkDropList never fires a drop and
+  stays floating at free-drag offset forever — every row needs one).
+  Every folder row is its own small nested cdkDropList drop target;
+  cdkDropListGroup connects all of them for cross-list dragging.
+  Reordering indices are ignored — the display order always follows
+  activity.
+-->
+<ul
+  aria-label="Streams"
+  cdkDropListGroup
+  cdkDropList
+  [cdkDropListData]="noDragItems"
+  [cdkDropListSortingDisabled]="true"
+  [cdkDropListDisabled]="!session.streamsEditable()"
+  (cdkDropListDropped)="onDrop($event, null)"
+>
   @for (row of rows(); track row.kind === 'folder' ? 'f:' + row.folder.folderId
   : 's:' + row.stream.streamId) { @if (row.kind === 'folder') {
   <li
@@ -45,24 +96,32 @@
     [cdkDropListDisabled]="!session.streamsEditable()"
     (cdkDropListDropped)="onDrop($event, row.folder.folderId)"
   >
-    <div class="folder-header">
+    <div class="folder-row-wrap">
       <button
         type="button"
-        class="disclosure"
-        [attr.aria-expanded]="row.expanded"
-        [attr.aria-controls]="'folder-streams-' + row.folder.folderId"
-        (click)="toggleFolder(row.folder.folderId)"
+        class="folder-row"
+        [attr.data-menu-for]="'folder:' + row.folder.folderId"
+        (click)="enterFolder(row.folder.folderId)"
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" [class.open]="row.expanded">
-          <path d="M9 6l6 6-6 6" />
-        </svg>
+        <span class="folder-icon" aria-hidden="true">
+          @for (initial of row.iconInitials; track $index) {
+          <span class="folder-icon-circle">{{ initial }}</span>
+          } @if (!row.iconInitials.length) {
+          <span class="folder-icon-circle empty"></span>
+          <span class="folder-icon-circle empty"></span>
+          }
+        </span>
+        <span class="name-block"
+          ><span class="name">{{ row.folder.name }}</span
+          ><span class="folder-count"
+            >{{ row.totalCount }} {{ row.totalCount === 1 ? 'Stream' : 'Streams'
+            }}</span
+          ></span
+        >
       </button>
-      <span class="folder-name">{{ row.folder.name }}</span>
-      <span class="folder-count">{{ row.totalCount }}</span>
       <button
         type="button"
         class="folder-menu-trigger"
-        [attr.data-menu-for]="'folder:' + row.folder.folderId"
         [attr.aria-label]="'Menü für Ordner ' + row.folder.name"
         [attr.aria-expanded]="openFolderMenu() === row.folder.folderId"
         (click)="toggleFolderMenu(row.folder.folderId, $event)"
@@ -93,31 +152,6 @@
         Löschen
       </button>
     </div>
-    } @if (row.expanded) {
-    <ul
-      class="folder-streams"
-      [id]="'folder-streams-' + row.folder.folderId"
-      [attr.aria-label]="'Streams in ' + row.folder.name"
-      cdkDropList
-      [cdkDropListData]="row.streams"
-      [cdkDropListDisabled]="!session.streamsEditable()"
-      (cdkDropListDropped)="onDrop($event, row.folder.folderId)"
-    >
-      @for (streamRow of row.streams; track streamRow.stream.streamId) {
-      <li
-        cdkDrag
-        [cdkDragData]="streamRow"
-        [cdkDragStartDelay]="dragStartDelay"
-        [cdkDragDisabled]="!session.streamsEditable()"
-      >
-        <ng-container
-          *ngTemplateOutlet="streamRowTemplate; context: { row: streamRow }"
-        />
-      </li>
-      } @empty {
-      <li class="empty-folder">Keine Streams in diesem Ordner.</li>
-      }
-    </ul>
     }
   </li>
   } @else {
@@ -133,6 +167,7 @@
   <li class="empty">Kein Stream gefunden.</li>
   }
 </ul>
+}
 
 <ng-template #streamRowTemplate let-row="row">
   <div class="row-wrap">
@@ -147,7 +182,10 @@
         >{{ row.label.slice(0, 1).toLocaleUpperCase('de') }}</span
       >
       <span class="name-block"
-        ><span class="name">{{ row.label }}</span
+        ><span class="name"
+          >{{ row.label }}@if (row.folderName) {
+          <span class="folder-suffix">· {{ row.folderName }}</span>
+          }</span
         ><app-shared-marker [stream]="row.stream"
       /></span>
       @if (row.isDefault) {
@@ -244,6 +282,34 @@
   <p class="hint">Weitere Treffer – bitte die Suche genauer fassen.</p>
   } }
 </section>
+
+<div class="fabs">
+  @if (!currentFolder()) {
+  <button
+    type="button"
+    class="fab fab-secondary"
+    aria-label="Neuer Ordner"
+    [disabled]="!session.streamsEditable()"
+    (click)="nameDialog.openCreate()"
+  >
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path
+        d="M3 6c0-.55.45-1 1-1h5l2 2h9c.55 0 1 .45 1 1v10c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1V6z"
+      />
+    </svg>
+  </button>
+  }
+  <button
+    type="button"
+    class="fab fab-primary"
+    aria-label="Neuer Stream"
+    (click)="create.emit()"
+  >
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  </button>
+</div>
 
 <app-folder-name-dialog #nameDialog />
 <app-folder-move-dialog #moveDialog />

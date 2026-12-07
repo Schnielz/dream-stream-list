@@ -279,58 +279,64 @@ li {
 .folder {
   position: relative;
 }
-.folder-header {
+.folder-row-wrap {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 4px 4px;
 }
-.disclosure {
-  flex: none;
-  width: 40px;
-  height: 44px;
+.folder-row {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 4px;
   border: 0;
   background: transparent;
   color: var(--ink);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.disclosure svg {
-  width: 18px;
-  height: 18px;
-  stroke: currentColor;
-  stroke-width: 2;
-  fill: none;
-  transition: transform 0.15s ease;
-  transform: rotate(0deg);
+.folder-row:hover {
+  background: var(--surface-2);
 }
-.disclosure svg.open {
-  transform: rotate(90deg);
+/* #307: stacked, overlapping circles in the stream-avatar style. */
+.folder-icon {
+  flex: none;
+  display: flex;
+  width: 40px;
+  height: 40px;
 }
-.folder-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 16px;
+.folder-icon-circle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -12px;
+  border-radius: 50%;
+  border: 2px solid var(--paper);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12px;
   font-weight: 600;
+}
+.folder-icon-circle:first-child {
+  margin-left: 0;
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+}
+.folder-icon-circle.empty {
+  background: var(--surface-2);
 }
 .folder-count {
   flex: none;
   color: var(--muted);
   font-size: 13px;
-}
-.folder-streams {
-  padding-left: 16px;
-  border-left: 2px solid var(--line);
-  margin-left: 20px;
-}
-.empty-folder {
-  padding: 12px 4px;
-  color: var(--muted);
-  font-size: 13px;
-  border-bottom: 0;
 }
 .cdk-drag-preview {
   box-sizing: border-box;
@@ -343,4 +349,83 @@ li {
 }
 .cdk-drop-list-dragging .row-wrap:not(.cdk-drag-placeholder) {
   transition: transform 0.2s ease;
+}
+
+/* #307: the entered-folder header replaces the title and is itself the
+   drop target to take a stream back out of the folder. */
+.back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  cursor: pointer;
+}
+.folder-back-drop {
+  min-height: 4px;
+}
+.folder-back-drop.cdk-drop-list-receiving {
+  outline: 2px dashed var(--accent-strong);
+  outline-offset: -2px;
+}
+.folder-suffix {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* #307: FABs bottom-right; the list gets bottom padding so they never
+   cover the last row. */
+ul[aria-label='Streams'] {
+  padding-bottom: 96px;
+}
+.fabs {
+  position: fixed;
+  z-index: 6;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.fab {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-strong);
+  color: var(--paper);
+  box-shadow: var(--shadow-overlay);
+  cursor: pointer;
+}
+.fab svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  fill: none;
+}
+.fab-primary {
+  width: 56px;
+  height: 56px;
+}
+.fab-secondary {
+  width: 44px;
+  height: 44px;
+  background: var(--surface);
+  color: var(--accent-strong);
+  border: 1px solid var(--control-border);
+}
+.fab:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
