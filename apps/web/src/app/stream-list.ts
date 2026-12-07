@@ -136,6 +136,8 @@ export class StreamList {
     ),
   );
   /** The entered folder's own record, or `null` at the top level. */
+  /** Remembers whether the entered folder was ever seen in the state. */
+  private enteredFolderSeen = false;
   protected readonly currentFolder = computed<Folder | null>(() => {
     const id = this.nav.currentFolderId();
     if (!id) return null;
@@ -252,6 +254,24 @@ export class StreamList {
   private sequence = 0;
 
   constructor() {
+    // A folder deleted elsewhere (other device/tab) while entered: leave it
+    // instead of showing an empty view without a way back. Only after it was
+    // seen once, so a not-yet-loaded folder state does not exit early.
+    effect(() => {
+      const id = this.nav.currentFolderId();
+      const present = !!id && this.currentFolder() !== null;
+      untracked(() => {
+        if (!id) {
+          this.enteredFolderSeen = false;
+          return;
+        }
+        if (present) this.enteredFolderSeen = true;
+        else if (this.enteredFolderSeen) {
+          this.enteredFolderSeen = false;
+          this.nav.exitFolder();
+        }
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.timer);
       clearTimeout(this.noticeTimer);
@@ -455,9 +475,14 @@ export class StreamList {
       if (wasEntered) {
         // #307 AC: deleting the entered folder returns to the top level.
         this.nav.exitFolder();
+        // The folder no longer exists: focus the first row of the top level.
         afterNextRender(
           () => {
-            this.focusTrigger(`folder:${folder.folderId}`);
+            this.host.nativeElement
+              .querySelector<HTMLElement>(
+                'button.row:not([disabled]), button.folder-row',
+              )
+              ?.focus();
           },
           { injector: this.injector },
         );

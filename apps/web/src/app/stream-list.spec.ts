@@ -604,6 +604,23 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     expect(icon.querySelector('.front')!.textContent?.trim()).toBe('P');
   });
 
+  it('leaves an entered folder that was deleted elsewhere', () => {
+    const t = setup({});
+    t.session.streams.set([stream('garden', 'Garten')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    t.nav.enterFolder('f1');
+    t.fixture.detectChanges();
+    expect(t.nav.currentFolderId()).toBe('f1');
+    t.folderState.state.set({ revision: '2', folders: [], assignments: [] });
+    t.fixture.detectChanges();
+    expect(t.nav.currentFolderId()).toBeNull();
+  });
+
   it('enters a folder on click: shows only its streams and a back header', () => {
     const t = setup({});
     t.session.streams.set([
@@ -853,8 +870,9 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     expect(menuButtons.every((b) => b.disabled)).toBe(true);
   });
 
-  it('deleting the currently entered folder returns to the top level', async () => {
+  it('deleting the currently entered folder returns to the top level and keeps focus in the list', async () => {
     const t = setup({});
+    document.body.appendChild(t.host);
     t.session.streams.set([stream('home', 'Einkauf')]);
     t.folderState.state.set({
       revision: '1',
@@ -881,7 +899,11 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
       createdAt: '2030-01-01T00:00:00Z',
     });
     t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    t.fixture.detectChanges();
     expect(t.nav.currentFolderId()).toBeNull();
     expect(t.host.querySelector('.list-head h2')).not.toBeNull();
+    expect(document.activeElement).toBe(t.host.querySelector('button.row'));
+    t.host.remove();
   });
 });
