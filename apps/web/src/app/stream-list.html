@@ -134,12 +134,11 @@
           (click)="enterFolder(row.folder.folderId)"
         >
           <span class="folder-icon" aria-hidden="true">
-            @for (initial of row.iconInitials; track $index) {
-            <span class="folder-icon-circle">{{ initial }}</span>
-            } @if (!row.iconInitials.length) {
-            <span class="folder-icon-circle empty"></span>
-            <span class="folder-icon-circle empty"></span>
-            }
+            <span class="folder-icon-layer back"></span>
+            <span class="folder-icon-layer middle"></span>
+            <span class="folder-icon-layer front"
+              >{{ row.folder.name.slice(0, 1).toLocaleUpperCase('de') }}</span
+            >
           </span>
           <span class="name-block"
             ><span class="name">{{ row.folder.name }}</span

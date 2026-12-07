@@ -84,7 +84,7 @@ describe('FolderMoveDialog (ADR-36/#283 part 2, „Ohne Ordner“ style #307)', 
     ];
     // Alphabetical ('de'), so "Arbeit" sorts before "Reisen".
     expect(choices.map((b) => b.textContent?.trim())).toEqual([
-      '⌀ Ohne Ordner',
+      'Ohne Ordner',
       'Arbeit',
       'Reisen',
     ]);

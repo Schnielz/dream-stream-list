@@ -577,7 +577,7 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     expect(folderCount.textContent).toContain('1');
   });
 
-  it('shows an empty folder with an empty stacked icon', () => {
+  it('shows an empty folder with the stacked icon', () => {
     const t = setup({});
     t.folderState.state.set({
       revision: '1',
@@ -586,29 +586,22 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     });
     t.fixture.detectChanges();
     const icon = list(t).querySelector('.folder-icon')!;
-    expect(icon.querySelectorAll('.folder-icon-circle.empty')).toHaveLength(2);
-    expect(icon.textContent?.trim()).toBe('');
+    expect(icon.querySelectorAll('.folder-icon-layer')).toHaveLength(3);
+    expect(icon.querySelector('.front')!.textContent?.trim()).toBe('L');
   });
 
-  it('shows the initials of the most active contained streams on the icon', () => {
+  it('shows the folder initial on the front of the stacked icon, not a stream initial', () => {
     const t = setup({});
-    t.session.streams.set([
-      stream('a', 'Anna', { lastActivityAt: '2029-01-01T00:00:00Z' }),
-      stream('b', 'Bernd', { lastActivityAt: '2031-01-01T00:00:00Z' }),
-      stream('c', 'Carla', { lastActivityAt: '2030-01-01T00:00:00Z' }),
-    ]);
+    t.session.streams.set([stream('g', 'Garten')]);
     t.folderState.state.set({
       revision: '1',
-      folders: [folder('f1', 'Projekte')],
-      assignments: [
-        { streamId: 'a', folderId: 'f1' },
-        { streamId: 'b', folderId: 'f1' },
-        { streamId: 'c', folderId: 'f1' },
-      ],
+      folders: [folder('f1', 'projekte')],
+      assignments: [{ streamId: 'g', folderId: 'f1' }],
     });
     t.fixture.detectChanges();
-    const circles = [...list(t).querySelectorAll('.folder-icon-circle')];
-    expect(circles.map((c) => c.textContent)).toEqual(['B', 'C', 'A']);
+    const icon = list(t).querySelector('.folder-icon')!;
+    expect(icon.querySelectorAll('.folder-icon-layer')).toHaveLength(3);
+    expect(icon.querySelector('.front')!.textContent?.trim()).toBe('P');
   });
 
   it('enters a folder on click: shows only its streams and a back header', () => {

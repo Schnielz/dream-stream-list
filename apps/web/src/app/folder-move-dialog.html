@@ -26,7 +26,12 @@
           [disabled]="disabled()"
           (click)="choose(null)"
         >
-          <span class="no-folder-icon" aria-hidden="true">⌀</span>
+          <svg class="no-folder-icon" aria-hidden="true" viewBox="0 0 24 24">
+            <path
+              d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+            />
+            <path d="M4 20 20 4" />
+          </svg>
           Ohne Ordner
         </button>
       </li>

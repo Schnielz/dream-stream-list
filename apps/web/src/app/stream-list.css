@@ -304,35 +304,43 @@ li {
 .folder-row:hover {
   background: var(--surface-2);
 }
-/* #307: stacked, overlapping circles in the stream-avatar style. */
+/* #307: a stack of stream avatars – two layers peek out behind the front one. */
 .folder-icon {
+  position: relative;
   flex: none;
-  display: flex;
   width: 40px;
   height: 40px;
 }
-.folder-icon-circle {
-  flex: none;
+.folder-icon-layer {
+  position: absolute;
+  left: 0;
+  bottom: 0;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-left: -12px;
+  width: 31px;
+  height: 31px;
+  box-sizing: border-box;
   border-radius: 50%;
   border: 2px solid var(--paper);
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: 12px;
   font-weight: 600;
+  font-size: 14px;
 }
-.folder-icon-circle:first-child {
-  margin-left: 0;
-  width: 40px;
-  height: 40px;
-  font-size: 15px;
+/* Opaque front: --accent-soft may be translucent; the paper underlay hides the layers behind. */
+.folder-icon-layer.front {
+  background:
+    linear-gradient(var(--accent-soft), var(--accent-soft)), var(--paper);
 }
-.folder-icon-circle.empty {
-  background: var(--surface-2);
+.folder-icon-layer.back {
+  transform: translate(9px, -9px);
+  background: var(--accent-strong);
+  opacity: 0.25;
+}
+.folder-icon-layer.middle {
+  transform: translate(4.5px, -4.5px);
+  background: var(--accent-strong);
+  opacity: 0.45;
 }
 .folder-count {
   flex: none;

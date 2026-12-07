@@ -42,8 +42,6 @@ import { StreamNav } from './stream-nav';
 export const CONTENT_SEARCH_DEBOUNCE_MS = 250;
 /** #307: touch needs a long press before dragging starts; mouse not. */
 export const FOLDER_DRAG_START_DELAY = { touch: 400, mouse: 0 };
-/** #307: a folder icon shows initials of at most this many streams. */
-const FOLDER_ICON_MAX_INITIALS = 3;
 
 type ContentState =
   { readonly kind: 'idle' } | { readonly kind: 'loading' } | CrossSearchResult;
@@ -75,8 +73,6 @@ export interface OverviewFolderRow {
   readonly folder: Folder;
   /** Every stream inside, even one not shown in the icon. */
   readonly totalCount: number;
-  /** Up to 3 initials for the stacked icon, most active stream first. */
-  readonly iconInitials: readonly string[];
 }
 export type OverviewRow =
   OverviewFolderRow | ({ kind: 'stream' } & OverviewStreamRow);
@@ -197,7 +193,6 @@ export class StreamList {
           kind: 'folder',
           folder: entry.folder,
           totalCount: entry.streams.length,
-          iconInitials: this.iconInitials(entry.streams, labels),
         });
         continue;
       }
@@ -206,7 +201,6 @@ export class StreamList {
           kind: 'folder',
           folder: entry.folder,
           totalCount: entry.streams.length,
-          iconInitials: this.iconInitials(entry.streams, labels),
         });
         continue;
       }
@@ -362,17 +356,6 @@ export class StreamList {
       },
       { injector: this.injector },
     );
-  }
-
-  /** Up to 3 initials for the stacked folder icon, newest activity first. */
-  private iconInitials(
-    streams: readonly StreamSummary[],
-    labels: ReadonlyMap<string, string>,
-  ): string[] {
-    return streams.slice(0, FOLDER_ICON_MAX_INITIALS).map((stream) => {
-      const label = labels.get(stream.streamId) ?? stream.name;
-      return label.slice(0, 1).toLocaleUpperCase('de');
-    });
   }
 
   protected input(event: Event): void {
