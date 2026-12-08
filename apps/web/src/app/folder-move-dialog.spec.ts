@@ -74,7 +74,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('FolderMoveDialog (ADR-36, #283 part 2)', () => {
+describe('FolderMoveDialog (ADR-36/#283 part 2, „Ohne Ordner“ style #307)', () => {
   it('lists every folder and „Ohne Ordner“, highlighting the current one', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Garten', 'f1');
@@ -88,6 +88,9 @@ describe('FolderMoveDialog (ADR-36, #283 part 2)', () => {
       'Arbeit',
       'Reisen',
     ]);
+    // #307: visually and accessibly distinct from the folder choices.
+    const noFolder = t.host.querySelector('.no-folder')!;
+    expect(noFolder.getAttribute('aria-label')).toContain('Ohne Ordner');
     const current = choices.find((b) => b.textContent?.trim() === 'Reisen')!;
     expect(current.getAttribute('aria-current')).toBe('true');
   });
@@ -107,9 +110,7 @@ describe('FolderMoveDialog (ADR-36, #283 part 2)', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Garten', 'f1');
     t.fixture.detectChanges();
-    [...t.host.querySelectorAll<HTMLButtonElement>('.choices button')]
-      .find((b) => b.textContent?.trim() === 'Ohne Ordner')!
-      .click();
+    t.host.querySelector<HTMLButtonElement>('.no-folder')!.click();
     for (let i = 0; i < 6; i++) await Promise.resolve();
     expect(t.putFolderAssignment).toHaveBeenCalledWith('s1', null, '0');
   });

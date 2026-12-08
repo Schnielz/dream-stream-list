@@ -69,6 +69,30 @@ h2 {
   background: var(--accent-soft);
   font-weight: 600;
 }
+.no-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-style: dashed;
+}
+.no-folder-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.separator {
+  height: 1px;
+  margin: 4px 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
 .new-folder {
   min-height: 44px;
   padding: 0 12px;
