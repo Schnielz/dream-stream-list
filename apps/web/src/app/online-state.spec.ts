@@ -192,12 +192,12 @@ it('#304: clears `saving` no later than the moment it shows „Gespeichert“, s
   let savingWhenSaved: boolean | undefined;
   const writeMessage = state.writeMessage;
   const originalSet = writeMessage.set.bind(writeMessage);
-  writeMessage.set = ((value: string) => {
+  writeMessage.set = (value: string) => {
     // Snapshot `saving()` at the exact call that announces the save,
     // before any later microtask/finally can still change it.
     if (value.includes('Gespeichert')) savingWhenSaved = state.saving();
     return originalSet(value);
-  }) as typeof writeMessage.set;
+  };
   await state.saveDraft();
   expect(state.writeMessage()).toContain('Gespeichert');
   expect(savingWhenSaved).toBe(false);
