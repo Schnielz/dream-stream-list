@@ -1304,12 +1304,21 @@ export class SessionState {
         this.current(generation) && this.ready() && this.selected() === stream;
       for (const listener of this.orderListeners) listener.reloaded(ok);
     }
-    if (this.current(generation))
+    if (this.current(generation)) {
+      // #304: clear `saving` in the same synchronous step as the visible
+      // confirmation. The callers' own `finally` clears it again one
+      // microtask later (after this `await`-ed call returns); that gap let
+      // a fast next composer input land while `saving()` was still true,
+      // so `composerBlocked()`/`setDraftText` silently discarded the text
+      // the test (or a fast real user) had just typed, leaving the
+      // „Eintrag hinzufügen“ button disabled on an empty draft.
+      this.saving.set(false);
       this.writeMessage.set(
         result.outcome === 'applied'
           ? SAVED_MESSAGE
           : 'Sicher nicht ausgeführt. Entwurf prüfen und bewusst erneut speichern.',
       );
+    }
   }
   /**
    * An unclear create or checkbox change moves into the queue with its
