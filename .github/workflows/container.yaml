@@ -54,68 +54,72 @@ jobs:
           path: test-results/
           if-no-files-found: warn
           retention-days: 14
-      # The real-E2E failure capture needs Angular's development debug API.
-      # #118 is observed separately; every other real-E2E case stays mandatory.
-      - run: npm run test:e2e:real -- --grep-invert 'pointer single and multi-drag retain stream order and pointer cancellation does not write$'
-        id: diagnostic_e2e
-        env:
-          COMPOSER_DIAGNOSTIC_DEV_BUILD: '1'
-      - name: Upload real E2E failure diagnostics
-        if: failure() && steps.diagnostic_e2e.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: real-e2e-failure-${{ github.run_attempt }}
-          path: test-results/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Observe pointer-cancel regression (#118, diagnostic build)
-        id: diagnostic_pointer_cancel
-        if: ${{ !cancelled() && (steps.diagnostic_e2e.outcome == 'success' || steps.diagnostic_e2e.outcome == 'failure') }}
-        continue-on-error: true
-        run: npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep 'pointer single and multi-drag retain stream order and pointer cancellation does not write$'
-        env:
-          COMPOSER_DIAGNOSTIC_DEV_BUILD: '1'
-      - name: Upload pointer-cancel diagnostic failure (#118)
-        if: ${{ !cancelled() && steps.diagnostic_pointer_cancel.outcome == 'failure' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pointer-cancel-diagnostic-${{ github.run_attempt }}
-          path: test-results/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Real E2E production build
-        id: production_e2e
-        if: ${{ !cancelled() && (steps.diagnostic_e2e.outcome == 'success' || steps.diagnostic_e2e.outcome == 'failure') }}
-        run: npm run test:e2e:real -- --grep-invert 'pointer single and multi-drag retain stream order and pointer cancellation does not write$'
-      - name: Upload production real E2E failure diagnostics
-        if: failure() && steps.production_e2e.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: real-e2e-production-failure-${{ github.run_attempt }}
-          path: test-results/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Observe pointer-cancel regression (#118, production build)
-        id: production_pointer_cancel
-        if: ${{ !cancelled() && (steps.production_e2e.outcome == 'success' || steps.production_e2e.outcome == 'failure') }}
-        continue-on-error: true
-        run: npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep 'pointer single and multi-drag retain stream order and pointer cancellation does not write$'
-      - name: Upload pointer-cancel production failure (#118)
-        if: ${{ !cancelled() && steps.production_pointer_cancel.outcome == 'failure' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pointer-cancel-production-${{ github.run_attempt }}
-          path: test-results/
-          if-no-files-found: warn
-          retention-days: 14
       - run: python3 -m unittest discover -s scripts -p test_deployment.py
       - run: python3 -m unittest discover -s scripts -p test_bootstrap.py
       - run: python3 -m unittest discover -s scripts -p test_release_guard.py
       - run: python3 -m unittest discover -s scripts -p test_shadow_guard.py
       - run: python3 -m unittest discover -s scripts -p test_runner.py
 
+  real-e2e:
+    # Real-server E2E runs next to validate instead of after it: e2e-real/run.sh
+    # builds the API and the web app itself, so it needs nothing from
+    # `npm run check`. Both builds run in parallel and independently
+    # (fail-fast: false): the diagnostic development build keeps Angular's
+    # debug API for failure capture, the production build tests what ships.
+    name: real-e2e (${{ matrix.build }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [diagnostic, production]
+    env:
+      COMPOSER_DIAGNOSTIC_DEV_BUILD: ${{ matrix.build == 'diagnostic' && '1' || '0' }}
+    steps:
+      # Chromium's singleton socket must stay below the 108-byte Unix socket
+      # limit; keep the short runner temp directory for every runner.
+      - name: Use the short runner temp directory
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '26.13.0'
+          cache: npm
+      - name: Install dependencies and Chromium
+        run: |
+          npm install --global npm@11.20.0
+          npm ci --ignore-scripts
+          npm rebuild better-sqlite3 argon2 --ignore-scripts=false
+          npx playwright install --with-deps chromium
+          echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
+      # #118 is observed separately; every other real-E2E case stays mandatory.
+      - run: npm run test:e2e:real -- --grep-invert 'pointer single and multi-drag retain stream order and pointer cancellation does not write$'
+        id: real_e2e
+      - name: Upload real E2E failure diagnostics
+        if: failure() && steps.real_e2e.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: real-e2e-${{ matrix.build }}-failure-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Observe pointer-cancel regression (#118)
+        id: pointer_cancel
+        if: ${{ !cancelled() && (steps.real_e2e.outcome == 'success' || steps.real_e2e.outcome == 'failure') }}
+        continue-on-error: true
+        run: npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep 'pointer single and multi-drag retain stream order and pointer cancellation does not write$'
+      - name: Upload pointer-cancel failure (#118)
+        if: ${{ !cancelled() && steps.pointer_cancel.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pointer-cancel-${{ matrix.build }}-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
   build-amd64:
-    needs: validate
+    # Independent of validate/real-e2e (it builds the images from source), so
+    # it runs in parallel; publish waits for all three.
     # ADR-35: GitHub-hosted, native amd64 (no QEMU). Pull requests, including
     # fork pull requests, never reach the self-hosted homeserver runner.
     runs-on: ubuntu-24.04
@@ -189,7 +193,7 @@ jobs:
     # develop (staging) of this repository publishes and deploys. Pull
     # requests never reach this job or the self-hosted runner.
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Schnielz/dream-stream-list' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
-    needs: [validate, build-amd64]
+    needs: [validate, real-e2e, build-amd64]
     # Ephemeral runner container on the homeserver. Its Docker is the rootless
     # daemon of user ci-runner, never the production Docker socket; the only
     # path to production is the forced SSH command of user deployer.

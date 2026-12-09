@@ -29,18 +29,23 @@ class WorkflowRunnerSelectionTests(unittest.TestCase):
         self.workflow = WORKFLOW.read_text()
 
     def test_validate_and_build_are_github_hosted(self):
-        for name in ("validate", "build-amd64"):
+        for name in ("validate", "real-e2e", "build-amd64"):
             body = job(self.workflow, name)
             self.assertIn(HOSTED, body, name)
             code = "\n".join(l for l in body.splitlines() if not l.strip().startswith("#"))
             self.assertNotIn("self-hosted", code, name)
             self.assertIn("timeout-minutes: 60", body, name)
 
+    def test_build_runs_parallel_and_publish_waits_for_every_gate(self):
+        self.assertNotIn("needs:", job(self.workflow, "build-amd64"))
+        self.assertNotIn("needs:", job(self.workflow, "real-e2e"))
+        self.assertIn("needs: [validate, real-e2e, build-amd64]", job(self.workflow, "publish"))
+
     def test_self_hosted_runner_only_for_publish(self):
         publish = job(self.workflow, "publish")
         self.assertIn(SELF_HOSTED, publish)
         self.assertIn("timeout-minutes: 60", publish)
-        self.assertEqual(self.workflow.count("runs-on:"), 3)
+        self.assertEqual(self.workflow.count("runs-on:"), 4)
         self.assertEqual(self.workflow.count(SELF_HOSTED), 1)
         # No runner choice through variables or expressions any more (ADR-26 retired).
         self.assertNotIn("DSL_RUNNER", self.workflow)
@@ -76,15 +81,17 @@ class WorkflowRunnerSelectionTests(unittest.TestCase):
         self.assertIn('"--platform", "linux/amd64"', smoke)
 
     def test_playwright_system_install_on_hosted_validate(self):
-        validate = job(self.workflow, "validate")
-        self.assertEqual(validate.count("npx playwright install --with-deps chromium"), 1)
-        self.assertNotIn("RUNNER_ENVIRONMENT", validate)
+        for name in ("validate", "real-e2e"):
+            body = job(self.workflow, name)
+            self.assertEqual(body.count("npx playwright install --with-deps chromium"), 1, name)
+            self.assertNotIn("RUNNER_ENVIRONMENT", body, name)
 
     def test_browser_temp_dir_is_short_on_every_runner(self):
-        validate = job(self.workflow, "validate")
         step = 'run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"'
-        self.assertIn(step, validate)
-        self.assertLess(validate.index(step), validate.index("npx playwright install"))
+        for name in ("validate", "real-e2e"):
+            body = job(self.workflow, name)
+            self.assertIn(step, body, name)
+            self.assertLess(body.index(step), body.index("npx playwright install"), name)
         # The runner context is not available at job level (workflow file error).
         self.assertNotIn("${{ runner.", self.workflow.split("\n    steps:\n", 1)[0])
 
