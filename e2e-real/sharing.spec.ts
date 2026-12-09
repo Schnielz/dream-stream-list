@@ -5,6 +5,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { composerIdle } from './sync.js';
 
 // ADR-30 Phase 1 against the real API with two browser contexts (two
 // accounts): link, consent, parallel work, polling, roles, leave, remove.
@@ -67,18 +68,23 @@ async function createStream(page: Page, name: string): Promise<void> {
   await expect(dialog).toBeHidden();
 }
 
-async function createEntry(page: Page, text: string) {
+/**
+ * `shown` is the text the row shows: a detected price leaves the entry text
+ * for its own chip (#211/#202), so „Butter 2,49 €“ shows as „Butter“.
+ */
+async function createEntry(page: Page, text: string, shown = text) {
   const composer = page.getByRole('region', { name: 'Composer' });
-  // #211/#202: a detected price moves into its own chip and leaves the
-  // entry text, so matching the raw input text can fail; count the row
-  // instead of matching its text.
-  const before = await confirmed(page).getByRole('listitem').count();
+  // #311: input typed while the composer is busy (e.g. a stream still
+  // loading after joining or switching) is discarded; wait until it is idle.
+  await composerIdle(page);
   await composer.locator('textarea').fill(text);
   await composer.locator('.composer-add').click();
-  // #311: write-status can still show the previous write's „Gespeichert“
-  // until Angular renders this one; wait for the confirmed row count to
-  // grow first.
-  await expect(confirmed(page).getByRole('listitem')).toHaveCount(before + 1);
+  // #311: write-status can still show the previous write's „Gespeichert“,
+  // and a row count read while the stream loads is stale; wait for the
+  // confirmed row this exact write produces.
+  await expect(
+    confirmed(page).getByRole('button', { name: shown, exact: true }),
+  ).toBeVisible();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }
 
@@ -368,7 +374,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await acceptLink(ben, await createLink(anna), 'AnnaForeign');
 
   // Ben adds an entry with a price; Anna checks it later (tinted bubble).
-  await createEntry(ben, 'Butter 2,49 €');
+  await createEntry(ben, 'Butter 2,49 €', 'Butter');
   const butter = row(anna, 'Butter');
   await expect(butter).toBeVisible(POLL);
 
