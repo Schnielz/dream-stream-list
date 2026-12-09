@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import { availableParallelism, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
@@ -6,6 +7,12 @@ const temporaryDirectory =
   process.env['TMPDIR'] ?? fileURLToPath(new URL('./.t', import.meta.url));
 mkdirSync(temporaryDirectory, { recursive: true });
 process.env['TMPDIR'] = temporaryDirectory;
+
+// TEMP (#312 measurement, remove before merge): runner size in the CI log.
+if (process.env['CI'])
+  console.log(
+    `runner: ${availableParallelism()} cpus, ${Math.round(totalmem() / 2 ** 30)} GiB`,
+  );
 
 export default defineConfig({
   testDir: './e2e',
