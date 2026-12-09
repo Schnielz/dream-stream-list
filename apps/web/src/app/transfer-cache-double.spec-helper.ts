@@ -21,4 +21,11 @@ export class TransferCacheDouble {
   transferFenceSettle = vi.fn<OfflineCache['transferFenceSettle']>(() =>
     Promise.resolve(true),
   );
+  /** ADR-36 (#283 part 2): folder overview read cache. */
+  readFolderState = vi.fn<OfflineCache['readFolderState']>(() =>
+    Promise.resolve(null),
+  );
+  saveFolderState = vi.fn<OfflineCache['saveFolderState']>(() =>
+    Promise.resolve(),
+  );
 }

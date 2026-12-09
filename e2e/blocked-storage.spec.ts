@@ -53,6 +53,10 @@ test('the list renders although every localStorage access throws', async ({
         },
       });
     if (path === '/v1/sharing') return route.fulfill({ json: { streams: [] } });
+    if (path === '/v1/folders')
+      return route.fulfill({
+        json: { revision: '0', folders: [], assignments: [] },
+      });
     if (path.endsWith('/scoped-entries'))
       return route.fulfill({
         json: {

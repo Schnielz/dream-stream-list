@@ -64,13 +64,20 @@ class GuardTests(unittest.TestCase):
         self.assertNotEqual(status, 0)
         self.assertEqual(calls, [])
 
-    def test_production_e2e_runs_after_diagnostic_even_on_failure(self):
+    def real_e2e_job(self, text):
+        return text.split('\n  real-e2e:\n', 1)[1].split('\n  build-amd64:\n', 1)[0]
+
+    def test_both_real_e2e_builds_run_in_parallel_and_independently(self):
         text = (ROOT / '.github/workflows/container.yaml').read_text()
-        production = text.split('- name: Real E2E production build', 1)[1].split('\n      - ', 1)[0]
-        self.assertIn("if: ${{ !cancelled() && (steps.diagnostic_e2e.outcome == 'success' || steps.diagnostic_e2e.outcome == 'failure') }}", production)
-        diagnostic = text.split('- run: npm run test:e2e:real', 1)[1].split('\n      - ', 1)[0]
-        self.assertIn('id: diagnostic_e2e', diagnostic)
-        self.assertNotIn('continue-on-error', diagnostic)
+        real = self.real_e2e_job(text)
+        self.assertIn('    strategy:\n      fail-fast: false\n      matrix:\n        build: [diagnostic, production]\n', real)
+        self.assertIn("COMPOSER_DIAGNOSTIC_DEV_BUILD: ${{ matrix.build == 'diagnostic' && '1' || '0' }}", real)
+        self.assertNotIn('needs:', real)
+        # Real E2E builds the app itself (e2e-real/run.sh); validate no longer runs it.
+        validate = text.split('\n  validate:\n', 1)[1].split('\n  real-e2e:\n', 1)[0]
+        self.assertNotIn('test:e2e:real', validate)
+        step = real.split('id: real_e2e\n', 1)[0].rsplit('\n      - ', 1)[-1] + real.split('id: real_e2e\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertNotIn('continue-on-error', step)
 
     def test_only_known_pointer_cancel_case_is_quarantined_in_both_builds(self):
         text = (ROOT / '.github/workflows/container.yaml').read_text()
@@ -79,20 +86,16 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(spec.count("test('" + title + "'"), 1)
         self.assertEqual(sum(title in path.read_text() for path in (ROOT / 'e2e-real').glob('*.spec.ts')), 1)
         pattern = title + '$'
-        validate = text.split('\n  validate:\n', 1)[1].split('\n  build-amd64:\n', 1)[0]
-        self.assertEqual(validate.count("npm run test:e2e:real -- --grep-invert '" + pattern + "'"), 2)
-        self.assertEqual(validate.count("npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep '" + pattern + "'"), 2)
-        self.assertEqual(validate.count('continue-on-error: true'), 2)
-        for step_id in ('diagnostic_pointer_cancel', 'production_pointer_cancel'):
-            step = validate.split('id: ' + step_id + '\n', 1)[1].split('\n      - ', 1)[0]
-            self.assertIn('continue-on-error: true', step)
-            self.assertIn("npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep '" + pattern + "'", step)
-            self.assertIn('steps.' + step_id + '.outcome == \'failure\'', validate)
-        for step_id in ('diagnostic_e2e', 'production_e2e'):
-            before, after = validate.split('id: ' + step_id + '\n', 1)
-            step = before.rsplit('\n      - ', 1)[-1] + after.split('\n      - ', 1)[0]
-            self.assertNotIn('continue-on-error', step)
-            self.assertIn("npm run test:e2e:real -- --grep-invert '" + pattern + "'", step)
+        real = self.real_e2e_job(text)
+        # One step each, run once per matrix build (diagnostic and production).
+        self.assertEqual(text.count("npm run test:e2e:real -- --grep-invert '" + pattern + "'"), 1)
+        self.assertEqual(text.count("npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep '" + pattern + "'"), 1)
+        self.assertIn("npm run test:e2e:real -- --grep-invert '" + pattern + "'", real)
+        self.assertEqual(text.count('continue-on-error: true'), 1)
+        step = real.split('id: pointer_cancel\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn('continue-on-error: true', step)
+        self.assertIn("npm run test:e2e:real -- e2e-real/interactions.spec.ts --grep '" + pattern + "'", step)
+        self.assertIn("steps.pointer_cancel.outcome == 'failure'", real)
 
 
 class WorkflowPublicationTests(unittest.TestCase):

@@ -1500,7 +1500,30 @@ export class SessionState {
     this.stashedDraft = null;
     this.draft.set(stash.draft);
   }
+  /**
+   * #298 review P1: the single choke point for ending a session (login,
+   * logout, another tab's change, 401 expiry). It already discards every
+   * local in-progress thing – retained image selections/operations
+   * included – with no confirmation; that was true before this review and
+   * stays true (the invariant below only concerns a confirm that is
+   * *open*, never widens what a plain expiry silently drops). Two things
+   * follow from that baseline:
+   * - Any confirm waiting on this session's own question is now moot: it
+   *   is dismissed as a cancel (`cancelAll`, resolves `false`) rather than
+   *   left open to answer a state that no longer exists. Cancelling can
+   *   never itself discard anything, so this is always safe, including
+   *   for confirms unrelated to the session (e.g. an image-viewer delete)
+   *   that happen to be open at the same moment.
+   * - `busy` is released here unconditionally, like `invalidateOtherTab`
+   *   already did: without this, a session ending while e.g. `logout()`
+   *   held `busy` through its own confirm would leave the UI locked
+   *   forever (nothing else resets it). Every caller that sets `busy` sets
+   *   it again synchronously right after calling `clear()`, so this never
+   *   races a caller's own busy handling.
+   */
   private clear(): void {
+    this.confirmDialog.cancelAll();
+    this.busy.set(false);
     this.imageOperations.clear();
     this.displayedTicket = null;
     this.generatedImageCaption = null;
@@ -1609,15 +1632,23 @@ export class SessionState {
   ): Promise<boolean> {
     const foreign = await this.cache.foreignQueued(account.accountId);
     if (!this.current(generation)) return false;
-    if (foreign > 0 && !(await this.confirmDiscardForeign(foreign))) {
-      // Keep the other account's unsent changes; end this session instead.
-      // `busy` was held through the confirm by the caller (login/restore);
-      // release it first so this nested logout is not refused by its own
-      // guard – there is no `await` between the two calls, so nothing else
-      // can run in between and see the account half-claimed.
-      this.busy.set(false);
-      await this.logout(true);
-      return false;
+    if (foreign > 0) {
+      const discard = await this.confirmDiscardForeign(foreign);
+      // #298 review P1: the confirm's own await may have outlasted this
+      // session (another 401 ended it meanwhile and dismissed the confirm
+      // as a cancel via `cancelAll`) – never act on a stale answer, true
+      // or false, against whatever session happens to be current now.
+      if (!this.current(generation)) return false;
+      if (!discard) {
+        // Keep the other account's unsent changes; end this session instead.
+        // `busy` was held through the confirm by the caller (login/restore);
+        // release it first so this nested logout is not refused by its own
+        // guard – there is no `await` between the two calls, so nothing else
+        // can run in between and see the account half-claimed.
+        this.busy.set(false);
+        await this.logout(true);
+        return false;
+      }
     }
     await this.cache.claim(account);
     if (!this.current(generation)) return false;
@@ -2515,12 +2546,21 @@ export class SessionState {
     // bumps the generation, so the final `finally` only resets it for a
     // logout that actually reached the server call.
     this.busy.set(true);
-    if (
-      this.imageOperations.hasRetained() &&
-      !(await this.confirmDiscardRetainedImages())
-    ) {
-      this.busy.set(false);
-      return;
+    if (this.imageOperations.hasRetained()) {
+      // #298 review P1: captured before the confirm so a session end while
+      // the user decides (401 expiry, another tab – both go through
+      // `clear()`, which bumps the generation and dismisses the dialog)
+      // is told apart from an answer that still belongs to this logout.
+      // A plain comparison, not `current()`: only a change *during* the
+      // dialog matters here, and `current()`'s other-tab side effect would
+      // also abort a logout that never asked anything.
+      const guardGeneration = this.generation;
+      const discard = await this.confirmDiscardRetainedImages();
+      if (this.generation !== guardGeneration) return;
+      if (!discard) {
+        this.busy.set(false);
+        return;
+      }
     }
     if (this.saving() || this.uncertain()) {
       this.busy.set(false);

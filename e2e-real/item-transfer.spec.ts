@@ -97,6 +97,11 @@ async function createEntry(page: Page, text: string) {
   const composer = page.getByRole('region', { name: 'Composer' });
   await composer.locator('textarea').fill(text);
   await composer.locator('.composer-add').click();
+  // #304: the status line still shows the previous entry's „Gespeichert“
+  // until this write renders, so it alone does not prove this save. Only the
+  // confirmed row does; typing earlier lands while the composer is blocked
+  // and the app discards the text (#134).
+  await expect.poll(() => texts(page)).toContain(text);
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }
 

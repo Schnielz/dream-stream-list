@@ -2,6 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -9,17 +12,36 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { CONTRACT_LIMITS, type SearchHit } from '@dream-stream/contracts';
+import {
+  CdkDrag,
+  CdkDropList,
+  CdkDropListGroup,
+  type CdkDragDrop,
+} from '@angular/cdk/drag-drop';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  CONTRACT_LIMITS,
+  buildFolderOverview,
+  type Folder,
+  type FolderOverviewEntry,
+  type SearchHit,
+  type StreamSummary,
+} from '@dream-stream/contracts';
 import { CrossSearch, type CrossSearchResult } from './cross-search';
+import { FolderMoveDialog } from './folder-move-dialog';
+import { FolderNameDialog } from './folder-name-dialog';
+import { FolderStateService } from './folder-state';
 import type { Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
 import { SharedMarker } from './shared-marker';
-import { creationOrderLabels, sortedByActivity } from './stream-order';
+import { creationOrderLabels } from './stream-order';
 import { StreamNav } from './stream-nav';
 
 /** Wait after the last keystroke before the content search runs (AC 5). */
 export const CONTENT_SEARCH_DEBOUNCE_MS = 250;
+/** #307: touch needs a long press before dragging starts; mouse not. */
+export const FOLDER_DRAG_START_DELAY = { touch: 400, mouse: 0 };
 
 type ContentState =
   { readonly kind: 'idle' } | { readonly kind: 'loading' } | CrossSearchResult;
@@ -32,14 +54,49 @@ interface ContentRow {
   readonly kindLabel: 'Überschrift' | 'Erledigt' | 'Eintrag';
 }
 
+/** A single stream, wherever it is shown (top level or inside a folder). */
+export interface OverviewStreamRow {
+  readonly stream: StreamSummary;
+  readonly label: string;
+  readonly isDefault: boolean;
+  /** `null` at the top level (or while inside the owning folder). */
+  readonly folderId: string | null;
+  /**
+   * #307: set only for a top-level search hit that came from inside a
+   * folder, so the row can show the folder name as a suffix.
+   */
+  readonly folderName: string | null;
+}
+
+export interface OverviewFolderRow {
+  readonly kind: 'folder';
+  readonly folder: Folder;
+  /** Every stream inside, even one not shown in the icon. */
+  readonly totalCount: number;
+}
+export type OverviewRow =
+  OverviewFolderRow | ({ kind: 'stream' } & OverviewStreamRow);
+
 /**
  * Searchable list of the user's streams (chat-list style entry screen).
- * Stream names are filtered immediately; entry contents of all streams are
- * searched debounced below in „In Einträgen“ (#179, ADR-27).
+ * #307 (follow-up to ADR-36/#283 part 2): folders are entered rather than
+ * expanded in place. At the top level, folders and unassigned streams are
+ * mixed, ordered by activity (`buildFolderOverview`); inside a folder only
+ * its own streams are shown, with a „← Ordnername“ header in place of the
+ * title. Stream names are filtered immediately, entry contents of all
+ * streams are searched debounced below in „In Einträgen“ (#179, ADR-27).
  */
 @Component({
   selector: 'app-stream-list',
-  imports: [SharedMarker],
+  imports: [
+    SharedMarker,
+    FolderNameDialog,
+    FolderMoveDialog,
+    CdkDropList,
+    CdkDropListGroup,
+    CdkDrag,
+    NgTemplateOutlet,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-list.html',
   styleUrl: './stream-list.css',
@@ -47,6 +104,7 @@ interface ContentRow {
 export class StreamList {
   protected readonly session = inject(SessionState);
   protected readonly nav = inject(StreamNav);
+  protected readonly folderState = inject(FolderStateService);
   private readonly crossSearch = inject(CrossSearch);
   readonly create = output<void>();
   /** Longer queries would be rejected by the server contract (ADR-27). */
@@ -54,25 +112,113 @@ export class StreamList {
   /** Kept in StreamNav so the results are back after leaving a stream. */
   protected readonly query = this.nav.overviewQuery;
   protected readonly trimmedQuery = computed(() => this.query().trim());
-  protected readonly items = computed(() => {
+  protected readonly dragStartDelay = FOLDER_DRAG_START_DELAY;
+  /** A drop target that never holds draggable items of its own. */
+  protected readonly noDragItems: OverviewStreamRow[] = [];
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  protected readonly openFolderMenu = signal<string | null>(null);
+  protected readonly openStreamMenu = signal<string | null>(null);
+  protected readonly notice = signal('');
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Folder to focus once it reappears after leaving it (#307 AC: focus). */
+  private focusFolderOnReturn: string | null = null;
+
+  private readonly accountId = computed(
+    () => this.session.account()?.accountId ?? null,
+  );
+  private readonly rawOverview = computed<FolderOverviewEntry[]>(() =>
+    buildFolderOverview(
+      this.folderState.folders(),
+      this.folderState.assignments(),
+      this.session.streams(),
+    ),
+  );
+  /** The entered folder's own record, or `null` at the top level. */
+  /** Remembers whether the entered folder was ever seen in the state. */
+  private enteredFolderSeen = false;
+  protected readonly currentFolder = computed<Folder | null>(() => {
+    const id = this.nav.currentFolderId();
+    if (!id) return null;
+    return this.folderState.folders().find((f) => f.folderId === id) ?? null;
+  });
+
+  /**
+   * #307: inside a folder, only its own streams (filtered by the search
+   * field, which then searches just this folder). At the top level,
+   * folders and unassigned streams mixed; a query shows matching streams
+   * flat (with their folder's name as a suffix) and folders whose own
+   * name matches as a folder row.
+   */
+  protected readonly rows = computed<OverviewRow[]>(() => {
     const needle = this.trimmedQuery().toLocaleLowerCase('de');
-    const defaultId = this.session.account()?.defaultStreamId;
+    const searching = !!needle;
     const streams = this.session.streams();
-    // #283 part 1: fallback labels follow creation order; the display
-    // order is sorted by activity, never the position in `streams()`.
     const labels = creationOrderLabels(streams);
-    return sortedByActivity(streams)
-      .map((stream) => ({
-        stream,
-        label: labels.get(stream.streamId) ?? stream.name,
-        isDefault: stream.streamId === defaultId,
-      }))
-      .filter((item) => item.label.toLocaleLowerCase('de').includes(needle));
+    const defaultId = this.session.account()?.defaultStreamId;
+    const matches = (label: string) =>
+      label.toLocaleLowerCase('de').includes(needle);
+    const toRow = (
+      stream: StreamSummary,
+      folderId: string | null,
+      folderName: string | null = null,
+    ): OverviewStreamRow => ({
+      stream,
+      label: labels.get(stream.streamId) ?? stream.name,
+      isDefault: stream.streamId === defaultId,
+      folderId,
+      folderName,
+    });
+    const overview = this.rawOverview();
+    const folderId = this.nav.currentFolderId();
+    if (folderId) {
+      const entry = overview.find(
+        (e) => e.kind === 'folder' && e.folder.folderId === folderId,
+      );
+      if (!entry || entry.kind !== 'folder') return [];
+      return entry.streams
+        .map((s) => toRow(s, folderId))
+        .filter((row) => !searching || matches(row.label))
+        .map((row) => ({ kind: 'stream' as const, ...row }));
+    }
+    const out: OverviewRow[] = [];
+    for (const entry of overview) {
+      if (entry.kind === 'stream') {
+        const row = toRow(entry.stream, null);
+        if (!searching || matches(row.label))
+          out.push({ kind: 'stream', ...row });
+        continue;
+      }
+      if (searching && matches(entry.folder.name)) {
+        out.push({
+          kind: 'folder',
+          folder: entry.folder,
+          totalCount: entry.streams.length,
+        });
+        continue;
+      }
+      if (!searching) {
+        out.push({
+          kind: 'folder',
+          folder: entry.folder,
+          totalCount: entry.streams.length,
+        });
+        continue;
+      }
+      // Searching, folder name itself did not match: show matching
+      // streams inside it flat, with the folder name as a suffix.
+      for (const stream of entry.streams) {
+        const row = toRow(stream, null, entry.folder.name);
+        if (matches(row.label)) out.push({ kind: 'stream', ...row });
+      }
+    }
+    return out;
   });
   protected readonly content = signal<ContentState>({ kind: 'idle' });
   /** Query the shown content result belongs to (used for highlighting). */
   private readonly searchedQuery = signal('');
-  protected readonly rows = computed<ContentRow[]>(() => {
+  protected readonly contentRows = computed<ContentRow[]>(() => {
     const state = this.content();
     if (state.kind !== 'online' && state.kind !== 'offline') return [];
     const query = this.searchedQuery();
@@ -108,10 +254,33 @@ export class StreamList {
   private sequence = 0;
 
   constructor() {
+    // A folder deleted elsewhere (other device/tab) while entered: leave it
+    // instead of showing an empty view without a way back. Only after it was
+    // seen once, so a not-yet-loaded folder state does not exit early.
+    effect(() => {
+      const id = this.nav.currentFolderId();
+      const present = !!id && this.currentFolder() !== null;
+      untracked(() => {
+        if (!id) {
+          this.enteredFolderSeen = false;
+          return;
+        }
+        if (present) this.enteredFolderSeen = true;
+        else if (this.enteredFolderSeen) {
+          this.enteredFolderSeen = false;
+          this.nav.exitFolder();
+        }
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.timer);
+      clearTimeout(this.noticeTimer);
       this.sequence++;
+      document.removeEventListener('click', this.onDocumentClick);
+      document.removeEventListener('keydown', this.onDocumentKeydown);
     });
+    document.addEventListener('click', this.onDocumentClick);
+    document.addEventListener('keydown', this.onDocumentKeydown);
     // Back from a stream: show the results for the kept query again.
     const initial = this.trimmedQuery();
     if (initial) void this.runSearch(initial);
@@ -138,6 +307,75 @@ export class StreamList {
         this.content.set({ kind: 'idle' });
       });
     });
+    // Focus the folder row once it reappears after returning from it.
+    effect(() => {
+      const folderId = this.focusFolderOnReturn;
+      if (!folderId || this.nav.currentFolderId()) return;
+      this.rows();
+      untracked(() => {
+        this.focusFolderOnReturn = null;
+        afterNextRender(
+          () => {
+            this.focusTrigger(`folder:${folderId}`);
+          },
+          { injector: this.injector },
+        );
+      });
+    });
+  }
+
+  private readonly onDocumentClick = (event: MouseEvent): void => {
+    if (!(event.target instanceof Element)) return;
+    if (
+      this.openFolderMenu() &&
+      !event.target.closest('.folder-menu, .folder-menu-trigger')
+    )
+      this.openFolderMenu.set(null);
+    if (
+      this.openStreamMenu() &&
+      !event.target.closest('.stream-menu, .stream-menu-trigger')
+    )
+      this.openStreamMenu.set(null);
+  };
+
+  /** Escape closes an open row menu and returns focus to its trigger. */
+  private readonly onDocumentKeydown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    const folderId = this.openFolderMenu();
+    const streamId = this.openStreamMenu();
+    if (!folderId && !streamId) return;
+    event.preventDefault();
+    this.closeMenus();
+    if (folderId) this.focusTrigger(`folder:${folderId}`);
+    else if (streamId) this.focusTrigger(`stream:${streamId}`);
+  };
+
+  private closeMenus(): void {
+    this.openFolderMenu.set(null);
+    this.openStreamMenu.set(null);
+  }
+
+  /** Focuses the trigger of a row menu, if it is still rendered. */
+  private focusTrigger(key: string): boolean {
+    const trigger = this.host.nativeElement.querySelector<HTMLElement>(
+      `[data-menu-for="${CSS.escape(key)}"]`,
+    );
+    trigger?.focus();
+    return !!trigger;
+  }
+
+  /** Moves focus into a freshly opened row menu (first enabled action). */
+  private focusMenu(key: string): void {
+    afterNextRender(
+      () => {
+        this.host.nativeElement
+          .querySelector<HTMLElement>(
+            `[data-menu="${CSS.escape(key)}"] button:not([disabled])`,
+          )
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected input(event: Event): void {
@@ -181,5 +419,131 @@ export class StreamList {
       hit.entryId,
       this.searchedQuery(),
     );
+  }
+
+  private showNotice(text: string): void {
+    this.notice.set(text);
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.notice.set(''), 6_000);
+  }
+
+  // --- Folder navigation (#307) ---------------------------------------
+
+  protected enterFolder(folderId: string): void {
+    this.nav.enterFolder(folderId);
+  }
+
+  protected exitFolder(): void {
+    const folderId = this.nav.currentFolderId();
+    if (!folderId) return;
+    this.focusFolderOnReturn = folderId;
+    this.nav.exitFolder();
+  }
+
+  // --- Folder management ------------------------------------------------
+
+  protected toggleFolderMenu(folderId: string, event: Event): void {
+    event.stopPropagation();
+    const open = this.openFolderMenu() !== folderId;
+    this.openStreamMenu.set(null);
+    this.openFolderMenu.set(open ? folderId : null);
+    if (open) this.focusMenu(`folder:${folderId}`);
+  }
+
+  protected toggleStreamMenu(streamId: string, event: Event): void {
+    event.stopPropagation();
+    const open = this.openStreamMenu() !== streamId;
+    this.openFolderMenu.set(null);
+    this.openStreamMenu.set(open ? streamId : null);
+    if (open) this.focusMenu(`stream:${streamId}`);
+  }
+
+  protected renameFolder(folder: Folder, dialog: FolderNameDialog): void {
+    this.openFolderMenu.set(null);
+    this.focusTrigger(`folder:${folder.folderId}`);
+    dialog.openRename(folder.folderId, folder.name);
+  }
+
+  protected async deleteFolder(folder: Folder): Promise<void> {
+    this.openFolderMenu.set(null);
+    this.focusTrigger(`folder:${folder.folderId}`);
+    const accountId = this.accountId();
+    if (!accountId) return;
+    const wasEntered = this.nav.currentFolderId() === folder.folderId;
+    try {
+      await this.folderState.deleteFolder(accountId, folder.folderId);
+      if (wasEntered) {
+        // #307 AC: deleting the entered folder returns to the top level.
+        this.nav.exitFolder();
+        // The folder no longer exists: focus the first row of the top level.
+        afterNextRender(
+          () => {
+            this.host.nativeElement
+              .querySelector<HTMLElement>(
+                'button.row:not([disabled]), button.folder-row',
+              )
+              ?.focus();
+          },
+          { injector: this.injector },
+        );
+      } else {
+        // The folder row is gone: keep focus in the list instead of <body>.
+        afterNextRender(
+          () => {
+            if (this.focusTrigger(`folder:${folder.folderId}`)) return;
+            this.host.nativeElement
+              .querySelector<HTMLElement>('button.row:not([disabled])')
+              ?.focus();
+          },
+          { injector: this.injector },
+        );
+      }
+    } catch {
+      this.showNotice('Keine Verbindung. Bitte später erneut versuchen.');
+      return;
+    }
+    if (this.folderState.lastMutationUnfulfilled())
+      this.showNotice('Löschen hat nicht geklappt. Bitte erneut versuchen.');
+  }
+
+  protected openMoveDialog(
+    row: OverviewStreamRow,
+    dialog: FolderMoveDialog,
+  ): void {
+    this.openStreamMenu.set(null);
+    this.focusTrigger(`stream:${row.stream.streamId}`);
+    dialog.open(row.stream.streamId, row.label, row.folderId);
+  }
+
+  private async assignToFolder(
+    streamId: string,
+    folderId: string | null,
+  ): Promise<void> {
+    const accountId = this.accountId();
+    if (!accountId || !this.session.streamsEditable()) return;
+    try {
+      await this.folderState.assign(accountId, streamId, folderId);
+    } catch {
+      this.showNotice('Keine Verbindung. Bitte später erneut versuchen.');
+      return;
+    }
+    if (this.folderState.lastMutationUnfulfilled())
+      this.showNotice(
+        'Verschieben hat nicht geklappt. Bitte erneut versuchen.',
+      );
+  }
+
+  /**
+   * #307: drag a stream row onto a folder row (top level, assigns it), or
+   * onto the „← Ordnername“ header inside a folder (`targetFolderId` is
+   * `null`, takes it out).
+   */
+  protected onDrop(
+    event: CdkDragDrop<OverviewStreamRow[]>,
+    targetFolderId: string | null,
+  ): void {
+    const row = event.item.data as OverviewStreamRow | undefined;
+    if (!row || row.folderId === targetFolderId) return;
+    void this.assignToFolder(row.stream.streamId, targetFolderId);
   }
 }

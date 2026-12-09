@@ -10,6 +10,13 @@ import {
 } from './online.js';
 import { createScopedTokens, mutateScoped } from './scoped.js';
 import {
+  deleteFolderAssignmentsOfStream,
+  deleteFolderForSession,
+  putFolderAssignmentForSession,
+  putFolderForSession,
+  readFolderStateForSession,
+} from './folders.js';
+import {
   beginTransfer,
   cancelTransfer,
   commitTransfer,
@@ -180,6 +187,9 @@ export interface AuthenticatedSession {
 export type StorageTable =
   | 'entries'
   | 'entry_images'
+  | 'folder_assignments'
+  | 'folder_state'
+  | 'folders'
   | 'item_transfer_images'
   | 'item_transfers'
   | 'personal_reminders'
@@ -719,6 +729,42 @@ const migrationTen: Migration = {
       CREATE INDEX item_transfer_images_by_state ON item_transfer_images (user_id, state);`);
   },
 };
+/**
+ * ADR-36 schema 11 (#283 part 2), additive: personal, account-scoped
+ * stream folders. `folder_state.revision` is the account's optimistic
+ * counter for the whole folder feature (one row per account, created on
+ * first write). `folders` are client-identified; `folder_assignments` caps
+ * each stream at one folder per account (`PRIMARY KEY (user_id,
+ * stream_id)`). Deleting the referenced user/stream/folder is restricted;
+ * the application removes assignments explicitly in the same transaction a
+ * membership ends or a stream is soft-deleted (ADR-36 §1), so `ON DELETE
+ * RESTRICT` here only guards against a bypass of that application code.
+ */
+const migrationEleven: Migration = {
+  version: 11,
+  name: 'stream-folders',
+  apply(database) {
+    database.exec(`
+      CREATE TABLE folder_state (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+        revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0)
+      );
+      CREATE TABLE folders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX folders_by_user ON folders (user_id);
+      CREATE TABLE folder_assignments (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        stream_id TEXT NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
+        folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE RESTRICT,
+        PRIMARY KEY (user_id, stream_id)
+      );
+      CREATE INDEX folder_assignments_by_folder ON folder_assignments (folder_id);`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -730,6 +776,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationEight,
   migrationNine,
   migrationTen,
+  migrationEleven,
 ];
 
 export class Storage {
@@ -910,6 +957,61 @@ export class Storage {
 
   sharingOverviewForSession(sessionHash: string, now: string) {
     return sharingOverview(this.database, sessionHash, now);
+  }
+
+  // ADR-36 (#283 part 2): personal stream folders; cookie sessions only.
+
+  readFolderStateForSession(sessionHash: string, now: string) {
+    return readFolderStateForSession(this.database, sessionHash, now);
+  }
+
+  putFolderForSession(
+    sessionHash: string,
+    now: string,
+    folderId: string,
+    name: string,
+    revision: string,
+  ) {
+    return putFolderForSession(
+      this.database,
+      sessionHash,
+      now,
+      folderId,
+      name,
+      revision,
+    );
+  }
+
+  deleteFolderForSession(
+    sessionHash: string,
+    now: string,
+    folderId: string,
+    revision: string,
+  ) {
+    return deleteFolderForSession(
+      this.database,
+      sessionHash,
+      now,
+      folderId,
+      revision,
+    );
+  }
+
+  putFolderAssignmentForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    folderId: string | null,
+    revision: string,
+  ) {
+    return putFolderAssignmentForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      folderId,
+      revision,
+    );
   }
 
   // #262 (ADR-33): personal reminders (own rows only) and push devices.
@@ -1905,6 +2007,11 @@ export class Storage {
           .run(now, randomUUID(), streamId);
         // ADR-30 §3: gone for everyone; memberships end, open links revoked.
         endSharingForDeletedStream(this.database, streamId, now);
+        // ADR-36 §1: every account's folder assignment of this stream ends
+        // too (including the owner's own, which `endMembership` never
+        // touches); rejoining a re-created stream of the same ID cannot
+        // happen (IDs are never reused).
+        deleteFolderAssignmentsOfStream(this.database, streamId);
         return { deleted: true as const, streamId };
       })
       .immediate();

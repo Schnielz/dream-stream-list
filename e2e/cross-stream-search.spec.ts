@@ -145,7 +145,9 @@ for (const width of [390, 1200]) {
     const { searches } = await mockServer(page);
     await page.goto('/');
     const names = page.getByRole('list', { name: 'Streams' });
-    await expect(names.getByRole('button')).toHaveCount(2);
+    // ADR-36 (#283 part 2): each row now also has an „Optionen für …“ menu
+    // button next to the open button.
+    await expect(names.getByRole('button')).toHaveCount(4);
 
     const box = page.getByRole('searchbox', {
       name: 'Streams und Einträge durchsuchen',

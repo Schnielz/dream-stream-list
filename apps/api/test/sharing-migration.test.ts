@@ -106,7 +106,7 @@ describe('schema 6 migration (ADR-30)', () => {
     );
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(10);
+      expect(storage.schemaVersion).toBe(DEFAULT_MIGRATIONS.length);
       expect(storage.countRows('stream_invitations')).toBe(0);
       storage.close();
     }

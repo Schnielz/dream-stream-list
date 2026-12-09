@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CONTRACT_LIMITS,
   type Entry,
+  type Folder,
   type SearchHit,
 } from '@dream-stream/contracts';
+import { FolderStateService } from './folder-state';
 import { OfflineCache } from './offline-cache';
 import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
@@ -57,6 +59,11 @@ const hit = (overrides: Partial<SearchHit> = {}): SearchHit =>
     text: 'Grüne Äpfel pflücken',
     ...overrides,
   }) as SearchHit;
+const folder = (
+  folderId: string,
+  name: string,
+  createdAt = '2029-01-01T00:00:00Z',
+): Folder => ({ folderId, name, createdAt });
 
 function setup(options: {
   search?: (query: string) => Promise<unknown>;
@@ -113,6 +120,7 @@ function setup(options: {
   };
   const contentSection = () =>
     host.querySelector<HTMLElement>('section[aria-labelledby]');
+  const folderState = TestBed.inject(FolderStateService);
   return {
     host,
     fixture,
@@ -123,6 +131,7 @@ function setup(options: {
     type,
     settle,
     contentSection,
+    folderState,
   };
 }
 
@@ -537,5 +546,364 @@ describe('overview order (#283 part 1)', () => {
     ]);
     t.fixture.detectChanges();
     expect(names(t)).toEqual(['Ohne Feld', 'Älter']);
+  });
+});
+
+describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
+  const list = (t: ReturnType<typeof setup>) =>
+    t.host.querySelector('ul[aria-label="Streams"]')!;
+  const topLevelLabels = (t: ReturnType<typeof setup>) =>
+    [...list(t).children].map((li) =>
+      li.classList.contains('folder')
+        ? li.querySelector('.folder-row .name')!.textContent
+        : li.querySelector('.name')!.textContent,
+    );
+
+  it('mixes folders and unassigned streams, both ordered by activity', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('home', 'Einkauf', { lastActivityAt: '2029-01-01T00:00:00Z' }),
+      stream('garden', 'Garten', { lastActivityAt: '2031-01-01T00:00:00Z' }),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte', '2030-06-01T00:00:00Z')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    // "Projekte" (activity = garden's 2031) first, then "Einkauf" (2029).
+    expect(topLevelLabels(t)).toEqual(['Projekte', 'Einkauf']);
+    const folderCount = list(t).querySelector('.folder-count')!;
+    expect(folderCount.textContent).toContain('1');
+  });
+
+  it('shows an empty folder with the stacked icon', () => {
+    const t = setup({});
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Leer')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    const icon = list(t).querySelector('.folder-icon')!;
+    expect(icon.querySelectorAll('.folder-icon-layer')).toHaveLength(3);
+    expect(icon.querySelector('.front')!.textContent?.trim()).toBe('L');
+  });
+
+  it('shows the folder initial on the front of the stacked icon, not a stream initial', () => {
+    const t = setup({});
+    t.session.streams.set([stream('g', 'Garten')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'projekte')],
+      assignments: [{ streamId: 'g', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    const icon = list(t).querySelector('.folder-icon')!;
+    expect(icon.querySelectorAll('.folder-icon-layer')).toHaveLength(3);
+    expect(icon.querySelector('.front')!.textContent?.trim()).toBe('P');
+  });
+
+  it('leaves an entered folder that was deleted elsewhere', () => {
+    const t = setup({});
+    t.session.streams.set([stream('garden', 'Garten')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    t.nav.enterFolder('f1');
+    t.fixture.detectChanges();
+    expect(t.nav.currentFolderId()).toBe('f1');
+    t.folderState.state.set({ revision: '2', folders: [], assignments: [] });
+    t.fixture.detectChanges();
+    expect(t.nav.currentFolderId()).toBeNull();
+  });
+
+  it('enters a folder on click: shows only its streams and a back header', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('home', 'Einkauf'),
+      stream('garden', 'Garten'),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    list(t).querySelector<HTMLElement>('.folder-row')!.click();
+    t.fixture.detectChanges();
+    expect(t.nav.currentFolderId()).toBe('f1');
+    expect(t.host.querySelector('.list-head h2')).toBeNull();
+    const back = t.host.querySelector('.back')!;
+    expect(back.textContent).toContain('Projekte');
+    expect(list(t).textContent).toContain('Garten');
+    expect(list(t).textContent).not.toContain('Einkauf');
+    expect(list(t).querySelector('.folder')).toBeNull();
+    // The back header leaves the folder again.
+    (back as HTMLButtonElement).click();
+    t.fixture.detectChanges();
+    expect(t.nav.currentFolderId()).toBeNull();
+  });
+
+  it('search at top level shows matching streams flat with a folder suffix, and name hits as a folder row', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('home', 'Nichts Passendes'),
+      stream('garden', 'Gartenarbeit'),
+      stream('shed', 'Werkzeug'),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Garten'), folder('f2', 'Sonstiges')],
+      assignments: [
+        // "garden" sits in "Sonstiges" (name does NOT match the query),
+        // so it must surface as a flat hit with that folder as a suffix.
+        { streamId: 'garden', folderId: 'f2' },
+        { streamId: 'shed', folderId: 'f1' },
+      ],
+    });
+    t.fixture.detectChanges();
+    t.type('garten');
+    t.fixture.detectChanges();
+    // "Garten" the folder name matches -> shown as a folder row.
+    const folders = [...list(t).querySelectorAll('li.folder')];
+    expect(folders).toHaveLength(1);
+    expect(folders[0]!.querySelector('.folder-row .name')!.textContent).toBe(
+      'Garten',
+    );
+    // "Gartenarbeit" the stream name matches -> shown flat with a suffix.
+    const streamRows = [...list(t).querySelectorAll('li:not(.folder)')];
+    expect(streamRows.map((li) => li.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('Gartenarbeit')]),
+    );
+    const suffix = list(t).querySelector('.folder-suffix')!;
+    expect(suffix.textContent).toContain('Sonstiges');
+  });
+
+  it('search inside a folder only searches its own streams', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('garden', 'Gartenarbeit'),
+      stream('shed', 'Werkzeug'),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [
+        { streamId: 'garden', folderId: 'f1' },
+        { streamId: 'shed', folderId: 'f1' },
+      ],
+    });
+    t.fixture.detectChanges();
+    t.nav.enterFolder('f1');
+    t.fixture.detectChanges();
+    t.type('garten');
+    t.fixture.detectChanges();
+    expect(list(t).textContent).toContain('Gartenarbeit');
+    expect(list(t).textContent).not.toContain('Werkzeug');
+  });
+
+  it('assigns a stream to a folder via the row menu and the move dialog', async () => {
+    const t = setup({});
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    const assign = vi.spyOn(t.folderState, 'assign').mockImplementation(() => {
+      t.folderState.state.set({
+        revision: '2',
+        folders: [folder('f1', 'Projekte')],
+        assignments: [{ streamId: 'home', folderId: 'f1' }],
+      });
+      return Promise.resolve();
+    });
+    t.host
+      .querySelector<HTMLElement>('[aria-label="Optionen für Einkauf"]')!
+      .click();
+    t.fixture.detectChanges();
+    t.host
+      .querySelectorAll<HTMLButtonElement>('.stream-menu button')[0]!
+      .click();
+    t.fixture.detectChanges();
+    const dialog = t.host.querySelector('app-folder-move-dialog dialog')!;
+    expect(dialog.textContent).toContain('Projekte');
+    [...dialog.querySelectorAll<HTMLButtonElement>('.choices button')]
+      .find((b) => b.textContent?.trim() === 'Projekte')!
+      .click();
+    await Promise.resolve();
+    t.fixture.detectChanges();
+    expect(assign).toHaveBeenCalledWith('a', 'home', 'f1');
+  });
+
+  it('deletes a folder immediately and returns its streams to the top level', async () => {
+    const t = setup({});
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'home', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    const deleteFolder = vi
+      .spyOn(t.folderState, 'deleteFolder')
+      .mockImplementation(() => {
+        t.folderState.state.set({
+          revision: '2',
+          folders: [],
+          assignments: [],
+        });
+        return Promise.resolve();
+      });
+    t.host
+      .querySelector<HTMLElement>('[aria-label="Menü für Ordner Projekte"]')!
+      .click();
+    t.fixture.detectChanges();
+    t.host
+      .querySelectorAll<HTMLButtonElement>('.folder-menu button')[1]!
+      .click();
+    await Promise.resolve();
+    t.fixture.detectChanges();
+    expect(deleteFolder).toHaveBeenCalledWith('a', 'f1');
+    expect(list(t).querySelector('.folder')).toBeNull();
+    expect(topLevelLabels(t)).toEqual(['Einkauf']);
+  });
+
+  it('calls the drag-drop handler to assign a stream to the drop target folder', () => {
+    const t = setup({});
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    const assign = vi.spyOn(t.folderState, 'assign').mockResolvedValue();
+    const component = t.fixture.componentInstance;
+    const row = {
+      stream: t.session.streams()[0]!,
+      label: 'Einkauf',
+      isDefault: false,
+      folderId: null,
+    };
+    (
+      component as unknown as {
+        onDrop: (event: unknown, target: string | null) => void;
+      }
+    ).onDrop({ item: { data: row } }, 'f1');
+    expect(assign).toHaveBeenCalledWith('a', 'home', 'f1');
+  });
+
+  it('does nothing when a row is dropped back onto its own folder', () => {
+    const t = setup({});
+    t.fixture.detectChanges();
+    const assign = vi.spyOn(t.folderState, 'assign');
+    const component = t.fixture.componentInstance;
+    const row = {
+      stream: t.session.streams()[0]!,
+      label: 'Einkauf',
+      isDefault: false,
+      folderId: 'f1',
+    };
+    (
+      component as unknown as {
+        onDrop: (event: unknown, target: string | null) => void;
+      }
+    ).onDrop({ item: { data: row } }, 'f1');
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('moves focus into an opened row menu; Escape closes it and returns focus to its trigger', async () => {
+    const t = setup({});
+    document.body.appendChild(t.host);
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    for (const label of ['Menü für Ordner Projekte', 'Optionen für Einkauf']) {
+      const trigger = t.host.querySelector<HTMLElement>(
+        `[aria-label="${label}"]`,
+      )!;
+      trigger.click();
+      t.fixture.detectChanges();
+      await t.fixture.whenStable();
+      const menu = t.host.querySelector('.folder-menu, .stream-menu')!;
+      expect(menu.contains(document.activeElement)).toBe(true);
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('.folder-menu, .stream-menu')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    }
+    t.host.remove();
+  });
+
+  it('disables folder management while offline', () => {
+    const t = setup({});
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.session.offlineSince.set('2030-01-01T00:00:00Z');
+    t.fixture.detectChanges();
+    const newFolderButton = t.host.querySelector<HTMLButtonElement>(
+      '[aria-label="Neuer Ordner"]',
+    )!;
+    expect(newFolderButton.disabled).toBe(true);
+    t.host
+      .querySelector<HTMLElement>('[aria-label="Menü für Ordner Projekte"]')!
+      .click();
+    t.fixture.detectChanges();
+    const menuButtons = [
+      ...t.host.querySelectorAll<HTMLButtonElement>('.folder-menu button'),
+    ];
+    expect(menuButtons.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('deleting the currently entered folder returns to the top level and keeps focus in the list', async () => {
+    const t = setup({});
+    document.body.appendChild(t.host);
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'home', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    t.nav.enterFolder('f1');
+    t.fixture.detectChanges();
+    vi.spyOn(t.folderState, 'deleteFolder').mockImplementation(() => {
+      t.folderState.state.set({ revision: '2', folders: [], assignments: [] });
+      return Promise.resolve();
+    });
+    const component = t.fixture.componentInstance as unknown as {
+      deleteFolder: (folder: {
+        folderId: string;
+        name: string;
+        createdAt: string;
+      }) => Promise<void>;
+    };
+    await component.deleteFolder({
+      folderId: 'f1',
+      name: 'Projekte',
+      createdAt: '2030-01-01T00:00:00Z',
+    });
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    t.fixture.detectChanges();
+    expect(t.nav.currentFolderId()).toBeNull();
+    expect(t.host.querySelector('.list-head h2')).not.toBeNull();
+    expect(document.activeElement).toBe(t.host.querySelector('button.row'));
+    t.host.remove();
   });
 });

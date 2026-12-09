@@ -5,6 +5,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { composerIdle } from './sync.js';
 
 // ADR-30 Phase 1 against the real API with two browser contexts (two
 // accounts): link, consent, parallel work, polling, roles, leave, remove.
@@ -59,7 +60,7 @@ async function createStream(page: Page, name: string): Promise<void> {
       .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
       .click();
   }
-  await page.getByRole('button', { name: '+ Neuer Stream' }).click();
+  await page.getByRole('button', { name: 'Neuer Stream' }).click();
   const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
   await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill(name);
   await dialog.getByRole('button', { name: 'Anlegen' }).click();
@@ -67,10 +68,23 @@ async function createStream(page: Page, name: string): Promise<void> {
   await expect(dialog).toBeHidden();
 }
 
-async function createEntry(page: Page, text: string) {
+/**
+ * `shown` is the text the row shows: a detected price leaves the entry text
+ * for its own chip (#211/#202), so „Butter 2,49 €“ shows as „Butter“.
+ */
+async function createEntry(page: Page, text: string, shown = text) {
   const composer = page.getByRole('region', { name: 'Composer' });
+  // #311: input typed while the composer is busy (e.g. a stream still
+  // loading after joining or switching) is discarded; wait until it is idle.
+  await composerIdle(page);
   await composer.locator('textarea').fill(text);
   await composer.locator('.composer-add').click();
+  // #311: write-status can still show the previous write's „Gespeichert“,
+  // and a row count read while the stream loads is stale; wait for the
+  // confirmed row this exact write produces.
+  await expect(
+    confirmed(page).getByRole('button', { name: shown, exact: true }),
+  ).toBeVisible();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }
 
@@ -270,11 +284,13 @@ test('owner shares a stream by link; both work in parallel; member leaves, owner
   await ben.setViewportSize({ width: 390, height: 844 });
 
   // Ben leaves; the stream disappears from his list.
-  await listed.getByRole('button', { name: /Einkauf/u }).click();
+  await listed.getByRole('button', { name: /^Einkauf/u }).click();
   dialog = await openManager(ben);
   await dialog.getByRole('button', { name: 'Stream verlassen …' }).click();
   await dialog.getByRole('button', { name: 'Verlassen', exact: true }).click();
-  await expect(listed.getByRole('button', { name: /Einkauf/u })).toHaveCount(0);
+  await expect(listed.getByRole('button', { name: /^Einkauf/u })).toHaveCount(
+    0,
+  );
 
   // A new link, a new membership; then Anna removes Ben and he loses
   // access at the next poll, without reload.
@@ -358,7 +374,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await acceptLink(ben, await createLink(anna), 'AnnaForeign');
 
   // Ben adds an entry with a price; Anna checks it later (tinted bubble).
-  await createEntry(ben, 'Butter 2,49 €');
+  await createEntry(ben, 'Butter 2,49 €', 'Butter');
   const butter = row(anna, 'Butter');
   await expect(butter).toBeVisible(POLL);
 
@@ -479,7 +495,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await anna.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await anna
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: /Standardstream/u })
+    .getByRole('button', { name: /^Standardstream/u })
     .click();
   await expect(row(anna, 'Privat')).toBeVisible();
   expect(await tail(row(anna, 'Privat'))).toEqual(OWN_TAIL);
@@ -501,7 +517,7 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await anna.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await anna
     .getByRole('list', { name: 'Streams' })
-    .getByRole('button', { name: /Einkauf/u })
+    .getByRole('button', { name: /^Einkauf/u })
     .click();
   await expect(row(anna, 'Butter').locator('.creator-name')).toHaveText(
     `von ${longName}`,

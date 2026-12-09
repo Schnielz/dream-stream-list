@@ -239,7 +239,7 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
       .getByRole('button', { name: 'Bild entfernen', exact: true })
       .click();
     await ben
-      .getByRole('dialog', { name: 'Bestätigung' })
+      .getByRole('dialog', { name: 'Bild löschen?' })
       .getByRole('button', { name: 'Löschen', exact: true })
       .click();
     await expect(row.locator('.thumbnail img')).toHaveCount(1);
@@ -680,7 +680,7 @@ test('real detached image create keeps its target across navigation, unrelated w
     await page.reload();
     await page
       .getByRole('list', { name: 'Streams' })
-      .getByRole('button', { name: /Standardstream/u })
+      .getByRole('button', { name: /^Standardstream/u })
       .click();
     const buffer = await sharp({
       create: { width: 80, height: 40, channels: 3, background: '#5588aa' },

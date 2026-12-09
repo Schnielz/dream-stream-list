@@ -137,7 +137,7 @@ const shotsDir = process.env['SHOTS_DIR'];
 
 async function openStream(page: Page, name: string): Promise<void> {
   await overview(page)
-    .getByRole('button', { name: new RegExp(name) })
+    .getByRole('button', { name: new RegExp(`^${name}`) })
     .click();
   await page.locator('.stream-title', { hasText: name }).waitFor();
 }
@@ -337,6 +337,18 @@ for (const context of contexts) {
       await expect(settings).not.toBeVisible();
       await expect(page.locator('.stream-title')).toHaveText('Einkauf');
       // Escape removed the settings' history entry: one Back leaves the stream.
+      // #315: the dialog hides at once, but its native `close` event, which
+      // removes that entry with the app's own Back, follows as a later task.
+      // A Back before it would close the already hidden layer instead; wait
+      // until the app's Back has landed on the stream's entry.
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              (history.state as { dreamStream?: string } | null)?.dreamStream,
+          ),
+        )
+        .toBe('stream');
       await page.goBack();
       await expect(overview(page)).toBeVisible();
     });

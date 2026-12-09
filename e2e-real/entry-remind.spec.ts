@@ -69,7 +69,7 @@ async function createStream(page: Page, name: string): Promise<void> {
       .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
       .click();
   }
-  await page.getByRole('button', { name: '+ Neuer Stream' }).click();
+  await page.getByRole('button', { name: 'Neuer Stream' }).click();
   const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
   await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill(name);
   await dialog.getByRole('button', { name: 'Anlegen' }).click();
@@ -274,4 +274,12 @@ test('shared and personal reminders persist; the personal one stays private; the
     expect(body).not.toContain('"unit":"minutes"');
     expect(body).not.toContain('"value":30');
   }
+  // Both accounts use manually created contexts (see `account`); unlike the
+  // fixture-provided default page, those are not auto-closed by Playwright.
+  // With `workers: 1` (playwright.real.config.ts) an unclosed context keeps
+  // its Angular app instance running and polling for the rest of the whole
+  // real-E2E run in the same browser process, starving later tests of CPU/
+  // event-loop time (#304: intermittent item-transfer.spec.ts timeouts).
+  await anna.context().close();
+  await ben.context().close();
 });

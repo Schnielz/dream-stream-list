@@ -366,7 +366,7 @@ test.describe('account menu (desktop 1200)', () => {
     await expect(page.locator('#account-panel')).toBeVisible();
     await page
       .getByRole('list', { name: 'Streams' })
-      .getByRole('button', { name: /Garten/ })
+      .getByRole('button', { name: /^Garten/ })
       .click();
     await expect(page.locator('#account-panel')).toHaveCount(0);
     await expect(page.locator('.stream-title')).toHaveCount(0);

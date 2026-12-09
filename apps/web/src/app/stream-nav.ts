@@ -105,6 +105,14 @@ export class StreamNav {
   /** Overview search text; kept while a stream is open so Back shows it again. */
   readonly overviewQuery = signal('');
   /**
+   * #307: the folder currently entered on the list (`null` at the top
+   * level). Opening a stream from inside a folder keeps this set, so
+   * leaving the stream (Back, header, deletion) returns into the same
+   * folder; its own history entry sits below the stream's.
+   */
+  readonly currentFolderId = signal<string | null>(null);
+  private folderPushed = false;
+  /**
    * A content hit from the overview (#179) waiting for the open stream: the
    * stream editor takes it over into its own search and hit navigation.
    */
@@ -206,6 +214,14 @@ export class StreamNav {
         top.close();
         return;
       }
+      if (this.view() === 'list') {
+        // #307: back out of an entered folder to the top level.
+        if (this.currentFolderId()) {
+          this.currentFolderId.set(null);
+          this.folderPushed = false;
+        }
+        return;
+      }
       if (this.view() !== 'stream') return;
       if (this.session.canSwitch()) {
         this.pushed = false;
@@ -255,6 +271,8 @@ export class StreamNav {
         this.stopAnchorWatch();
         this.resetLayers();
         this.view.set('list');
+        this.currentFolderId.set(null);
+        this.folderPushed = false;
         // Never carry another account's search text or hit over.
         this.overviewQuery.set('');
         this.searchHandoff.set(null);
@@ -471,6 +489,29 @@ export class StreamNav {
     this.layers = [];
     this.ignoredPops = 0;
     this.deferredPushes = 0;
+  }
+
+  /**
+   * #307: enters a folder on the list (no-op if a stream is open or the
+   * same folder is already entered). Pushes one history entry, below any
+   * stream opened afterwards, so Back/the header return to the top level.
+   */
+  enterFolder(folderId: string): void {
+    if (this.view() !== 'list' || this.currentFolderId() === folderId) return;
+    this.currentFolderId.set(folderId);
+    this.folderPushed = true;
+    this.pushEntry('layer');
+  }
+
+  /** Leaves the entered folder for the top level (header „←“, deletion). */
+  exitFolder(): void {
+    if (!this.currentFolderId()) return;
+    this.currentFolderId.set(null);
+    if (this.folderPushed) {
+      this.folderPushed = false;
+      this.ignoredPops++;
+      history.back();
+    }
   }
 
   /**

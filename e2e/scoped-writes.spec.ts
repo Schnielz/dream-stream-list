@@ -65,6 +65,10 @@ async function mockServer(page: Page, scoped: boolean) {
         },
       });
     if (path === '/v1/sharing') return route.fulfill({ json: { streams: [] } });
+    if (path === '/v1/folders')
+      return route.fulfill({
+        json: { revision: '0', folders: [], assignments: [] },
+      });
     // #262: push availability (start) and own personal reminders (stream).
     if (path === '/v1/push/config')
       return route.fulfill({ json: { available: false } });

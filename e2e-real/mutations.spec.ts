@@ -4,6 +4,7 @@ import type {
   OnlineMutationRequest,
 } from '@dream-stream/contracts';
 import { expect, test, type Page, type Locator } from '@playwright/test';
+import { reloadAndWaitComposerIdle } from './sync.js';
 // The app writes over `scoped-mutations` (ADR-30 Phase 2) and only
 // falls back to `mutations` against an older server; both are writes.
 const MUTATIONS = /\/v1\/streams\/[^/]+\/(?:scoped-)?mutations$/u;
@@ -31,6 +32,17 @@ async function create(page: Page, text: string, heading = false) {
   const input = composer.locator('textarea');
   await input.fill(text);
   await composer.locator('.composer-add').click();
+  // #311: write-status can still show the previous write's „Gespeichert“
+  // until Angular renders this one, so it alone does not prove this save;
+  // wait for the confirmed row/heading this exact write produces first.
+  await expect(
+    heading
+      ? page.getByRole('heading', { name: text, exact: true })
+      : page
+          .getByRole('list', { name: 'Bestätigte Einträge' })
+          .getByRole('listitem')
+          .filter({ hasText: text }),
+  ).toBeVisible();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }
 async function beginEdit(rowLocator: Locator) {
@@ -363,11 +375,12 @@ for (const recovery of ['stale rejection'] as const) {
     await expect(panel).toHaveCount(0);
     const composer = page.getByRole('region', { name: 'Composer' });
     const input = composer.locator('textarea');
-    await expect(input).toBeEnabled();
-    await page
-      .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-      .click();
-    await expect(input).toBeEnabled();
+    // #311: `toBeEnabled()` on the composer textarea is true immediately,
+    // before `loadEntries()` has even started — it is deliberately never
+    // disabled while loading, so the phone keyboard stays open. Wait for
+    // the entries GET this click triggers, then for the composer to be
+    // idle, before filling it.
+    await reloadAndWaitComposerIdle(page);
     expect((await readEntries()).entries).toEqual([]);
     expect(writes).toHaveLength(expectedWrites);
     await input.fill(text);

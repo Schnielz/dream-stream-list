@@ -11,6 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { FolderStateService } from './folder-state';
 import { SessionState } from './session-state';
 import { ShareHandoff } from './share-handoff';
 import { StreamAdmin } from './stream-admin';
@@ -28,6 +29,7 @@ export class StreamManager {
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(StreamAdmin);
   protected readonly nav = inject(StreamNav);
+  private readonly folderState = inject(FolderStateService);
   private readonly sharing = inject(SharingState);
   private readonly share = inject(ShareHandoff);
   /**
@@ -127,6 +129,23 @@ export class StreamManager {
     event.preventDefault();
     if (await this.admin.create(this.createValue())) {
       this.createValue.set('');
+      // #307: a stream created from inside a folder's FAB stays there.
+      const folderId = this.nav.currentFolderId();
+      const accountId = this.session.account()?.accountId;
+      const streamId = this.session.selected();
+      if (folderId && accountId && streamId) {
+        try {
+          await this.folderState.assign(accountId, streamId, folderId);
+          if (this.folderState.lastMutationUnfulfilled())
+            this.admin.message.set(
+              'Stream angelegt, aber nicht im Ordner einsortiert. Bitte per Menü verschieben.',
+            );
+        } catch {
+          this.admin.message.set(
+            'Stream angelegt, aber ohne Verbindung nicht im Ordner einsortiert. Bitte per Menü verschieben.',
+          );
+        }
+      }
       // #293: land in the new stream's view, not in its edit dialog.
       this.close();
       this.nav.show();
