@@ -10,9 +10,11 @@ process.env['TMPDIR'] = temporaryDirectory;
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
-  // CI: two workers on the 4-vCPU hosted runner (Chromium and the static
-  // server share it); files run in parallel, tests within a file in order.
-  // Locally one worker: sandbox tenants share CPU, memory and port 4173.
+  // CI: two workers on the hosted runner (2 vCPUs, 8 GiB for this private
+  // repository, measured in #312): about 1.3–2.4 min faster than one. More
+  // workers only share the same two CPUs. Files run in parallel, tests within
+  // a file in order. Locally one worker: sandbox tenants share CPU, memory
+  // and port 4173.
   workers: process.env['CI'] ? 2 : 1,
   // One CI retry for the UI-only suite; Playwright reports such passes as
   // "flaky" (#130, #134). Real-server E2E keeps retries at 0.
