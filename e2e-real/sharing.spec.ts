@@ -69,8 +69,16 @@ async function createStream(page: Page, name: string): Promise<void> {
 
 async function createEntry(page: Page, text: string) {
   const composer = page.getByRole('region', { name: 'Composer' });
+  // #211/#202: a detected price moves into its own chip and leaves the
+  // entry text, so matching the raw input text can fail; count the row
+  // instead of matching its text.
+  const before = await confirmed(page).getByRole('listitem').count();
   await composer.locator('textarea').fill(text);
   await composer.locator('.composer-add').click();
+  // #311: write-status can still show the previous write's „Gespeichert“
+  // until Angular renders this one; wait for the confirmed row count to
+  // grow first.
+  await expect(confirmed(page).getByRole('listitem')).toHaveCount(before + 1);
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }
 
