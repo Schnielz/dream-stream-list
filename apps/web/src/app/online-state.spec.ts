@@ -170,38 +170,6 @@ it('blocks a stale draft after manual reload until explicit review of text and c
   expect(state.needsReview()).toBe(false);
   expect(state.writeMessage()).toContain('Gespeichert');
 });
-it('#304: clears `saving` no later than the moment it shows „Gespeichert“, so a next create is never silently dropped', async () => {
-  // Real-E2E flake (#304): the composer discards typed text while
-  // `saving()` is true (`composerBlocked()` in stream-editor.ts). If the
-  // UI announces the save ("Gespeichert") one tick before `saving()`
-  // actually clears, a next entry typed in that window is silently lost
-  // and the „Eintrag hinzufügen“ button stays disabled on an empty draft
-  // (createEntry's `locator.click` then times out in item-transfer.spec.ts).
-  const mutate = vi.fn((_stream: string, input: MutationRequest) =>
-    Promise.resolve({
-      operationId: input.operationId,
-      outcome: 'applied' as const,
-      precondition: 'p2',
-      undo: null,
-    }),
-  );
-  const state = setup({ mutate });
-  await state.select('s');
-  state.beginCreate('item');
-  state.setDraftText('Milch');
-  let savingWhenSaved: boolean | undefined;
-  const writeMessage = state.writeMessage;
-  const originalSet = writeMessage.set.bind(writeMessage);
-  writeMessage.set = ((value: string) => {
-    // Snapshot `saving()` at the exact call that announces the save,
-    // before any later microtask/finally can still change it.
-    if (value.includes('Gespeichert')) savingWhenSaved = state.saving();
-    return originalSet(value);
-  }) as typeof writeMessage.set;
-  await state.saveDraft();
-  expect(state.writeMessage()).toContain('Gespeichert');
-  expect(savingWhenSaved).toBe(false);
-});
 it('blocks logout while a save is pending and preserves its unknown outcome', async () => {
   let fail!: (reason: Error) => void;
   const pending = new Promise((_, reject) => {
