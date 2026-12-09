@@ -37,8 +37,11 @@ async function create(page: Page, text: string, heading = false) {
   // wait for the confirmed row/heading this exact write produces first.
   await expect(
     heading
-      ? page.getByRole('heading', { name: text })
-      : page.getByRole('listitem').filter({ hasText: text }),
+      ? page.getByRole('heading', { name: text, exact: true })
+      : page
+          .getByRole('list', { name: 'Bestätigte Einträge' })
+          .getByRole('listitem')
+          .filter({ hasText: text }),
   ).toBeVisible();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
 }
