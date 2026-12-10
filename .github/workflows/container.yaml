@@ -21,6 +21,10 @@ concurrency:
 
 jobs:
   validate:
+    # The release pull request (develop -> main) tests the same commit the
+    # develop push run already validated; main's push run validates again
+    # before publish. Skip it to save hosted minutes (#317).
+    if: github.event_name != 'pull_request' || github.head_ref != 'develop'
     # ADR-35: always GitHub-hosted. Playwright needs its system libraries
     # (--with-deps); the ephemeral homeserver runner container has none.
     runs-on: ubuntu-24.04
@@ -61,6 +65,10 @@ jobs:
       - run: python3 -m unittest discover -s scripts -p test_runner.py
 
   real-e2e:
+    # The release pull request (develop -> main) tests the same commit the
+    # develop push run already validated; main's push run validates again
+    # before publish. Skip it to save hosted minutes (#317).
+    if: github.event_name != 'pull_request' || github.head_ref != 'develop'
     # Real-server E2E runs next to validate instead of after it: e2e-real/run.sh
     # builds the API and the web app itself, so it needs nothing from
     # `npm run check`. Both builds run in parallel and independently
@@ -118,6 +126,10 @@ jobs:
           retention-days: 14
 
   build-amd64:
+    # The release pull request (develop -> main) tests the same commit the
+    # develop push run already validated; main's push run validates again
+    # before publish. Skip it to save hosted minutes (#317).
+    if: github.event_name != 'pull_request' || github.head_ref != 'develop'
     # Independent of validate/real-e2e (it builds the images from source), so
     # it runs in parallel; publish waits for all three.
     # ADR-35: GitHub-hosted, native amd64 (no QEMU). Pull requests, including
