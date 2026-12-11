@@ -38,14 +38,49 @@ class WorkflowRunnerSelectionTests(unittest.TestCase):
 
     def test_build_runs_parallel_and_publish_waits_for_every_gate(self):
         self.assertNotIn("needs:", job(self.workflow, "build-amd64"))
-        self.assertNotIn("needs:", job(self.workflow, "real-e2e"))
-        self.assertIn("needs: [validate, real-e2e, build-amd64]", job(self.workflow, "publish"))
+        for name in ("validate", "real-e2e"):
+            self.assertIn("    needs: reuse\n", job(self.workflow, name), name)
+        self.assertIn("needs: [reuse, validate, real-e2e, build-amd64]", job(self.workflow, "publish"))
+
+    def test_reuse_only_on_develop_push_with_read_only_rights(self):
+        # ADR-37: the skip path exists for develop pushes only; main and pull
+        # requests always validate. The job may read checks, nothing else.
+        reuse = job(self.workflow, "reuse")
+        self.assertIn("    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'\n", reuse)
+        self.assertIn(HOSTED, reuse)
+        permissions = reuse.split("\n    permissions:\n", 1)[1].split("\n    outputs:\n", 1)[0]
+        self.assertEqual([l.strip() for l in permissions.splitlines()], ["contents: read", "checks: read"])
+        # Same tree as the merged pull-request head, and that head's latest
+        # validate and real-e2e check runs all succeeded.
+        self.assertIn("git rev-parse --verify -q 'HEAD^2'", reuse)
+        self.assertIn('"$(git rev-parse \'HEAD^{tree}\')" = "$(git rev-parse "$head^{tree}")"', reuse)
+        self.assertIn("check-runs?filter=latest", reuse)
+        self.assertIn('["validate", "real-e2e (diagnostic)", "real-e2e (production)"] - $passed | length', reuse)
+        self.assertIn("tested=false\n", reuse)
+        self.assertEqual(self.workflow.count("tested=true"), 1)
+        # The required names must match the jobs that produce those checks.
+        self.assertIn("build: [diagnostic, production]", job(self.workflow, "real-e2e"))
+        self.assertIn("name: real-e2e (${{ matrix.build }})", job(self.workflow, "real-e2e"))
+        for name in ("validate", "real-e2e"):
+            self.assertIn("!cancelled() && needs.reuse.outputs.tested != 'true'", job(self.workflow, name), name)
+        self.assertNotIn("reuse", job(self.workflow, "build-amd64"))
+
+    def test_release_pull_request_skips_hosted_jobs(self):
+        # #317: develop's push run already validated the release PR's head;
+        # main's push run validates again before publish.
+        condition = "(github.event_name != 'pull_request' || github.head_ref != 'develop')"
+        self.assertIn("if: github.event_name != 'pull_request' || github.head_ref != 'develop'\n",
+                      job(self.workflow, "build-amd64"))
+        for name in ("validate", "real-e2e"):
+            self.assertIn(condition, job(self.workflow, name), name)
+        publish = job(self.workflow, "publish")
+        self.assertNotIn("head_ref", publish)
 
     def test_self_hosted_runner_only_for_publish(self):
         publish = job(self.workflow, "publish")
         self.assertIn(SELF_HOSTED, publish)
         self.assertIn("timeout-minutes: 60", publish)
-        self.assertEqual(self.workflow.count("runs-on:"), 4)
+        self.assertEqual(self.workflow.count("runs-on:"), 5)
         self.assertEqual(self.workflow.count(SELF_HOSTED), 1)
         # No runner choice through variables or expressions any more (ADR-26 retired).
         self.assertNotIn("DSL_RUNNER", self.workflow)

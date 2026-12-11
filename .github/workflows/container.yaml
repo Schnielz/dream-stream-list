@@ -20,7 +20,51 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  reuse:
+    # ADR-37: a push to develop whose merge commit has exactly the tree of the
+    # merged pull-request head adds no untested code: that head's pull-request
+    # run already passed validate and both real-e2e builds. Then both are
+    # skipped. Fail-safe: any doubt (no merge commit, other tree, missing or
+    # failed check, API error) leaves tested=false and everything runs. main
+    # never takes this path; production always validates in full.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      tested: ${{ steps.tested.outputs.tested }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+      - name: Was this exact tree already tested on its pull request?
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tested=false
+          if head="$(git rev-parse --verify -q 'HEAD^2')" &&
+            [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$head^{tree}")" ]; then
+            # Required jobs whose latest check run on that head is not a success.
+            if missing="$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?filter=latest&per_page=100" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success") | .name] as $passed
+                | ["validate", "real-e2e (diagnostic)", "real-e2e (production)"] - $passed | length')" &&
+              [ "$missing" = 0 ]; then
+              tested=true
+            fi
+          fi
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+          echo "already tested on the pull-request head: $tested"
+
   validate:
+    # Skipped (#317) for the release pull request (develop -> main): develop's
+    # push run already validated that commit and main's push run validates
+    # again before publish. Skipped on a develop push when reuse proved the
+    # tree was already tested on its pull request (ADR-37).
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' && (github.event_name != 'pull_request' || github.head_ref != 'develop') }}
     # ADR-35: always GitHub-hosted. Playwright needs its system libraries
     # (--with-deps); the ephemeral homeserver runner container has none.
     runs-on: ubuntu-24.04
@@ -61,6 +105,12 @@ jobs:
       - run: python3 -m unittest discover -s scripts -p test_runner.py
 
   real-e2e:
+    # Skipped (#317) for the release pull request (develop -> main): develop's
+    # push run already validated that commit and main's push run validates
+    # again before publish. Skipped on a develop push when reuse proved the
+    # tree was already tested on its pull request (ADR-37).
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' && (github.event_name != 'pull_request' || github.head_ref != 'develop') }}
     # Real-server E2E runs next to validate instead of after it: e2e-real/run.sh
     # builds the API and the web app itself, so it needs nothing from
     # `npm run check`. Both builds run in parallel and independently
@@ -118,6 +168,10 @@ jobs:
           retention-days: 14
 
   build-amd64:
+    # The release pull request (develop -> main) tests the same commit the
+    # develop push run already validated; main's push run validates again
+    # before publish. Skip it to save hosted minutes (#317).
+    if: github.event_name != 'pull_request' || github.head_ref != 'develop'
     # Independent of validate/real-e2e (it builds the images from source), so
     # it runs in parallel; publish waits for all three.
     # ADR-35: GitHub-hosted, native amd64 (no QEMU). Pull requests, including
@@ -192,8 +246,10 @@ jobs:
     # ADR-35: only a push (or recovery dispatch) on main (production) or
     # develop (staging) of this repository publishes and deploys. Pull
     # requests never reach this job or the self-hosted runner.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Schnielz/dream-stream-list' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
-    needs: [validate, real-e2e, build-amd64]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'Schnielz/dream-stream-list' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && !cancelled() && needs.build-amd64.result == 'success' && ((needs.validate.result == 'success' && needs.real-e2e.result == 'success') || (github.ref == 'refs/heads/develop' && needs.reuse.outputs.tested == 'true' && needs.validate.result == 'skipped' && needs.real-e2e.result == 'skipped'))
+    # ADR-37: validate/real-e2e may be skipped on develop only when reuse
+    # proved the tree was already tested; every other outcome blocks publish.
+    needs: [reuse, validate, real-e2e, build-amd64]
     # Ephemeral runner container on the homeserver. Its Docker is the rootless
     # daemon of user ci-runner, never the production Docker socket; the only
     # path to production is the forced SSH command of user deployer.
