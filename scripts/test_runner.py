@@ -41,6 +41,15 @@ class WorkflowRunnerSelectionTests(unittest.TestCase):
         self.assertNotIn("needs:", job(self.workflow, "real-e2e"))
         self.assertIn("needs: [validate, real-e2e, build-amd64]", job(self.workflow, "publish"))
 
+    def test_release_pull_request_skips_hosted_jobs(self):
+        # #317: develop's push run already validated the release PR's head;
+        # main's push run validates again before publish.
+        condition = "if: github.event_name != 'pull_request' || github.head_ref != 'develop'"
+        for name in ("validate", "real-e2e", "build-amd64"):
+            self.assertIn(condition, job(self.workflow, name), name)
+        publish = job(self.workflow, "publish")
+        self.assertNotIn("head_ref", publish)
+
     def test_self_hosted_runner_only_for_publish(self):
         publish = job(self.workflow, "publish")
         self.assertIn(SELF_HOSTED, publish)
