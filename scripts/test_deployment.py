@@ -276,7 +276,7 @@ class DeploymentTests(unittest.TestCase):
                         "release-preflight.sh", "guard-release-tags", "portainer"):
             self.assertNotIn(retired, workflow.lower() if retired == "portainer" else workflow)
         self.assertFalse((ROOT / "scripts/release-preflight.sh").exists())
-        self.assertIn("needs: [validate, real-e2e, build-amd64]", publish)
+        self.assertIn("needs: [reuse, validate, real-e2e, build-amd64]", publish)
         self.assertIn("environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}", publish)
 
     def test_reference_model_is_amd64_and_points_to_homelab_apps(self):

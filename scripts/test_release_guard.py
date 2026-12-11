@@ -72,7 +72,7 @@ class GuardTests(unittest.TestCase):
         real = self.real_e2e_job(text)
         self.assertIn('    strategy:\n      fail-fast: false\n      matrix:\n        build: [diagnostic, production]\n', real)
         self.assertIn("COMPOSER_DIAGNOSTIC_DEV_BUILD: ${{ matrix.build == 'diagnostic' && '1' || '0' }}", real)
-        self.assertNotIn('needs:', real)
+        self.assertIn('    needs: reuse\n', real)
         # Real E2E builds the app itself (e2e-real/run.sh); validate no longer runs it.
         validate = text.split('\n  validate:\n', 1)[1].split('\n  real-e2e:\n', 1)[0]
         self.assertNotIn('test:e2e:real', validate)
@@ -114,9 +114,16 @@ class WorkflowPublicationTests(unittest.TestCase):
         self.assertIn('  push:\n    branches: [main, develop]\n  pull_request:\n  workflow_dispatch:\n', self.workflow)
         self.assertNotIn('BOOTSTRAP_CONFIRMATION', self.workflow)
         condition = self.publish.split('\n    if: ', 1)[1].split('\n', 1)[0]
-        self.assertEqual(condition, "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') "
-                         "&& github.repository == 'Schnielz/dream-stream-list' "
-                         "&& (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')")
+        scope = ("(github.event_name == 'push' || github.event_name == 'workflow_dispatch') "
+                 "&& github.repository == 'Schnielz/dream-stream-list' "
+                 "&& (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')")
+        # ADR-37: every gate passed, or (develop only) validate and real-e2e were
+        # skipped because reuse proved the tree was already tested.
+        gates = (" && !cancelled() && needs.build-amd64.result == 'success'"
+                 " && ((needs.validate.result == 'success' && needs.real-e2e.result == 'success')"
+                 " || (github.ref == 'refs/heads/develop' && needs.reuse.outputs.tested == 'true'"
+                 " && needs.validate.result == 'skipped' && needs.real-e2e.result == 'skipped'))")
+        self.assertEqual(condition, scope + gates)
 
     def test_both_images_use_the_release_tag_and_precede_deploy(self):
         publish = self.publish
