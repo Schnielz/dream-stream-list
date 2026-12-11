@@ -1,6 +1,6 @@
 # ADR-37 – Develop-Push übernimmt die Prüfung eines bereits getesteten PR-Stands
 
-**Status:** Proposed  
+**Status:** Accepted (Nils, 11.12.2026) – Merge von #318 und danach #319 nach grüner CI freigegeben.  
 **Datum:** 2026-12-11  
 **Entscheidungsgrundlage:** Auftrag von Nils (gehostete GitHub-Minuten senken, #317); Messung der Läufe vom 9. bis 11. Dezember 2026; Auswertung der Merges nach `develop` seit 25. November 2026  
 **Supersedes / Superseded by:** ergänzt [ADR-35](ADR-35-homeserver-amd64-ssh-deploy.md), Punkt 1 (Push auf `develop` validiert immer vollständig)

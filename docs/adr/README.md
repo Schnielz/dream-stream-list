@@ -27,7 +27,7 @@ Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickle
 
 - [ADR-35 – Deployment auf den Homeserver](ADR-35-homeserver-amd64-ssh-deploy.md): **Accepted** (Nils, 30.11.2026); nach dem Ausfall der Pi-Datenplatte: `validate` und amd64-Build GitHub-gehostet, nur `publish` auf dem ephemeren Homeserver-Runner (rootless Docker, kein Produktiv-Socket), Images `<branch>-<sha>`, Deploy nur per Forced Command `homelab-ctl` → `homelab-apply`; `main` → Produktion `https://dream-stream.example.com`, `develop` → Staging `https://dream-stream-staging.example.com`. Löst den Auslieferungsweg aus ADR-13, ADR-22 und ADR-26 ab; Manifeste in `Schnielz/homelab-apps`.
 - [ADR-36 – Persönliche Ordner für Streams](ADR-36-stream-folders.md): **Accepted** (Produktentscheidungen Nils 05.12.2026, #283); Ordner pro Konto in eigenen Tabellen (Schema 11, additiv), eigene Routen `/v1/folders`, `StreamSummary` und MCP unverändert; Position nach Aktivität, Klappzustand pro Gerät.
-- [ADR-37 – Develop-Push übernimmt die Prüfung eines bereits getesteten PR-Stands](ADR-37-ci-reuse-tested-pr-head.md): **Proposed** (#317); Push auf `develop` überspringt `validate` und `real-e2e`, wenn der Merge-Tree dem grün getesteten PR-Kopf gleicht; `main` validiert immer vollständig.
+- [ADR-37 – Develop-Push übernimmt die Prüfung eines bereits getesteten PR-Stands](ADR-37-ci-reuse-tested-pr-head.md): **Accepted** (Nils 11.12.2026, #317); Push auf `develop` überspringt `validate` und `real-e2e`, wenn der Merge-Tree dem grün getesteten PR-Kopf gleicht; `main` validiert immer vollständig.
 
 ## Baseline
 
