@@ -1270,12 +1270,13 @@ export class SessionState {
     input: MutationRequest | ImageMutationRequest,
     stream: string,
     generation: number,
+    keepDraft = false,
   ): Promise<void> {
     if (!isOnlineResult(result) || result.operationId !== input.operationId)
       throw new Error('Unidentified result');
     this.uncertain.set(null);
     if (result.outcome === 'applied') {
-      this.draft.set(null);
+      if (!keepDraft) this.draft.set(null);
       this.actionDraft.set(null);
       this.actionPreview.set([]);
       this.needsReview.set(false);
@@ -1381,8 +1382,42 @@ export class SessionState {
     });
   }
   async writeImages(command: ImageCommand): Promise<boolean> {
+    return this.writeImagesInternal(command, {
+      keepDraft: false,
+      progressMessage: 'Bilder werden gespeichert …',
+    });
+  }
+  /**
+   * #321 part B 5b: detaches a saved image while its entry's edit dialog
+   * is open with an unchanged draft (attach/detach bump the entry revision,
+   * ADR-31, so this is only safe without a pending text change). Unlike
+   * `writeImages`, the edit draft stays open on `applied` – the dialog is
+   * not closed by a thumbnail removal; it only ends on any non-applied
+   * outcome, handing the row's usual problem handling the dropped draft.
+   */
+  async detachImageInEdit(entryId: string, imageId: string): Promise<boolean> {
+    const draft = this.draft();
+    if (
+      draft?.kind !== 'edit' ||
+      draft.entryId !== entryId ||
+      this.draftContentChanged() ||
+      this.saving() ||
+      this.uncertain() ||
+      this.actionDraft()
+    )
+      return false;
+    return this.writeImagesInternal(
+      { kind: 'detach', entryId, imageId },
+      { keepDraft: true, progressMessage: null },
+    );
+  }
+  private async writeImagesInternal(
+    command: ImageCommand,
+    options: { keepDraft: boolean; progressMessage: string | null },
+  ): Promise<boolean> {
     if (this.imageOperations.conflicts(this.selected(), command)) return false;
     if (
+      !options.keepDraft &&
       command.kind !== 'createWithImages' &&
       (this.draft() || this.actionDraft())
     )
@@ -1418,11 +1453,24 @@ export class SessionState {
     const stream = this.selected();
     this.writeSeq++;
     this.saving.set(true);
-    this.writeMessage.set('Bilder werden gespeichert …');
+    if (options.progressMessage !== null)
+      this.writeMessage.set(options.progressMessage);
     try {
       const result = await this.api.mutateImages(stream, input);
       if (!this.current(generation)) return false;
-      await this.acceptResult(result, input, stream, generation);
+      await this.acceptResult(
+        result,
+        input,
+        stream,
+        generation,
+        options.keepDraft,
+      );
+      // #321 part B 5b: `loadEntries` defensively sets `needsReview` for any
+      // reload while a draft is open (a possibly stale background refresh);
+      // here the reload is this detach's own confirmation, so a kept edit
+      // draft stays usable instead of blocked for review.
+      if (options.keepDraft && result.outcome === 'applied')
+        this.needsReview.set(false);
       return result.outcome === 'applied';
     } catch (error) {
       if (!this.current(generation)) return false;
@@ -1436,6 +1484,7 @@ export class SessionState {
           this.expireSession();
           return false;
         }
+        if (options.keepDraft) this.draft.set(null);
         this.needsReview.set(true);
         await this.loadEntries(stream);
         if (this.current(generation))
@@ -1443,6 +1492,7 @@ export class SessionState {
             'Bilder nicht gespeichert. Aktuellen Stand prüfen; Dateien bleiben erhalten.',
           );
       } else {
+        if (options.keepDraft) this.draft.set(null);
         this.uncertain.set(input);
         this.writeMessage.set(
           'Ausgang unklar. Nicht erneut senden; Ergebnis aufklären. Dateien bleiben erhalten.',
