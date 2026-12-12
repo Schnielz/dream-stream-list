@@ -1,9 +1,8 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import type { ImageIndexEntry } from '@dream-stream/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ConfirmDialog } from './confirm-dialog';
 import { EntryImageStore } from './entry-image-store';
-import { ImageViewer, letterboxInset } from './image-viewer';
+import { ImageViewer } from './image-viewer';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 
 /** #286 AC8/AC9: paging by image halves, swipe and arrows; × close. */
@@ -163,101 +162,18 @@ it('#293: shows no success confirmation, only problems', async () => {
   expect(status()).toBe('Nicht gespeichert.');
 });
 
-/** #298: a round red „−“ over the image replaces the former text button. */
-it('offers a round red „−“ to remove the shown image, always visible', async () => {
+/** #321 part B 5a: removal moved to the edit dialog; the viewer has none. */
+it('#321: offers no image removal, only paging/close', async () => {
   const host = await open();
-  const remove = host.querySelector<HTMLButtonElement>(
-    'button.remove[aria-label="Bild entfernen"]',
-  )!;
-  expect(remove).not.toBeNull();
-  expect(remove.closest('.stage')).not.toBeNull();
-  expect(remove.querySelector('svg')).not.toBeNull();
-  expect(remove.textContent?.trim()).toBe('');
-  // No old text button left over.
+  expect(host.querySelector('button.remove')).toBeNull();
+  expect(
+    [...host.querySelectorAll('button')].some(
+      (b) => (b.getAttribute('aria-label') ?? '') === 'Bild entfernen',
+    ),
+  ).toBe(false);
   expect(
     [...host.querySelectorAll('button')].some(
       (b) => b.textContent?.trim() === 'Bild entfernen',
     ),
   ).toBe(false);
-});
-
-it('#298: asks a short confirmation without technical/undo wording before removing', async () => {
-  const host = await open();
-  TestBed.inject(SessionState).ready.set(true);
-  await fixture.whenStable();
-  const confirmSpy = vi
-    .spyOn(TestBed.inject(ConfirmDialog), 'confirm')
-    .mockResolvedValue(false);
-  const writeImages = vi
-    .spyOn(TestBed.inject(SessionState), 'writeImages')
-    .mockResolvedValue(true);
-  host
-    .querySelector<HTMLButtonElement>(
-      'button.remove[aria-label="Bild entfernen"]',
-    )!
-    .click();
-  await fixture.whenStable();
-  expect(confirmSpy).toHaveBeenCalledWith(
-    expect.objectContaining({
-      message: 'Bild löschen?',
-      confirmLabel: 'Löschen',
-    }),
-  );
-  const request = confirmSpy.mock.calls[0]![0];
-  expect(request.message).not.toMatch(/undo|Undo|endgültig/iu);
-  expect(request.cancelLabel ?? 'Abbrechen').toBe('Abbrechen');
-  // Declined: nothing is written (cancel never discards).
-  expect(writeImages).not.toHaveBeenCalled();
-});
-
-it('#298: removes the shown image only after the confirmation is accepted', async () => {
-  const host = await open();
-  TestBed.inject(SessionState).ready.set(true);
-  await fixture.whenStable();
-  vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(true);
-  const writeImages = vi
-    .spyOn(TestBed.inject(SessionState), 'writeImages')
-    .mockResolvedValue(true);
-  const closed = vi.fn();
-  fixture.componentInstance.closed.subscribe(closed);
-  host
-    .querySelector<HTMLButtonElement>(
-      'button.remove[aria-label="Bild entfernen"]',
-    )!
-    .click();
-  await fixture.whenStable();
-  await fixture.whenStable();
-  expect(writeImages).toHaveBeenCalledWith({
-    kind: 'detach',
-    entryId: images[1]!.entryId,
-    imageId: images[1]!.imageId,
-  });
-  expect(closed).toHaveBeenCalledOnce();
-});
-
-/** #298 review P3.2: the „−“ sits on the displayed picture's corner. */
-it('places the remove button on the letterboxed image corner', () => {
-  const stage = { w: 400, h: 300 };
-  // Portrait: 100×200 scaled to 150×300 → 125 px free on each side.
-  expect(letterboxInset(stage, { w: 100, h: 200 })).toEqual({
-    top: 0,
-    right: 125,
-  });
-  // Landscape: 800×200 scaled to 400×100 → 100 px free above/below.
-  expect(letterboxInset(stage, { w: 800, h: 200 })).toEqual({
-    top: 100,
-    right: 0,
-  });
-  // Same aspect ratio as the stage: corner of the stage.
-  expect(letterboxInset(stage, { w: 800, h: 600 })).toEqual({
-    top: 0,
-    right: 0,
-  });
-  // Unknown sizes fall back to the stage corner.
-  expect(letterboxInset(null, { w: 1, h: 1 })).toEqual({ top: 0, right: 0 });
-  expect(letterboxInset(stage, undefined)).toEqual({ top: 0, right: 0 });
-  expect(letterboxInset({ w: 0, h: 0 }, { w: 1, h: 1 })).toEqual({
-    top: 0,
-    right: 0,
-  });
 });

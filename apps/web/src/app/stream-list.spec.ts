@@ -587,7 +587,7 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     t.fixture.detectChanges();
     const icon = list(t).querySelector('.folder-icon')!;
     expect(icon.querySelectorAll('.folder-icon-layer')).toHaveLength(3);
-    expect(icon.querySelector('.front')!.textContent?.trim()).toBe('L');
+    expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('L');
   });
 
   it('shows the folder initial on the front of the stacked icon, not a stream initial', () => {
@@ -601,7 +601,7 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     t.fixture.detectChanges();
     const icon = list(t).querySelector('.folder-icon')!;
     expect(icon.querySelectorAll('.folder-icon-layer')).toHaveLength(3);
-    expect(icon.querySelector('.front')!.textContent?.trim()).toBe('P');
+    expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('P');
   });
 
   it('leaves an entered folder that was deleted elsewhere', () => {
@@ -795,7 +795,15 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
       component as unknown as {
         onDrop: (event: unknown, target: string | null) => void;
       }
-    ).onDrop({ item: { data: row } }, 'f1');
+    ).onDrop(
+      {
+        item: { data: row },
+        container: {},
+        previousContainer: {},
+        isPointerOverContainer: true,
+      },
+      'f1',
+    );
     expect(assign).toHaveBeenCalledWith('a', 'home', 'f1');
   });
 
@@ -814,8 +822,92 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
       component as unknown as {
         onDrop: (event: unknown, target: string | null) => void;
       }
-    ).onDrop({ item: { data: row } }, 'f1');
+    ).onDrop(
+      {
+        item: { data: row },
+        container: {},
+        previousContainer: {},
+        isPointerOverContainer: true,
+      },
+      'f1',
+    );
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when dropped back into its own (source) container (#321)', () => {
+    const t = setup({});
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    const assign = vi.spyOn(t.folderState, 'assign').mockResolvedValue();
+    const component = t.fixture.componentInstance;
+    const row = {
+      stream: t.session.streams()[0]!,
+      label: 'Einkauf',
+      isDefault: false,
+      folderId: null,
+    };
+    const sameContainer = {};
+    (
+      component as unknown as {
+        onDrop: (event: unknown, target: string | null) => void;
+      }
+    ).onDrop(
+      {
+        item: { data: row },
+        container: sameContainer,
+        previousContainer: sameContainer,
+        isPointerOverContainer: true,
+      },
+      'f1',
+    );
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when released while the pointer is no longer over the container (#321)', () => {
+    const t = setup({});
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    const assign = vi.spyOn(t.folderState, 'assign').mockResolvedValue();
+    const component = t.fixture.componentInstance;
+    const row = {
+      stream: t.session.streams()[0]!,
+      label: 'Einkauf',
+      isDefault: false,
+      folderId: null,
+    };
+    (
+      component as unknown as {
+        onDrop: (event: unknown, target: string | null) => void;
+      }
+    ).onDrop(
+      {
+        item: { data: row },
+        container: {},
+        previousContainer: {},
+        isPointerOverContainer: false,
+      },
+      'f1',
+    );
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('never accepts a drag from a sibling list (#321 noEnter)', () => {
+    const t = setup({});
+    t.fixture.detectChanges();
+    const component = t.fixture.componentInstance as unknown as {
+      noEnter: () => boolean;
+    };
+    expect(component.noEnter()).toBe(false);
   });
 
   it('moves focus into an opened row menu; Escape closes it and returns focus to its trigger', async () => {

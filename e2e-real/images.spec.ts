@@ -233,15 +233,28 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
       anna.getByRole('dialog', { name: 'Bildansicht' }),
     ).toBeHidden();
     await expect(rows(anna)).toHaveCount(1);
-    // Detach by the other editor is confirmed; no click-through checkbox/selection.
-    await row.locator('.thumbnail').last().click();
-    await ben
+    // Detach via the edit dialog's own tile; no click-through checkbox/selection.
+    await row
+      .getByRole('button', { name: 'Geteiltes Foto', exact: true })
+      .click();
+    const editDialog = ben.locator('dialog.edit-dialog');
+    await expect(editDialog).toBeVisible();
+    await editDialog
       .getByRole('button', { name: 'Bild entfernen', exact: true })
+      .first()
       .click();
     await ben
       .getByRole('dialog', { name: 'Bild löschen?' })
       .getByRole('button', { name: 'Löschen', exact: true })
       .click();
+    await expect(editDialog.getByTestId('edit-images')).toBeVisible();
+    await expect(
+      editDialog.locator('[data-testid="edit-images"] .edit-image-tile'),
+    ).toHaveCount(1);
+    await editDialog
+      .getByRole('button', { name: 'Abbrechen', exact: true })
+      .click();
+    await expect(editDialog).toBeHidden();
     await expect(row.locator('.thumbnail img')).toHaveCount(1);
     await expect(row.locator('input[type=checkbox]')).not.toBeChecked();
     await row.getByRole('button', { name: /^Menü für/u }).click();
@@ -305,7 +318,7 @@ test('#271 edit dialog: unchanged draft hands over to the focused row picker; Ba
       await expect(dialog).toBeVisible();
     };
     await openEdit();
-    await expect(images).toContainText('0 Bilder am Eintrag');
+    await expect(images.locator('.edit-image-tile')).toHaveCount(0);
     // A changed text draft never runs beside an image write (revision).
     await dialog.getByLabel('Text bearbeiten').fill('Dialogfoto neu');
     await expect(add).toBeDisabled();
@@ -354,7 +367,7 @@ test('#271 edit dialog: unchanged draft hands over to the focused row picker; Ba
     // The entry text is unchanged: no text write came from the dialog.
     await expect(row.locator('.entry-text')).toHaveText('Dialogfoto');
     await openEdit();
-    await expect(images).toContainText('1 Bild am Eintrag');
+    await expect(images.locator('.edit-image-tile')).toHaveCount(1);
     // Back closes only the dialog (unchanged: no write), the stream stays.
     await page.goBack();
     await expect(dialog).toBeHidden();
