@@ -17,6 +17,7 @@ import {
   CdkDropList,
   CdkDropListGroup,
   type CdkDragDrop,
+  type CdkDragMove,
 } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
 import {
@@ -115,6 +116,16 @@ export class StreamList {
   protected readonly dragStartDelay = FOLDER_DRAG_START_DELAY;
   /** A drop target that never holds draggable items of its own. */
   protected readonly noDragItems: OverviewStreamRow[] = [];
+  /**
+   * #321: stream-row lists and the entered-folder list never accept a
+   * drag from a sibling list — only folder rows and the „← Ordnername“
+   * header do. This removes the reorder look (placeholder jumping into
+   * another row's list) while still letting that row return to its own
+   * list on drop/escape.
+   */
+  protected readonly noEnter = (): boolean => false;
+  /** Highlighted drop target under the pointer (`isPointerOverContainer`). */
+  protected readonly dropTarget = signal<string | null>(null);
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -534,14 +545,44 @@ export class StreamList {
   }
 
   /**
+   * #321: highlights the folder (or „← Ordnername“ header, `out`) the
+   * pointer is currently over while dragging, matching
+   * `isPointerOverContainer` so the frame shown is exactly "a drop here
+   * will act". `document.elementFromPoint` is used instead of CDK's own
+   * container tracking because that only fires for enterable lists, and
+   * stream-row lists now reject every sibling drag (`noEnter`).
+   */
+  protected dragMoved(event: CdkDragMove<OverviewStreamRow>): void {
+    const { x, y } = event.pointerPosition;
+    const el = document.elementFromPoint(x, y);
+    const host = this.host.nativeElement;
+    const target =
+      el && host.contains(el)
+        ? el.closest<HTMLElement>('[data-drop-target]')
+        : null;
+    const value = target?.getAttribute('data-drop-target') ?? null;
+    if (value !== this.dropTarget()) this.dropTarget.set(value);
+  }
+
+  protected dragEnded(): void {
+    this.dropTarget.set(null);
+  }
+
+  /**
    * #307: drag a stream row onto a folder row (top level, assigns it), or
    * onto the „← Ordnername“ header inside a folder (`targetFolderId` is
    * `null`, takes it out).
+   * #321: dropping back where the drag started, or releasing where the
+   * pointer is no longer over the drop list (e.g. empty space below the
+   * list, which CDK still reports as the last "current" container), does
+   * nothing — this could otherwise move a search hit out of its folder.
    */
   protected onDrop(
     event: CdkDragDrop<OverviewStreamRow[]>,
     targetFolderId: string | null,
   ): void {
+    if (event.container === event.previousContainer) return;
+    if (!event.isPointerOverContainer) return;
     const row = event.item.data as OverviewStreamRow | undefined;
     if (!row || row.folderId === targetFolderId) return;
     void this.assignToFolder(row.stream.streamId, targetFolderId);
