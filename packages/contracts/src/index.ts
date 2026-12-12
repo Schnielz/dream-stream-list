@@ -19,12 +19,18 @@ import {
   PUSH_P256DH_PATTERN,
   VAPID_PUBLIC_KEY_PATTERN,
 } from './push.js';
+import {
+  STREAM_ICON_COLORS,
+  STREAM_ICON_EMOJI_MAX_LENGTH,
+  type StreamIconColor,
+} from './stream-icon.js';
 
 export * from './due.js';
 export * from './price.js';
 export * from './due-text.js';
 export * from './reminder.js';
 export * from './push.js';
+export * from './stream-icon.js';
 
 /**
  * Fastify 5's default AJV validator supports JSON Schema draft-07. Route
@@ -1983,6 +1989,92 @@ export function isFolderApiError(value: unknown): value is FolderApiError {
 }
 
 /**
+ * ADR-38 (#282 PR 1): emoji + colour icon, one per stream, visible to every
+ * member; only the owner writes it. `StreamSummary` stays byte-identical
+ * (ADR-36 precedent) — icons live only on these own routes.
+ */
+export const streamIconColorSchema = Type.Union(
+  STREAM_ICON_COLORS.map((color) => Type.Literal(color)),
+);
+/**
+ * Wire-shape check only (type + length); the grapheme rule itself is
+ * `normalizeStreamIconEmoji` (ADR-38 §2), enforced server-side only.
+ */
+export const streamIconEmojiSchema = Type.String({
+  minLength: 1,
+  maxLength: STREAM_ICON_EMOJI_MAX_LENGTH,
+});
+export const streamIconSchema = Type.Object(
+  {
+    streamId: identifierSchema,
+    emoji: Type.Union([streamIconEmojiSchema, Type.Null()]),
+    color: streamIconColorSchema,
+  },
+  { additionalProperties: false },
+);
+export type StreamIcon = Static<typeof streamIconSchema>;
+export function isStreamIcon(value: unknown): value is StreamIcon {
+  return Value.Check(streamIconSchema, value);
+}
+/** `GET /v1/stream-icons`: every live stream with an own membership. */
+export const streamIconsResponseSchema = withMetadata(
+  'stream-icons-response',
+  Type.Object(
+    { icons: Type.Array(streamIconSchema) },
+    { additionalProperties: false },
+  ),
+);
+export type StreamIconsResponse = Static<typeof streamIconsResponseSchema>;
+export function isStreamIconsResponse(
+  value: unknown,
+): value is StreamIconsResponse {
+  return Value.Check(streamIconsResponseSchema, value);
+}
+/** `PUT /v1/stream-icons/:streamId` body: sets or changes the icon. */
+export const streamIconPutRequestSchema = withMetadata(
+  'stream-icon-put-request',
+  Type.Object(
+    {
+      emoji: Type.Union([streamIconEmojiSchema, Type.Null()]),
+      color: streamIconColorSchema,
+    },
+    { additionalProperties: false },
+  ),
+);
+export type StreamIconPutRequest = Static<typeof streamIconPutRequestSchema>;
+/**
+ * Error envelope of the stream-icon routes: the common codes plus
+ * `NOT_FOUND` (non-member/unknown/deleted stream, 404) and
+ * `STREAM_ICON_INVALID` (emoji fails the grapheme rule or the colour is
+ * unknown, 400; ADR-38 §2/§3).
+ */
+export const streamIconApiErrorSchema = withMetadata(
+  'stream-icon-api-error',
+  Type.Object(
+    {
+      error: Type.Object(
+        {
+          code: Type.Union([
+            ...apiErrorSchema.properties.error.properties.code.anyOf,
+            Type.Literal('NOT_FOUND'),
+            Type.Literal('STREAM_ICON_INVALID'),
+          ]),
+          message: Type.String({ minLength: 1, maxLength: 256 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type StreamIconApiError = Static<typeof streamIconApiErrorSchema>;
+export function isStreamIconApiError(
+  value: unknown,
+): value is StreamIconApiError {
+  return Value.Check(streamIconApiErrorSchema, value);
+}
+
+/**
  * ADR-36 §3: pure, client-side top-level ordering of folders and
  * unassigned streams — activity desc, then `createdAt` desc, then ID
  * (reuses `compareStreamsByActivity`). The server contributes nothing new
@@ -2612,7 +2704,10 @@ export type RouteId =
   | 'folders.list'
   | 'folders.put'
   | 'folders.delete'
-  | 'folderAssignments.put';
+  | 'folderAssignments.put'
+  | 'streamIcons.list'
+  | 'streamIcons.put'
+  | 'streamIcons.delete';
 
 export interface RouteContract<Id extends RouteId = RouteId> {
   readonly id: Id;
@@ -2627,7 +2722,8 @@ export interface RouteContract<Id extends RouteId = RouteId> {
     | typeof reminderApiErrorSchema
     | typeof imageApiErrorSchema
     | typeof itemTransferApiErrorSchema
-    | typeof folderApiErrorSchema;
+    | typeof folderApiErrorSchema
+    | typeof streamIconApiErrorSchema;
 }
 
 /** ADR-25: preview metadata for one http(s) URL, fetched by the Pi. */
@@ -3337,6 +3433,49 @@ export const routeContracts = [
     ),
     responseSchema: folderStateSchema,
     errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'streamIcons.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/stream-icons',
+    requestSchema: withMetadata('stream-icons-list-request', emptyObjectSchema),
+    responseSchema: streamIconsResponseSchema,
+    errorResponseSchema: streamIconApiErrorSchema,
+  },
+  {
+    id: 'streamIcons.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/stream-icons/:streamId',
+    requestSchema: withMetadata(
+      'stream-icons-put-request',
+      Type.Object(
+        {
+          streamId: identifierSchema,
+          emoji: Type.Union([streamIconEmojiSchema, Type.Null()]),
+          color: streamIconColorSchema,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: streamIconSchema,
+    errorResponseSchema: streamIconApiErrorSchema,
+  },
+  {
+    id: 'streamIcons.delete',
+    implementationStatus: 'implemented',
+    method: 'DELETE',
+    path: '/v1/stream-icons/:streamId',
+    requestSchema: withMetadata(
+      'stream-icons-delete-request',
+      Type.Object(
+        { streamId: identifierSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: emptyObjectSchema,
+    errorResponseSchema: streamIconApiErrorSchema,
   },
 ] as const satisfies readonly RouteContract[];
 
