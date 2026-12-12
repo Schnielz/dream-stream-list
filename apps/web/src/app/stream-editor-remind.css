@@ -83,3 +83,34 @@
   width: 13px;
   height: 13px;
 }
+/* #321 part B 5c: saved-image tiles in the edit dialog, each with its own
+   round red „−“ (image-remove.css) top-right. */
+.edit-image-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 72px));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.edit-image-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface, Canvas);
+}
+.edit-image-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.edit-image-tile span {
+  padding: 6px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
