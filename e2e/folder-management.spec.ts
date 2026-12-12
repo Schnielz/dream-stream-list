@@ -269,3 +269,182 @@ test('dragging a stream onto a folder assigns it, and dropping outside restores 
   await page.goBack();
   await expect(list.getByText('Garten')).toBeVisible();
 });
+
+test('dragging never shows a reorder look, only the actual drop target gets a frame, and an off-target release writes nothing (#321)', async ({
+  page,
+}) => {
+  const streams = [
+    stream('home', 'Einkauf'),
+    stream('garden', 'Garten'),
+    stream('work', 'Arbeit'),
+  ];
+  setupFolderBackend(page, streams);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click();
+  const nameDialog = page.getByRole('dialog', { name: 'Neuer Ordner' });
+  await nameDialog.getByRole('textbox', { name: 'Name' }).fill('Projekte');
+  await nameDialog.getByRole('button', { name: 'Anlegen' }).click();
+  await expect(nameDialog).toBeHidden();
+
+  const list = page.getByRole('list', { name: 'Streams' });
+  const folderRow = list.locator('li.folder').filter({ hasText: 'Projekte' });
+  const gartenRow = list.locator('li', { hasText: 'Garten' }).first();
+  const arbeitRow = list.locator('li', { hasText: 'Arbeit' }).first();
+  const einkaufRow = list.locator('li', { hasText: 'Einkauf' }).first();
+
+  const putRequests: string[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'PUT' && req.url().includes('/v1/folder-assignments/'))
+      putRequests.push(req.url());
+  });
+
+  const beforeArbeit = (await arbeitRow.boundingBox())!;
+  const beforeEinkauf = (await einkaufRow.boundingBox())!;
+  const beforeFolder = (await folderRow.boundingBox())!;
+
+  // a) drag Garten over the Arbeit row and hold: no row jumps, no
+  // placeholder leaks into a sibling row/folder.
+  const srcBox = (await gartenRow.boundingBox())!;
+  await page.mouse.move(
+    srcBox.x + srcBox.width / 2,
+    srcBox.y + srcBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    srcBox.x + srcBox.width / 2 + 5,
+    srcBox.y + srcBox.height / 2 + 5,
+    { steps: 5 },
+  );
+  await page.mouse.move(
+    beforeArbeit.x + beforeArbeit.width / 2,
+    beforeArbeit.y + beforeArbeit.height / 2,
+    { steps: 10 },
+  );
+  await expect(arbeitRow.locator('.cdk-drag-placeholder')).toHaveCount(0);
+  await expect(folderRow.locator('.cdk-drag-placeholder')).toHaveCount(0);
+  const duringArbeit = (await arbeitRow.boundingBox())!;
+  const duringEinkauf = (await einkaufRow.boundingBox())!;
+  const duringFolder = (await folderRow.boundingBox())!;
+  expect(Math.abs(duringArbeit.y - beforeArbeit.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(duringEinkauf.y - beforeEinkauf.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(duringFolder.y - beforeFolder.y)).toBeLessThanOrEqual(1);
+  await expect(arbeitRow).not.toHaveClass(/drop-target/);
+
+  // b) hold over the folder: it gets the `drop-target` frame, with a
+  // real visible outline; other rows are still unmoved; moving off onto
+  // empty space below the list removes the class again.
+  const folderBox = (await folderRow.boundingBox())!;
+  await page.mouse.move(
+    folderBox.x + folderBox.width / 2,
+    folderBox.y + folderBox.height / 2,
+    { steps: 10 },
+  );
+  await expect(folderRow).toHaveClass(/drop-target/);
+  const outlineWidth = await folderRow.evaluate((el) =>
+    parseFloat(getComputedStyle(el).outlineWidth),
+  );
+  expect(outlineWidth).toBeGreaterThanOrEqual(2);
+  const onFolderEinkauf = (await einkaufRow.boundingBox())!;
+  expect(Math.abs(onFolderEinkauf.y - beforeEinkauf.y)).toBeLessThanOrEqual(1);
+
+  const listBox = (await list.boundingBox())!;
+  await page.mouse.move(
+    listBox.x + listBox.width / 2,
+    listBox.y + listBox.height - 2,
+    { steps: 10 },
+  );
+  await expect(folderRow).not.toHaveClass(/drop-target/);
+
+  // c) releasing on that empty space writes nothing: the folder keeps
+  // its original count, and the dragged row ends back where it started.
+  await page.mouse.up();
+  expect(putRequests).toHaveLength(0);
+  await expect(folderRow).toContainText('0 Streams');
+  await expect(gartenRow).toBeVisible();
+  const afterFolder = (await folderRow.boundingBox())!;
+  expect(Math.abs(afterFolder.y - beforeFolder.y)).toBeLessThanOrEqual(1);
+});
+
+test('hovering the „← Ordnername“ header while dragging out also gets the drop-target frame (#321)', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+  setupFolderBackend(page, streams);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click();
+  const nameDialog = page.getByRole('dialog', { name: 'Neuer Ordner' });
+  await nameDialog.getByRole('textbox', { name: 'Name' }).fill('Projekte');
+  await nameDialog.getByRole('button', { name: 'Anlegen' }).click();
+  await expect(nameDialog).toBeHidden();
+  await page.getByRole('button', { name: 'Optionen für Garten' }).click();
+  await page.getByRole('button', { name: 'In Ordner verschieben …' }).click();
+  await page
+    .getByRole('dialog', { name: 'In Ordner verschieben: Garten' })
+    .getByRole('button', { name: 'Projekte' })
+    .click();
+
+  const list = page.getByRole('list', { name: 'Streams' });
+  const folderRow = list.locator('li.folder').filter({ hasText: 'Projekte' });
+  await folderRow.locator('.folder-row').click();
+  const back = page.getByRole('button', { name: 'Projekte', exact: true });
+  const insideRow = list.locator('li', { hasText: 'Garten' }).first();
+
+  const insideBox = (await insideRow.boundingBox())!;
+  const backBox = (await back.boundingBox())!;
+  await page.mouse.move(
+    insideBox.x + insideBox.width / 2,
+    insideBox.y + insideBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    backBox.x + backBox.width / 2,
+    backBox.y + backBox.height / 2,
+    { steps: 10 },
+  );
+  await expect(back).toHaveClass(/drop-target/);
+  await page.mouse.up();
+  await expect(page.getByText('Keine Streams in diesem Ordner.')).toBeVisible();
+});
+
+test('the stacked folder icon layers are 31×31 and the FAB icons are centred (#321)', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+  setupFolderBackend(page, streams);
+  await page.goto('/');
+  const list = page.getByRole('list', { name: 'Streams' });
+  await expect(list.getByText('Einkauf')).toBeVisible();
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click();
+  const nameDialog = page.getByRole('dialog', { name: 'Neuer Ordner' });
+  await nameDialog.getByRole('textbox', { name: 'Name' }).fill('Projekte');
+  await nameDialog.getByRole('button', { name: 'Anlegen' }).click();
+  await expect(nameDialog).toBeHidden();
+
+  const layerSizes = await page.evaluate(() =>
+    [...document.querySelectorAll('.folder-icon-layer')].map((el) => {
+      const cs = getComputedStyle(el);
+      return { width: cs.width, height: cs.height };
+    }),
+  );
+  expect(layerSizes).toHaveLength(3);
+  for (const size of layerSizes) {
+    expect(size.width).toBe('31px');
+    expect(size.height).toBe('31px');
+  }
+
+  const fabOffsets = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.fab')].map((button) => {
+      const b = button.getBoundingClientRect();
+      const v = button.querySelector('svg')!.getBoundingClientRect();
+      return {
+        dx: Math.abs(b.x + b.width / 2 - (v.x + v.width / 2)),
+        dy: Math.abs(b.y + b.height / 2 - (v.y + v.height / 2)),
+      };
+    }),
+  );
+  expect(fabOffsets.length).toBeGreaterThanOrEqual(2);
+  for (const offset of fabOffsets) {
+    expect(offset.dx).toBeLessThanOrEqual(0.5);
+    expect(offset.dy).toBeLessThanOrEqual(0.5);
+  }
+});
