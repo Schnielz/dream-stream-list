@@ -5,6 +5,8 @@
       type="button"
       class="back"
       cdkDropList
+      data-drop-target="out"
+      [class.drop-target]="dropTarget() === 'out'"
       [cdkDropListData]="noDragItems"
       [cdkDropListDisabled]="!session.streamsEditable()"
       (cdkDropListDropped)="onDrop($event, null)"
@@ -85,6 +87,8 @@
     cdkDropList
     [cdkDropListData]="noDragItems"
     [cdkDropListSortingDisabled]="true"
+    [cdkDropListEnterPredicate]="noEnter"
+    [cdkDropListHasAnchor]="true"
     [cdkDropListDisabled]="!session.streamsEditable()"
     (cdkDropListDropped)="onDrop($event, folder.folderId)"
   >
@@ -95,6 +99,8 @@
       [cdkDragData]="row"
       [cdkDragStartDelay]="dragStartDelay"
       [cdkDragDisabled]="!session.streamsEditable()"
+      (cdkDragMoved)="dragMoved($event)"
+      (cdkDragEnded)="dragEnded()"
     >
       <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
     </li>
@@ -123,6 +129,8 @@
     <li
       class="folder"
       cdkDropList
+      [attr.data-drop-target]="row.folder.folderId"
+      [class.drop-target]="dropTarget() === row.folder.folderId"
       [cdkDropListData]="noDragItems"
       [cdkDropListDisabled]="!session.streamsEditable()"
       (cdkDropListDropped)="onDrop($event, row.folder.folderId)"
@@ -134,9 +142,9 @@
           (click)="enterFolder(row.folder.folderId)"
         >
           <span class="folder-icon" aria-hidden="true">
-            <span class="folder-icon-layer back"></span>
-            <span class="folder-icon-layer middle"></span>
-            <span class="folder-icon-layer front"
+            <span class="folder-icon-layer layer-back"></span>
+            <span class="folder-icon-layer layer-middle"></span>
+            <span class="folder-icon-layer layer-front"
               >{{ row.folder.name.slice(0, 1).toLocaleUpperCase('de') }}</span
             >
           </span>
@@ -189,6 +197,8 @@
       cdkDropList
       [cdkDropListData]="noDragItems"
       [cdkDropListSortingDisabled]="true"
+      [cdkDropListEnterPredicate]="noEnter"
+      [cdkDropListHasAnchor]="true"
       [cdkDropListDisabled]="!session.streamsEditable()"
       (cdkDropListDropped)="onDrop($event, null)"
     >
@@ -197,6 +207,8 @@
         [cdkDragData]="row"
         [cdkDragStartDelay]="dragStartDelay"
         [cdkDragDisabled]="!session.streamsEditable()"
+        (cdkDragMoved)="dragMoved($event)"
+        (cdkDragEnded)="dragEnded()"
       >
         <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
       </div>

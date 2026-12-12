@@ -313,8 +313,8 @@ li {
 }
 .folder-icon-layer {
   position: absolute;
-  left: 0;
-  bottom: 0;
+  top: 0;
+  right: 0;
   display: grid;
   place-items: center;
   width: 31px;
@@ -328,17 +328,18 @@ li {
   font-size: 14px;
 }
 /* Opaque front: --accent-soft may be translucent; the paper underlay hides the layers behind. */
-.folder-icon-layer.front {
+.folder-icon-layer.layer-front {
   background:
     linear-gradient(var(--accent-soft), var(--accent-soft)), var(--paper);
 }
-.folder-icon-layer.back {
-  transform: translate(9px, -9px);
+/* #321: the two back layers peek out to the bottom-left behind the front. */
+.folder-icon-layer.layer-back {
+  transform: translate(-9px, 9px);
   background: var(--accent-strong);
   opacity: 0.25;
 }
-.folder-icon-layer.middle {
-  transform: translate(4.5px, -4.5px);
+.folder-icon-layer.layer-middle {
+  transform: translate(-4.5px, 4.5px);
   background: var(--accent-strong);
   opacity: 0.45;
 }
@@ -355,6 +356,27 @@ li {
 }
 .cdk-drag-placeholder {
   opacity: 0.3;
+}
+/* #321: a target list (folder / out) hides the placeholder entirely
+   instead of showing a row-sized gap — it never reorders anything. */
+.folder .cdk-drag-placeholder,
+.back .cdk-drag-placeholder {
+  display: none;
+}
+/* #321: the clone CDK leaves in the source list while the item is over
+   another container (`cdkDropListHasAnchor`), styled like the former
+   placeholder look. */
+.cdk-drag-anchor {
+  opacity: 0.3;
+}
+/* #321: marked frame on the folder/„out“ target the pointer is actually
+   over (mirrors isPointerOverContainer — a drop there will act). Uses
+   outline/background only so layout never shifts. */
+.drop-target {
+  outline: 3px solid var(--accent-strong);
+  outline-offset: -3px;
+  border-radius: 12px;
+  background: var(--accent-soft);
 }
 .cdk-drop-list-dragging .row-wrap:not(.cdk-drag-placeholder) {
   transition: transform 0.2s ease;
@@ -382,6 +404,15 @@ li {
   outline-offset: 2px;
   border-radius: 8px;
 }
+/* #321: the solid frame wins over the dashed whole-drag hint above when
+   the pointer is actually over this target (source order breaks the tie;
+   both rules have the same specificity). */
+.back.drop-target {
+  outline: 3px solid var(--accent-strong);
+  outline-offset: -3px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
 .folder-suffix {
   margin-left: 6px;
   color: var(--muted);
@@ -407,6 +438,7 @@ ul[aria-label='Streams'] {
 .fab {
   display: grid;
   place-items: center;
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: var(--accent-strong);
