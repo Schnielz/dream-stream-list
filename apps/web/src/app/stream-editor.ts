@@ -27,6 +27,7 @@ import {
   parseDueTimeInput,
   type Due,
   type Entry,
+  type ImageIndexEntry,
   type OnlineCommand,
   type Price,
   type RemindBefore,
@@ -166,6 +167,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-sums.css',
     './stream-editor-due.css',
     './stream-editor-remind.css',
+    './image-remove.css',
     './stream-editor-foreign.css',
     './stream-editor-trash.css',
     './stream-editor-dialog.css',
@@ -581,6 +583,13 @@ export class StreamEditor {
     return this.imageStore.index().filter((image) => image.entryId === entryId)
       .length;
   }
+  /** #321 part B 5c: the entry's saved images, same ordering as the row. */
+  protected editImagesList(entryId: string): readonly ImageIndexEntry[] {
+    return this.imageStore
+      .index()
+      .filter((image) => image.entryId === entryId)
+      .sort((a, b) => a.position - b.position);
+  }
   /** The open edit draft has unsaved changes (text, fields, reminders). */
   protected readonly editImagesChanged = computed(() => {
     const draft = this.state.draft();
@@ -624,6 +633,66 @@ export class StreamEditor {
   protected cancelEdit(): void {
     if (this.reminders.saving()) return;
     this.state.discardDraft();
+  }
+  /**
+   * #321 part B 5c: removes one saved image from the edit dialog itself
+   * (the viewer no longer offers this, #321 part B 5a). A guard flag keeps
+   * a double tap from opening a second confirm while one is pending.
+   */
+  private removingEditImage = false;
+  protected async removeEditImage(
+    entryId: string,
+    imageId: string,
+  ): Promise<void> {
+    if (this.removingEditImage) return;
+    this.removingEditImage = true;
+    try {
+      const draftBefore = this.state.draft();
+      const ok = await this.confirmDialog.confirm({
+        message: 'Bild löschen?',
+        confirmLabel: 'Löschen',
+        danger: true,
+      });
+      if (!ok) return;
+      // The confirm was async: re-check the draft and image are still the
+      // ones the tap was for before sending anything.
+      if (
+        this.state.draft() !== draftBefore ||
+        !this.editImagesReady() ||
+        !this.imageStore.index().some((image) => image.imageId === imageId)
+      )
+        return;
+      const images = this.editImagesList(entryId);
+      const removedIndex = images.findIndex(
+        (image) => image.imageId === imageId,
+      );
+      if (await this.state.detachImageInEdit(entryId, imageId)) {
+        await this.imageStore.loadIndex();
+        this.focusAfterEditImageRemoval(removedIndex);
+      }
+    } finally {
+      this.removingEditImage = false;
+    }
+  }
+  /** Focus the next tile's „−“, else „Bild hinzufügen“. */
+  private focusAfterEditImageRemoval(removedIndex: number): void {
+    afterNextRender(
+      () => {
+        const fieldset =
+          this.editDialog()?.nativeElement.querySelector('.edit-images');
+        if (!fieldset) return;
+        const removeButtons = [
+          ...fieldset.querySelectorAll<HTMLButtonElement>('button.remove'),
+        ];
+        const target =
+          removeButtons[removedIndex] ??
+          fieldset.querySelector<HTMLButtonElement>(
+            '[data-testid="edit-images-add"]',
+          );
+        target?.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
   /**
    * Browser/phone back removed the dialog's history entry. A dialog that

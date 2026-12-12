@@ -1231,15 +1231,41 @@
       <!-- #272 × #271: attach/detach change the entry's revision (ADR-31),
            so they never run beside an open text draft. An unchanged draft
            hands over: the dialog closes without a write and the entry's own
-           image picker opens in its row (same as menu/details). -->
+           image picker opens in its row (same as menu/details). #321 part B
+           5c: saved images are only removable here, from their own tile. -->
       <fieldset class="edit-images" data-testid="edit-images">
         <legend>Bilder</legend>
+        @if (editImagesList(draft.entryId).length) {
+        <ul class="edit-image-tiles">
+          @for (image of editImagesList(draft.entryId); track image.imageId) {
+          <li
+            class="edit-image-tile"
+            [style.aspect-ratio]="image.width + ' / ' + image.height"
+          >
+            @let view = imageStore.thumbnail(image.imageId)(); @if (view?.url) {
+            <img [src]="view?.url" [alt]="draft.content.text" />
+            } @else {
+            <span>{{ view?.error || 'Vorschau wird geladen …' }}</span>
+            }
+            <button
+              type="button"
+              class="remove"
+              aria-label="Bild entfernen"
+              [disabled]="!editImagesReady()"
+              (click)="removeEditImage(draft.entryId, image.imageId)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+          </li>
+          }
+        </ul>
+        } @if (editImagesChanged()) {
         <p class="edit-hint">
-          {{ editImageCount(draft.entryId) === 1 ? '1 Bild' :
-          editImageCount(draft.entryId) + ' Bilder' }} am Eintrag. @if
-          (editImagesChanged()) { Erst speichern oder abbrechen, dann Bilder
-          bearbeiten. } @else { Entfernen im Vollbild. }
+          Erst speichern oder abbrechen, dann Bilder bearbeiten.
         </p>
+        }
         <button
           type="button"
           data-testid="edit-images-add"

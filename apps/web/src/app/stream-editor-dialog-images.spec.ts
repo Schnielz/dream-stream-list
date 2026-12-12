@@ -14,6 +14,7 @@ import {
   vi,
   type Mock,
 } from 'vitest';
+import { ConfirmDialog } from './confirm-dialog';
 import { OfflineCache } from './offline-cache';
 import { ReadApi } from './read-api';
 import { SessionState } from './session-state';
@@ -137,6 +138,11 @@ const dialog = (host: HTMLElement) =>
   host.querySelector<HTMLDialogElement>('dialog.edit-dialog')!;
 const section = (host: HTMLElement) =>
   dialog(host).querySelector<HTMLElement>('[data-testid="edit-images"]');
+const tiles = (host: HTMLElement) => [
+  ...(section(host)?.querySelectorAll<HTMLElement>('.edit-image-tile') ?? []),
+];
+const tileRemove = (host: HTMLElement, index: number) =>
+  tiles(host)[index]?.querySelector<HTMLButtonElement>('button.remove');
 const addButton = (host: HTMLElement) =>
   dialog(host).querySelector<HTMLButtonElement>(
     '[data-testid="edit-images-add"]',
@@ -190,7 +196,8 @@ describe('edit dialog images (#272 × #271)', () => {
     );
     await editFromMenu(host, 'a');
     expect(dialog(host).open).toBe(true);
-    expect(section(host)?.textContent).toContain('2 Bilder am Eintrag');
+    expect(tiles(host)).toHaveLength(2);
+    expect(section(host)?.textContent).not.toContain('Bilder am Eintrag');
     expect(addButton(host).disabled).toBe(false);
     addButton(host).click();
     await settle();
@@ -211,7 +218,7 @@ describe('edit dialog images (#272 × #271)', () => {
   it('a changed draft keeps images locked until saved or cancelled', async () => {
     const { host, session } = await setup([item('a', 'Milch')], []);
     await editFromMenu(host, 'a');
-    expect(section(host)?.textContent).toContain('0 Bilder am Eintrag');
+    expect(tiles(host)).toHaveLength(0);
     const field = dialog(host).querySelector('textarea')!;
     field.value = 'Hafermilch';
     field.dispatchEvent(new Event('input'));
@@ -235,7 +242,7 @@ describe('edit dialog images (#272 × #271)', () => {
       [0, 1, 2, 3].map((n) => image('a', n, n)),
     );
     await editFromMenu(host, 'a');
-    expect(section(host)?.textContent).toContain('4 Bilder am Eintrag');
+    expect(tiles(host)).toHaveLength(4);
     expect(addButton(host).disabled).toBe(true);
   });
 
@@ -385,5 +392,122 @@ describe('composer image picker closes (#272 review)', () => {
     await settle();
     expect(session.draft()).toBeNull();
     expect(pickerOf(composer(host))).toBeNull();
+  });
+});
+
+describe('edit dialog image removal (#321 part B 5c)', () => {
+  async function setupWithTiles() {
+    let images = [image('a', 1, 0), image('a', 2, 1)];
+    mutateImages = vi.fn((..._args: unknown[]) => {
+      const input = _args[1] as { operationId: string };
+      return Promise.resolve({
+        operationId: input.operationId,
+        outcome: 'applied' as const,
+        precondition: 'p2',
+        undo: null,
+      });
+    });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ReadApi,
+          useValue: {
+            entries: vi.fn(() =>
+              Promise.resolve({
+                precondition: 'p1',
+                revision: '1',
+                orderRevision: '1',
+                epoch: 'epoch1',
+                orderPrecondition: 'order1',
+                entryPreconditions: { a: 'tok1' },
+                entries: [item('a', 'Milch')],
+                order: ['a'],
+              }),
+            ),
+            linkPreview: vi.fn(() => new Promise(() => undefined)),
+            imageIndex: vi.fn(() => Promise.resolve({ revision: '1', images })),
+            imageBlob: vi.fn(() => new Promise(() => undefined)),
+            mutateImages: (...args: unknown[]) => {
+              images = images.slice(1);
+              return (
+                mutateImages as unknown as (...a: unknown[]) => Promise<unknown>
+              )(...args);
+            },
+            mutate,
+          },
+        },
+        { provide: OfflineCache, useValue: new FakeCache() },
+      ],
+    });
+    const session = TestBed.inject(SessionState);
+    const nav = TestBed.inject(StreamNav);
+    session.account.set(account);
+    session.streams.set([
+      {
+        streamId: 's',
+        name: 'Familie',
+        createdAt: '2030-01-01T00:00:00Z',
+        lastActivityAt: '2030-01-01T00:00:00.000Z',
+        role: 'owner',
+        revision: '0',
+        orderRevision: '0',
+      },
+    ]);
+    await session.select('s');
+    nav.show();
+    fixture = TestBed.createComponent(StreamEditor);
+    fixture.autoDetectChanges();
+    await settle();
+    const host = fixture.nativeElement as HTMLElement;
+    await editFromMenu(host, 'a');
+    return { host, session };
+  }
+
+  it('renders a tile with a named remove button per saved image', async () => {
+    const { host } = await setupWithTiles();
+    expect(tiles(host)).toHaveLength(2);
+    const remove = tileRemove(host, 0)!;
+    expect(remove.getAttribute('aria-label')).toBe('Bild entfernen');
+  });
+
+  it('cancel changes nothing; no detach request', async () => {
+    const { host } = await setupWithTiles();
+    vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(false);
+    tileRemove(host, 0)!.click();
+    await settle();
+    expect(mutateImages).not.toHaveBeenCalled();
+    expect(tiles(host)).toHaveLength(2);
+  });
+
+  it('confirm removes the tile and keeps the dialog open', async () => {
+    const { host, session } = await setupWithTiles();
+    vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(true);
+    tileRemove(host, 0)!.click();
+    await settle();
+    expect(mutateImages).toHaveBeenCalledOnce();
+    expect(dialog(host).open).toBe(true);
+    expect(session.draft()?.kind).toBe('edit');
+    expect(tiles(host)).toHaveLength(1);
+  });
+
+  it('a draft changed while the confirm is open refuses the detach', async () => {
+    const { host } = await setupWithTiles();
+    let resolveConfirm!: (value: boolean) => void;
+    vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockReturnValue(
+      new Promise((resolve) => {
+        resolveConfirm = resolve;
+      }),
+    );
+    tileRemove(host, 0)!.click();
+    await settle();
+    const field = dialog(host).querySelector('textarea')!;
+    field.value = 'Hafermilch';
+    field.dispatchEvent(new Event('input'));
+    await settle();
+    resolveConfirm(true);
+    await settle();
+    expect(mutateImages).not.toHaveBeenCalled();
+    expect(tiles(host)).toHaveLength(2);
   });
 });
