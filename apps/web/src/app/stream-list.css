@@ -353,6 +353,10 @@ li {
   border-radius: 10px;
   box-shadow: var(--shadow-overlay);
   background: var(--paper);
+  /* #321: the preview sits right on the hovered folder; slightly smaller
+     and see-through so the target's frame stays visible around it. */
+  scale: 0.9;
+  opacity: 0.8;
 }
 .cdk-drag-placeholder {
   opacity: 0.3;
