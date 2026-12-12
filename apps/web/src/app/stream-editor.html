@@ -263,7 +263,11 @@
       [class.drop-before]="drop()?.id === row.entry.entryId && !drop()?.after"
       [class.drop-after]="drop()?.id === row.entry.entryId && drop()?.after"
     >
-      <div class="entry-line" [class.bubble]="row.entry.type === 'item'">
+      <div
+        class="entry-line"
+        [class.bubble]="row.entry.type === 'item'"
+        (click)="lineTap($event, row.entry)"
+      >
         @if (row.entry.type === 'item' && row.links.length) {
         <!-- Inside the bubble, above the text, bubble width (#195). -->
         <app-link-preview-card

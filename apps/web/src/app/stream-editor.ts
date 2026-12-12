@@ -33,6 +33,7 @@ import {
   type RemindBefore,
 } from '@dream-stream/contracts';
 import { PushDevice } from './push-device';
+import { freeAreaTap } from './edit-tap';
 import {
   REMINDER_CHOICES,
   parseReminderField,
@@ -2370,6 +2371,26 @@ export class StreamEditor {
     if (this.selecting()) this.selectEntry(entry.entryId);
     // Tapping a heading edits it too (Nils, 11.11.2026).
     else this.beginEdit(entry);
+  }
+  /**
+   * #321 part B 6: a tap on any free area of a confirmed row's bubble
+   * (padding beside the text, price-row/image-grid gaps, creator name)
+   * opens the edit dialog, same as tapping the text itself. Selection mode
+   * is handled by the capture listener (`selectionTap`) before this ever
+   * runs; interactive children keep their own click handler and never
+   * reach here unhandled (`freeAreaTap` excludes them).
+   */
+  protected lineTap(event: Event, entry: Entry): void {
+    if (this.selecting()) return;
+    const line = event.currentTarget;
+    if (!(line instanceof Element) || !freeAreaTap(event.target, line)) return;
+    if (this.blocked() || this.isPending(entry.entryId)) return;
+    if (document.getSelection()?.toString()) return;
+    if (this.suppressClick) {
+      this.suppressClick = false;
+      return;
+    }
+    this.beginEdit(entry);
   }
   protected press(event: PointerEvent, id: string): void {
     this.cancelPress();

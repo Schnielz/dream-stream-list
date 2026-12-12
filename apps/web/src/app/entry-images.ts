@@ -27,8 +27,8 @@ import { SessionState } from './session-state';
   host: { '[style.display]': "shown() ? 'block' : 'none'" },
   template: `<div
     class="images"
-    (pointerdown)="$event.stopPropagation()"
-    (click)="$event.stopPropagation()"
+    (pointerdown)="stopUnlessBare($event)"
+    (click)="stopUnlessBare($event)"
     (keydown)="$event.stopPropagation()"
   >
     <div class="grid">
@@ -184,6 +184,21 @@ export class EntryImages {
     effect(() => {
       if (this.requested()) this.picker.set(true);
     });
+  }
+  /**
+   * #321 part B 6: a bare tap on `.images` or `.grid` itself (padding,
+   * grid gaps, an empty grid cell) must bubble out to the row's free-area
+   * tap (`lineTap`); only a tap on an interactive child or a sub-dialog
+   * (the picker/viewer `<dialog>`s live inside this row DOM) stays local.
+   */
+  protected stopUnlessBare(event: Event): void {
+    const target = event.target;
+    if (
+      target === event.currentTarget ||
+      (target instanceof Element && target.classList.contains('grid'))
+    )
+      return;
+    event.stopPropagation();
   }
   protected readonly store = inject(EntryImageStore);
   protected readonly state = inject(SessionState);

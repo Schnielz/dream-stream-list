@@ -934,3 +934,107 @@ test.describe('#286 touch', () => {
     }
   });
 });
+
+/** #321 part B 6: free-area tap opens the edit dialog; own-action children keep theirs. */
+test.describe('free-area tap opens the edit dialog (#321 part B 6)', () => {
+  async function seededOne(page: Page) {
+    return mockImages(page, {
+      entries: [
+        {
+          entryId: 'photo',
+          streamId: 'home',
+          type: 'item',
+          createdAt: '2030-01-01T00:00:00Z',
+          content: {
+            text: 'Urlaub https://a.example https://b.example',
+            checked: false,
+          },
+        },
+      ],
+      images: [{ entryId: 'photo', buffer: await image(), w: 160, h: 90 }],
+    });
+  }
+  const editDialog = (page: Page) =>
+    page.getByRole('dialog', { name: 'Eintrag bearbeiten' });
+  async function open2(page: Page) {
+    await page.goto('/');
+    await page
+      .getByRole('list', { name: 'Streams' })
+      .getByRole('button', { name: /^Einkauf/u })
+      .click();
+    await expect(page.locator('.thumbnail')).toHaveCount(1);
+  }
+
+  test('click on the empty grid cell opens the edit dialog', async ({
+    page,
+  }) => {
+    await seededOne(page);
+    await open2(page);
+    const row = page.locator('li[data-entry-id="photo"]');
+    const grid = row.locator('.images .grid');
+    const box = (await grid.boundingBox())!;
+    // 2-column grid, one image: the right half of row 1 is the empty cell.
+    await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
+    await expect(editDialog(page)).toBeVisible();
+    await editDialog(page)
+      .getByRole('button', { name: 'Abbrechen', exact: true })
+      .click();
+  });
+
+  test('click on the thumbnail opens the viewer, not the edit dialog', async ({
+    page,
+  }) => {
+    await seededOne(page);
+    await open2(page);
+    const row = page.locator('li[data-entry-id="photo"]');
+    await row.locator('.thumbnail').click();
+    await expect(viewer(page)).toBeVisible();
+    await expect(editDialog(page)).toBeHidden();
+    await expect(
+      viewer(page).getByRole('button', { name: 'Bild entfernen' }),
+    ).toHaveCount(0);
+  });
+
+  test('click on the checkbox toggles it without opening a dialog', async ({
+    page,
+  }) => {
+    await seededOne(page);
+    await open2(page);
+    const row = page.locator('li[data-entry-id="photo"]');
+    const checkbox = row.locator('input[type=checkbox]');
+    await expect(checkbox).toBeEnabled();
+    await checkbox.click();
+    // The click reached the checkbox (not `lineTap`): no edit dialog opened.
+    await expect(editDialog(page)).toBeHidden();
+  });
+
+  test('click on a link opens no dialog', async ({ page }) => {
+    await seededOne(page);
+    await open2(page);
+    const row = page.locator('li[data-entry-id="photo"]');
+    const link = row.locator('a.entry-link').first();
+    await expect(link).toHaveCount(1);
+    await link.click({ modifiers: ['Control'] });
+    await expect(editDialog(page)).toBeHidden();
+  });
+
+  test('selection mode: a free-area tap selects the row, no dialog', async ({
+    page,
+  }) => {
+    await seededOne(page);
+    await open2(page);
+    const row = page.locator('li[data-entry-id="photo"]');
+    // Enter selection via the row menu (long-press isn't simulated here).
+    await row.getByRole('button', { name: /^Menü für/u }).click();
+    await page
+      .getByRole('group', { name: 'Eintragsaktionen' })
+      .getByRole('button', { name: 'Auswählen', exact: true })
+      .click();
+    await expect(row).toHaveClass(/selected/u);
+    const grid = row.locator('.images .grid');
+    const box = (await grid.boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
+    await expect(row).not.toHaveClass(/selected/u);
+    await expect(editDialog(page)).toBeHidden();
+  });
+});
