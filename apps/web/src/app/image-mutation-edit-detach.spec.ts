@@ -97,6 +97,22 @@ it("refuses for a different entry's draft, without any request", async () => {
   expect(put).not.toHaveBeenCalled();
 });
 
+it('drops the edit draft when the server answers with a non-applied outcome', async () => {
+  const put = vi.fn((_stream: string, input: ImageMutationRequest) =>
+    Promise.resolve({
+      operationId: input.operationId,
+      outcome: 'cancelled' as const,
+      precondition: 'p2',
+      undo: null,
+    }),
+  );
+  const { state } = await setup(put);
+  const ok = await state.detachImageInEdit('e1', 'img1');
+  expect(ok).toBe(false);
+  expect(state.draft()).toBeNull();
+  expect(state.needsReview()).toBe(true);
+});
+
 it('drops the edit draft and sets needsReview on a 409/4xx rejection', async () => {
   const put = vi.fn().mockRejectedValue(new ApiFailure(409));
   const { state } = await setup(put);

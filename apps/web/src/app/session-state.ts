@@ -1471,6 +1471,10 @@ export class SessionState {
       // draft stays usable instead of blocked for review.
       if (options.keepDraft && result.outcome === 'applied')
         this.needsReview.set(false);
+      // Any other outcome ends the kept edit draft too, so the row's usual
+      // problem handling takes over (same as the error paths below).
+      else if (options.keepDraft && this.current(generation))
+        this.draft.set(null);
       return result.outcome === 'applied';
     } catch (error) {
       if (!this.current(generation)) return false;
