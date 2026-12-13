@@ -261,5 +261,30 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     t.fixture.detectChanges();
     // The dialog must not silently close over the new account's state.
     expect(t.host.querySelector('dialog')!.open).toBe(true);
+    // #282 review: reopening after an abandoned write starts enabled.
+    t.fixture.componentInstance.open('s2', 'Garten', undefined);
+    t.fixture.detectChanges();
+    expect(t.host.querySelector<HTMLInputElement>('input')!.disabled).toBe(
+      false,
+    );
+  });
+
+  it('exposes the colours as a radio group with aria-checked', () => {
+    const t = setup();
+    t.fixture.componentInstance.open('s1', 'Einkauf', {
+      streamId: 's1',
+      emoji: null,
+      color: 'teal',
+    });
+    t.fixture.detectChanges();
+    const radios = t.host.querySelectorAll(
+      '[role="radiogroup"] [role="radio"]',
+    );
+    expect(radios.length).toBe(8);
+    const checked = t.host.querySelectorAll(
+      '[role="radio"][aria-checked="true"]',
+    );
+    expect(checked.length).toBe(1);
+    expect(checked[0]!.getAttribute('aria-label')).toBe('Türkis');
   });
 });

@@ -40,7 +40,8 @@
           class="swatch"
           [attr.data-color]="option.color"
           [attr.aria-label]="option.label"
-          [attr.aria-pressed]="colorValue() === option.color"
+          role="radio"
+          [attr.aria-checked]="colorValue() === option.color"
           [class.selected]="colorValue() === option.color"
           (click)="selectColor(option.color)"
         ></button>
@@ -61,16 +62,18 @@
         Entfernen
       </button>
       }
-      <button type="button" [disabled]="pending()" (click)="close()">
-        Abbrechen
-      </button>
-      <button
-        type="submit"
-        class="primary"
-        [disabled]="disabled() || unchanged()"
-      >
-        Übernehmen
-      </button>
+      <span class="end">
+        <button type="button" [disabled]="pending()" (click)="close()">
+          Abbrechen
+        </button>
+        <button
+          type="submit"
+          class="primary"
+          [disabled]="disabled() || unchanged()"
+        >
+          Übernehmen
+        </button>
+      </span>
     </div>
   </form>
 </dialog>

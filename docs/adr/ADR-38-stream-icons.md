@@ -56,7 +56,7 @@ Palette `STREAM_ICON_COLORS = ['gray','red','orange','yellow','green','teal','bl
 | `PUT /v1/stream-icons/:streamId` `{ emoji: string \| null, color }` | setzen/ändern → `200 StreamIcon`                                            | nur Eigentümer |
 | `DELETE /v1/stream-icons/:streamId`                                 | entfernen → `204`                                                           | nur Eigentümer |
 
-- Nicht-Mitglied, unbekannter oder gelöschter Stream → `404`; Mitglied ohne Eigentümerrolle → `403`; ungültiges Emoji/Farbe → `400`. Nicht-GET-Routen mit Origin- und CSRF-Prüfung wie die Ordnerrouten; Rate-Limit wie dort.
+- Nicht-Mitglied, unbekannter oder gelöschter Stream → `404`; Mitglied ohne Eigentümerrolle → `403`; ungültiges Emoji/Farbe → `400`. Nicht-GET-Routen mit Origin- und CSRF-Prüfung wie die Ordnerrouten (die wie diese kein eigenes Rate-Limit haben).
 - **Idempotent, ohne Revision:** `PUT` setzt den Zielzustand, `DELETE` auf nicht vorhandenes Icon → `204`. Nur ein Eigentümer schreibt, Konflikte zwischen Personen gibt es nicht; mehrere Geräte desselben Eigentümers: der letzte Schreiber gewinnt. Wiederholen nach unklarem Ausgang ist sicher.
 - Keine Agenten-/MCP-Routen, keine Änderung an `streams.list`, `agent.streams`, `/v1/sharing` oder der Einladungsvorschau (kein Icon vor der Annahme). Kein MCP-Neubau.
 - Verträge zuerst in `packages/contracts` (Schemas, Beispiele, Fehlerfall `STREAM_ICON_INVALID`).

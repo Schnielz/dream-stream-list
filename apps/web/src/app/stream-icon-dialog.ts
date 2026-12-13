@@ -102,6 +102,9 @@ export class StreamIconDialog {
     this.colorValue.set(this.savedColor);
     this.hint.set('');
     this.notice.set('');
+    // #282 review: a write abandoned by the identity guard leaves `pending`
+    // set; a fresh open must never start disabled.
+    this.pending.set(false);
     showModalDialog(this.dialogRef().nativeElement);
   }
 

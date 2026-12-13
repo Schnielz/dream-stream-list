@@ -74,14 +74,19 @@ legend {
   margin-bottom: 8px;
   font-weight: 600;
 }
+/* #282 review: 4 x 2 grid of 44 px touch targets fits 320 px wide screens. */
 .colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, 44px);
+  gap: 12px;
 }
-.swatch {
-  width: 36px;
-  height: 36px;
+/* `button.swatch` beats the generic `button` rule below (min-height/padding
+   turned the circles into ovals). */
+button.swatch {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--icon-bg);
@@ -114,6 +119,11 @@ legend {
 }
 .swatch.selected {
   border-color: var(--ink);
+}
+.end {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 fieldset:disabled .swatch {
   opacity: 0.55;
