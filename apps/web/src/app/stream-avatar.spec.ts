@@ -45,8 +45,12 @@ describe('StreamAvatar (ADR-38 §4)', () => {
     );
     for (const color of STREAM_ICON_COLORS) {
       const tone = STREAM_ICON_PALETTE[color];
-      expect(contrastRatio(tone.lightBg, tone.lightInk)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(tone.darkBg, tone.darkInk)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(tone.lightBg, tone.lightInk)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(contrastRatio(tone.darkBg, tone.darkInk)).toBeGreaterThanOrEqual(
+        4.5,
+      );
     }
   });
 

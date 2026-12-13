@@ -10,16 +10,61 @@ import type { StreamIconColor } from '@dream-stream/contracts';
  */
 export const STREAM_ICON_PALETTE: Record<
   StreamIconColor,
-  { readonly lightBg: string; readonly lightInk: string; readonly darkBg: string; readonly darkInk: string }
+  {
+    readonly lightBg: string;
+    readonly lightInk: string;
+    readonly darkBg: string;
+    readonly darkInk: string;
+  }
 > = {
-  gray: { lightBg: '#E4E7EB', lightInk: '#3A4350', darkBg: '#3A4350', darkInk: '#DDE2E8' },
-  red: { lightBg: '#FBE1E1', lightInk: '#8A1F1F', darkBg: '#5A2323', darkInk: '#F3C6C6' },
-  orange: { lightBg: '#FCE3CB', lightInk: '#7A3B08', darkBg: '#5A3317', darkInk: '#F6CBA0' },
-  yellow: { lightBg: '#FBEFC0', lightInk: '#6B5300', darkBg: '#52461A', darkInk: '#F0E19C' },
-  green: { lightBg: '#DCEFD8', lightInk: '#1F5C22', darkBg: '#24402A', darkInk: '#BFE3BC' },
-  teal: { lightBg: '#D4EEEC', lightInk: '#0B5A54', darkBg: '#1E4341', darkInk: '#A9E3DD' },
-  blue: { lightBg: '#DCE6FB', lightInk: '#1F3E8A', darkBg: '#263355', darkInk: '#B9CBF5' },
-  purple: { lightBg: '#ECE0FA', lightInk: '#5A2C94', darkBg: '#3A2A52', darkInk: '#D9C4F2' },
+  gray: {
+    lightBg: '#E4E7EB',
+    lightInk: '#3A4350',
+    darkBg: '#3A4350',
+    darkInk: '#DDE2E8',
+  },
+  red: {
+    lightBg: '#FBE1E1',
+    lightInk: '#8A1F1F',
+    darkBg: '#5A2323',
+    darkInk: '#F3C6C6',
+  },
+  orange: {
+    lightBg: '#FCE3CB',
+    lightInk: '#7A3B08',
+    darkBg: '#5A3317',
+    darkInk: '#F6CBA0',
+  },
+  yellow: {
+    lightBg: '#FBEFC0',
+    lightInk: '#6B5300',
+    darkBg: '#52461A',
+    darkInk: '#F0E19C',
+  },
+  green: {
+    lightBg: '#DCEFD8',
+    lightInk: '#1F5C22',
+    darkBg: '#24402A',
+    darkInk: '#BFE3BC',
+  },
+  teal: {
+    lightBg: '#D4EEEC',
+    lightInk: '#0B5A54',
+    darkBg: '#1E4341',
+    darkInk: '#A9E3DD',
+  },
+  blue: {
+    lightBg: '#DCE6FB',
+    lightInk: '#1F3E8A',
+    darkBg: '#263355',
+    darkInk: '#B9CBF5',
+  },
+  purple: {
+    lightBg: '#ECE0FA',
+    lightInk: '#5A2C94',
+    darkBg: '#3A2A52',
+    darkInk: '#D9C4F2',
+  },
 };
 
 function srgbToLinear(channel: number): number {
@@ -33,7 +78,9 @@ function relativeLuminance(hex: string): number {
   const g = parseInt(value.slice(2, 4), 16);
   const b = parseInt(value.slice(4, 6), 16);
   return (
-    0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b)
+    0.2126 * srgbToLinear(r) +
+    0.7152 * srgbToLinear(g) +
+    0.0722 * srgbToLinear(b)
   );
 }
 
