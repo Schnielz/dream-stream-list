@@ -6,6 +6,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import type { StreamIcon } from '@dream-stream/contracts';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import {
   type SharedContent,
@@ -13,6 +14,7 @@ import {
   shareParamsFromSearch,
 } from './share-target';
 import { creationOrderLabels, sortedByActivity } from './stream-order';
+import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
 
 /**
@@ -42,12 +44,15 @@ export type ShareState =
 export interface ShareStreamChoice {
   readonly streamId: string;
   readonly label: string;
+  /** ADR-38 §4: the stream's icon, if any (shared across members). */
+  readonly icon: StreamIcon | undefined;
 }
 
 @Injectable({ providedIn: 'root' })
 export class ShareHandoff {
   private readonly session = inject(SessionState);
   private readonly nav = inject(StreamNav);
+  private readonly streamIconState = inject(StreamIconState);
   /** What was shared; null once handed to a draft or dismissed. */
   readonly content = signal<SharedContent | null>(null);
   /** The editable entry text (starts as the suggestion). */
@@ -64,9 +69,11 @@ export class ShareHandoff {
     const streams = this.session.streams();
     // #283 part 1: same overview order; labels still follow creation order.
     const labels = creationOrderLabels(streams);
+    const icons = this.streamIconState.icons();
     return sortedByActivity(streams).map((stream) => ({
       streamId: stream.streamId,
       label: labels.get(stream.streamId) ?? stream.name,
+      icon: icons.get(stream.streamId),
     }));
   });
   /** Picked stream; with exactly one stream it is the only sensible target. */

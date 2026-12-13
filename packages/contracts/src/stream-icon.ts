@@ -1,0 +1,60 @@
+/**
+ * Stream icons (#282, ADR-38): emoji + colour, shared by every member of a
+ * stream; the owner sets it. Pure constants and the emoji normalisation
+ * rule live here (no DOM, no I/O); server and web import exactly this.
+ */
+
+/** ADR-38 §1: the fixed eight-colour palette, also the schema CHECK values. */
+export const STREAM_ICON_COLORS = [
+  'gray',
+  'red',
+  'orange',
+  'yellow',
+  'green',
+  'teal',
+  'blue',
+  'purple',
+] as const;
+export type StreamIconColor = (typeof STREAM_ICON_COLORS)[number];
+
+export function isStreamIconColor(value: unknown): value is StreamIconColor {
+  return (
+    typeof value === 'string' &&
+    (STREAM_ICON_COLORS as readonly string[]).includes(value)
+  );
+}
+
+/** Wire length bound; the JSON schema checks only this (ADR-38 §2). */
+export const STREAM_ICON_EMOJI_MAX_LENGTH = 32;
+
+/** Combining enclosing keycap, e.g. `1️⃣` (digit + VS16 + this). */
+const KEYCAP = '\u20e3';
+const PICTOGRAPHIC_OR_FLAG =
+  /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
+
+function isEmojiGrapheme(grapheme: string): boolean {
+  return grapheme.includes(KEYCAP) || PICTOGRAPHIC_OR_FLAG.test(grapheme);
+}
+
+/**
+ * ADR-38 §2: `input.trim()` must be exactly one grapheme cluster
+ * (`Intl.Segmenter`, `granularity: 'grapheme'`), at most
+ * `STREAM_ICON_EMOJI_MAX_LENGTH` UTF-16 code units, containing an extended
+ * pictographic character, a regional indicator (flags) or the keycap
+ * combiner (`1️⃣`). Everything else — empty/blank, plain letters or
+ * digits, text, several emoji, an emoji plus text, or control characters —
+ * normalises to `null`. ZWJ sequences (families), skin-tone modifiers and
+ * tag-sequence flags survive because `Intl.Segmenter` already joins them
+ * into one grapheme cluster.
+ */
+export function normalizeStreamIconEmoji(input: string): string | null {
+  const trimmed = input.trim();
+  if (trimmed.length === 0 || trimmed.length > STREAM_ICON_EMOJI_MAX_LENGTH)
+    return null;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  const segments = [...segmenter.segment(trimmed)];
+  if (segments.length !== 1) return null;
+  const grapheme = segments[0]!.segment;
+  if (grapheme !== trimmed || !isEmojiGrapheme(grapheme)) return null;
+  return grapheme;
+}

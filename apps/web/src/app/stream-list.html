@@ -228,9 +228,10 @@
         [disabled]="!session.canSwitch()"
         (click)="open(row.stream.streamId)"
       >
-        <span class="avatar" aria-hidden="true"
-          >{{ row.label.slice(0, 1).toLocaleUpperCase('de') }}</span
-        >
+        <app-stream-avatar
+          [label]="row.label"
+          [icon]="streamIconState.icons().get(row.stream.streamId)"
+        />
         <span class="name-block"
           ><span class="name"
             >{{ row.label }}@if (row.folderName) {

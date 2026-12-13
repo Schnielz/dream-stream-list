@@ -1,0 +1,79 @@
+<dialog #dialog aria-labelledby="stream-icon-title" (close)="close()">
+  <div class="dialog-header">
+    <h2 id="stream-icon-title">Icon</h2>
+    <button
+      type="button"
+      class="close"
+      aria-label="Schließen"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </div>
+  <form (submit)="submit($event)">
+    <div class="preview">
+      <app-stream-avatar [label]="streamName()" [icon]="previewIcon()" />
+      <span class="preview-name">{{ streamName() }}</span>
+    </div>
+    <label class="field">
+      Emoji
+      <input
+        name="stream-icon-emoji"
+        type="text"
+        inputmode="text"
+        autocomplete="off"
+        enterkeyhint="done"
+        [value]="emojiValue()"
+        [disabled]="disabled()"
+        (input)="input($event)"
+      />
+    </label>
+    @if (hint()) {
+    <p class="hint" role="status">{{ hint() }}</p>
+    }
+    <fieldset [disabled]="disabled()">
+      <legend>Farbe</legend>
+      <div class="colors" role="radiogroup" aria-label="Farbe">
+        @for (option of colorOptions; track option.color) {
+        <button
+          type="button"
+          class="swatch"
+          [attr.data-color]="option.color"
+          [attr.aria-label]="option.label"
+          role="radio"
+          [attr.aria-checked]="colorValue() === option.color"
+          [class.selected]="colorValue() === option.color"
+          (click)="selectColor(option.color)"
+        ></button>
+        }
+      </div>
+    </fieldset>
+    @if (notice()) {
+    <p class="hint notice" role="status">{{ notice() }}</p>
+    }
+    <div class="actions">
+      @if (hasSavedIcon()) {
+      <button
+        type="button"
+        class="danger"
+        [disabled]="disabled()"
+        (click)="remove()"
+      >
+        Entfernen
+      </button>
+      }
+      <span class="end">
+        <button type="button" [disabled]="pending()" (click)="close()">
+          Abbrechen
+        </button>
+        <button
+          type="submit"
+          class="primary"
+          [disabled]="disabled() || unchanged()"
+        >
+          Übernehmen
+        </button>
+      </span>
+    </div>
+  </form>
+</dialog>

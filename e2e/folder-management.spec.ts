@@ -73,6 +73,9 @@ function setupFolderBackend(
       },
     }),
   );
+  void page.route('**/v1/stream-icons', (route) =>
+    route.fulfill({ json: { icons: [] } }),
+  );
   void page.route('**/v1/folders', (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     return route.fulfill({ json: state() });

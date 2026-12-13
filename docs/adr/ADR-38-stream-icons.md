@@ -1,0 +1,99 @@
+# ADR-38 – Stream-Icons: Emoji und Farbe, gemeinsam für alle Mitglieder
+
+**Status:** Accepted (2026-12-12) – Produktentscheidungen von Nils am 12.12.2026 ([#282, Kommentar](https://github.com/Schnielz/dream-stream-list/issues/282#issuecomment-7652203027)). Technische Ausgestaltung durch den Orchestrator; Review vor Merge. Produktivmigration (Schema 12) erst mit Nils' Release-Go.  
+**Datum:** 2026-12-12  
+**Entscheidungsgrundlage:** [#282](https://github.com/Schnielz/dream-stream-list/issues/282) (Wunsch Nils, 22.11.2026; Entscheidungen 12.12.2026); Basis `origin/develop` 3dcd061 (Schema 11).  
+**Supersedes / Superseded by:** keine. Ergänzt [ADR-30](ADR-30-stream-sharing.md) (Rechte je Rolle), [ADR-36](ADR-36-stream-folders.md) (Muster eigene Route statt `StreamSummary`), [ADR-17](ADR-17-online-first-v1.md) (online first).
+
+## Kontext
+
+Streamübersicht (`stream-list.html`) und Teilen-Auswahl (`share-view.html`) zeigen je Stream nur einen Kreis mit dem Anfangsbuchstaben. #282 wünscht Icons/Bilder für Streams und Profile. Nils hat am 12.12.2026 entschieden:
+
+1. Drei PRs: **PR 1 Stream-Icons aus Emoji + Farbe (dieser ADR)**, PR 2 eigene Bilder für Streams, PR 3 Profilbild (nur eigenes Foto, sichtbar im Kontoknopf und in Mitgliederlisten geteilter Streams). PR 2 und PR 3 bekommen eigene Nachträge.
+2. Icon = beliebiges Emoji (Handytastatur) + Hintergrundfarbe.
+3. Geteilte Streams: der **Eigentümer** setzt das Icon, **alle Mitglieder sehen dasselbe**.
+
+Nachgewiesene Grenzen:
+
+- `StreamSummary` ist strikt (`additionalProperties: false`), auch im MCP-Client. Ein Zusatzfeld bricht ältere MCP-Builds (ADR-36, PR #300).
+- Eigentümer = `stream_members.role = 'owner'` (ADR-30 §1); Umbenennen/Löschen prüfen das über `requireOwnedLiveStream` (`apps/api/src/storage/index.ts`). Streams werden nur weich gelöscht (`deleted_at`).
+- Web: Streams und Ordner werden in `background-sync.ts` geladen und aktualisiert (`folderState.loadFromCache`/`refresh`), Offline-Lesecache `offline-cache.ts` (IndexedDB Version 6, Store `folders`).
+
+## Entscheidung
+
+### 1. Daten (Migration 12 `stream-icons`, nur additiv)
+
+```sql
+CREATE TABLE stream_icons (
+  stream_id TEXT PRIMARY KEY REFERENCES streams(id) ON DELETE RESTRICT,
+  emoji TEXT,                         -- NULL = nur Farbe, Anfangsbuchstabe bleibt
+  color TEXT NOT NULL CHECK (color IN ('gray','red','orange','yellow','green','teal','blue','purple')),
+  updated_at TEXT NOT NULL,
+  updated_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT
+);
+```
+
+- Ein Icon je Stream (Streamattribut, nicht pro Konto). Kein Zeilenlöschen bei Streamlöschung; Lesen filtert auf lebende Streams.
+- PR 2 (eigene Bilder) erweitert diese Tabelle oder ergänzt eine eigene in einer späteren Migration.
+
+### 2. Emoji-Regel (rein, in `packages/contracts`, von Server und Web genutzt)
+
+`normalizeStreamIconEmoji(input): string | null` liefert das Emoji oder `null` (ungültig):
+
+- Nach `trim()` genau **ein** Graphem (`Intl.Segmenter(undefined, { granularity: 'grapheme' })`), höchstens 32 UTF-16-Einheiten.
+- Das Graphem enthält `\p{Extended_Pictographic}` oder `\p{Regional_Indicator}` oder `U+20E3` (Tastenkappe). Damit gehen zusammengesetzte Emojis (ZWJ-Familien, Hautfarben, Flaggen, Tag-Sequenzen, `1️⃣`); Buchstaben, Ziffern allein, Text, mehrere Emojis, Leerzeichen und Steuerzeichen (`\p{Cc}`) nicht.
+- Das JSON-Schema prüft nur Typ und Länge (`minLength: 1, maxLength: 32`); die Graphemregel prüft der Server zusätzlich und antwortet `400 STREAM_ICON_INVALID`.
+
+Palette `STREAM_ICON_COLORS = ['gray','red','orange','yellow','green','teal','blue','purple'] as const` in den Contracts; die Web-App bildet sie auf CSS-Farben für hell und dunkel ab (Kontrast des Anfangsbuchstabens ≥ 4,5:1).
+
+### 3. API (Cookie-Session, eigene Routen, `StreamSummary` unverändert)
+
+`StreamIcon = { streamId, emoji: string | null, color }`.
+
+| Route                                                               | Zweck                                                                       | Rechte         |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------- |
+| `GET /v1/stream-icons`                                              | `{ icons: StreamIcon[] }` aller lebenden Streams mit eigener Mitgliedschaft | jede Rolle     |
+| `PUT /v1/stream-icons/:streamId` `{ emoji: string \| null, color }` | setzen/ändern → `200 StreamIcon`                                            | nur Eigentümer |
+| `DELETE /v1/stream-icons/:streamId`                                 | entfernen → `204`                                                           | nur Eigentümer |
+
+- Nicht-Mitglied, unbekannter oder gelöschter Stream → `404`; Mitglied ohne Eigentümerrolle → `403`; ungültiges Emoji/Farbe → `400`. Nicht-GET-Routen mit Origin- und CSRF-Prüfung wie die Ordnerrouten (die wie diese kein eigenes Rate-Limit haben).
+- **Idempotent, ohne Revision:** `PUT` setzt den Zielzustand, `DELETE` auf nicht vorhandenes Icon → `204`. Nur ein Eigentümer schreibt, Konflikte zwischen Personen gibt es nicht; mehrere Geräte desselben Eigentümers: der letzte Schreiber gewinnt. Wiederholen nach unklarem Ausgang ist sicher.
+- Keine Agenten-/MCP-Routen, keine Änderung an `streams.list`, `agent.streams`, `/v1/sharing` oder der Einladungsvorschau (kein Icon vor der Annahme). Kein MCP-Neubau.
+- Verträge zuerst in `packages/contracts` (Schemas, Beispiele, Fehlerfall `STREAM_ICON_INVALID`).
+
+### 4. Web
+
+- **Service `StreamIconState`** (Muster `FolderState`): `loadFromCache(accountId)`, `refresh(accountId)`, `set(streamId, emoji, color)`, `remove(streamId)`, Signal `icons(): ReadonlyMap<streamId, StreamIcon>`. Geladen und aktualisiert in `background-sync.ts` an denselben Stellen wie die Ordner. Offline-Lesecache: IndexedDB Version 7, Store `streamIcons`, je Konto (`putOwned`). Alte Antworten nach Konto-/Sitzungswechsel verwerfen.
+- **Komponente `app-stream-avatar`** (`[label]`, `[icon]`, Größe per CSS): ohne Icon Anfangsbuchstabe wie heute; nur Farbe → Buchstabe auf der Farbe; Emoji → Emoji auf der Farbe. `aria-hidden` wie heute (der Name steht daneben). Ersetzt den Kreis in `stream-list.html` (alle Streamzeilen inkl. Suchtreffer und im Ordner) und `share-view.html`. Ordner-Stapelicon bleibt (ADR-36).
+- **Bearbeiten:** Im Dialog „Stream bearbeiten“ sieht nur der Eigentümer eine Zeile mit Avatar-Vorschau und Knopf „Icon ändern“. Er öffnet einen App-eigenen Unterdialog „Icon“: große Vorschau; Textfeld „Emoji“ (Eingabe übernimmt immer das zuletzt eingegebene gültige Emoji, sodass Tippen eines neuen Emojis das alte ersetzt; ungültige Eingabe → kurzer Hinweis „Bitte ein Emoji eingeben.“); Farbauswahl als Radiogruppe mit 8 runden Feldern (`aria-label` „Grau“, „Rot“ …); Knöpfe „Übernehmen“, „Abbrechen“ und – nur wenn ein Icon gespeichert ist – „Entfernen“ (ohne Rückfrage). Nach Erfolg schließt der Unterdialog ohne Erfolgsmeldung; bei Fehler bleibt er offen mit kurzer Meldung in Alltagssprache.
+- Mitglieder ohne Eigentümerrolle sehen das Icon, aber keinen Knopf.
+- **Online first:** Ohne Verbindung ist „Icon ändern“ deaktiviert; Anzeige aus dem Cache.
+- Texte deutsch, keine Erfolgsmeldungen, keine nativen Browserdialoge.
+
+## Alternativen
+
+- **Icon-Felder in `StreamSummary`:** abgelehnt; bricht strikte Clients (MCP), wie in ADR-36.
+- **Persönliche Icons je Mitglied:** abgelehnt (Entscheidung Nils: gemeinsam, Eigentümer setzt).
+- **Kuratierter Symbolsatz statt Emoji:** abgelehnt (Entscheidung Nils); Emoji braucht keine Assets und nutzt die Handytastatur.
+- **Revision/409 wie Ordner:** nicht nötig, nur ein Schreiber je Stream.
+
+## Konsequenzen
+
+- Migration 12 ist additiv. Code-Rollback lässt die Tabelle ungenutzt; kein Schema-Downgrade. Backup sichert die SQLite-Datei unverändert; `scripts/backup_snapshot.py` und `scripts/test_backup_snapshot.py` kennen Version 12.
+- Ein zusätzlicher `GET /v1/stream-icons` beim Laden und bei Hintergrundaktualisierungen.
+- Emoji-Darstellung hängt von der Systemschrift ab (Android: Noto Color Emoji). Ein neueres Emoji kann auf alten Geräten als Ersatzzeichen erscheinen; akzeptiert.
+- Prod-Migration erst mit Nils' Release-Go.
+
+## Verifikation
+
+Erforderlich (noch nicht ausgeführt):
+
+- **Contracts:** `normalizeStreamIconEmoji` mit gültigen (einfach, ZWJ-Familie, Hautfarbe, Flagge, Tag-Flagge, Tastenkappe, mit Leerzeichen drumherum) und ungültigen Fällen (leer, Buchstabe, Ziffer, Text, zwei Emojis, Emoji + Text, Steuerzeichen, zu lang); Schemas und Beispiele.
+- **API:** Setzen/Ändern/Entfernen durch Eigentümer; Editor/Viewer `403`; Nicht-Mitglied/gelöschter Stream `404`; ungültig `400`; Idempotenz; GET liefert nur eigene lebende Streams (Kontentrennung); Agent-Token ohne Zugriff; Migration 11 → 12 auf bestehender Datenbank; `StreamSummary`/Agentenantworten unverändert.
+- **Web:** Avatar-Fallbacks (ohne Icon, nur Farbe, Emoji), Eigentümer vs. Mitglied im Bearbeiten-Dialog, Emoji-Eingabe ersetzt, ungültige Eingabe, Entfernen, offline deaktiviert + Cache-Anzeige, Kontowechsel verwirft alte Antworten.
+- **E2E:** Icon setzen → Streamliste und Teilen-Auswahl zeigen es; entfernen → Buchstabe. Breiten 320/390/1200 px, hell/dunkel. Telefonabnahme S25/Vivaldi durch Nils.
+
+## Referenzen
+
+- [#282](https://github.com/Schnielz/dream-stream-list/issues/282), [ADR-30](ADR-30-stream-sharing.md), [ADR-36](ADR-36-stream-folders.md), [ADR-17](ADR-17-online-first-v1.md)
+- `apps/api/src/storage/index.ts` (Migrationen, `requireOwnedLiveStream`), `apps/api/src/folder-routes.ts`, `apps/web/src/app/folder-state.ts`, `background-sync.ts`, `offline-cache.ts`, `stream-list.html`, `share-view.html`, `stream-manager.html`

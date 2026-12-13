@@ -15,12 +15,15 @@ import { FolderStateService } from './folder-state';
 import { SessionState } from './session-state';
 import { ShareHandoff } from './share-handoff';
 import { StreamAdmin } from './stream-admin';
+import { StreamAvatar } from './stream-avatar';
+import { StreamIconDialog } from './stream-icon-dialog';
+import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
 
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
   selector: 'app-stream-manager',
-  imports: [Snackbar, SharingSection],
+  imports: [Snackbar, SharingSection, StreamAvatar, StreamIconDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-manager.html',
   styleUrl: './stream-manager.css',
@@ -29,6 +32,7 @@ export class StreamManager {
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(StreamAdmin);
   protected readonly nav = inject(StreamNav);
+  protected readonly streamIconState = inject(StreamIconState);
   private readonly folderState = inject(FolderStateService);
   private readonly sharing = inject(SharingState);
   private readonly share = inject(ShareHandoff);
@@ -167,5 +171,16 @@ export class StreamManager {
       this.nav.toList();
       this.close();
     }
+  }
+
+  /** ADR-38 §4: owner-only sub-dialog to set/change/remove the icon. */
+  protected openIconDialog(dialog: StreamIconDialog): void {
+    const stream = this.current();
+    if (!stream) return;
+    dialog.open(
+      stream.streamId,
+      stream.name,
+      this.streamIconState.icons().get(stream.streamId),
+    );
   }
 }

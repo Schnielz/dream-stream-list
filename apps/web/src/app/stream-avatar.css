@@ -1,0 +1,59 @@
+:host {
+  display: contents;
+}
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--avatar-size, 40px);
+  height: var(--avatar-size, 40px);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+  line-height: 1;
+}
+/* ADR-38 §4: the fixed eight-colour palette, defined for light and dark
+   (contrast of the letter checked ≥ 4.5:1 in stream-avatar.spec.ts). */
+.avatar.has-color {
+  background: var(--icon-bg);
+  color: var(--icon-ink);
+}
+.avatar[data-color='gray'] {
+  --icon-bg: light-dark(#e4e7eb, #3a4350);
+  --icon-ink: light-dark(#3a4350, #dde2e8);
+}
+.avatar[data-color='red'] {
+  --icon-bg: light-dark(#fbe1e1, #5a2323);
+  --icon-ink: light-dark(#8a1f1f, #f3c6c6);
+}
+.avatar[data-color='orange'] {
+  --icon-bg: light-dark(#fce3cb, #5a3317);
+  --icon-ink: light-dark(#7a3b08, #f6cba0);
+}
+.avatar[data-color='yellow'] {
+  --icon-bg: light-dark(#fbefc0, #52461a);
+  --icon-ink: light-dark(#6b5300, #f0e19c);
+}
+.avatar[data-color='green'] {
+  --icon-bg: light-dark(#dcefd8, #24402a);
+  --icon-ink: light-dark(#1f5c22, #bfe3bc);
+}
+.avatar[data-color='teal'] {
+  --icon-bg: light-dark(#d4eeec, #1e4341);
+  --icon-ink: light-dark(#0b5a54, #a9e3dd);
+}
+.avatar[data-color='blue'] {
+  --icon-bg: light-dark(#dce6fb, #263355);
+  --icon-ink: light-dark(#1f3e8a, #b9cbf5);
+}
+.avatar[data-color='purple'] {
+  --icon-bg: light-dark(#ece0fa, #3a2a52);
+  --icon-ink: light-dark(#5a2c94, #d9c4f2);
+}
+/* An emoji replaces the letter; font-weight is irrelevant to a pictograph,
+   and ~55% of the circle keeps it from touching the edge (ADR-38 §4). */
+.avatar.emoji {
+  font-weight: 400;
+  font-size: calc(var(--avatar-size, 40px) * 0.55);
+}

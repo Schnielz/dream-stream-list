@@ -864,4 +864,21 @@ export const contractExamples = {
       assignments: [{ streamId: 'stream-1', folderId: 'folder-1' }],
     },
   },
+  'streamIcons.list': {
+    validRequest: {},
+    invalidRequest: { accountId: 'account-1' },
+    validResponse: {
+      icons: [{ streamId: 'stream-1', emoji: '🛒', color: 'green' }],
+    },
+  },
+  'streamIcons.put': {
+    validRequest: { streamId: 'stream-1', emoji: '🛒', color: 'green' },
+    invalidRequest: { streamId: 'stream-1', emoji: '🛒', color: 'pink' },
+    validResponse: { streamId: 'stream-1', emoji: '🛒', color: 'green' },
+  },
+  'streamIcons.delete': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: 'stream-1', emoji: '🛒' },
+    validResponse: {},
+  },
 } as const satisfies Record<RouteId, ContractExample>;

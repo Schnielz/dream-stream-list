@@ -71,16 +71,8 @@ legend {
   height: 22px;
   accent-color: var(--accent);
 }
-.avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-weight: 600;
+app-stream-avatar {
+  --avatar-size: 36px;
 }
 .name {
   flex: 1 1 auto;

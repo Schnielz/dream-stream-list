@@ -24,6 +24,9 @@ test('measures the local Chromium CDK variable-height spike', async ({
   await page.route('**/v1/folders', (route) =>
     route.fulfill({ json: { revision: '0', folders: [], assignments: [] } }),
   );
+  await page.route('**/v1/stream-icons', (route) =>
+    route.fulfill({ json: { icons: [] } }),
+  );
   // #262: the signed-in app reads whether this server sends push.
   await page.route('**/v1/push/config', (route) =>
     route.fulfill({ json: { available: false } }),

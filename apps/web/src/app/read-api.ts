@@ -8,6 +8,9 @@ import type {
   LinkPreviewResponse,
   ScopedStreamEntriesResponse,
   StreamEntriesResponse,
+  StreamIcon,
+  StreamIconColor,
+  StreamIconsResponse,
   StreamsListResponse,
   OnlineResult,
   PersonalReminderBody,
@@ -295,6 +298,33 @@ export class ReadApi {
       status: response.status,
       state: (await response.json()) as FolderState,
     };
+  }
+  /**
+   * ADR-38 (#282 PR 1): shared stream icons. Online-only, no revision; a
+   * non-2xx (400/401/403/404) throws `ApiFailure` like any other route.
+   */
+  streamIcons(): Promise<StreamIconsResponse> {
+    return this.request('/v1/stream-icons', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  putStreamIcon(
+    streamId: string,
+    emoji: string | null,
+    color: StreamIconColor,
+  ): Promise<StreamIcon> {
+    return this.csrfRequest(
+      'PUT',
+      `/v1/stream-icons/${encodeURIComponent(streamId)}`,
+      { emoji, color },
+    );
+  }
+  deleteStreamIcon(streamId: string): Promise<void> {
+    return this.csrfRequest(
+      'DELETE',
+      `/v1/stream-icons/${encodeURIComponent(streamId)}`,
+      {},
+    );
   }
   private mutationPost<T>(path: string, body: unknown): Promise<T> {
     return this.csrfRequest('POST', path, body);
