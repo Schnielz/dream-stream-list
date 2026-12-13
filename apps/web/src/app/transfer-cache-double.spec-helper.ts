@@ -28,4 +28,11 @@ export class TransferCacheDouble {
   saveFolderState = vi.fn<OfflineCache['saveFolderState']>(() =>
     Promise.resolve(),
   );
+  /** ADR-38 (#282 PR 1): shared stream icons read cache. */
+  readStreamIcons = vi.fn<OfflineCache['readStreamIcons']>(() =>
+    Promise.resolve(null),
+  );
+  saveStreamIcons = vi.fn<OfflineCache['saveStreamIcons']>(() =>
+    Promise.resolve(),
+  );
 }

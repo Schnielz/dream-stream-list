@@ -5,6 +5,7 @@ import type {
   FolderState,
   OnlineCommand,
   ImageIndexResponse,
+  StreamIcon,
 } from '@dream-stream/contracts';
 import type { Stream } from './read-api';
 import {
@@ -40,6 +41,17 @@ export interface CachedStreams {
  */
 export interface CachedFolderState {
   readonly state: FolderState;
+  readonly savedAt: string;
+}
+/**
+ * ADR-38 (#282 PR 1): the last-known shared stream icons of one account,
+ * kept offline so the icon shows without a connection (§4 "online
+ * first": only writes are disabled offline, reads still use the cache).
+ * Older caches simply lack this record (`readStreamIcons` then answers
+ * `null`).
+ */
+export interface CachedStreamIcons {
+  readonly icons: readonly StreamIcon[];
   readonly savedAt: string;
 }
 
@@ -98,6 +110,7 @@ const ALL_STORES = [
   'meta',
   'streams',
   'folders',
+  'streamIcons',
   'entries',
   'outbox',
   'notices',
@@ -136,7 +149,7 @@ interface CachedThumbnail {
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 6;
+  private static readonly version = 7;
   private opening: Promise<IDBDatabase | null> | null = null;
 
   /** Notifications accelerate invalidation; transactions enforce correctness. */
@@ -205,6 +218,9 @@ export class OfflineCache {
         // Version 6 (ADR-36, #283 part 2): the account's folder state.
         if (!db.objectStoreNames.contains('folders'))
           db.createObjectStore('folders');
+        // Version 7 (ADR-38, #282 PR 1): the account's shared stream icons.
+        if (!db.objectStoreNames.contains('streamIcons'))
+          db.createObjectStore('streamIcons');
         if (!db.objectStoreNames.contains('transferClock')) {
           const clock = db.createObjectStore('transferClock');
           clock.put(
@@ -562,7 +578,7 @@ export class OfflineCache {
    */
   private async putOwned(
     accountId: string,
-    store: 'streams' | 'entries' | 'imageIndexes' | 'folders',
+    store: 'streams' | 'entries' | 'imageIndexes' | 'folders' | 'streamIcons',
     key: string,
     value: unknown,
     streamId = '',
@@ -624,6 +640,32 @@ export class OfflineCache {
         ['folders'],
         'readonly',
         (tx) => tx.objectStore('folders').get(accountId),
+      )) ?? null
+    );
+  }
+
+  /** ADR-38 §4: offline-cached so the icon shows without a connection. */
+  async saveStreamIcons(
+    accountId: string,
+    icons: readonly StreamIcon[],
+    ticket?: CacheTicket | null | false,
+  ): Promise<void> {
+    const value: CachedStreamIcons = {
+      icons,
+      savedAt: new Date().toISOString(),
+    };
+    await this.putOwned(accountId, 'streamIcons', accountId, value, '', ticket);
+  }
+
+  async readStreamIcons(accountId: string): Promise<CachedStreamIcons | null> {
+    return (
+      (await this.guarded<CachedStreamIcons>(
+        accountId,
+        '',
+        undefined,
+        ['streamIcons'],
+        'readonly',
+        (tx) => tx.objectStore('streamIcons').get(accountId),
       )) ?? null
     );
   }
