@@ -118,7 +118,7 @@ test('owner sets an emoji + colour; the stream row shows it', async ({
   await expect(iconDialog).toBeVisible();
 
   await iconDialog.getByRole('textbox', { name: 'Emoji' }).fill('🛒');
-  await iconDialog.getByRole('button', { name: 'Grün' }).click();
+  await iconDialog.getByRole('radio', { name: 'Grün' }).click();
   await iconDialog.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(iconDialog).toBeHidden();
   await manager.getByRole('button', { name: 'Schließen', exact: true }).click();
@@ -174,7 +174,7 @@ test('colour only shows the initial letter on the colour; Entfernen restores the
   await expect(
     iconDialog.getByRole('button', { name: 'Entfernen' }),
   ).toHaveCount(0);
-  await iconDialog.getByRole('button', { name: 'Türkis' }).click();
+  await iconDialog.getByRole('radio', { name: 'Türkis' }).click();
   await iconDialog.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(iconDialog).toBeHidden();
   await manager.getByRole('button', { name: 'Schließen', exact: true }).click();

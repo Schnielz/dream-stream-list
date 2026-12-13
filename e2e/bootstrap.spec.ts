@@ -28,6 +28,9 @@ test('boots the production shell and the browser-safe contracts export', async (
   await page.route('**/v1/folders', (route) =>
     route.fulfill({ json: { revision: '0', folders: [], assignments: [] } }),
   );
+  await page.route('**/v1/stream-icons', (route) =>
+    route.fulfill({ json: { icons: [] } }),
+  );
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
