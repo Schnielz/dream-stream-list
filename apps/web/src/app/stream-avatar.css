@@ -1,6 +1,5 @@
 :host {
   display: contents;
-  --avatar-size: 40px;
 }
 .avatar {
   flex: none;
