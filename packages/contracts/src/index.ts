@@ -22,7 +22,6 @@ import {
 import {
   STREAM_ICON_COLORS,
   STREAM_ICON_EMOJI_MAX_LENGTH,
-  type StreamIconColor,
 } from './stream-icon.js';
 
 export * from './due.js';
