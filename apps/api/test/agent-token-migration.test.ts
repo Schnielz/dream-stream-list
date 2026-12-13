@@ -123,7 +123,7 @@ describe('schema 4 migration (ADR-28)', () => {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(11);
+      expect(storage.schemaVersion).toBe(12);
       storage.close();
     }
     const db = new Database(path);
