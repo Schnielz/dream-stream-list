@@ -36,6 +36,8 @@ import type { Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
 import { SharedMarker } from './shared-marker';
+import { StreamAvatar } from './stream-avatar';
+import { StreamIconState } from './stream-icon-state';
 import { creationOrderLabels } from './stream-order';
 import { StreamNav } from './stream-nav';
 
@@ -91,6 +93,7 @@ export type OverviewRow =
   selector: 'app-stream-list',
   imports: [
     SharedMarker,
+    StreamAvatar,
     FolderNameDialog,
     FolderMoveDialog,
     CdkDropList,
@@ -106,6 +109,7 @@ export class StreamList {
   protected readonly session = inject(SessionState);
   protected readonly nav = inject(StreamNav);
   protected readonly folderState = inject(FolderStateService);
+  protected readonly streamIconState = inject(StreamIconState);
   private readonly crossSearch = inject(CrossSearch);
   readonly create = output<void>();
   /** Longer queries would be rejected by the server contract (ADR-27). */

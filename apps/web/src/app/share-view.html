@@ -76,9 +76,7 @@
           [checked]="choice.streamId === share.target()"
           (change)="pick(choice.streamId)"
         />
-        <span class="avatar" aria-hidden="true"
-          >{{ choice.label.slice(0, 1).toLocaleUpperCase('de') }}</span
-        >
+        <app-stream-avatar [label]="choice.label" [icon]="choice.icon" />
         <span class="name">{{ choice.label }}</span>
       </label>
       } @empty {
