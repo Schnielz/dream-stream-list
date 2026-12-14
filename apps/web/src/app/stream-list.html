@@ -1,4 +1,11 @@
 <div cdkDropListGroup>
+  <!--
+  #328: a query with zero stream matches renders nothing here (no empty
+  message, no gap) instead of „Kein Stream gefunden.“; an entered, truly
+  empty folder without a query still shows „Keine Streams in diesem
+  Ordner.“ (navigational feedback, not a search miss).
+-->
+  @let searching = !!trimmedQuery();
   <div class="list-head">
     @if (currentFolder(); as folder) {
     <button
@@ -104,9 +111,9 @@
     >
       <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
     </li>
-    } } @empty {
+    } } @empty { @if (!searching) {
     <li class="empty">Keine Streams in diesem Ordner.</li>
-    }
+    } }
   </ul>
   } @else {
   <!--
@@ -225,7 +232,7 @@
       </div>
     </li>
     } } @empty {
-    <li class="empty">Kein Stream gefunden.</li>
+    <!-- #328: no empty-result message for a search miss; render nothing. -->
     }
   </ul>
   }
@@ -283,27 +290,33 @@
   <!--
   The section and its live region stay in the DOM even without a query so
   the first status text is announced (a region inserted together with its
-  text is often not read out).
+  text is often not read out). #328: the visual heading/list appear only
+  with content hits; a 0-hit online search additionally shown as empty in
+  the stream list above collapses into the single combined status line
+  „Keine Treffer.“ instead of two separate empty messages. The offline
+  stale label and the missing-streams hint still show on 0 hits (they
+  report uncertainty, not a confirmed empty result).
 -->
-  @let searching = !!trimmedQuery();
+  @let state = content(); @let hasHits = (state.kind === 'online' || state.kind
+  === 'offline') && state.hits.length > 0; @let bothEmpty = searching &&
+  rows().length === 0 && state.kind === 'online' && !state.hits.length;
   <section
     class="content-search"
     [class.idle]="!searching"
-    [attr.aria-labelledby]="searching ? 'content-search-title' : null"
+    [attr.aria-labelledby]="hasHits ? 'content-search-title' : null"
   >
-    @if (searching) {
+    @if (hasHits) {
     <h3 id="content-search-title">In Einträgen</h3>
-    } @let state = content();
+    }
     <p class="status" role="status">
       @if (searching) { @switch (state.kind) { @case ('loading') { Suche läuft …
       } @case ('online') { @if (state.hits.length) { {{ state.hits.length }}{{
-      state.truncated ? '+' : '' }} Treffer } @else { Keine Treffer in
-      Einträgen. } } @case ('offline') { {{ staleLabel() }}. @if
+      state.truncated ? '+' : '' }} Treffer } @else if (bothEmpty) { Keine
+      Treffer. } } @case ('offline') { {{ staleLabel() }}. @if
       (state.hits.length) { {{ state.hits.length }}{{ state.truncated ? '+' : ''
-      }} Treffer } @else { Keine Treffer in Einträgen. } } @case ('no-cache') {
-      Offline: Die Einträge sind nicht auf diesem Gerät gespeichert. Die Suche
-      in Einträgen ist erst mit Verbindung wieder möglich. } @case ('failed') {
-      {{ state.message }} } } }
+      }} Treffer } } @case ('no-cache') { Offline: Die Einträge sind nicht auf
+      diesem Gerät gespeichert. Die Suche in Einträgen ist erst mit Verbindung
+      wieder möglich. } @case ('failed') { {{ state.message }} } } }
     </p>
     @if (searching) { @if (state.kind === 'offline' && state.missing) {
     <p class="hint">
@@ -311,7 +324,7 @@
       }} nicht offline gespeichert und wurde{{ state.missing === 1 ? '' : 'n' }}
       nicht durchsucht.
     </p>
-    }
+    } @if (hasHits) {
     <ul aria-label="Treffer in Einträgen" class="hits">
       @for (row of contentRows(); track row.hit.streamId + '/' +
       row.hit.entryId) {
@@ -341,8 +354,7 @@
       </li>
       }
     </ul>
-    @if ((state.kind === 'online' || state.kind === 'offline') &&
-    state.truncated) {
+    } @if (hasHits && state.truncated) {
     <p class="hint">Weitere Treffer – bitte die Suche genauer fassen.</p>
     } }
   </section>

@@ -153,8 +153,9 @@ for (const width of [390, 1200]) {
       name: 'Streams und Einträge durchsuchen',
     });
     await box.fill('äpfel');
-    // Stream names stay a separate list; no name contains „äpfel“.
-    await expect(names.getByText('Kein Stream gefunden.')).toBeVisible();
+    // #328: no name contains „äpfel“ → the stream list renders nothing
+    // (no empty message), not even one `li`.
+    await expect(names.locator('li')).toHaveCount(0);
     const section = page.getByRole('region', { name: 'In Einträgen' });
     const hits = section.getByRole('list', { name: 'Treffer in Einträgen' });
     await expect(hits.getByRole('button')).toHaveCount(4);

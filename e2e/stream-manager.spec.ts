@@ -93,7 +93,7 @@ test('streams can be created, renamed and deleted after confirmation', async ({
     .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
     .click();
   await page.getByRole('button', { name: 'Neuer Stream' }).click();
-  const manager = page.getByRole('dialog', { name: 'Streams verwalten' });
+  const manager = page.getByRole('dialog', { name: 'Neuer Stream' });
   await manager.getByRole('textbox', { name: 'Neuer Stream' }).fill('Filme');
   await manager.getByRole('button', { name: 'Anlegen' }).click();
   await expect(title).toHaveText('Filme');

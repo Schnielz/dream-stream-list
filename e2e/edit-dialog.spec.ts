@@ -304,9 +304,11 @@ for (const context of contexts) {
       const account = page.getByRole('button', { name: 'Konto öffnen' });
       await account.click();
       const panel = page.locator('#account-panel');
+      // #328: the overview has no duplicate entry point; only the FAB
+      // opens „Neuer Stream“.
       await expect(
         panel.getByRole('button', { name: 'Streams verwalten' }),
-      ).toBeVisible();
+      ).toHaveCount(0);
       await expect(panel.getByRole('radio')).toHaveCount(0);
       await panel.getByRole('button', { name: 'Einstellungen' }).click();
       const settings = page.locator('dialog.settings-dialog');

@@ -8,8 +8,8 @@ import { StreamNav } from './stream-nav';
 /**
  * #271 AC 5/9: the profile menu offers „Einstellungen“ (a modal dialog with
  * Darstellung, Akzentfarbe and the device's notifications, D4) instead of
- * showing those settings itself; in an open stream it says „Stream
- * bearbeiten“, on the list „Streams verwalten“ (D2).
+ * showing those settings itself; in an open stream it also says „Stream
+ * bearbeiten“ (D2); on the overview that entry is gone (#328, FAB only).
  */
 async function shell() {
   vi.stubGlobal(
@@ -56,11 +56,10 @@ describe('settings dialog and profile menu (#271)', () => {
     vi.restoreAllMocks();
   });
 
-  it('the profile menu lists the actions only; settings moved into a dialog', async () => {
+  it('the profile menu lists the actions only; settings moved into a dialog (#328: no stream-manager entry on the overview)', async () => {
     const { host, openPanel, labels } = await shell();
     const panel = await openPanel();
     expect(labels(panel)).toEqual([
-      'Streams verwalten',
       'Einstellungen',
       'Agenten-Tokens',
       'Abmelden',

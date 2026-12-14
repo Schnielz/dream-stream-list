@@ -37,16 +37,19 @@ export class StreamManager {
   private readonly sharing = inject(SharingState);
   private readonly share = inject(ShareHandoff);
   /**
-   * #271 D2: opened in a stream, the dialog is „Stream bearbeiten“ with
-   * only this stream's actions (rename, share, delete; #293: no creating of
-   * another stream); on the list (also under the share view) „Streams
-   * verwalten“ (create). Also the profile menu label.
+   * #271 D2 / #328: opened in a stream, the dialog is „Stream bearbeiten“
+   * with only this stream's actions (rename, share, delete; #293: no
+   * creating of another stream); on the list (also under the share view)
+   * it is „Neuer Stream“ (create). The profile menu's account-panel button
+   * only shows this dialog (and only as „Stream bearbeiten“) while a
+   * stream is open; on the overview the FAB is the only entry point, so
+   * no duplicate menu item is shown there (#328).
    */
   readonly editsStream = computed(
     () => this.nav.view() === 'stream' && !this.share.visible(),
   );
   readonly title = computed(() =>
-    this.editsStream() ? 'Stream bearbeiten' : 'Streams verwalten',
+    this.editsStream() ? 'Stream bearbeiten' : 'Neuer Stream',
   );
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
