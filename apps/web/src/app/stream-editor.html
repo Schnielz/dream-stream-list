@@ -905,8 +905,10 @@
         [ngTemplateOutlet]="writeNotices"
         [ngTemplateOutletContext]="{ $implicit: true }"
       />
-      <label class="edit-text sr-only-label"
-        >Text bearbeiten
+      <!-- #329 review: only the label TEXT is visually hidden; hiding the
+           whole label (it wraps the textarea) hid the text field too. -->
+      <label class="edit-text"
+        ><span class="sr-only">Text bearbeiten</span>
         <textarea
           #editText
           required
@@ -1192,7 +1194,9 @@
                   (input)="remindValue('shared', $event)"
                   (keydown)="priceKey($event)"
                 />
-                <span id="remind-shared-value-label" class="sr-only">Anzahl</span>
+                <span id="remind-shared-value-label" class="sr-only"
+                  >Anzahl</span
+                >
                 }
                 <select
                   id="remind-shared-unit"
@@ -1247,7 +1251,9 @@
                   (input)="remindValue('personal', $event)"
                   (keydown)="priceKey($event)"
                 />
-                <span id="remind-personal-value-label" class="sr-only">Anzahl</span>
+                <span id="remind-personal-value-label" class="sr-only"
+                  >Anzahl</span
+                >
                 }
                 <select
                   id="remind-personal-unit"
@@ -1281,8 +1287,8 @@
                 {{ reminders.field().error }}
               </p>
             </div>
-            } @if (draft.content.due && remindAnySet() && push.status() !== 'on' &&
-            push.status() !== 'hidden') {
+            } @if (draft.content.due && remindAnySet() && push.status() !== 'on'
+            && push.status() !== 'hidden') {
             <p class="edit-hint remind-device" data-testid="remind-device-off">
               Auf diesem Gerät sind Benachrichtigungen aus (Kontomenü,
               Einstellungen: „Benachrichtigungen auf diesem Gerät“). @if
@@ -1343,9 +1349,11 @@
           <div class="edit-images" data-testid="edit-images">
             @if (editImagesList(draft.entryId).length) {
             <ul class="edit-image-tiles">
-              @for (image of editImagesList(draft.entryId); track image.imageId) {
+              @for (image of editImagesList(draft.entryId); track image.imageId)
+              {
               <li class="edit-image-tile">
-                @let view = imageStore.thumbnail(image.imageId)(); @if (view?.url) {
+                @let view = imageStore.thumbnail(image.imageId)(); @if
+                (view?.url) {
                 <img [src]="view?.url" [alt]="draft.content.text" />
                 } @else {
                 <span>{{ view?.error || 'Vorschau wird geladen …' }}</span>

@@ -2,17 +2,6 @@
  * #329: the edit dialog's compact collapsible rows (Preis, Termin, Bilder).
  * Own file because of the 4 kB per-file component stylesheet budget.
  */
-.edit-text.sr-only-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
 .edit-row-group {
   border-top: 1px solid var(--border);
 }
@@ -58,6 +47,8 @@
 }
 .edit-row-chevron {
   flex: none;
+  /* #329 review: right-aligned also without a value (Bilder row). */
+  margin-left: auto;
   width: 14px;
   height: 14px;
   fill: none;
