@@ -158,6 +158,13 @@ for (const width of [390, 1200]) {
     await expect(names.locator('li')).toHaveCount(0);
     const section = page.getByRole('region', { name: 'In Einträgen' });
     const hits = section.getByRole('list', { name: 'Treffer in Einträgen' });
+    // #328 review: no FAB padding gap between the search box and the
+    // content hits when no stream matches.
+    await expect(section).toBeVisible();
+    const gap =
+      (await section.boundingBox())!.y -
+      ((await box.boundingBox())!.y + (await box.boundingBox())!.height);
+    expect(gap).toBeLessThan(48);
     await expect(hits.getByRole('button')).toHaveCount(4);
     expect(searches).toEqual(['äpfel']);
     const rows = hits.getByRole('button');
