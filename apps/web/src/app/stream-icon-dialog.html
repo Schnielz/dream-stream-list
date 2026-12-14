@@ -12,7 +12,11 @@
   </div>
   <form (submit)="submit($event)">
     <div class="preview">
-      <app-stream-avatar [label]="streamName()" [icon]="previewIcon()" />
+      <app-stream-avatar
+        [label]="streamName()"
+        [streamId]="streamId()"
+        [icon]="previewIcon()"
+      />
       <span class="preview-name">{{ streamName() }}</span>
     </div>
     <label class="field">

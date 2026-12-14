@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import {
   STREAM_ICON_COLORS,
+  defaultStreamIconColor,
   normalizeStreamIconEmoji,
   type StreamIcon,
   type StreamIconColor,
@@ -29,8 +30,6 @@ const COLOR_LABELS: Record<StreamIconColor, string> = {
   blue: 'Blau',
   purple: 'Lila',
 };
-/** ADR-38 §4: the default colour when no icon is saved yet. */
-const DEFAULT_COLOR: StreamIconColor = 'blue';
 
 interface ColorOption {
   readonly color: StreamIconColor;
@@ -38,8 +37,8 @@ interface ColorOption {
 }
 
 /**
- * ADR-38 §4: sub-dialog opened from „Stream bearbeiten“ (owner only) to
- * set/change/remove a stream's shared icon. Modelled on
+ * ADR-38 §4/§5 (#327): sub-dialog opened from „Stream bearbeiten“ (owner
+ * only) to set/change/remove a stream's shared icon. Modelled on
  * `FolderNameDialog`: native `<dialog>`, OnPush, signals, no success
  * message, a short German hint on failure. Nested inside the stream
  * manager's `<dialog>` so it stacks on top of it (top layer).
@@ -60,21 +59,21 @@ export class StreamIconDialog {
   protected readonly colorOptions: readonly ColorOption[] =
     STREAM_ICON_COLORS.map((color) => ({ color, label: COLOR_LABELS[color] }));
 
-  private streamId = '';
+  protected readonly streamId = signal('');
   protected readonly streamName = signal('');
   /** '' = colour only; otherwise exactly one normalised emoji. */
   protected readonly emojiValue = signal('');
-  protected readonly colorValue = signal<StreamIconColor>(DEFAULT_COLOR);
+  protected readonly colorValue = signal<StreamIconColor>('gray');
   protected readonly hint = signal('');
   protected readonly pending = signal(false);
   protected readonly notice = signal('');
   private savedEmoji = '';
-  private savedColor: StreamIconColor = DEFAULT_COLOR;
+  private savedColor: StreamIconColor = 'gray';
   /** Whether an icon is currently saved (shows „Entfernen“). */
   protected readonly hasSavedIcon = signal(false);
 
   protected readonly previewIcon = computed<StreamIcon>(() => ({
-    streamId: this.streamId,
+    streamId: this.streamId(),
     emoji: this.emojiValue() || null,
     color: this.colorValue(),
   }));
@@ -93,10 +92,14 @@ export class StreamIconDialog {
     streamName: string,
     icon: StreamIcon | undefined,
   ): void {
-    this.streamId = streamId;
+    // ADR-38 §5 (#327): without a saved icon the dialog starts with the
+    // id-derived fallback colour, not a fixed default — "Entfernen" falls
+    // back to the same colour every avatar shows without an icon.
+    const fallback = defaultStreamIconColor(streamId);
+    this.streamId.set(streamId);
     this.streamName.set(streamName);
     this.savedEmoji = icon?.emoji ?? '';
-    this.savedColor = icon?.color ?? DEFAULT_COLOR;
+    this.savedColor = icon?.color ?? fallback;
     this.hasSavedIcon.set(!!icon);
     this.emojiValue.set(this.savedEmoji);
     this.colorValue.set(this.savedColor);
@@ -158,7 +161,7 @@ export class StreamIconDialog {
   private identity(): string | null {
     const account = this.session.account();
     return account
-      ? `${account.accountId}:${account.authenticationGeneration}:${this.session.sessionGeneration()}:${this.streamId}`
+      ? `${account.accountId}:${account.authenticationGeneration}:${this.session.sessionGeneration()}:${this.streamId()}`
       : null;
   }
 
@@ -172,7 +175,7 @@ export class StreamIconDialog {
     this.notice.set('');
     const result = await this.streamIconState.set(
       accountId,
-      this.streamId,
+      this.streamId(),
       this.emojiValue() || null,
       this.colorValue(),
     );
@@ -193,7 +196,10 @@ export class StreamIconDialog {
     if (!accountId || !identity) return;
     this.pending.set(true);
     this.notice.set('');
-    const result = await this.streamIconState.remove(accountId, this.streamId);
+    const result = await this.streamIconState.remove(
+      accountId,
+      this.streamId(),
+    );
     if (this.identity() !== identity) return;
     this.pending.set(false);
     if (!result.ok) {

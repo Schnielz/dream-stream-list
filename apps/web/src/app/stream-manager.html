@@ -20,6 +20,7 @@
     <div class="icon-row">
       <app-stream-avatar
         [label]="current()?.name ?? ''"
+        [streamId]="current()!.streamId"
         [icon]="streamIconState.icons().get(current()!.streamId)"
       />
       <button

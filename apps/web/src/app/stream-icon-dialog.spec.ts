@@ -53,7 +53,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('StreamIconDialog (ADR-38 §4)', () => {
+describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
   it('opens with the stream name, no icon pre-filled and no Entfernen button', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
@@ -62,6 +62,16 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     expect(t.host.querySelector('.preview-name')!.textContent).toBe('Einkauf');
     expect(t.host.querySelector<HTMLInputElement>('input')!.value).toBe('');
     expect(t.host.querySelector('button.danger')).toBeNull();
+  });
+
+  it('without a saved icon, the start colour is the id-derived fallback (not a fixed default)', () => {
+    const t = setup();
+    t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+    t.fixture.detectChanges();
+    // defaultStreamIconColor('s1') === 'red' (ADR-38 §5 fixed table).
+    expect(
+      t.host.querySelector('.swatch.selected')!.getAttribute('aria-label'),
+    ).toBe('Rot');
   });
 
   it('pre-fills a saved icon and shows Entfernen', () => {
@@ -150,7 +160,7 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
-    expect(t.putStreamIcon).toHaveBeenCalledWith('s1', '🛒', 'blue');
+    expect(t.putStreamIcon).toHaveBeenCalledWith('s1', '🛒', 'red');
     t.fixture.detectChanges();
     expect(t.host.querySelector('dialog')!.open).toBe(false);
   });

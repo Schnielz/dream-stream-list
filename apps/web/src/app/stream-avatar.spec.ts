@@ -1,31 +1,33 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import type { StreamIcon } from '@dream-stream/contracts';
-import { STREAM_ICON_COLORS } from '@dream-stream/contracts';
+import { STREAM_ICON_COLORS, defaultStreamIconColor } from '@dream-stream/contracts';
 import { StreamAvatar } from './stream-avatar';
 import { STREAM_ICON_PALETTE, contrastRatio } from './stream-icon-palette';
 
-function render(label: string, icon?: StreamIcon) {
+function render(label: string, streamId: string, icon?: StreamIcon) {
   const fixture = TestBed.createComponent(StreamAvatar);
   fixture.componentRef.setInput('label', label);
+  fixture.componentRef.setInput('streamId', streamId);
   fixture.componentRef.setInput('icon', icon);
   fixture.detectChanges();
   const span = (fixture.nativeElement as HTMLElement).querySelector('.avatar')!;
   return { fixture, span };
 }
 
-describe('StreamAvatar (ADR-38 §4)', () => {
-  it('shows the initial letter without an icon, aria-hidden, no colour', () => {
-    const { span } = render('Einkauf');
+describe('StreamAvatar (ADR-38 §4/§5, #327)', () => {
+  it('shows the initial letter on the id-derived fallback colour without an icon', () => {
+    const { span } = render('Einkauf', 's1');
     expect(span.getAttribute('aria-hidden')).toBe('true');
     expect(span.textContent).toBe('E');
-    expect(span.getAttribute('data-color')).toBeNull();
+    expect(span.getAttribute('data-color')).toBe(defaultStreamIconColor('s1'));
+    expect(span.classList.contains('has-color')).toBe(true);
     expect(span.classList.contains('emoji')).toBe(false);
   });
 
   it('shows the initial letter on the colour when only a colour is set', () => {
     const icon: StreamIcon = { streamId: 's1', emoji: null, color: 'teal' };
-    const { span } = render('Einkauf', icon);
+    const { span } = render('Einkauf', 's1', icon);
     expect(span.textContent).toBe('E');
     expect(span.getAttribute('data-color')).toBe('teal');
     expect(span.classList.contains('emoji')).toBe(false);
@@ -33,7 +35,7 @@ describe('StreamAvatar (ADR-38 §4)', () => {
 
   it('shows the emoji on the colour when an emoji is set', () => {
     const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
-    const { span } = render('Einkauf', icon);
+    const { span } = render('Einkauf', 's1', icon);
     expect(span.textContent).toBe('🛒');
     expect(span.getAttribute('data-color')).toBe('green');
     expect(span.classList.contains('emoji')).toBe(true);
