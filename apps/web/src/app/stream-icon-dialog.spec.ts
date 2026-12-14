@@ -50,9 +50,7 @@ function setup(
 function fakeEmojiClick(host: HTMLElement, unicode: string | undefined): void {
   const el = host.querySelector('emoji-picker');
   if (!el) throw new Error('emoji-picker not found');
-  el.dispatchEvent(
-    new CustomEvent('emoji-click', { detail: { unicode } }),
-  );
+  el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode } }));
 }
 
 beforeEach(() => {
@@ -108,9 +106,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     t.fixture.detectChanges();
     fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
-    expect(
-      t.fixture.componentInstance['previewIcon']().emoji,
-    ).toBe('🛒');
+    expect(t.fixture.componentInstance['previewIcon']().emoji).toBe('🛒');
     expect(t.host.querySelector('.clear-emoji')).not.toBeNull();
   });
 

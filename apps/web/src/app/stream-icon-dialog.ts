@@ -81,8 +81,7 @@ export class StreamIconDialog {
   private readonly injector = inject(Injector);
   private readonly dialogRef =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  private readonly pickerRef =
-    viewChild<ElementRef<HTMLElement>>('picker');
+  private readonly pickerRef = viewChild<ElementRef<HTMLElement>>('picker');
 
   protected readonly colorOptions: readonly ColorOption[] =
     STREAM_ICON_COLORS.map((color) => ({ color, label: COLOR_LABELS[color] }));
@@ -163,14 +162,12 @@ export class StreamIconDialog {
       try {
         const emojiPickerElement = await loadPickerModule();
         await fetch(EMOJI_DATA_SOURCE);
-        const i18n = (await import('emoji-picker-element/i18n/de.js'))
-          .default;
+        const i18n = (await import('emoji-picker-element/i18n/de.js')).default;
         if (sequence !== this.openSequence) return;
         this.pickerState.set('ready');
-        afterNextRender(
-          () => this.configurePicker(emojiPickerElement, i18n),
-          { injector: this.injector },
-        );
+        afterNextRender(() => this.configurePicker(emojiPickerElement, i18n), {
+          injector: this.injector,
+        });
       } catch {
         if (sequence !== this.openSequence) return;
         this.pickerState.set('error');

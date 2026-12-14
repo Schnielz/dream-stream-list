@@ -153,7 +153,9 @@ test('„Kein Emoji“ clears a chosen emoji back to colour-only', async ({
   await page.goto('/');
   const { iconDialog } = await openIconDialog(page);
 
-  await expect(iconDialog.getByRole('button', { name: 'Kein Emoji' })).toBeVisible();
+  await expect(
+    iconDialog.getByRole('button', { name: 'Kein Emoji' }),
+  ).toBeVisible();
   await iconDialog.getByRole('button', { name: 'Kein Emoji' }).click();
   await expect(
     iconDialog.getByRole('button', { name: 'Kein Emoji' }),

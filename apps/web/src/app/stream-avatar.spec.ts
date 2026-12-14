@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import type { StreamIcon } from '@dream-stream/contracts';
-import { STREAM_ICON_COLORS, defaultStreamIconColor } from '@dream-stream/contracts';
+import {
+  STREAM_ICON_COLORS,
+  defaultStreamIconColor,
+} from '@dream-stream/contracts';
 import { StreamAvatar } from './stream-avatar';
 import { STREAM_ICON_PALETTE, contrastRatio } from './stream-icon-palette';
 

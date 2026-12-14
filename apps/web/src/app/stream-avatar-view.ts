@@ -24,7 +24,11 @@ export function streamAvatarView(
 ): StreamAvatarView {
   const initial = label.slice(0, 1).toLocaleUpperCase('de');
   if (!icon)
-    return { text: initial, isEmoji: false, color: defaultStreamIconColor(streamId) };
+    return {
+      text: initial,
+      isEmoji: false,
+      color: defaultStreamIconColor(streamId),
+    };
   if (icon.emoji !== null)
     return { text: icon.emoji, isEmoji: true, color: icon.color };
   return { text: initial, isEmoji: false, color: icon.color };
