@@ -24,7 +24,11 @@ it('keeps real-looking agent and invitation tokens out of the repository', () =>
     const path = resolve(root, file);
     let size: number;
     try {
-      size = statSync(path).size;
+      const stat = statSync(path);
+      // #327: a tracked symlink to a directory (the emoji data asset into
+      // node_modules) is no file of ours; its files are not tracked.
+      if (!stat.isFile()) return false;
+      size = stat.size;
     } catch {
       return false; // deleted in the working tree
     }
