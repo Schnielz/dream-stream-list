@@ -6,6 +6,7 @@ import {
   type Page,
   type Response,
 } from '@playwright/test';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 /**
  * #262 (ADR-33 §1, §3, §7) against the real API and a real SQLite file,
@@ -123,6 +124,7 @@ async function openEditor(page: Page, text: string): Promise<Locator> {
     .getByRole('button', { name: 'Bearbeiten', exact: true })
     .click();
   const form = page.locator('dialog.edit-dialog');
+  await expandEditRow(page, 'Termin');
   await expect(form.getByLabel('Fällig am')).toBeVisible();
   return form;
 }

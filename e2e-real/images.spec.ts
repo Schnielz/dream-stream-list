@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import sharp from 'sharp';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 async function account(browser: Browser, username: string) {
   const context = await browser.newContext({
@@ -180,6 +181,7 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
     await actions
       .getByRole('button', { name: 'Bearbeiten', exact: true })
       .click();
+    await expandEditRow(ben, 'Bilder');
     await ben
       .locator('dialog.edit-dialog')
       .getByTestId('edit-images-add')
@@ -239,6 +241,7 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
       .click();
     const editDialog = ben.locator('dialog.edit-dialog');
     await expect(editDialog).toBeVisible();
+    await expandEditRow(ben, 'Bilder');
     await editDialog
       .getByRole('button', { name: 'Bild entfernen', exact: true })
       .first()
@@ -316,6 +319,7 @@ test('#271 edit dialog: unchanged draft hands over to the focused row picker; Ba
         .getByRole('button', { name: 'Bearbeiten', exact: true })
         .click();
       await expect(dialog).toBeVisible();
+      await expandEditRow(page, 'Bilder');
     };
     await openEdit();
     await expect(images.locator('.edit-image-tile')).toHaveCount(0);

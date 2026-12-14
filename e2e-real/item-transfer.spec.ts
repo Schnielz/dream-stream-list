@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import type { Entry, PersonalRemindersResponse } from '@dream-stream/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 // #273 (ADR-34) against the real API/SQLite with two browser contexts (two
 // accounts) and a shared stream: „Verschieben“ of selected items into the
@@ -643,7 +644,9 @@ test('image transfer uses independent authorized thumbnails and fences a late so
     at: new Date(2031, 2, 2, 14, 30).toISOString().replace('.000Z', 'Z'),
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   }));
+  await expandEditRow(owner, 'Preis');
   await edit.getByLabel('Preis', { exact: true }).fill('3,49');
+  await expandEditRow(owner, 'Termin');
   await edit.getByLabel('Fällig am').fill('02.03.2031');
   await edit.getByLabel('Uhrzeit (optional)').fill('14:30');
   await edit
