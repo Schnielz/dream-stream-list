@@ -144,9 +144,20 @@
           <span class="folder-icon" aria-hidden="true">
             <span class="folder-icon-layer layer-back"></span>
             <span class="folder-icon-layer layer-middle"></span>
+            @if (row.topStream; as topStream) {
+            <span class="folder-icon-layer layer-front avatar-layer">
+              <app-stream-avatar
+                label="{{ topStream.name }}"
+                [streamId]="topStream.streamId"
+                [icon]="streamIconState.icons().get(topStream.streamId)"
+                style="--avatar-size: 27px"
+              />
+            </span>
+            } @else {
             <span class="folder-icon-layer layer-front"
               >{{ row.folder.name.slice(0, 1).toLocaleUpperCase('de') }}</span
             >
+            }
           </span>
           <span class="name-block"
             ><span class="name">{{ row.folder.name }}</span
@@ -230,6 +241,7 @@
       >
         <app-stream-avatar
           [label]="row.label"
+          [streamId]="row.stream.streamId"
           [icon]="streamIconState.icons().get(row.stream.streamId)"
         />
         <span class="name-block"

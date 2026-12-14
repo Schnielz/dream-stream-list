@@ -12,24 +12,36 @@
   </div>
   <form (submit)="submit($event)">
     <div class="preview">
-      <app-stream-avatar [label]="streamName()" [icon]="previewIcon()" />
-      <span class="preview-name">{{ streamName() }}</span>
-    </div>
-    <label class="field">
-      Emoji
-      <input
-        name="stream-icon-emoji"
-        type="text"
-        inputmode="text"
-        autocomplete="off"
-        enterkeyhint="done"
-        [value]="emojiValue()"
-        [disabled]="disabled()"
-        (input)="input($event)"
+      <app-stream-avatar
+        [label]="streamName()"
+        [streamId]="streamId()"
+        [icon]="previewIcon()"
       />
-    </label>
-    @if (hint()) {
-    <p class="hint" role="status">{{ hint() }}</p>
+      <span class="preview-name">{{ streamName() }}</span>
+      @if (emojiValue()) {
+      <button
+        type="button"
+        class="clear-emoji"
+        [disabled]="disabled()"
+        (click)="clearEmoji()"
+      >
+        Kein Emoji
+      </button>
+      }
+    </div>
+    @if (pickerState() === 'error') {
+    <p class="hint" role="status">
+      Die Emoji-Auswahl ist gerade nicht verfügbar.
+    </p>
+    } @else {
+    <div class="picker-wrap" [class.disabled]="disabled()">
+      <emoji-picker
+        #picker
+        [class.light]="theme.effective() === 'light'"
+        [class.dark]="theme.effective() === 'dark'"
+        (emoji-click)="onEmojiClick($event)"
+      ></emoji-picker>
+    </div>
     }
     <fieldset [disabled]="disabled()">
       <legend>Farbe</legend>

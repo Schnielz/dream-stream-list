@@ -76,7 +76,11 @@
           [checked]="choice.streamId === share.target()"
           (change)="pick(choice.streamId)"
         />
-        <app-stream-avatar [label]="choice.label" [icon]="choice.icon" />
+        <app-stream-avatar
+          [label]="choice.label"
+          [streamId]="choice.streamId"
+          [icon]="choice.icon"
+        />
         <span class="name">{{ choice.label }}</span>
       </label>
       } @empty {

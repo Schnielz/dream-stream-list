@@ -2,6 +2,7 @@ import { Ajv } from 'ajv';
 import { describe, expect, it } from 'vitest';
 import {
   STREAM_ICON_COLORS,
+  defaultStreamIconColor,
   normalizeStreamIconEmoji,
   routeContracts,
   streamIconPutRequestSchema,
@@ -46,6 +47,33 @@ describe('ADR-38 stream icon contracts', () => {
         expect(normalizeStreamIconEmoji(input)).toBeNull();
       });
     }
+  });
+
+  describe('defaultStreamIconColor (ADR-38 §5, #327)', () => {
+    it('is deterministic for the same id', () => {
+      expect(defaultStreamIconColor('home')).toBe(
+        defaultStreamIconColor('home'),
+      );
+    });
+
+    it('always returns a palette member', () => {
+      for (const id of ['', 'a', 'home', 'stream-with-a-very-long-id-123']) {
+        expect(STREAM_ICON_COLORS).toContain(defaultStreamIconColor(id));
+      }
+    });
+
+    it('matches a fixed table of ids (computed once, hard-coded)', () => {
+      expect(defaultStreamIconColor('home')).toBe('blue');
+      expect(defaultStreamIconColor('garden')).toBe('green');
+      expect(defaultStreamIconColor('stream-42')).toBe('orange');
+    });
+
+    it('hits all eight colours across 800 synthetic ids', () => {
+      const seen = new Set<string>();
+      for (let i = 0; i < 800; i++)
+        seen.add(defaultStreamIconColor(`stream-${i}`));
+      expect([...seen].sort()).toEqual([...STREAM_ICON_COLORS].sort());
+    });
   });
 
   it('exposes exactly the eight documented colours', () => {

@@ -30,6 +30,8 @@ import { ItemTransferState } from './item-transfer-state';
 import { SettingsDialog } from './settings-dialog';
 import { ShareHandoff } from './share-handoff';
 import { ShareView } from './share-view';
+import { StreamAvatar } from './stream-avatar';
+import { StreamIconState } from './stream-icon-state';
 
 import { watchOutsideTap } from './outside-tap';
 import { Snackbar } from './snackbar';
@@ -73,6 +75,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
     ShareView,
     SettingsDialog,
     ConfirmDialogHost,
+    StreamAvatar,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
@@ -92,6 +95,8 @@ export class App {
   protected readonly loggingOut = signal(false);
 
   protected readonly session = inject(SessionState);
+  /** #327: header avatar before the current stream's title. */
+  protected readonly streamIconState = inject(StreamIconState);
   /** Recovery discovery must not depend on opening a stream or lazy dialog. */
   protected readonly transfer = inject(ItemTransferState);
   /** ADR-30: an opened invitation link (memory only). */

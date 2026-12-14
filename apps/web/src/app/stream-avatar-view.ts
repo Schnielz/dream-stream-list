@@ -1,25 +1,34 @@
 import type { StreamIcon, StreamIconColor } from '@dream-stream/contracts';
+import { defaultStreamIconColor } from '@dream-stream/contracts';
 
 /**
- * ADR-38 §4: pure view model for one stream/folder-choice avatar circle.
- * Without an icon the colour is `null` and the text is today's initial
- * letter (`label.slice(0, 1).toLocaleUpperCase('de')`, unchanged); with an
- * icon but no emoji, the letter is kept but drawn on the icon's colour;
- * with an emoji, the emoji replaces the letter. Leaf 2 builds
- * `app-stream-avatar` on this (no DOM here).
+ * ADR-38 §4/§5 (#327): pure view model for one stream/folder-choice avatar
+ * circle. Without a saved icon the colour is the id-derived fallback
+ * (`defaultStreamIconColor`, never `null` any more — the plain accent
+ * look is gone) and the text is today's initial letter
+ * (`label.slice(0, 1).toLocaleUpperCase('de')`, unchanged); with an icon
+ * but no emoji, the letter is kept but drawn on the icon's colour; with
+ * an emoji, the emoji replaces the letter. `app-stream-avatar` builds on
+ * this (no DOM here).
  */
 export interface StreamAvatarView {
   readonly text: string;
   readonly isEmoji: boolean;
-  readonly color: StreamIconColor | null;
+  readonly color: StreamIconColor;
 }
 
 export function streamAvatarView(
   label: string,
   icon: StreamIcon | undefined,
+  streamId: string,
 ): StreamAvatarView {
   const initial = label.slice(0, 1).toLocaleUpperCase('de');
-  if (!icon) return { text: initial, isEmoji: false, color: null };
+  if (!icon)
+    return {
+      text: initial,
+      isEmoji: false,
+      color: defaultStreamIconColor(streamId),
+    };
   if (icon.emoji !== null)
     return { text: icon.emoji, isEmoji: true, color: icon.color };
   return { text: initial, isEmoji: false, color: icon.color };

@@ -53,6 +53,27 @@ form {
   gap: 4px;
   font-weight: 600;
 }
+.clear-emoji {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0 10px;
+}
+/* ADR-38 §5 (#327): the picker replaces the former text field. 8 columns
+   fit 380 px, 7 at the narrowest supported width (320 px). */
+.picker-wrap emoji-picker {
+  width: 100%;
+  height: 300px;
+  --num-columns: 8;
+}
+@media (max-width: 340px) {
+  .picker-wrap emoji-picker {
+    --num-columns: 7;
+  }
+}
+.picker-wrap.disabled emoji-picker {
+  pointer-events: none;
+  opacity: 0.55;
+}
 input {
   box-sizing: border-box;
   width: 100%;

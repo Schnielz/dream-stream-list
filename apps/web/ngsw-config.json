@@ -32,6 +32,14 @@
       "resources": {
         "files": ["/icons/**"]
       }
+    },
+    {
+      "name": "emoji-data",
+      "installMode": "lazy",
+      "updateMode": "prefetch",
+      "resources": {
+        "files": ["/emoji/**"]
+      }
     }
   ]
 }

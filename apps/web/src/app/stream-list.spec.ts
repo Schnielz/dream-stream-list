@@ -590,7 +590,7 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('L');
   });
 
-  it('shows the folder initial on the front of the stacked icon, not a stream initial', () => {
+  it('#327: a non-empty folder shows its top stream\u2019s avatar on the front of the stacked icon, not the folder initial', () => {
     const t = setup({});
     t.session.streams.set([stream('g', 'Garten')]);
     t.folderState.state.set({
@@ -601,7 +601,26 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     t.fixture.detectChanges();
     const icon = list(t).querySelector('.folder-icon')!;
     expect(icon.querySelectorAll('.folder-icon-layer')).toHaveLength(3);
-    expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('P');
+    expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('G');
+  });
+
+  it('#327: with several streams in a folder, the most recently active one is the top stream shown', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('old', 'Alt', { lastActivityAt: '2030-01-01T00:00:00Z' }),
+      stream('new', 'Neu', { lastActivityAt: '2030-06-01T00:00:00Z' }),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'projekte')],
+      assignments: [
+        { streamId: 'old', folderId: 'f1' },
+        { streamId: 'new', folderId: 'f1' },
+      ],
+    });
+    t.fixture.detectChanges();
+    const icon = list(t).querySelector('.folder-icon')!;
+    expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('N');
   });
 
   it('leaves an entered folder that was deleted elsewhere', () => {

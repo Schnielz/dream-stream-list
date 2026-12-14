@@ -3,7 +3,7 @@
 **Status:** Accepted (2026-12-12) – Produktentscheidungen von Nils am 12.12.2026 ([#282, Kommentar](https://github.com/Schnielz/dream-stream-list/issues/282#issuecomment-7652203027)). Technische Ausgestaltung durch den Orchestrator; Review vor Merge. Produktivmigration (Schema 12) erst mit Nils' Release-Go.  
 **Datum:** 2026-12-12  
 **Entscheidungsgrundlage:** [#282](https://github.com/Schnielz/dream-stream-list/issues/282) (Wunsch Nils, 22.11.2026; Entscheidungen 12.12.2026); Basis `origin/develop` 3dcd061 (Schema 11).  
-**Supersedes / Superseded by:** keine. Ergänzt [ADR-30](ADR-30-stream-sharing.md) (Rechte je Rolle), [ADR-36](ADR-36-stream-folders.md) (Muster eigene Route statt `StreamSummary`), [ADR-17](ADR-17-online-first-v1.md) (online first).
+**Supersedes / Superseded by:** keine. **Nachtrag #327 (13.12.2026)** in §5. Ergänzt [ADR-30](ADR-30-stream-sharing.md) (Rechte je Rolle), [ADR-36](ADR-36-stream-folders.md) (Muster eigene Route statt `StreamSummary`), [ADR-17](ADR-17-online-first-v1.md) (online first).
 
 ## Kontext
 
@@ -69,6 +69,14 @@ Palette `STREAM_ICON_COLORS = ['gray','red','orange','yellow','green','teal','bl
 - Mitglieder ohne Eigentümerrolle sehen das Icon, aber keinen Knopf.
 - **Online first:** Ohne Verbindung ist „Icon ändern“ deaktiviert; Anzeige aus dem Cache.
 - Texte deutsch, keine Erfolgsmeldungen, keine nativen Browserdialoge.
+
+### 5. Nachtrag #327 (Staging-Feedback Nils, 13.12.2026)
+
+> Ändert §2 (Eingabe), §4 (Dialog, Fallback, Anzeigeorte). Daten, API und Migration bleiben unverändert.
+
+- **Startfarbe aus der Stream-ID:** `defaultStreamIconColor(streamId): StreamIconColor` (reine Funktion in `packages/contracts`, FNV-1a-32 über die UTF-16-Einheiten der ID, Ergebnis `mod 8` als Index in `STREAM_ICON_COLORS`). Ohne gespeichertes Icon zeigt jeder Avatar den Anfangsbuchstaben auf dieser Farbe – auf allen Geräten und für alle Mitglieder gleich, ohne Migration. „Entfernen“ löscht weiterhin die Zeile und fällt damit auf diese Farbe zurück; der Dialog startet ohne Icon mit ihr. Die bisherige Akzentfarbe als Avatar-Hintergrund entfällt (Entscheidung Nils: jeder Stream hat von Anfang an eine zufällige Farbe).
+- **Emoji-Picker statt Textfeld:** `emoji-picker-element` (Apache-2.0) mit `locale="de"`, deutscher Oberfläche (`emoji-picker-element/i18n/de`) und den deutschen CLDR-Daten aus `emoji-picker-element-data` (`de/cldr/data.json`), **selbst gehostet** unter `/emoji/de/data.json` (kein CDN) und im Service Worker als `lazy`-Assetgruppe hinterlegt. Die Komponente wird erst beim Öffnen des Icon-Dialogs per dynamischem `import()` geladen (eigener Chunk, Initial-Bundle unverändert). Der Picker steht direkt im Icon-Dialog; ein Klick (`emoji-click`) übernimmt `detail.unicode` nach `normalizeStreamIconEmoji` in die Vorschau. Daneben „Kein Emoji“ (nur Farbe). Hell/dunkel folgt dem App-Thema (Klasse `light`/`dark` am Element).
+- **Weitere Anzeigeorte:** kleiner Avatar vor dem Streamnamen in der Kopfzeile eines geöffneten Streams; im Ordner-Stapel zeigt der vordere Kreis den Avatar des im Ordner obersten Streams (Aktivitätssortierung, ADR-36 §3). Leerer Ordner: Ordner-Anfangsbuchstabe wie bisher (ADR-36 §4, Nachtrag #307 insoweit abgelöst).
 
 ## Alternativen
 

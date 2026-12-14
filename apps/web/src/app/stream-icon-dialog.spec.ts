@@ -46,6 +46,13 @@ function setup(
   return { fixture, host, session, putStreamIcon, deleteStreamIcon };
 }
 
+/** Fires a fake `emoji-click` event the way `emoji-picker` would. */
+function fakeEmojiClick(host: HTMLElement, unicode: string | undefined): void {
+  const el = host.querySelector('emoji-picker');
+  if (!el) throw new Error('emoji-picker not found');
+  el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode } }));
+}
+
 beforeEach(() => {
   vi.stubGlobal('navigator', { onLine: true });
 });
@@ -53,15 +60,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('StreamIconDialog (ADR-38 §4)', () => {
+describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
   it('opens with the stream name, no icon pre-filled and no Entfernen button', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
     expect(t.host.querySelector('h2')!.textContent).toBe('Icon');
     expect(t.host.querySelector('.preview-name')!.textContent).toBe('Einkauf');
-    expect(t.host.querySelector<HTMLInputElement>('input')!.value).toBe('');
     expect(t.host.querySelector('button.danger')).toBeNull();
+  });
+
+  it('without a saved icon, the start colour is the id-derived fallback (not a fixed default)', () => {
+    const t = setup();
+    t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+    t.fixture.detectChanges();
+    // defaultStreamIconColor('s1') === 'red' (ADR-38 §5 fixed table).
+    expect(
+      t.host.querySelector('.swatch.selected')!.getAttribute('aria-label'),
+    ).toBe('Rot');
   });
 
   it('pre-fills a saved icon and shows Entfernen', () => {
@@ -69,54 +85,51 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
-    expect(t.host.querySelector<HTMLInputElement>('input')!.value).toBe('🛒');
+    expect(t.host.querySelector('.preview-name')!.textContent).toBe('Einkauf');
     expect(
       t.host.querySelector('.swatch.selected')!.getAttribute('aria-label'),
     ).toBe('Grün');
     expect(t.host.querySelector('button.danger')).not.toBeNull();
   });
 
-  it('typing a second emoji after the first replaces it entirely', () => {
+  it('renders the emoji-picker element and no „Kein Emoji“ button without an emoji', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
-    const input = t.host.querySelector<HTMLInputElement>('input')!;
-    input.value = '🛒';
-    input.dispatchEvent(new Event('input'));
-    t.fixture.detectChanges();
-    expect(input.value).toBe('🛒');
-    input.value = '🛒🎁';
-    input.dispatchEvent(new Event('input'));
-    t.fixture.detectChanges();
-    expect(input.value).toBe('🎁');
-    expect(t.host.querySelector('.hint')).toBeNull();
+    expect(t.host.querySelector('emoji-picker')).not.toBeNull();
+    expect(t.host.querySelector('.clear-emoji')).toBeNull();
   });
 
-  it('a letter shows the hint and keeps the previous emoji in the field', () => {
+  it('an emoji-click with a valid unicode sets the preview and shows „Kein Emoji“', () => {
+    const t = setup();
+    t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+    t.fixture.detectChanges();
+    fakeEmojiClick(t.host, '🛒');
+    t.fixture.detectChanges();
+    expect(t.fixture.componentInstance['previewIcon']().emoji).toBe('🛒');
+    expect(t.host.querySelector('.clear-emoji')).not.toBeNull();
+  });
+
+  it('an emoji-click without a usable unicode (custom emoji) is ignored', () => {
+    const t = setup();
+    t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+    t.fixture.detectChanges();
+    fakeEmojiClick(t.host, undefined);
+    t.fixture.detectChanges();
+    expect(t.fixture.componentInstance['previewIcon']().emoji).toBeNull();
+    expect(t.host.querySelector('.clear-emoji')).toBeNull();
+  });
+
+  it('„Kein Emoji“ clears a chosen emoji back to colour-only', () => {
     const t = setup();
     const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
-    const input = t.host.querySelector<HTMLInputElement>('input')!;
-    input.value = 'A';
-    input.dispatchEvent(new Event('input'));
+    expect(t.host.querySelector('.clear-emoji')).not.toBeNull();
+    t.host.querySelector<HTMLButtonElement>('.clear-emoji')!.click();
     t.fixture.detectChanges();
-    expect(input.value).toBe('🛒');
-    expect(t.host.querySelector('.hint')!.textContent).toBe(
-      'Bitte ein Emoji eingeben.',
-    );
-  });
-
-  it('clearing the field goes back to colour-only', () => {
-    const t = setup();
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
-    t.fixture.componentInstance.open('s1', 'Einkauf', icon);
-    t.fixture.detectChanges();
-    const input = t.host.querySelector<HTMLInputElement>('input')!;
-    input.value = '';
-    input.dispatchEvent(new Event('input'));
-    t.fixture.detectChanges();
-    expect(input.value).toBe('');
+    expect(t.fixture.componentInstance['previewIcon']().emoji).toBeNull();
+    expect(t.host.querySelector('.clear-emoji')).toBeNull();
     const submit = t.host.querySelector<HTMLButtonElement>(
       'button[type=submit]',
     )!;
@@ -140,9 +153,7 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
-    const input = t.host.querySelector<HTMLInputElement>('input')!;
-    input.value = '🛒';
-    input.dispatchEvent(new Event('input'));
+    fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     t.host
       .querySelector<HTMLFormElement>('form')!
@@ -150,7 +161,7 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
-    expect(t.putStreamIcon).toHaveBeenCalledWith('s1', '🛒', 'blue');
+    expect(t.putStreamIcon).toHaveBeenCalledWith('s1', '🛒', 'red');
     t.fixture.detectChanges();
     expect(t.host.querySelector('dialog')!.open).toBe(false);
   });
@@ -178,9 +189,7 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     });
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
-    const input = t.host.querySelector<HTMLInputElement>('input')!;
-    input.value = '🛒';
-    input.dispatchEvent(new Event('input'));
+    fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     t.host
       .querySelector<HTMLFormElement>('form')!
@@ -204,9 +213,7 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     });
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
-    const input = t.host.querySelector<HTMLInputElement>('input')!;
-    input.value = '🛒';
-    input.dispatchEvent(new Event('input'));
+    fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     t.host
       .querySelector<HTMLFormElement>('form')!
@@ -220,13 +227,64 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     );
   });
 
-  it('disables the form while offline', () => {
+  it('disables the picker area while offline', () => {
     const t = setup();
     t.session.offlineSince.set('2030-01-01T00:00:00Z');
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
-    const input = t.host.querySelector<HTMLInputElement>('input')!;
-    expect(input.disabled).toBe(true);
+    expect(
+      t.host.querySelector('.picker-wrap')!.classList.contains('disabled'),
+    ).toBe(true);
+  });
+
+  it('a picker load failure shows a short German message and keeps colour editing enabled', async () => {
+    const original = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('offline'))),
+    );
+    const t = setup();
+    t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+    t.fixture.detectChanges();
+    await vi.waitFor(() => {
+      t.fixture.detectChanges();
+      expect(t.fixture.componentInstance['pickerState']()).toBe('error');
+    });
+    t.fixture.detectChanges();
+    expect(t.host.querySelector('emoji-picker')).toBeNull();
+    expect(t.host.textContent).toContain(
+      'Die Emoji-Auswahl ist gerade nicht verfügbar.',
+    );
+    t.host.querySelectorAll<HTMLButtonElement>('.swatch')[3]!.click();
+    t.fixture.detectChanges();
+    const submit = t.host.querySelector<HTMLButtonElement>(
+      'button[type=submit]',
+    )!;
+    expect(submit.disabled).toBe(false);
+    vi.stubGlobal('fetch', original);
+  });
+
+  it('an HTML fallback instead of the emoji data counts as unavailable (#327 review)', async () => {
+    const original = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response('<!doctype html>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          }),
+        ),
+      ),
+    );
+    const t = setup();
+    t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+    t.fixture.detectChanges();
+    await vi.waitFor(() => {
+      t.fixture.detectChanges();
+      expect(t.fixture.componentInstance['pickerState']()).toBe('error');
+    });
+    vi.stubGlobal('fetch', original);
   });
 
   it('ignores a stale response after a stream switch while pending', async () => {
@@ -239,9 +297,7 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     });
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
-    const input = t.host.querySelector<HTMLInputElement>('input')!;
-    input.value = '🛒';
-    input.dispatchEvent(new Event('input'));
+    fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     t.host
       .querySelector<HTMLFormElement>('form')!
@@ -264,9 +320,9 @@ describe('StreamIconDialog (ADR-38 §4)', () => {
     // #282 review: reopening after an abandoned write starts enabled.
     t.fixture.componentInstance.open('s2', 'Garten', undefined);
     t.fixture.detectChanges();
-    expect(t.host.querySelector<HTMLInputElement>('input')!.disabled).toBe(
-      false,
-    );
+    expect(
+      t.host.querySelector('.picker-wrap')!.classList.contains('disabled'),
+    ).toBe(false);
   });
 
   it('exposes the colours as a radio group with aria-checked', () => {

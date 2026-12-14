@@ -8,13 +8,12 @@
   width: var(--avatar-size, 40px);
   height: var(--avatar-size, 40px);
   border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
   font-weight: 600;
   line-height: 1;
 }
-/* ADR-38 §4: the fixed eight-colour palette, defined for light and dark
-   (contrast of the letter checked ≥ 4.5:1 in stream-avatar.spec.ts). */
+/* ADR-38 §4/§5: every avatar has a palette colour now (fallback via
+   defaultStreamIconColor), defined for light and dark (contrast of the
+   letter checked ≥ 4.5:1 in stream-avatar.spec.ts). */
 .avatar.has-color {
   background: var(--icon-bg);
   color: var(--icon-ink);
