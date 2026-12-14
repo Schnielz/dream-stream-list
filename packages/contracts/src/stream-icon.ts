@@ -24,6 +24,22 @@ export function isStreamIconColor(value: unknown): value is StreamIconColor {
   );
 }
 
+/**
+ * ADR-38 §5 (Nachtrag #327): the start colour every avatar shows without a
+ * saved icon, derived from the stream id alone so every member/device
+ * agrees without a migration. FNV-1a 32-bit over the UTF-16 code units of
+ * `streamId`, then `hash % 8` indexes `STREAM_ICON_COLORS`.
+ */
+export function defaultStreamIconColor(streamId: string): StreamIconColor {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < streamId.length; i++) {
+    hash ^= streamId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  hash = hash >>> 0;
+  return STREAM_ICON_COLORS[hash % STREAM_ICON_COLORS.length]!;
+}
+
 /** Wire length bound; the JSON schema checks only this (ADR-38 §2). */
 export const STREAM_ICON_EMOJI_MAX_LENGTH = 32;
 
