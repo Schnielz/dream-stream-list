@@ -76,6 +76,13 @@ export interface OverviewFolderRow {
   readonly folder: Folder;
   /** Every stream inside, even one not shown in the icon. */
   readonly totalCount: number;
+  /**
+   * #327: the folder's icon-stack front layer shows this stream's
+   * avatar (first of the folder's activity-sorted streams, same order
+   * `buildFolderOverview` already applies, ADR-36 §3); `undefined` for
+   * an empty folder (shows the folder initial instead, ADR-36 §4).
+   */
+  readonly topStream: StreamSummary | undefined;
 }
 export type OverviewRow =
   OverviewFolderRow | ({ kind: 'stream' } & OverviewStreamRow);
@@ -210,6 +217,7 @@ export class StreamList {
           kind: 'folder',
           folder: entry.folder,
           totalCount: entry.streams.length,
+          topStream: entry.streams[0],
         });
         continue;
       }
@@ -218,6 +226,7 @@ export class StreamList {
           kind: 'folder',
           folder: entry.folder,
           totalCount: entry.streams.length,
+          topStream: entry.streams[0],
         });
         continue;
       }

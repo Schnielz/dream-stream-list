@@ -171,10 +171,17 @@
           </svg>
         </button>
         <span class="title-block"
-          ><span class="stream-title">{{ currentStreamName() }}</span>@if
-          (currentStream(); as stream) {<app-shared-marker
-            [stream]="stream"
-          />}</span
+          ><span class="stream-title-row"
+            >@if (currentStream(); as stream) {<app-stream-avatar
+              label="{{ currentStreamName() }}"
+              [streamId]="stream.streamId"
+              [icon]="streamIconState.icons().get(stream.streamId)"
+              style="--avatar-size: 24px"
+            />}<span class="stream-title">{{ currentStreamName() }}</span
+            >@if (currentStream(); as stream) {<app-shared-marker
+              [stream]="stream"
+            />}</span
+          ></span
         >
       </div>
       <div profile>
