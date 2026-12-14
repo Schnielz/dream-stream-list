@@ -161,7 +161,14 @@ export class StreamIconDialog {
     void (async () => {
       try {
         const emojiPickerElement = await loadPickerModule();
-        await fetch(EMOJI_DATA_SOURCE);
+        // #327 review: a 404 or an HTML fallback counts as unavailable. GET
+        // (not HEAD): only GET is answered by the service worker offline.
+        const response = await fetch(EMOJI_DATA_SOURCE);
+        if (
+          !response.ok ||
+          !(response.headers.get('content-type') ?? '').includes('json')
+        )
+          throw new Error('emoji data unavailable');
         const i18n = (await import('emoji-picker-element/i18n/de.js')).default;
         if (sequence !== this.openSequence) return;
         this.pickerState.set('ready');

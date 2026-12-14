@@ -264,6 +264,29 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     vi.stubGlobal('fetch', original);
   });
 
+  it('an HTML fallback instead of the emoji data counts as unavailable (#327 review)', async () => {
+    const original = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response('<!doctype html>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          }),
+        ),
+      ),
+    );
+    const t = setup();
+    t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+    t.fixture.detectChanges();
+    await vi.waitFor(() => {
+      t.fixture.detectChanges();
+      expect(t.fixture.componentInstance['pickerState']()).toBe('error');
+    });
+    vi.stubGlobal('fetch', original);
+  });
+
   it('ignores a stale response after a stream switch while pending', async () => {
     let resolveFn!: (icon: StreamIcon) => void;
     const t = setup({
