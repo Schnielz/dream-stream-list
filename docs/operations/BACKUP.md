@@ -57,7 +57,7 @@ Dieser Schritt gilt für jeden Restore in die Produktion, auch wenn seit dem Bac
 
 Ein Restore stellt den **Freigabestand des Backups** her ([ADR-30](../adr/ADR-30-stream-sharing.md) §1): Seit dem Backup entfernte Mitglieder und zurückgezogene Einladungslinks sind wieder wirksam, seither angenommene Einladungen fehlen. Deshalb **direkt nach jedem Produktiv-Restore**, zusammen mit „Alle Tokens widerrufen“:
 
-1. Jeder Eigentümer eines geteilten Streams öffnet Konto-Menü › **Streams verwalten** › **Teilen** und prüft die Mitgliederliste und die offenen Links.
+1. Jeder Eigentümer eines geteilten Streams öffnet im offenen Stream das Konto-Menü › **Stream bearbeiten** › **Teilen** und prüft die Mitgliederliste und die offenen Links.
 2. Seit dem Backup vorgenommene Entfernungen wiederholen („Entfernen“, mit „Offene Links zurückziehen“) und unbekannte oder nicht mehr gewollte offene Links zurückziehen. Fehlende Mitglieder brauchen einen neuen Link.
 
 Begrenzend wirken die beim Anlegen gespeicherte 14-Tage-Frist der Links und die beim Writerstart rotierten Preconditions.

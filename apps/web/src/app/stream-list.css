@@ -413,9 +413,12 @@ li {
   font-weight: 400;
 }
 
-/* #307: FABs bottom-right; the list gets bottom padding so they never
-   cover the last row. */
-ul[aria-label='Streams'] {
+/* #307: FABs bottom-right; the page end gets bottom padding so they never
+   cover the last row. #328: the padding sits on the always-present
+   content-search section (the last block) instead of the stream list, so
+   a search without stream hits leaves no 96 px gap above „In Einträgen“. */
+.content-search,
+.content-search.idle {
   padding-bottom: 96px;
 }
 .fabs {

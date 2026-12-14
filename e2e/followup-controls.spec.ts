@@ -374,9 +374,11 @@ test.describe('account menu (desktop 1200)', () => {
 
     // Escape from inside the menu: closed, focus back on the account button.
     await account.click();
+    // #328: the overview panel has no stream-manager entry; focus another
+    // menu button instead.
     await page
       .locator('#account-panel')
-      .getByRole('button', { name: 'Streams verwalten' })
+      .getByRole('button', { name: 'Einstellungen', exact: true })
       .focus();
     await page.keyboard.press('Escape');
     await expect(page.locator('#account-panel')).toHaveCount(0);
