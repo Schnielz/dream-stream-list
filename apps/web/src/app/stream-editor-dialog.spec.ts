@@ -363,9 +363,7 @@ describe('edit dialog collapsible rows (#329)', () => {
     ]);
     await editFromMenu(host, 'a');
     for (const row of ['price', 'due', 'images'] as const) {
-      expect(rowHeader(host, row).getAttribute('aria-expanded')).toBe(
-        'false',
-      );
+      expect(rowHeader(host, row).getAttribute('aria-expanded')).toBe('false');
       expect(rowBody(host, row).hasAttribute('hidden')).toBe(true);
     }
     expect(rowHeader(host, 'price').textContent).toContain('2,99');
@@ -382,9 +380,7 @@ describe('edit dialog collapsible rows (#329)', () => {
     expect(
       rowHeader(host, 'price').querySelector('.edit-row-value'),
     ).toBeNull();
-    expect(
-      rowHeader(host, 'due').querySelector('.edit-row-value'),
-    ).toBeNull();
+    expect(rowHeader(host, 'due').querySelector('.edit-row-value')).toBeNull();
   });
 
   it('tapping a row header expands just that row; several rows may be open at once', async () => {
@@ -392,9 +388,7 @@ describe('edit dialog collapsible rows (#329)', () => {
     await editFromMenu(host, 'a');
     rowHeader(host, 'price').click();
     await settle();
-    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe(
-      'true',
-    );
+    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe('true');
     expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(false);
     expect(rowBody(host, 'due').hasAttribute('hidden')).toBe(true);
     rowHeader(host, 'due').click();
@@ -414,9 +408,8 @@ describe('edit dialog collapsible rows (#329)', () => {
     await editFromMenu(host, 'a');
     rowHeader(host, 'price').click();
     await settle();
-    const price = dialog(host).querySelector<HTMLInputElement>(
-      '.edit-price input',
-    )!;
+    const price =
+      dialog(host).querySelector<HTMLInputElement>('.edit-price input')!;
     price.value = '3,50';
     price.dispatchEvent(new Event('input'));
     await settle();
@@ -450,9 +443,7 @@ describe('edit dialog collapsible rows (#329)', () => {
       .querySelector<HTMLButtonElement>('button.price-chip')!
       .click();
     await settle();
-    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe(
-      'true',
-    );
+    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe('true');
     expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(false);
     expect(document.activeElement).toBe(
       dialog(host).querySelector('.edit-price input'),
@@ -479,9 +470,8 @@ describe('edit dialog collapsible rows (#329)', () => {
     await editFromMenu(host, 'a');
     rowHeader(host, 'price').click();
     await settle();
-    const price = dialog(host).querySelector<HTMLInputElement>(
-      '.edit-price input',
-    )!;
+    const price =
+      dialog(host).querySelector<HTMLInputElement>('.edit-price input')!;
     price.value = '12,345';
     price.dispatchEvent(new Event('input'));
     await settle();
@@ -490,9 +480,7 @@ describe('edit dialog collapsible rows (#329)', () => {
     expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(true);
     named(dialog(host), 'Speichern')!.click();
     await settle();
-    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe(
-      'true',
-    );
+    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe('true');
     expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(false);
     expect(dialog(host).querySelector('#price-error')?.textContent).toContain(
       'Nachkommastellen',
