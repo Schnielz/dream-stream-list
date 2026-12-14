@@ -138,9 +138,11 @@ describe('bearer stream state (ADR-28 §3 „Schreiben ohne read“)', () => {
     const f = fixture();
     const owner = await f.account('owner');
     const w = writer(f, owner);
-    const secretText = 'Geheimer Eintrag 4711';
+    // Markers outside the hex alphabet: digits like „4711“ can occur by
+    // chance inside the random UUIDs of the response (CI flake, #332).
+    const secretText = 'Geheimer Eintrag Zuckerwatte';
     const first = await w.appCreate(secretText);
-    const heading = await w.appCreate('Überschrift 0815', 'heading');
+    const heading = await w.appCreate('Überschrift Murmeltier', 'heading');
     const { token } = await w.token(['create']);
     const response = await w.state(token);
     expect(response.statusCode).toBe(200);
@@ -155,8 +157,8 @@ describe('bearer stream state (ADR-28 §3 „Schreiben ohne read“)', () => {
         { entryId: heading, type: 'heading' },
       ],
     });
-    expect(response.body).not.toContain('4711');
-    expect(response.body).not.toContain('0815');
+    expect(response.body).not.toContain('Zuckerwatte');
+    expect(response.body).not.toContain('Murmeltier');
     expect(response.body).not.toContain('checked');
     expect(response.body).not.toContain('createdAt');
     // The write-only token still cannot read texts.
