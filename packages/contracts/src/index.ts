@@ -1988,6 +1988,18 @@ export function isFolderApiError(value: unknown): value is FolderApiError {
 }
 
 /**
+ * Image IDs are client-chosen lower-case UUIDs (ADR-31); hoisted above the
+ * stream-icon schemas (ADR-38 §7) because `streamIconSchema` references
+ * `imageIdSchema` below.
+ */
+const UUID_BODY =
+  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+export const IMAGE_UUID_PATTERN = `^${UUID_BODY}$`;
+export const imageIdSchema = Type.String({ pattern: IMAGE_UUID_PATTERN });
+export function isImageId(value: unknown): value is string {
+  return Value.Check(imageIdSchema, value);
+}
+/**
  * ADR-38 (#282 PR 1): emoji + colour icon, one per stream, visible to every
  * member; only the owner writes it. `StreamSummary` stays byte-identical
  * (ADR-36 precedent) — icons live only on these own routes.
@@ -2008,6 +2020,12 @@ export const streamIconSchema = Type.Object(
     streamId: identifierSchema,
     emoji: Type.Union([streamIconEmojiSchema, Type.Null()]),
     color: streamIconColorSchema,
+    /**
+     * ADR-38 §7 (#282 PR 2): own uploaded image instead of an emoji; `null`
+     * when the icon has no image. `emoji` and `imageId` are never both
+     * non-null (checked server-side, not expressible in the schema alone).
+     */
+    imageId: Type.Union([imageIdSchema, Type.Null()]),
   },
   { additionalProperties: false },
 );
@@ -2036,6 +2054,14 @@ export const streamIconPutRequestSchema = withMetadata(
     {
       emoji: Type.Union([streamIconEmojiSchema, Type.Null()]),
       color: streamIconColorSchema,
+      /**
+       * ADR-38 §7 (#282 PR 2): own uploaded image instead of an emoji;
+       * optional, missing = `null`. Setting it requires `emoji: null`
+       * (checked server-side); the image must be a `staged` row of this
+       * stream uploaded by the caller, or already this stream's current
+       * icon image.
+       */
+      imageId: Type.Optional(Type.Union([imageIdSchema, Type.Null()])),
     },
     { additionalProperties: false },
   ),
@@ -2193,22 +2219,15 @@ export type ImageContentType = (typeof IMAGE_CONTENT_TYPES)[number];
 export const IMAGE_VARIANTS = ['thumb', 'full'] as const;
 export type ImageVariant = (typeof IMAGE_VARIANTS)[number];
 /**
- * Image IDs are client-chosen lower-case UUIDs; stream IDs in image paths
- * have the server's form `stream-<uuid>` (every stream since #62). Object
- * keys and cache file names are built from these two only, never from
+ * Stream IDs in image paths have the server's form `stream-<uuid>` (every
+ * stream since #62). Object keys and cache file names are built from
+ * `imageIdSchema` (hoisted above, ADR-38 §7) and this one only, never from
  * client names.
  */
-const UUID_BODY =
-  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-export const IMAGE_UUID_PATTERN = `^${UUID_BODY}$`;
 export const IMAGE_STREAM_ID_PATTERN = `^stream-${UUID_BODY}$`;
-export const imageIdSchema = Type.String({ pattern: IMAGE_UUID_PATTERN });
 export const imageStreamIdSchema = Type.String({
   pattern: IMAGE_STREAM_ID_PATTERN,
 });
-export function isImageId(value: unknown): value is string {
-  return Value.Check(imageIdSchema, value);
-}
 export function isImageStreamId(value: unknown): value is string {
   return Value.Check(imageStreamIdSchema, value);
 }
@@ -3454,6 +3473,7 @@ export const routeContracts = [
           streamId: identifierSchema,
           emoji: Type.Union([streamIconEmojiSchema, Type.Null()]),
           color: streamIconColorSchema,
+          imageId: Type.Optional(Type.Union([imageIdSchema, Type.Null()])),
         },
         { additionalProperties: false },
       ),

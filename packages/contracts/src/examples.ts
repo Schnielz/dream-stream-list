@@ -868,13 +868,25 @@ export const contractExamples = {
     validRequest: {},
     invalidRequest: { accountId: 'account-1' },
     validResponse: {
-      icons: [{ streamId: 'stream-1', emoji: '🛒', color: 'green' }],
+      icons: [
+        { streamId: 'stream-1', emoji: '🛒', color: 'green', imageId: null },
+      ],
     },
   },
   'streamIcons.put': {
-    validRequest: { streamId: 'stream-1', emoji: '🛒', color: 'green' },
+    validRequest: {
+      streamId: 'stream-1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    },
     invalidRequest: { streamId: 'stream-1', emoji: '🛒', color: 'pink' },
-    validResponse: { streamId: 'stream-1', emoji: '🛒', color: 'green' },
+    validResponse: {
+      streamId: 'stream-1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    },
   },
   'streamIcons.delete': {
     validRequest: { streamId: 'stream-1' },
