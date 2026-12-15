@@ -589,14 +589,36 @@ test('offline after one online load: the icon image is still shown from the blob
     list.getByRole('button', { name: /^Einkauf/u }).locator('img'),
   ).toBeVisible();
 
-  // "One online load": reload once more while still online so the
-  // background sync's refresh() actually fetches and caches the thumb
-  // blob (setImage() itself only sets the icon; the thumb is cached on
-  // the next refresh cycle, same as background-sync.ts's normal cadence).
-  await page.reload();
-  await expect(
-    list.getByRole('button', { name: /^Einkauf/u }).locator('img'),
-  ).toBeVisible();
+  // The visible <img> may still be the online route; wait until the thumb
+  // blob is really stored (setImage caches it right away) before going
+  // offline – otherwise this races the IndexedDB write (CI flake).
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            new Promise<number>((resolve) => {
+              const req = indexedDB.open('dream-stream-offline');
+              req.onsuccess = () => {
+                const read = req.result
+                  .transaction(['streamIcons'], 'readonly')
+                  .objectStore('streamIcons')
+                  .getAll();
+                read.onsuccess = () =>
+                  resolve(
+                    (read.result as { thumbs?: unknown[] }[]).reduce(
+                      (sum, record) => sum + (record.thumbs?.length ?? 0),
+                      0,
+                    ),
+                  );
+                read.onerror = () => resolve(0);
+              };
+              req.onerror = () => resolve(0);
+            }),
+        ),
+      { timeout: 10_000 },
+    )
+    .toBe(1);
 
   network.down = true;
   await page.reload();

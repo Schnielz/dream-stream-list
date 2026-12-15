@@ -293,7 +293,11 @@ export class StreamIconState {
     } catch (error) {
       return StreamIconState.resultOf(error);
     }
-    if (this.isCurrent(accountId)) this.adopt(accountId, icon, streamId);
+    if (!this.isCurrent(accountId)) return { ok: true };
+    this.adopt(accountId, icon, streamId);
+    // Cache the new thumb right away, so the image is offline-ready without
+    // waiting for the next background refresh (up to 60 s).
+    void this.refreshThumbs(accountId, [...this.iconsMap().values()]);
     return { ok: true };
   }
 
