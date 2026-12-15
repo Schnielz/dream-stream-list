@@ -19,7 +19,12 @@ describe('ADR-38 §4/§5 (#327): streamAvatarView', () => {
   });
 
   it('shows the initial letter on the icon colour when only a colour is set', () => {
-    const icon: StreamIcon = { streamId: 's1', emoji: null, color: 'blue' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: null,
+      color: 'blue',
+      imageId: null,
+    };
     expect(streamAvatarView('Einkauf', icon, 's1')).toEqual({
       text: 'E',
       isEmoji: false,
@@ -28,7 +33,12 @@ describe('ADR-38 §4/§5 (#327): streamAvatarView', () => {
   });
 
   it('shows the emoji on the icon colour when an emoji is set', () => {
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
     expect(streamAvatarView('Einkauf', icon, 's1')).toEqual({
       text: '🛒',
       isEmoji: true,

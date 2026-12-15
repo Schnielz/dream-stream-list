@@ -113,7 +113,12 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
 
   it('pre-fills a saved icon and shows Entfernen', () => {
     const t = setup();
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
     expect(t.host.querySelector('.preview-name')!.textContent).toBe('Einkauf');
@@ -153,7 +158,12 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
 
   it('„Kein Emoji“ clears a chosen emoji back to colour-only', () => {
     const t = setup();
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
     expect(t.host.querySelector('.clear-emoji')).not.toBeNull();
@@ -192,14 +202,19 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
-    expect(t.putStreamIcon).toHaveBeenCalledWith('s1', '🛒', 'red');
+    expect(t.putStreamIcon).toHaveBeenCalledWith('s1', '🛒', 'red', null);
     t.fixture.detectChanges();
     expect(t.host.querySelector('dialog')!.open).toBe(false);
   });
 
   it('removes a saved icon via Entfernen without a confirmation', async () => {
     const t = setup();
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
     t.host.querySelector<HTMLButtonElement>('button.danger')!.click();
@@ -341,7 +356,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       authenticationGeneration: '1',
       sessionExpiresAt: '2999-01-01',
     });
-    resolveFn({ streamId: 's1', emoji: '🛒', color: 'blue' });
+    resolveFn({ streamId: 's1', emoji: '🛒', color: 'blue', imageId: null });
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -362,6 +377,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       streamId: 's1',
       emoji: null,
       color: 'teal',
+      imageId: null,
     });
     t.fixture.detectChanges();
     const radios = t.host.querySelectorAll(

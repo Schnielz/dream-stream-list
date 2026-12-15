@@ -48,11 +48,20 @@ export interface CachedFolderState {
  * kept offline so the icon shows without a connection (§4 "online
  * first": only writes are disabled offline, reads still use the cache).
  * Older caches simply lack this record (`readStreamIcons` then answers
- * `null`).
+ * `null`). ADR-38 §7 (#282 PR 2): `thumbs` holds the `thumb` blob of
+ * every icon image, keyed by `streamId`; a cache saved before this
+ * change simply lacks the field (no IndexedDB version bump, read as
+ * `undefined`).
  */
+export interface CachedStreamIconThumb {
+  readonly streamId: string;
+  readonly imageId: string;
+  readonly blob: Blob;
+}
 export interface CachedStreamIcons {
   readonly icons: readonly StreamIcon[];
   readonly savedAt: string;
+  readonly thumbs?: readonly CachedStreamIconThumb[];
 }
 
 /** Format version of queued items; items of another version are never sent. */
@@ -648,10 +657,12 @@ export class OfflineCache {
   async saveStreamIcons(
     accountId: string,
     icons: readonly StreamIcon[],
+    thumbs: readonly CachedStreamIconThumb[] = [],
     ticket?: CacheTicket | null | false,
   ): Promise<void> {
     const value: CachedStreamIcons = {
       icons,
+      thumbs,
       savedAt: new Date().toISOString(),
     };
     await this.putOwned(accountId, 'streamIcons', accountId, value, '', ticket);

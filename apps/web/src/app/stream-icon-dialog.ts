@@ -142,6 +142,8 @@ export class StreamIconDialog {
     streamId: this.streamId(),
     emoji: this.emojiValue() || null,
     color: this.colorValue(),
+    // Own icon images are leaf 2 (UI); this dialog only edits emoji/colour.
+    imageId: null,
   }));
   protected readonly unchanged = computed(
     () =>

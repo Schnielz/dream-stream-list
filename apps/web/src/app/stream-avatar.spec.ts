@@ -29,7 +29,12 @@ describe('StreamAvatar (ADR-38 §4/§5, #327)', () => {
   });
 
   it('shows the initial letter on the colour when only a colour is set', () => {
-    const icon: StreamIcon = { streamId: 's1', emoji: null, color: 'teal' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: null,
+      color: 'teal',
+      imageId: null,
+    };
     const { span } = render('Einkauf', 's1', icon);
     expect(span.textContent).toBe('E');
     expect(span.getAttribute('data-color')).toBe('teal');
@@ -37,7 +42,12 @@ describe('StreamAvatar (ADR-38 §4/§5, #327)', () => {
   });
 
   it('shows the emoji on the colour when an emoji is set', () => {
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
     const { span } = render('Einkauf', 's1', icon);
     expect(span.textContent).toBe('🛒');
     expect(span.getAttribute('data-color')).toBe('green');

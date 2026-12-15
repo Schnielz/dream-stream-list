@@ -312,11 +312,12 @@ export class ReadApi {
     streamId: string,
     emoji: string | null,
     color: StreamIconColor,
+    imageId: string | null = null,
   ): Promise<StreamIcon> {
     return this.csrfRequest(
       'PUT',
       `/v1/stream-icons/${encodeURIComponent(streamId)}`,
-      { emoji, color },
+      { emoji, color, imageId },
     );
   }
   deleteStreamIcon(streamId: string): Promise<void> {
