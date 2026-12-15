@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { longPress } from './followup-mock.js';
 import { closeSettings, openSettings } from './settings.js';
+import { expandEditRow } from './helpers/edit-dialog.js';
 import { tokenColor } from './theme.js';
 import {
   ACCENT_COLORS,
@@ -545,6 +546,8 @@ for (const mode of ['light', 'dark'] as const) {
       'color-scheme',
       mode,
     );
+    // #329: the due fields sit in the collapsible „Termin“ row.
+    await expandEditRow(page, 'Termin');
     await page
       .getByRole('button', { name: 'Datum im Kalender wählen', exact: true })
       .click();
