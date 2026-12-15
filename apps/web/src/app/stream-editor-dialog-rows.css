@@ -1,0 +1,71 @@
+/*
+ * #329: the edit dialog's compact collapsible rows (Preis, Termin, Bilder).
+ * Own file because of the 4 kB per-file component stylesheet budget.
+ */
+.edit-row-group {
+  border-top: 1px solid var(--border);
+}
+.edit-row-group:last-of-type {
+  border-bottom: 1px solid var(--border);
+}
+.edit-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.edit-row-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.edit-row-label {
+  flex: none;
+  font-size: 15px;
+}
+.edit-row-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: right;
+}
+.edit-row-chevron {
+  flex: none;
+  /* #329 review: right-aligned also without a value (Bilder row). */
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s ease-out;
+}
+.edit-row-chevron.open {
+  transform: rotate(180deg);
+}
+.edit-row-body {
+  padding: 0 0 14px;
+}
+.edit-row-body > fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

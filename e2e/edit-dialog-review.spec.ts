@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 /**
  * #271 review findings, mocked API: write results inside the open dialog
@@ -127,6 +128,7 @@ async function openEditor(page: Page, id: string): Promise<void> {
 
 /** A personal reminder „1 hour before“ in the open dialog. */
 async function choosePersonal(page: Page): Promise<void> {
+  await expandEditRow(page, 'Termin');
   await editDialog(page)
     .locator('#remind-personal-unit')
     .selectOption({ index: 2 });
@@ -285,6 +287,7 @@ test('reminder section without any row says it is unavailable (P3-5)', async ({
   );
   await page.goto('/');
   await openEditor(page, 'doc');
+  await expandEditRow(page, 'Termin');
   const section = editDialog(page).getByTestId('edit-remind');
   await expect(section.getByTestId('remind-personal')).toHaveCount(0);
   await expect(section.getByTestId('remind-shared')).toHaveCount(0);

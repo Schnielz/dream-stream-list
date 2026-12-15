@@ -6,6 +6,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 /**
  * #125 (ADR-32, E1 = B, E2/E3 = A) against the real API and a real SQLite
@@ -83,6 +84,7 @@ async function edit(page: Page, text: string) {
     .getByRole('group', { name: 'Eintragsaktionen' })
     .getByRole('button', { name: 'Bearbeiten', exact: true })
     .click();
+  await expandEditRow(page, 'Termin');
   await expect(page.getByLabel('Fällig am')).toBeVisible();
 }
 async function save(page: Page) {

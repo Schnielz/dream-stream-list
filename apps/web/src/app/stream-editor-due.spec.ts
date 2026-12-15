@@ -153,6 +153,13 @@ describe('due editor', () => {
     const host = await setup([entry]);
     state.beginEdit(state.entries()[0]!);
     await settle();
+    // #329: the due fields sit in the collapsible „Termin“ row, which starts
+    // collapsed (hidden inputs cannot take focus); open it like a user.
+    const termin = host.querySelector<HTMLButtonElement>(
+      'button.edit-row[aria-controls="edit-row-due-body"]',
+    )!;
+    if (termin.getAttribute('aria-expanded') === 'false') termin.click();
+    await settle();
     const field = (id: string) =>
       host.querySelector<HTMLInputElement>(`#${id}`)!;
     const picker = (kind: 'date' | 'time') =>

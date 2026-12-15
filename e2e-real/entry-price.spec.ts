@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 /**
  * #202 against the real API and a real SQLite file: the price is detected at
@@ -52,6 +53,7 @@ test('detects, shows, edits and removes a price on the real server', async ({
       .getByRole('group', { name: 'Eintragsaktionen' })
       .getByRole('button', { name: 'Bearbeiten', exact: true })
       .click();
+    await expandEditRow(page, 'Preis');
   };
   // Ticking keeps the price.
   await reloaded.locator('input[type="checkbox"][aria-label]').click();
