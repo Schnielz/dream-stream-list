@@ -8,11 +8,17 @@ import {
 import { StreamAvatar } from './stream-avatar';
 import { STREAM_ICON_PALETTE, contrastRatio } from './stream-icon-palette';
 
-function render(label: string, streamId: string, icon?: StreamIcon) {
+function render(
+  label: string,
+  streamId: string,
+  icon?: StreamIcon,
+  imageUrl?: string | null,
+) {
   const fixture = TestBed.createComponent(StreamAvatar);
   fixture.componentRef.setInput('label', label);
   fixture.componentRef.setInput('streamId', streamId);
   fixture.componentRef.setInput('icon', icon);
+  if (imageUrl !== undefined) fixture.componentRef.setInput('imageUrl', imageUrl);
   fixture.detectChanges();
   const span = (fixture.nativeElement as HTMLElement).querySelector('.avatar')!;
   return { fixture, span };
@@ -72,5 +78,67 @@ describe('StreamAvatar (ADR-38 §4/§5, #327)', () => {
   it('contrastRatio is symmetric and 1:1 for identical colours', () => {
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 0);
     expect(contrastRatio('#abcdef', '#abcdef')).toBeCloseTo(1, 5);
+  });
+
+  describe('ADR-38 §7: own icon image (#282 PR 2)', () => {
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: 'image-1',
+    };
+
+    it('shows an <img> over the colour background when imageUrl is set, replacing letter/emoji', () => {
+      const { fixture, span } = render('Einkauf', 's1', icon, '/thumb.png');
+      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+      expect(img).not.toBeNull();
+      expect(img.getAttribute('src')).toBe('/thumb.png');
+      expect(img.getAttribute('alt')).toBe('');
+      expect(img.getAttribute('loading')).toBe('lazy');
+      expect(img.getAttribute('decoding')).toBe('async');
+      expect(span.getAttribute('data-color')).toBe('green');
+      expect(span.textContent?.trim()).toBe('');
+    });
+
+    it('falls back to the letter/emoji on the colour when the image fails to load', () => {
+      const { fixture } = render('Einkauf', 's1', icon, '/broken.png');
+      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+      img.dispatchEvent(new Event('error'));
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('img'),
+      ).toBeNull();
+      const span = (fixture.nativeElement as HTMLElement).querySelector(
+        '.avatar',
+      )!;
+      expect(span.textContent).toBe('🛒');
+    });
+
+    it('does not retry a failed URL (no flicker loop) until the imageId/url changes', () => {
+      const { fixture } = render('Einkauf', 's1', icon, '/broken.png');
+      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+      img.dispatchEvent(new Event('error'));
+      fixture.detectChanges();
+      // Re-setting the SAME imageUrl must not bring the <img> back.
+      fixture.componentRef.setInput('imageUrl', '/broken.png');
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('img'),
+      ).toBeNull();
+      // A new URL (new imageId) resets the failure and tries again.
+      fixture.componentRef.setInput('imageUrl', '/new-thumb.png');
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('img'),
+      ).not.toBeNull();
+    });
+
+    it('without imageUrl, behaviour is unchanged (letter/emoji on colour)', () => {
+      const { fixture, span } = render('Einkauf', 's1', icon, null);
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('img'),
+      ).toBeNull();
+      expect(span.textContent).toBe('🛒');
+    });
   });
 });

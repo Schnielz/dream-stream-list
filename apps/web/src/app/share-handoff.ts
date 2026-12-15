@@ -46,6 +46,8 @@ export interface ShareStreamChoice {
   readonly label: string;
   /** ADR-38 §4: the stream's icon, if any (shared across members). */
   readonly icon: StreamIcon | undefined;
+  /** ADR-38 §7: the icon's own image URL (thumb/blob), if any. */
+  readonly imageUrl: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -74,6 +76,7 @@ export class ShareHandoff {
       streamId: stream.streamId,
       label: labels.get(stream.streamId) ?? stream.name,
       icon: icons.get(stream.streamId),
+      imageUrl: this.streamIconState.iconImageUrl(stream.streamId),
     }));
   });
   /** Picked stream; with exactly one stream it is the only sensible target. */

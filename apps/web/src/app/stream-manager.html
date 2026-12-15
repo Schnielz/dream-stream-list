@@ -22,6 +22,7 @@
         [label]="current()?.name ?? ''"
         [streamId]="current()!.streamId"
         [icon]="streamIconState.icons().get(current()!.streamId)"
+        [imageUrl]="streamIconState.iconImageUrl(current()!.streamId)"
       />
       <button
         type="button"
