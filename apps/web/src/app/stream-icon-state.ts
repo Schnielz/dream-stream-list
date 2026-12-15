@@ -43,7 +43,14 @@ export class StreamIconState {
   readonly loadedFromCache = signal(false);
 
   /** `streamId` → its current icon-image thumb blob (object URL revoked on replace). */
-  private readonly thumbs = new Map<string, ThumbEntry>();
+  private readonly thumbMap = signal<ReadonlyMap<string, ThumbEntry>>(
+    new Map(),
+  );
+  /** Exposed read-only so avatars using it re-render when a thumb arrives. */
+  readonly thumbSignal = computed(() => this.thumbMap());
+  private get thumbs(): ReadonlyMap<string, ThumbEntry> {
+    return this.thumbMap();
+  }
 
   private currentAccountId: string | null = null;
 
@@ -62,7 +69,7 @@ export class StreamIconState {
 
   private clearThumbs(): void {
     for (const entry of this.thumbs.values()) URL.revokeObjectURL(entry.url);
-    this.thumbs.clear();
+    this.thumbMap.set(new Map());
   }
 
   private thumbList(): CachedStreamIconThumb[] {
@@ -76,26 +83,28 @@ export class StreamIconState {
   private adoptThumb(streamId: string, imageId: string, blob: Blob): void {
     const existing = this.thumbs.get(streamId);
     if (existing) URL.revokeObjectURL(existing.url);
-    this.thumbs.set(streamId, {
+    const next = new Map(this.thumbs);
+    next.set(streamId, {
       imageId,
       blob,
       url: URL.createObjectURL(blob),
     });
+    this.thumbMap.set(next);
   }
 
   /**
-   * ADR-38 §7: online shows the live thumb route directly (so a changed
-   * image is never stale); offline (or without one yet) falls back to the
-   * cached blob for the icon's current `imageId`, else `null` (leaf 2
-   * wires the online-URL-failed fallback).
+   * ADR-38 §7: prefers the cached blob for the icon's current `imageId`
+   * when there is one (works offline, avoids a repeated network load for
+   * an image already held); otherwise the live thumb route; otherwise
+   * `null`. No `navigator.onLine` check any more — an `<img error>`
+   * falls back to the letter/emoji on its own (`stream-avatar.ts`).
    */
   iconImageUrl(streamId: string): string | null {
     const icon = this.iconsMap().get(streamId);
     if (!icon?.imageId) return null;
-    if (navigator.onLine)
-      return `/v1/streams/${encodeURIComponent(streamId)}/images/${encodeURIComponent(icon.imageId)}?variant=thumb`;
-    const cached = this.thumbs.get(streamId);
-    return cached && cached.imageId === icon.imageId ? cached.url : null;
+    const cached = this.thumbSignal().get(streamId);
+    if (cached && cached.imageId === icon.imageId) return cached.url;
+    return `/v1/streams/${encodeURIComponent(streamId)}/images/${encodeURIComponent(icon.imageId)}?variant=thumb`;
   }
 
   /** Loads the cached icons first (if any), then the live ones. */
@@ -147,11 +156,15 @@ export class StreamIconState {
         )
         .map((icon) => [icon.streamId, icon.imageId] as const),
     );
-    for (const [streamId, entry] of [...this.thumbs])
+    let changed = false;
+    let working = new Map(this.thumbs);
+    for (const [streamId, entry] of [...working])
       if (referenced.get(streamId) !== entry.imageId) {
         URL.revokeObjectURL(entry.url);
-        this.thumbs.delete(streamId);
+        working.delete(streamId);
+        changed = true;
       }
+    if (changed) this.thumbMap.set(working);
     for (const [streamId, imageId] of referenced) {
       if (this.thumbs.get(streamId)?.imageId === imageId) continue;
       const blob = await this.fetchThumb(streamId, imageId);
@@ -211,7 +224,9 @@ export class StreamIconState {
       const existing = this.thumbs.get(streamId);
       if (existing) {
         URL.revokeObjectURL(existing.url);
-        this.thumbs.delete(streamId);
+        const remaining = new Map(this.thumbs);
+        remaining.delete(streamId);
+        this.thumbMap.set(remaining);
       }
     }
     void this.cache.saveStreamIcons(

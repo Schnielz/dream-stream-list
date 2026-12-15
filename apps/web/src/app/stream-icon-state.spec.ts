@@ -1,3 +1,4 @@
+import { effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StreamIcon, StreamIconsResponse } from '@dream-stream/contracts';
@@ -256,7 +257,7 @@ describe('ADR-38: StreamIconState', () => {
       expect(saveStreamIcons.mock.calls[0]![2]).toEqual([]);
     });
 
-    it('offline: iconImageUrl falls back to the cached blob; online: the live thumb route', async () => {
+    it('prefers the cached blob (online or offline) over the live route when the imageId matches', async () => {
       const blob = new Blob(['thumb-bytes']);
       const readStreamIcons = vi.fn().mockResolvedValue({
         icons: [withImage],
@@ -267,25 +268,61 @@ describe('ADR-38: StreamIconState', () => {
       service.setAccount('a1');
       await service.loadFromCache('a1');
 
+      // No `navigator.onLine` branch any more: the cached blob wins even
+      // while online (avoids a repeated network load, ADR-38 §7).
       Object.defineProperty(navigator, 'onLine', {
         value: true,
-        configurable: true,
-      });
-      expect(service.iconImageUrl('s1')).toBe(
-        '/v1/streams/s1/images/image-1?variant=thumb',
-      );
-
-      Object.defineProperty(navigator, 'onLine', {
-        value: false,
         configurable: true,
       });
       expect(service.iconImageUrl('s1')).toMatch(/^blob:/);
       expect(service.iconImageUrl('nope')).toBeNull();
 
       Object.defineProperty(navigator, 'onLine', {
+        value: false,
+        configurable: true,
+      });
+      expect(service.iconImageUrl('s1')).toMatch(/^blob:/);
+
+      Object.defineProperty(navigator, 'onLine', {
         value: true,
         configurable: true,
       });
+    });
+
+    it('falls back to the online thumb route when no cached blob matches the current imageId', () => {
+      const service = setup({});
+      service.setAccount('a1');
+      // Directly set the live icon without going through loadFromCache, so
+      // there is no cached blob at all.
+      service['adopt']('a1', withImage, 's1');
+      expect(service.iconImageUrl('s1')).toBe(
+        '/v1/streams/s1/images/image-1?variant=thumb',
+      );
+    });
+
+    it('updates reactively (signal) the moment a thumb is adopted, without a manual re-read trigger', async () => {
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(imageResponse());
+      vi.stubGlobal('fetch', fetchMock);
+      const streamIcons = vi
+        .fn<ReadApi['streamIcons']>()
+        .mockResolvedValue({ icons: [withImage] });
+      const service = setup({ streamIcons });
+      service.setAccount('a1');
+
+      let seen = 0;
+      TestBed.runInInjectionContext(() => {
+        effect(() => {
+          service.thumbSignal();
+          seen++;
+        });
+      });
+      TestBed.flushEffects();
+      const before = seen;
+      await service.refresh('a1');
+      TestBed.flushEffects();
+      expect(seen).toBeGreaterThan(before);
     });
 
     it('discards cached thumbs on an account switch', async () => {
