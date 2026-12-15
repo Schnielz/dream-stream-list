@@ -193,6 +193,8 @@ describe('claimCache()/confirmDiscardForeign (#298 review)', () => {
     expect(claim).not.toHaveBeenCalled();
     expect(logoutApi).toHaveBeenCalledOnce();
     expect(state.account()).toBeNull();
+    // #325: declining must never leave a stale claimed cache id around.
+    expect(state.cacheAccountId()).toBeNull();
   });
 
   it('confirm discards the foreign queue and claims the cache for this account', async () => {
@@ -210,6 +212,8 @@ describe('claimCache()/confirmDiscardForeign (#298 review)', () => {
     await loginPromise;
     expect(claim).toHaveBeenCalledOnce();
     expect(state.account()).toEqual(auth);
+    // #325: once claimCache resolved true, cacheAccountId must match.
+    expect(state.cacheAccountId()).toBe(auth.accountId);
   });
 
   it('double login click: the second call no-ops while the first still decides', async () => {
@@ -273,6 +277,74 @@ describe('claimCache()/confirmDiscardForeign (#298 review)', () => {
       expect(claim).not.toHaveBeenCalled();
       expect(state.account()).toBeNull();
       expect(state.busy()).toBe(false);
+      // #325: a stale/rejected session must never leave a claimed id.
+      expect(state.cacheAccountId()).toBeNull();
     },
   );
+});
+
+describe('SessionState.cacheAccountId (#325 Nachtrag)', () => {
+  it(
+    'is null right after account() is set by login() and only becomes the ' +
+      "account's id once claimCache's own cache.claim() has resolved",
+    async () => {
+      const state = setup({
+        login: vi.fn().mockResolvedValue(auth),
+        streams: vi.fn().mockResolvedValue({ streams: [] }),
+      });
+      const cache = TestBed.inject(OfflineCache);
+      vi.spyOn(cache, 'foreignQueued').mockResolvedValue(0);
+      let resolveClaim!: () => void;
+      const claimGate = new Promise<void>((resolve) => {
+        resolveClaim = resolve;
+      });
+      vi.spyOn(cache, 'claim').mockImplementation(() => claimGate);
+      const loginPromise = state.login({ username: 'abc', password: 'x' });
+      await vi.waitFor(() => expect(state.account()).not.toBeNull());
+      // The account is visible already, but the cache is not claimed yet –
+      // a BackgroundSync write right now must not happen (lost-write bug).
+      expect(state.cacheAccountId()).toBeNull();
+      resolveClaim();
+      await loginPromise;
+      expect(state.cacheAccountId()).toBe(auth.accountId);
+    },
+  );
+
+  it('is null after logout', async () => {
+    const state = setup({
+      login: vi.fn().mockResolvedValue(auth),
+      logout: vi.fn().mockResolvedValue({ loggedOut: true }),
+      streams: vi.fn().mockResolvedValue({ streams: [] }),
+    });
+    const cache = TestBed.inject(OfflineCache);
+    vi.spyOn(cache, 'foreignQueued').mockResolvedValue(0);
+    vi.spyOn(cache, 'claim').mockResolvedValue(undefined);
+    await state.login({ username: 'abc', password: 'x' });
+    expect(state.cacheAccountId()).toBe(auth.accountId);
+    await state.logout();
+    expect(state.cacheAccountId()).toBeNull();
+    expect(state.account()).toBeNull();
+  });
+
+  it('is set to the cached owner id on the offline showCachedAccount() path', async () => {
+    const state = setup({});
+    const cache = TestBed.inject(OfflineCache);
+    vi.spyOn(cache, 'owner').mockResolvedValue(auth);
+    vi.spyOn(cache, 'captureTicket').mockResolvedValue(null);
+    vi.spyOn(cache, 'ticketValid').mockResolvedValue(true);
+    vi.spyOn(cache, 'readStreams').mockResolvedValue({
+      streams: [],
+      savedAt: new Date().toISOString(),
+    });
+    vi.stubGlobal('navigator', {
+      onLine: false,
+      locks: {
+        request: (_name: string, callback: () => Promise<unknown>) =>
+          callback(),
+      },
+    });
+    await state.restore();
+    expect(state.account()).toEqual(auth);
+    expect(state.cacheAccountId()).toBe(auth.accountId);
+  });
 });
