@@ -316,7 +316,8 @@ export function mutateImages(
       const takeStaged = db.prepare(
         `UPDATE entry_images SET state = 'attached', entry_id = ?, position = ?, attached_at = ?
          WHERE id = ? AND stream_id = ? AND uploader_user_id = ? AND state = 'staged'
-           AND NOT EXISTS (SELECT 1 FROM item_transfer_images WHERE item_transfer_images.image_id = entry_images.id)`,
+           AND NOT EXISTS (SELECT 1 FROM item_transfer_images WHERE item_transfer_images.image_id = entry_images.id)
+           AND NOT EXISTS (SELECT 1 FROM stream_icons WHERE stream_icons.image_id = entry_images.id)`,
       );
       const nextRevision = `(SELECT revision + 1 FROM streams WHERE id = ?)`;
       let orderChanged = false;
@@ -457,13 +458,22 @@ export function deleteExpiredStagedImage(
   imageId: string,
   createdBefore: string,
 ): boolean {
-  return (
-    db
-      .prepare(
-        `DELETE FROM entry_images WHERE id = ? AND state = 'staged' AND created_at < ? AND ${NOT_REFERENCED_AS_ICON}`,
-      )
-      .run(imageId, createdBefore).changes === 1
-  );
+  return db.transaction(() => {
+    // ADR-38 §7: the icon of a soft-deleted stream still points at the row
+    // (`ON DELETE RESTRICT`); release that reference first, otherwise the
+    // delete fails on the foreign key in every cleaner run.
+    db.prepare(
+      `UPDATE stream_icons SET image_id = NULL
+       WHERE image_id = ? AND stream_id IN (SELECT id FROM streams WHERE deleted_at IS NOT NULL)`,
+    ).run(imageId);
+    return (
+      db
+        .prepare(
+          `DELETE FROM entry_images WHERE id = ? AND state = 'staged' AND created_at < ? AND ${NOT_REFERENCED_AS_ICON}`,
+        )
+        .run(imageId, createdBefore).changes === 1
+    );
+  })();
 }
 
 const PURGE_CONDITION = `(

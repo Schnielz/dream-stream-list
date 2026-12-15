@@ -781,7 +781,8 @@ export function commitTransfer(
       );
       const attach = db.prepare(
         `UPDATE entry_images SET state = 'attached', entry_id = ?, position = ?, attached_at = ?
-         WHERE id = ? AND stream_id = ? AND uploader_user_id = ? AND state = 'staged'`,
+         WHERE id = ? AND stream_id = ? AND uploader_user_id = ? AND state = 'staged'
+           AND NOT EXISTS (SELECT 1 FROM stream_icons WHERE stream_icons.image_id = entry_images.id)`,
       );
       const writeStream = db.prepare(
         `UPDATE streams SET precondition = ?, revision = ?, order_revision = order_revision + 1, active_order_json = ? WHERE id = ?`,

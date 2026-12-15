@@ -214,6 +214,65 @@ describe('ADR-38 §7 stream icon images', () => {
     expect(f.row(newImage)).toMatchObject({ state: 'staged' });
   });
 
+  it('a deleted stream lets its icon image expire after 24 h (no FK block, no cleaner failure)', async () => {
+    const f = await imagesFixture();
+    const owner = await f.member('owner282k');
+    const start = Date.now();
+    f.setNow(at(start, 0));
+    const created = await f.app.inject({
+      method: 'POST',
+      url: '/v1/streams',
+      headers: owner.headers,
+      payload: { name: 'Weg' },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const streamId = created.json<{ stream: { streamId: string } }>().stream
+      .streamId;
+    const { imageId } = await f.upload(owner, streamId, await photo());
+    await iconPut(f, owner, streamId, { emoji: null, color: 'blue', imageId });
+    const entries = await f.app.inject({
+      method: 'GET',
+      url: `/v1/streams/${streamId}/entries`,
+      headers: { cookie: owner.cookie },
+    });
+    const removed = await f.app.inject({
+      method: 'DELETE',
+      url: `/v1/streams/${streamId}`,
+      headers: owner.headers,
+      payload: {
+        precondition: entries.json<{ precondition: string }>().precondition,
+      },
+    });
+    expect(removed.statusCode, removed.body).toBe(200);
+
+    f.setNow(at(start, 25 * HOUR));
+    const report = await f.cleaner.runOnce();
+    expect(report.failures).toBe(0);
+    expect(report.stagedRemoved).toBe(1);
+    expect(f.row(imageId)).toBeUndefined();
+  });
+
+  it('an icon image cannot be attached to an entry', async () => {
+    const f = await imagesFixture();
+    const owner = await f.member('owner282l');
+    const streamId = owner.defaultId;
+    const { imageId } = await f.upload(owner, streamId, await photo());
+    await iconPut(f, owner, streamId, { emoji: null, color: 'blue', imageId });
+    const { epoch } = await f.scoped(owner, streamId);
+    const attach = await f.mutateRaw(owner, streamId, {
+      operationId: randomUUID(),
+      precondition: { scope: 'epoch', epoch },
+      command: {
+        kind: 'createWithImages',
+        type: 'item',
+        content: { text: 'Foto', checked: false },
+        imageIds: [imageId],
+      },
+    });
+    expect(attach.statusCode).not.toBe(200);
+    expect(f.row(imageId)).toMatchObject({ state: 'staged' });
+  });
+
   it('removing the icon (DELETE) lets the referenced image expire after 24 h', async () => {
     const f = await imagesFixture();
     const owner = await f.member('owner282h');
