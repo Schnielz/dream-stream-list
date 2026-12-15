@@ -344,7 +344,7 @@ test('folder front shows the top (most recently active) stream\u2019s avatar (#3
   await expect(folderRow.locator('.layer-front').getByText('🛒')).toBeVisible();
 });
 
-for (const width of [320, 390, 1200]) {
+for (const width of [320, 360, 384, 390, 1200]) {
   test(`stream row and icon dialog have no horizontal overflow at ${width}px`, async ({
     page,
   }) => {
@@ -374,5 +374,26 @@ for (const width of [320, 390, 1200]) {
     const box = await iconDialog.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+    // #333: measure the dialog's OWN content after the picker has loaded
+    // (the page itself never scrolled; the dialog did).
+    await expect(
+      page.locator('emoji-picker').getByRole('combobox'),
+    ).toBeVisible();
+    const inside = await iconDialog.evaluate((dialog) => {
+      const right = dialog.getBoundingClientRect().right;
+      const picker = dialog.querySelector('emoji-picker');
+      const nodes = [
+        ...dialog.querySelectorAll('*'),
+        ...(picker?.shadowRoot?.querySelectorAll('*') ?? []),
+      ];
+      return {
+        scroll: dialog.scrollWidth - dialog.clientWidth,
+        sticking: nodes
+          .filter((node) => node.getBoundingClientRect().right > right + 1)
+          .map((node) => `${node.tagName}.${String(node.className)}`),
+      };
+    });
+    expect(inside.scroll).toBeLessThanOrEqual(0);
+    expect(inside.sticking).toEqual([]);
   });
 }

@@ -38,6 +38,36 @@ const COLOR_LABELS: Record<StreamIconColor, string> = {
 /** Self-hosted German CLDR data for the picker (ADR-38 §5, #327). */
 const EMOJI_DATA_SOURCE = '/emoji/de/data.json';
 
+/**
+ * #333: one picker cell is `--emoji-size` (1.375rem = 22 px) plus 2 ×
+ * `--emoji-padding` (0.5rem) = 38 px; the picker adds ~40 px around the
+ * grid (scrollbar, padding; measured: 8 columns → 344 px). Keep a 2 px
+ * reserve, at least 5 and at most 9 columns.
+ */
+const EMOJI_CELL_PX = 38;
+const EMOJI_PICKER_CHROME_PX = 42;
+export function emojiPickerColumns(availableWidth: number): number {
+  const fit = Math.floor(
+    (availableWidth - EMOJI_PICKER_CHROME_PX) / EMOJI_CELL_PX,
+  );
+  return Math.min(9, Math.max(5, fit));
+}
+
+/**
+ * #333: size of one category tab so `tabs` tabs fit into `availableWidth`
+ * (minus the picker's 2 px border): emoji 22 px (18 px when tight),
+ * padding up to the picker's default 8 px, at least 2 px.
+ */
+export function emojiPickerTab(
+  availableWidth: number,
+  tabs: number,
+): { size: number; padding: number } {
+  const per = Math.floor((availableWidth - 2) / Math.max(1, tabs));
+  const size = per >= 22 + 2 * 4 ? 22 : 18;
+  const padding = Math.min(8, Math.max(2, Math.floor((per - size) / 2)));
+  return { size, padding };
+}
+
 interface ColorOption {
   readonly color: StreamIconColor;
   readonly label: string;
@@ -196,6 +226,35 @@ export class StreamIconDialog {
       dataSource: EMOJI_DATA_SOURCE,
       i18n,
     });
+    this.fitPickerColumns(el);
+  }
+
+  private pickerResize: ResizeObserver | null = null;
+
+  /**
+   * #333: `emoji-picker` is `width: min-content` with a fixed grid of
+   * `--num-columns` × emoji cell; 8 columns need ~344 px, wider than the
+   * dialog on phones (282 px inside at 360 px) → horizontal scrolling.
+   * Fit the column count to the width actually available instead.
+   */
+  private fitPickerColumns(el: HTMLElement): void {
+    const wrap = el.parentElement;
+    if (!wrap) return;
+    const apply = () => {
+      const width = wrap.clientWidth;
+      el.style.setProperty('--num-columns', String(emojiPickerColumns(width)));
+      // The category tabs (one per emoji group) form a fixed row too and
+      // were clipped on phones; shrink their padding so all fit.
+      const tabs = el.shadowRoot?.querySelectorAll('.nav-button').length || 10;
+      const tab = emojiPickerTab(width, tabs);
+      el.style.setProperty('--category-emoji-size', `${tab.size}px`);
+      el.style.setProperty('--category-emoji-padding', `${tab.padding}px`);
+    };
+    apply();
+    this.pickerResize?.disconnect();
+    if (typeof ResizeObserver === 'undefined') return;
+    this.pickerResize = new ResizeObserver(apply);
+    this.pickerResize.observe(wrap);
   }
 
   protected close(): void {

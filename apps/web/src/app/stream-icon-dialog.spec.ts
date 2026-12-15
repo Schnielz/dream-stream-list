@@ -4,8 +4,39 @@ import type { StreamIcon } from '@dream-stream/contracts';
 import { ApiFailure, ReadApi } from './read-api';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
-import { StreamIconDialog } from './stream-icon-dialog';
+import {
+  StreamIconDialog,
+  emojiPickerColumns,
+  emojiPickerTab,
+} from './stream-icon-dialog';
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
+
+// #333: the picker's grid and category tabs must fit the dialog's inner
+// width (measured: 242 px at a 320 px screen, 282 px at 360, 306 px at 384).
+describe('emoji picker fitting (#333)', () => {
+  it('fits the column count into the available width', () => {
+    for (const width of [242, 282, 306, 334]) {
+      const columns = emojiPickerColumns(width);
+      expect(columns * 38 + 42).toBeLessThanOrEqual(width);
+    }
+    expect(emojiPickerColumns(242)).toBe(5);
+    expect(emojiPickerColumns(380)).toBe(8);
+    expect(emojiPickerColumns(2000)).toBe(9);
+    expect(emojiPickerColumns(100)).toBe(5);
+  });
+
+  it('fits all category tabs into the available width', () => {
+    for (const width of [242, 282, 306, 334]) {
+      for (const tabs of [9, 10]) {
+        const tab = emojiPickerTab(width, tabs);
+        expect(tabs * (tab.size + 2 * tab.padding)).toBeLessThanOrEqual(
+          width - 2,
+        );
+      }
+    }
+    expect(emojiPickerTab(1000, 9)).toEqual({ size: 22, padding: 8 });
+  });
+});
 
 function setup(
   options: {
