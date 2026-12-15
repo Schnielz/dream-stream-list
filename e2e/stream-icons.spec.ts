@@ -310,6 +310,56 @@ test('offline: „Icon ändern“ is disabled and the cached icon is still shown
   network.down = false;
 });
 
+test(
+  'fresh login then offline: icon and folder cache writes are not lost ' +
+    'on the very first write after login (#325 Teil 1)',
+  async ({ page }) => {
+    const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+    const { network } = setupIconBackend(page, streams, [
+      { streamId: 'home', emoji: '🛒', color: 'green' },
+    ]);
+    // A folder with the stream already assigned, as the server would
+    // answer right after login (ADR-36 §4) — no IndexedDB seeding below,
+    // unlike the test above: this reproduces the lost-first-write race
+    // from a genuinely fresh session instead of working around it.
+    void page.route('**/v1/folders', (route) => {
+      if (network.down) return route.abort('internetdisconnected');
+      if (route.request().method() !== 'GET') return route.fallback();
+      return route.fulfill({
+        json: {
+          revision: '0',
+          folders: [
+            {
+              folderId: 'f1',
+              name: 'Projekte',
+              createdAt: '2030-01-01T00:00:00Z',
+            },
+          ],
+          assignments: [{ streamId: 'home', folderId: 'f1' }],
+        },
+      });
+    });
+
+    await page.goto('/');
+    const list = page.getByRole('list', { name: 'Streams' });
+    const folderRow = list.locator('li.folder').filter({ hasText: 'Projekte' });
+    await expect(folderRow).toBeVisible();
+    await expect(folderRow.getByText('🛒')).toBeVisible();
+
+    // #282: only the `/v1/*` API calls go down (aborted, see
+    // e2e/offline.spec.ts); the document itself still loads from the test
+    // server, same as a real disconnect behind a cached app shell.
+    network.down = true;
+    await page.reload();
+    const folderRowOffline = list
+      .locator('li.folder')
+      .filter({ hasText: 'Projekte' });
+    await expect(folderRowOffline).toBeVisible();
+    await expect(folderRowOffline.getByText('🛒')).toBeVisible();
+    network.down = false;
+  },
+);
+
 test('folder front shows the top (most recently active) stream\u2019s avatar (#327)', async ({
   page,
 }) => {

@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { Ajv } from 'ajv';
 import { describe, expect, it } from 'vitest';
 import {
@@ -47,6 +48,70 @@ describe('ADR-38 stream icon contracts', () => {
         expect(normalizeStreamIconEmoji(input)).toBeNull();
       });
     }
+
+    // #325: text-presentation symbols (Emoji without Emoji_Presentation and
+    // without VS16) must be rejected; their emoji-presentation variants
+    // (with VS16) must stay accepted.
+    const rejectedTextPresentation: readonly string[] = [
+      '©',
+      '®',
+      '™',
+      '‼',
+      '☺',
+      '↔',
+    ];
+    for (const input of rejectedTextPresentation) {
+      it(`rejects text-presentation symbol ${JSON.stringify(input)}`, () => {
+        expect(normalizeStreamIconEmoji(input)).toBeNull();
+      });
+    }
+
+    const acceptedEmojiPresentation: readonly string[] = [
+      '©️',
+      '™️',
+      '☺️',
+      '❤️',
+      '1️⃣',
+      '🇩🇪',
+      '🏴󠁧󠁢󠁳󠁣󠁴󠁿',
+      '👨‍👩‍👧',
+      '👍🏽',
+      '🛒',
+      '🫫',
+    ];
+    for (const input of acceptedEmojiPresentation) {
+      it(`accepts ${JSON.stringify(input)}`, () => {
+        expect(normalizeStreamIconEmoji(input)).toBe(input);
+      });
+    }
+
+    it('accepts every emoji value (incl. skins) from the emoji-picker-element-data de/cldr dataset', () => {
+      const require = createRequire(import.meta.url);
+      const data =
+        require('emoji-picker-element-data/de/cldr/data.json') as readonly {
+          emoji: string;
+          group: number;
+          skins?: readonly { emoji: string }[];
+        }[];
+      expect(data.length).toBeGreaterThan(0);
+      // group 2 = bare skin-tone/hair modifiers used only to render the
+      // skin-tone chooser widget; emoji-picker-element's own `allGroups`
+      // (picker.js) excludes group 2 from the rendered categories, so
+      // these bare modifiers are never emitted by a real emoji-click.
+      const pickable = data.filter((entry) => entry.group !== 2);
+      const rejected: string[] = [];
+      for (const entry of pickable) {
+        if (normalizeStreamIconEmoji(entry.emoji) !== entry.emoji) {
+          rejected.push(entry.emoji);
+        }
+        for (const skin of entry.skins ?? []) {
+          if (normalizeStreamIconEmoji(skin.emoji) !== skin.emoji) {
+            rejected.push(skin.emoji);
+          }
+        }
+      }
+      expect(rejected).toEqual([]);
+    });
   });
 
   describe('defaultStreamIconColor (ADR-38 §5, #327)', () => {

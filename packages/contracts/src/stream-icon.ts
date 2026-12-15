@@ -47,9 +47,32 @@ export const STREAM_ICON_EMOJI_MAX_LENGTH = 32;
 const KEYCAP = '\u20e3';
 const PICTOGRAPHIC_OR_FLAG =
   /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
+/** Variation Selector-16: forces emoji presentation on an otherwise
+ * text-presentation symbol (e.g. `©️` = U+00A9 + VS16). */
+const VS16 = '\uFE0F';
+/** #325 Nachtrag: exactly one code point, `\p{Emoji}` but not
+ * `\p{Emoji_Presentation}` and no VS16 → text-presentation symbol like
+ * `©`, `®`, `™`, `‼`, `☺`, `↔`. Measured: this is deliberately NOT
+ * "Extended_Pictographic without Emoji_Presentation" — on this Node
+ * runtime several newer emoji (🫫 🫹 🫺 🫌 🫝 🛙 🪋 🪌 🪍) lack the
+ * `Emoji_Presentation` property but are also not `\p{Emoji}` here, so the
+ * rule above leaves them accepted. */
+const TEXT_PRESENTATION_SYMBOL = /^\p{Emoji}$/u;
+const EMOJI_PRESENTATION = /^\p{Emoji_Presentation}$/u;
 
 function isEmojiGrapheme(grapheme: string): boolean {
   return grapheme.includes(KEYCAP) || PICTOGRAPHIC_OR_FLAG.test(grapheme);
+}
+
+function isTextPresentationSymbol(grapheme: string): boolean {
+  if (grapheme.includes(VS16)) return false;
+  const codePoints = [...grapheme];
+  if (codePoints.length !== 1) return false;
+  const codePoint = codePoints[0]!;
+  return (
+    TEXT_PRESENTATION_SYMBOL.test(codePoint) &&
+    !EMOJI_PRESENTATION.test(codePoint)
+  );
 }
 
 /**
@@ -71,6 +94,11 @@ export function normalizeStreamIconEmoji(input: string): string | null {
   const segments = [...segmenter.segment(trimmed)];
   if (segments.length !== 1) return null;
   const grapheme = segments[0]!.segment;
-  if (grapheme !== trimmed || !isEmojiGrapheme(grapheme)) return null;
+  if (
+    grapheme !== trimmed ||
+    !isEmojiGrapheme(grapheme) ||
+    isTextPresentationSymbol(grapheme)
+  )
+    return null;
   return grapheme;
 }
