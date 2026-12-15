@@ -67,7 +67,7 @@ describe('schema 11 migration (ADR-36)', () => {
       rows(path, `SELECT * FROM ${table} ORDER BY rowid`),
     );
     const storage = openStorage({ databasePath: path });
-    expect(storage.schemaVersion).toBe(12);
+    expect(storage.schemaVersion).toBe(13);
     expect(storage.countRows('folders')).toBe(0);
     expect(storage.countRows('folder_assignments')).toBe(0);
     storage.close();

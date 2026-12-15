@@ -121,7 +121,7 @@ describe('SQLite storage migrations', () => {
     try {
       const storage = openStorage({ databasePath });
       try {
-        expect(storage.schemaVersion).toBe(12);
+        expect(storage.schemaVersion).toBe(13);
         expect(storage.journalMode).toBe('wal');
         expect(storage.foreignKeysEnabled).toBe(true);
       } finally {
@@ -130,7 +130,7 @@ describe('SQLite storage migrations', () => {
 
       const reopened = openStorage({ databasePath });
       try {
-        expect(reopened.schemaVersion).toBe(12);
+        expect(reopened.schemaVersion).toBe(13);
       } finally {
         reopened.close();
       }
@@ -178,7 +178,7 @@ describe('SQLite storage migrations', () => {
       let previousToken: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
         const storage = openStorage({ databasePath });
-        expect(storage.schemaVersion).toBe(12);
+        expect(storage.schemaVersion).toBe(13);
         storage.close();
         const database = new Database(databasePath);
         try {

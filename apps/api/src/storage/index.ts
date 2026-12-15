@@ -794,6 +794,22 @@ const migrationTwelve: Migration = {
       );`);
   },
 };
+/**
+ * ADR-38 §7 schema 13 (#282 PR 2), additive: own uploaded image instead of
+ * an emoji. `emoji` and `image_id` are never both set (checked in code,
+ * `apps/api/src/storage/stream-icons.ts`); the unique index enforces one
+ * stream per referenced image. The image row stays `staged` for as long as
+ * it is referenced (`apps/api/src/storage/images.ts` cleaner guards).
+ */
+const migrationThirteen: Migration = {
+  version: 13,
+  name: 'stream-icon-images',
+  apply(database) {
+    database.exec(`
+      ALTER TABLE stream_icons ADD COLUMN image_id TEXT REFERENCES entry_images(id) ON DELETE RESTRICT;
+      CREATE UNIQUE INDEX stream_icons_image ON stream_icons(image_id) WHERE image_id IS NOT NULL;`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -807,6 +823,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationTen,
   migrationEleven,
   migrationTwelve,
+  migrationThirteen,
 ];
 
 export class Storage {
