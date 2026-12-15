@@ -18,6 +18,20 @@ export class StreamIconNotFoundError extends Error {
   }
 }
 
+/**
+ * ADR-38 §2/§7 (#282 PR 1+2): invalid emoji (fails the grapheme rule),
+ * unknown colour, emoji + image both set, or an `imageId` that is not a
+ * `staged` row of this stream uploaded by the caller and not already this
+ * stream's current icon image. Mapped to `400 STREAM_ICON_INVALID` by the
+ * app-wide error handler (`apps/api/src/app.ts`).
+ */
+export class StreamIconInvalidError extends Error {
+  constructor() {
+    super('Invalid emoji, colour or image.');
+    this.name = 'StreamIconInvalidError';
+  }
+}
+
 function requireSession(
   db: DatabaseConnection,
   sessionHash: string,
@@ -55,7 +69,7 @@ function readIcons(db: DatabaseConnection, userId: string): StreamIcon[] {
   return (
     db
       .prepare(
-        `SELECT stream_icons.stream_id, stream_icons.emoji, stream_icons.color
+        `SELECT stream_icons.stream_id, stream_icons.emoji, stream_icons.color, stream_icons.image_id
          FROM stream_icons
          JOIN stream_members
            ON stream_members.stream_id = stream_icons.stream_id
@@ -68,11 +82,13 @@ function readIcons(db: DatabaseConnection, userId: string): StreamIcon[] {
       stream_id: string;
       emoji: string | null;
       color: StreamIcon['color'];
+      image_id: string | null;
     }[]
   ).map((row) => ({
     streamId: row.stream_id,
     emoji: row.emoji,
     color: row.color,
+    imageId: row.image_id,
   }));
 }
 
@@ -90,8 +106,35 @@ export function readStreamIconsForSession(
 }
 
 /**
+ * ADR-38 §7: the image must be a `staged` row of this stream uploaded by
+ * the caller, or already this stream's current icon image (replacing the
+ * icon with the very same image it already has — idempotent).
+ */
+function isValidIconImage(
+  db: DatabaseConnection,
+  streamId: string,
+  userId: string,
+  imageId: string,
+): boolean {
+  const uploadedStaged = db
+    .prepare(
+      `SELECT 1 FROM entry_images
+       WHERE id = ? AND stream_id = ? AND state = 'staged' AND uploader_user_id = ?`,
+    )
+    .get(imageId, streamId, userId);
+  if (uploadedStaged) return true;
+  const currentIcon = db
+    .prepare('SELECT 1 FROM stream_icons WHERE stream_id = ? AND image_id = ?')
+    .get(streamId, imageId);
+  return !!currentIcon;
+}
+
+/**
  * `PUT /v1/stream-icons/:streamId`: sets or changes the icon, idempotent
- * when called with the same value twice. Owner-only (ADR-38 §3).
+ * when called with the same value twice. Owner-only (ADR-38 §3). ADR-38
+ * §7 (#282 PR 2): `imageId` replaces the emoji; `emoji` and `imageId` are
+ * never both non-null, checked here inside the owner write transaction
+ * (StreamIconInvalidError → 400, after the 404/403 owner check above it).
  */
 export function putStreamIconForSession(
   db: DatabaseConnection,
@@ -100,20 +143,27 @@ export function putStreamIconForSession(
   streamId: string,
   emoji: string | null,
   color: StreamIcon['color'],
+  imageId: string | null,
 ): StreamIcon {
   return db
     .transaction(() => {
       const userId = requireOwnerWriteAccess(db, sessionHash, now, streamId);
+      if (imageId !== null) {
+        if (emoji !== null) throw new StreamIconInvalidError();
+        if (!isValidIconImage(db, streamId, userId, imageId))
+          throw new StreamIconInvalidError();
+      }
       db.prepare(
-        `INSERT INTO stream_icons (stream_id, emoji, color, updated_at, updated_by_user_id)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO stream_icons (stream_id, emoji, color, image_id, updated_at, updated_by_user_id)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (stream_id) DO UPDATE SET
            emoji = excluded.emoji,
            color = excluded.color,
+           image_id = excluded.image_id,
            updated_at = excluded.updated_at,
            updated_by_user_id = excluded.updated_by_user_id`,
-      ).run(streamId, emoji, color, now, userId);
-      return { streamId, emoji, color };
+      ).run(streamId, emoji, color, imageId, now, userId);
+      return { streamId, emoji, color, imageId };
     })
     .immediate();
 }

@@ -1056,6 +1056,7 @@ export class Storage {
     streamId: string,
     emoji: string | null,
     color: StreamIcon['color'],
+    imageId: string | null,
   ) {
     return putStreamIconForSession(
       this.database,
@@ -1064,6 +1065,7 @@ export class Storage {
       streamId,
       emoji,
       color,
+      imageId,
     );
   }
 

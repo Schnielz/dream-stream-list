@@ -281,7 +281,9 @@ export function sealTransfer(
     state: string;
   }[];
   const dropStaged = db.prepare(
-    "DELETE FROM entry_images WHERE id = ? AND stream_id = ? AND state = 'staged'",
+    `DELETE FROM entry_images WHERE id = ? AND stream_id = ? AND state = 'staged'
+     AND NOT EXISTS (SELECT 1 FROM stream_icons JOIN streams ON streams.id = stream_icons.stream_id
+       WHERE stream_icons.image_id = entry_images.id AND streams.deleted_at IS NULL)`,
   );
   for (const image of open)
     if (image.state === 'copied')

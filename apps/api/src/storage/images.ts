@@ -200,7 +200,10 @@ export function readImageForSession(
         `SELECT 1 FROM entry_images LEFT JOIN entries ON entries.id = entry_images.entry_id
          WHERE entry_images.id = ? AND entry_images.stream_id = ?
            AND ((entry_images.state = 'attached' AND entries.is_deleted = 0 AND entries.stream_id = entry_images.stream_id)
-             OR (entry_images.state = 'staged' AND entry_images.uploader_user_id = ?))`,
+             OR (entry_images.state = 'staged' AND entry_images.uploader_user_id = ?)
+             OR EXISTS (SELECT 1 FROM stream_icons JOIN streams ON streams.id = stream_icons.stream_id
+                  WHERE stream_icons.image_id = entry_images.id AND stream_icons.stream_id = entry_images.stream_id
+                    AND streams.deleted_at IS NULL))`,
       )
       .get(imageId, streamId, userId);
     return visible
@@ -428,13 +431,22 @@ export interface ImageAddress {
   readonly stream_id: string;
 }
 
+/**
+ * ADR-38 §7 (#282 PR 2): skip rows a non-deleted stream's `stream_icons`
+ * currently uses as its icon image — they survive the 24-h `staged`
+ * expiry until replaced/removed or the stream is soft-deleted.
+ */
+const NOT_REFERENCED_AS_ICON = `NOT EXISTS (
+  SELECT 1 FROM stream_icons JOIN streams ON streams.id = stream_icons.stream_id
+  WHERE stream_icons.image_id = entry_images.id AND streams.deleted_at IS NULL)`;
+
 export function listExpiredStagedImages(
   db: DatabaseConnection,
   createdBefore: string,
 ): ImageAddress[] {
   return db
     .prepare(
-      "SELECT id, stream_id FROM entry_images WHERE state = 'staged' AND created_at < ? ORDER BY created_at LIMIT 500",
+      `SELECT id, stream_id FROM entry_images WHERE state = 'staged' AND created_at < ? AND ${NOT_REFERENCED_AS_ICON} ORDER BY created_at LIMIT 500`,
     )
     .all(createdBefore) as ImageAddress[];
 }
@@ -448,7 +460,7 @@ export function deleteExpiredStagedImage(
   return (
     db
       .prepare(
-        "DELETE FROM entry_images WHERE id = ? AND state = 'staged' AND created_at < ?",
+        `DELETE FROM entry_images WHERE id = ? AND state = 'staged' AND created_at < ? AND ${NOT_REFERENCED_AS_ICON}`,
       )
       .run(imageId, createdBefore).changes === 1
   );
