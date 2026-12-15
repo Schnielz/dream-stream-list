@@ -314,9 +314,9 @@ describe('#293 stream dialogs', () => {
     );
   });
 
-  it('after creating a stream the dialog closes and the new stream is shown', async () => {
+  it('on the list the dialog is titled „Neuer Stream“ (#328) and creating a stream closes it and shows the new stream', async () => {
     const { host, session, nav, createStream, fixture } = await dialog('list');
-    expect(fixture.componentInstance.title()).toBe('Streams verwalten');
+    expect(fixture.componentInstance.title()).toBe('Neuer Stream');
     const input = host.querySelector<HTMLInputElement>('input[name="create"]')!;
     input.value = 'Filme';
     input.dispatchEvent(new Event('input'));

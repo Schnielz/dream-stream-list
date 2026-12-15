@@ -1,0 +1,399 @@
+import { expect, test, type Page } from '@playwright/test';
+
+interface MockStream {
+  streamId: string;
+  name: string;
+  createdAt: string;
+  lastActivityAt: string;
+  role: 'owner' | 'editor' | 'viewer';
+  revision: string;
+  orderRevision: string;
+}
+const stream = (
+  streamId: string,
+  name: string,
+  role: MockStream['role'] = 'owner',
+  lastActivityAt = '2030-01-01T00:00:00.000Z',
+): MockStream => ({
+  streamId,
+  name,
+  createdAt: '2030-01-01T00:00:00Z',
+  lastActivityAt,
+  role,
+  revision: '0',
+  orderRevision: '0',
+});
+
+interface MockIcon {
+  streamId: string;
+  emoji: string | null;
+  color: string;
+}
+
+/**
+ * #282 (ADR-38): a minimal in-memory `/v1/stream-icons` backend behind
+ * `page.route`, the same pattern as `e2e/folder-management.spec.ts`.
+ */
+function setupIconBackend(
+  page: Page,
+  streams: MockStream[],
+  initialIcons: MockIcon[] = [],
+) {
+  const icons: MockIcon[] = initialIcons.map((icon) => ({ ...icon }));
+  const network = { down: false };
+
+  void page.route('**/v1/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        accountId: 'a',
+        defaultStreamId: streams[0]!.streamId,
+        authenticationGeneration: '1',
+        sessionExpiresAt: '2030-01-01T00:00:00Z',
+      },
+    }),
+  );
+  void page.route('**/v1/streams', (route) => {
+    // #282: routed requests bypass Chromium's offline emulation
+    // (e2e/offline.spec.ts); fail them here so the app falls back to its
+    // read cache, the same path a real disconnect takes.
+    if (network.down) return route.abort('internetdisconnected');
+    return route.fulfill({ json: { streams } });
+  });
+  void page.route('**/v1/streams/*/entries', (route) => {
+    if (network.down) return route.abort('internetdisconnected');
+    return route.fulfill({
+      json: {
+        precondition: 'p',
+        revision: '0',
+        orderRevision: '0',
+        order: [],
+        entries: [],
+      },
+    });
+  });
+  void page.route('**/v1/stream-icons', (route) => {
+    if (network.down) return route.abort('internetdisconnected');
+    if (route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ json: { icons } });
+  });
+  void page.route('**/v1/stream-icons/*', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').pop()!;
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as {
+        emoji: string | null;
+        color: string;
+      };
+      const index = icons.findIndex((i) => i.streamId === id);
+      const next: MockIcon = {
+        streamId: id,
+        emoji: body.emoji,
+        color: body.color,
+      };
+      if (index >= 0) icons[index] = next;
+      else icons.push(next);
+      return route.fulfill({ json: next });
+    }
+    // DELETE
+    const index = icons.findIndex((i) => i.streamId === id);
+    if (index >= 0) icons.splice(index, 1);
+    return route.fulfill({ status: 204, body: '' });
+  });
+  return { icons, network };
+}
+
+/** Opens the icon dialog for the currently open stream (owner only). */
+async function openIconDialog(page: Page) {
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
+  await manager.getByRole('button', { name: 'Icon ändern' }).click();
+  const iconDialog = page.getByRole('dialog', { name: 'Icon' });
+  await expect(iconDialog).toBeVisible();
+  return { manager, iconDialog };
+}
+
+test('owner sets an emoji + colour via the picker; row and header show it', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+  setupIconBackend(page, streams);
+  await page.goto('/');
+
+  const list = page.getByRole('list', { name: 'Streams' });
+  await expect(list.getByText('Einkauf')).toBeVisible();
+  await page.getByRole('button', { name: /^Einkauf/u }).click();
+  const { manager, iconDialog } = await openIconDialog(page);
+
+  const picker = iconDialog.locator('emoji-picker');
+  await expect(picker).toBeVisible();
+  await picker.getByRole('combobox', { name: 'Suchen' }).fill('Einkauf');
+  await picker
+    .getByRole('option', { name: /🛒|Einkaufswagen/ })
+    .first()
+    .click();
+  await iconDialog.getByRole('radio', { name: 'Grün' }).click();
+  await iconDialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(iconDialog).toBeHidden();
+  await manager.getByRole('button', { name: 'Schließen', exact: true }).click();
+
+  await expect(page.locator('.stream-title-row').getByText('🛒')).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await expect(
+    list.getByRole('button', { name: /^Einkauf/u }).getByText('🛒'),
+  ).toBeVisible();
+});
+
+test('„Kein Emoji“ clears a chosen emoji back to colour-only', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf')];
+  setupIconBackend(page, streams, [
+    { streamId: 'home', emoji: '🛒', color: 'green' },
+  ]);
+  await page.goto('/');
+  const { iconDialog } = await openIconDialog(page);
+
+  await expect(
+    iconDialog.getByRole('button', { name: 'Kein Emoji' }),
+  ).toBeVisible();
+  await iconDialog.getByRole('button', { name: 'Kein Emoji' }).click();
+  await expect(
+    iconDialog.getByRole('button', { name: 'Kein Emoji' }),
+  ).toHaveCount(0);
+  await iconDialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(iconDialog).toBeHidden();
+});
+
+test('colour only shows the initial letter on the colour; Entfernen falls back to the id-derived colour', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+  const { icons } = setupIconBackend(page, streams);
+  await page.goto('/');
+  const list = page.getByRole('list', { name: 'Streams' });
+  await expect(list.getByText('Einkauf')).toBeVisible();
+  await page.getByRole('button', { name: /^Einkauf/u }).click();
+  const { manager, iconDialog } = await openIconDialog(page);
+  await expect(
+    iconDialog.getByRole('button', { name: 'Entfernen' }),
+  ).toHaveCount(0);
+  await iconDialog.getByRole('radio', { name: 'Türkis' }).click();
+  await iconDialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(iconDialog).toBeHidden();
+  await manager.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await expect(
+    list.getByRole('button', { name: /^Einkauf/u }).getByText('E', {
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: /^Einkauf/u }).click();
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  await manager.getByRole('button', { name: 'Icon ändern' }).click();
+  await expect(
+    iconDialog.getByRole('button', { name: 'Entfernen' }),
+  ).toBeVisible();
+  await iconDialog.getByRole('button', { name: 'Entfernen' }).click();
+  await expect(iconDialog).toBeHidden();
+  expect(icons).toHaveLength(0);
+  await manager.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  // #327: without a saved icon every avatar still shows A palette colour
+  // (fallback via defaultStreamIconColor), just no longer the plain accent.
+  await expect(
+    list.getByRole('button', { name: /^Einkauf/u }).getByText('E', {
+      exact: true,
+    }),
+  ).toBeVisible();
+});
+
+test('a stream without any icon shows a palette colour, not the plain accent (#327)', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+  setupIconBackend(page, streams);
+  await page.goto('/');
+  const list = page.getByRole('list', { name: 'Streams' });
+  const avatar = list
+    .getByRole('button', { name: /^Einkauf/u })
+    .locator('.avatar');
+  await expect(avatar).toBeVisible();
+  const colorAttr = await avatar.getAttribute('data-color');
+  expect(colorAttr).not.toBeNull();
+  const background = await avatar.evaluate(
+    (el) => getComputedStyle(el).backgroundColor,
+  );
+  const accentSoft = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue(
+      '--accent-soft',
+    ),
+  );
+  // The old plain-accent look used `--accent-soft` directly as the
+  // background; the id-derived palette colour never does.
+  expect(background.trim()).not.toBe(accentSoft.trim());
+});
+
+test('a member (non-owner) sees the icon but no „Icon ändern“', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf', 'editor')];
+  setupIconBackend(page, streams, [
+    { streamId: 'home', emoji: '🛒', color: 'green' },
+  ]);
+  await page.goto('/');
+  await expect(page.locator('.stream-title')).toHaveText('Einkauf');
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
+  await expect(
+    manager.getByRole('button', { name: 'Icon ändern' }),
+  ).toHaveCount(0);
+});
+
+test('offline: „Icon ändern“ is disabled and the cached icon is still shown', async ({
+  page,
+}) => {
+  const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+  const { network } = setupIconBackend(page, streams, [
+    { streamId: 'home', emoji: '🛒', color: 'green' },
+  ]);
+  await page.goto('/');
+  const list = page.getByRole('list', { name: 'Streams' });
+  await expect(
+    list.getByRole('button', { name: /^Einkauf/u }).getByText('🛒'),
+  ).toBeVisible();
+  // #282 found while writing this test, out of this leaf's declared scope
+  // (leaf 1's background-sync.ts/session-state.ts): `SessionState` sets
+  // `account()` before its own `claimCache()` resolves, so the icon
+  // cache write can lose that race on a fresh login and silently no-op
+  // (`OfflineCache`'s ownership gate just drops the write, no error).
+  // Confirmed by direct IndexedDB inspection; not re-triggered by a later
+  // background refresh within this test's timeout (60 s cadence). Seed the
+  // record directly here instead of depending on that race, so this test
+  // asserts the read/offline/disable path on its own.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const req = indexedDB.open('dream-stream-offline');
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction(['streamIcons'], 'readwrite');
+          tx.objectStore('streamIcons').put(
+            {
+              icons: [{ streamId: 'home', emoji: '🛒', color: 'green' }],
+              savedAt: new Date().toISOString(),
+            },
+            'a',
+          );
+          tx.oncomplete = () => resolve();
+        };
+      }),
+  );
+
+  // #282: only the `/v1/*` API calls go down (aborted, see
+  // e2e/offline.spec.ts); the document itself still loads from the test
+  // server, same as a real disconnect behind a cached app shell.
+  network.down = true;
+  await page.reload();
+  await expect(
+    list.getByRole('button', { name: /^Einkauf/u }).getByText('🛒'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /^Einkauf/u }).click();
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
+  await expect(
+    manager.getByRole('button', { name: 'Icon ändern' }),
+  ).toBeDisabled();
+  network.down = false;
+});
+
+test('folder front shows the top (most recently active) stream\u2019s avatar (#327)', async ({
+  page,
+}) => {
+  const streams = [
+    stream('old', 'Alt', 'owner', '2030-01-01T00:00:00.000Z'),
+    stream('new', 'Neu', 'owner', '2030-06-01T00:00:00.000Z'),
+  ];
+  setupIconBackend(page, streams, [
+    { streamId: 'new', emoji: '🛒', color: 'green' },
+  ]);
+  await page.route('**/v1/folders', (route) =>
+    route.fulfill({
+      json: {
+        revision: '1',
+        folders: [
+          {
+            folderId: 'f1',
+            name: 'Projekte',
+            createdAt: '2030-01-01T00:00:00Z',
+          },
+        ],
+        assignments: [
+          { streamId: 'old', folderId: 'f1' },
+          { streamId: 'new', folderId: 'f1' },
+        ],
+      },
+    }),
+  );
+  await page.goto('/');
+  const folderRow = page.getByRole('button', { name: /^Projekte/u });
+  await expect(folderRow).toBeVisible();
+  await expect(folderRow.locator('.layer-front').getByText('🛒')).toBeVisible();
+});
+
+for (const width of [320, 360, 384, 390, 1200]) {
+  test(`stream row and icon dialog have no horizontal overflow at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+    setupIconBackend(page, streams, [
+      { streamId: 'home', emoji: '🛒', color: 'green' },
+    ]);
+    await page.goto('/');
+    const list = page.getByRole('list', { name: 'Streams' });
+    await expect(list.getByText('Einkauf')).toBeVisible();
+    const overflowAfterList = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflowAfterList).toBeLessThanOrEqual(1);
+
+    await page.getByRole('button', { name: /^Einkauf/u }).click();
+    const { iconDialog } = await openIconDialog(page);
+    const overflowWithDialog = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflowWithDialog).toBeLessThanOrEqual(1);
+    const box = await iconDialog.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+    // #333: measure the dialog's OWN content after the picker has loaded
+    // (the page itself never scrolled; the dialog did).
+    await expect(
+      page.locator('emoji-picker').getByRole('combobox'),
+    ).toBeVisible();
+    const inside = await iconDialog.evaluate((dialog) => {
+      const right = dialog.getBoundingClientRect().right;
+      const picker = dialog.querySelector('emoji-picker');
+      const nodes = [
+        ...dialog.querySelectorAll('*'),
+        ...(picker?.shadowRoot?.querySelectorAll('*') ?? []),
+      ];
+      return {
+        scroll: dialog.scrollWidth - dialog.clientWidth,
+        sticking: nodes
+          .filter((node) => node.getBoundingClientRect().right > right + 1)
+          .map((node) => `${node.tagName}.${String(node.className)}`),
+      };
+    });
+    expect(inside.scroll).toBeLessThanOrEqual(0);
+    expect(inside.sticking).toEqual([]);
+  });
+}

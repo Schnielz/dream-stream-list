@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { ShareHandoff } from './share-handoff';
 import { SHARE_TEXT_LIMIT } from './share-target';
+import { StreamAvatar } from './stream-avatar';
 
 /**
  * Share confirmation (#216): pick the stream, check or edit the text,
@@ -19,6 +20,7 @@ import { SHARE_TEXT_LIMIT } from './share-target';
  */
 @Component({
   selector: 'app-share-view',
+  imports: [StreamAvatar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './share-view.html',
   styleUrl: './share-view.css',

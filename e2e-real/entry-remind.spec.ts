@@ -6,6 +6,7 @@ import {
   type Page,
   type Response,
 } from '@playwright/test';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 /**
  * #262 (ADR-33 §1, §3, §7) against the real API and a real SQLite file,
@@ -48,9 +49,9 @@ async function account(browser: Browser, username: string): Promise<Page> {
 
 async function openManager(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  // #271 D2: „Stream bearbeiten“ inside a stream, „Streams verwalten“ on
-  // the list; the same dialog either way.
-  const name = /^(Streams verwalten|Stream bearbeiten)$/u;
+  // #271 D2 / #328: only shown as „Stream bearbeiten“ inside an open
+  // stream (the overview has no stream-manager entry in the menu).
+  const name = 'Stream bearbeiten';
   await page.locator('#account-panel').getByRole('button', { name }).click();
   const dialog = page.getByRole('dialog', { name });
   await expect(dialog).toBeVisible();
@@ -70,7 +71,7 @@ async function createStream(page: Page, name: string): Promise<void> {
       .click();
   }
   await page.getByRole('button', { name: 'Neuer Stream' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Streams verwalten' });
+  const dialog = page.getByRole('dialog', { name: 'Neuer Stream' });
   await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill(name);
   await dialog.getByRole('button', { name: 'Anlegen' }).click();
   await expect(page.locator('.stream-title')).toHaveText(name);
@@ -123,6 +124,7 @@ async function openEditor(page: Page, text: string): Promise<Locator> {
     .getByRole('button', { name: 'Bearbeiten', exact: true })
     .click();
   const form = page.locator('dialog.edit-dialog');
+  await expandEditRow(page, 'Termin');
   await expect(form.getByLabel('Fällig am')).toBeVisible();
   return form;
 }

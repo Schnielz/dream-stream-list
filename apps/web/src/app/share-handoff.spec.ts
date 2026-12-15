@@ -7,6 +7,7 @@ import type {
 import { ApiFailure, ReadApi, type Stream } from './read-api';
 import { SessionState } from './session-state';
 import { SHARE_STORAGE_KEY, ShareHandoff } from './share-handoff';
+import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
 
 const page: StreamEntriesResponse = {
@@ -57,7 +58,14 @@ function setup(
     providers: [
       {
         provide: ReadApi,
-        useValue: { entries: vi.fn().mockResolvedValue(page), mutate },
+        useValue: {
+          entries: vi.fn().mockResolvedValue(page),
+          mutate,
+          putStreamIcon: vi.fn(
+            (streamId: string, emoji: string | null, color: string) =>
+              Promise.resolve({ streamId, emoji, color }),
+          ),
+        },
       },
     ],
   });
@@ -120,6 +128,21 @@ describe('ShareHandoff (#216)', () => {
     const single = setup({ streams: 1 });
     expect(single.share.target()).toBe('one');
     expect(single.share.canConfirm()).toBe(true);
+  });
+
+  it('carries each choice\u2019s stream icon (ADR-38 \u00a74, shared share-view avatar)', async () => {
+    const { share } = setup();
+    expect(share.choices().every((choice) => choice.icon === undefined)).toBe(
+      true,
+    );
+    const iconState = TestBed.inject(StreamIconState);
+    iconState.setAccount('a');
+    await iconState.set('a', 'one', '\ud83d\uded2', 'green');
+    expect(share.choices().find((c) => c.streamId === 'one')?.icon).toEqual({
+      streamId: 'one',
+      emoji: '\ud83d\uded2',
+      color: 'green',
+    });
   });
 
   it('creates the entry only after confirming, once, and offers the stream', async () => {

@@ -17,6 +17,11 @@ import {
   readFolderStateForSession,
 } from './folders.js';
 import {
+  deleteStreamIconForSession,
+  putStreamIconForSession,
+  readStreamIconsForSession,
+} from './stream-icons.js';
+import {
   beginTransfer,
   cancelTransfer,
   commitTransfer,
@@ -67,6 +72,7 @@ import type {
   PriceCurrency,
   ScopedOnlineMutationRequest,
   StreamEntriesResponse,
+  StreamIcon,
   StreamSummary,
 } from '@dream-stream/contracts';
 import {
@@ -197,6 +203,7 @@ export type StorageTable =
   | 'push_vapid_keys'
   | 'reminder_deliveries'
   | 'sessions'
+  | 'stream_icons'
   | 'stream_invitations'
   | 'stream_members'
   | 'streams'
@@ -765,6 +772,28 @@ const migrationEleven: Migration = {
       CREATE INDEX folder_assignments_by_folder ON folder_assignments (folder_id);`);
   },
 };
+/**
+ * ADR-38 schema 12 (#282 PR 1), additive: shared stream icons (emoji +
+ * colour). One row per stream, written by the owner only, read by every
+ * live member (`apps/api/src/storage/stream-icons.ts`). A live stream
+ * (`ON DELETE RESTRICT`) is never hard-deleted, so no application cleanup
+ * is needed on stream deletion, unlike the folder assignments above; reads
+ * filter on `streams.deleted_at IS NULL` instead (ADR-38 §1).
+ */
+const migrationTwelve: Migration = {
+  version: 12,
+  name: 'stream-icons',
+  apply(database) {
+    database.exec(`
+      CREATE TABLE stream_icons (
+        stream_id TEXT PRIMARY KEY REFERENCES streams(id) ON DELETE RESTRICT,
+        emoji TEXT,
+        color TEXT NOT NULL CHECK (color IN ('gray','red','orange','yellow','green','teal','blue','purple')),
+        updated_at TEXT NOT NULL,
+        updated_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT
+      );`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -777,6 +806,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationNine,
   migrationTen,
   migrationEleven,
+  migrationTwelve,
 ];
 
 export class Storage {
@@ -994,6 +1024,42 @@ export class Storage {
       now,
       folderId,
       revision,
+    );
+  }
+
+  // ADR-38 (#282 PR 1): shared stream icons; cookie sessions only.
+
+  readStreamIconsForSession(sessionHash: string, now: string) {
+    return readStreamIconsForSession(this.database, sessionHash, now);
+  }
+
+  putStreamIconForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    emoji: string | null,
+    color: StreamIcon['color'],
+  ) {
+    return putStreamIconForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      emoji,
+      color,
+    );
+  }
+
+  deleteStreamIconForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+  ) {
+    return deleteStreamIconForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
     );
   }
 

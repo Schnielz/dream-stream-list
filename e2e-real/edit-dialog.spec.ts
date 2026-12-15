@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 /**
  * #271 against the real API and SQLite: the modal edit dialog saves text,
@@ -48,7 +49,9 @@ test('the edit dialog saves text, price and due; Back saves too; all survive a r
   await expect(dialog).toBeVisible();
   await expect(page.locator('#edit-title')).toBeFocused();
   await dialog.getByLabel('Text bearbeiten').fill('Vollkornbrot');
+  await expandEditRow(page, 'Preis');
   await dialog.getByLabel('Preis', { exact: true }).fill('3,49');
+  await expandEditRow(page, 'Termin');
   await dialog.getByLabel('Fällig am').fill('24.12.2030');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(dialog).not.toBeVisible();

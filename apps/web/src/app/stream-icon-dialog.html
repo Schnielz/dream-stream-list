@@ -1,0 +1,91 @@
+<dialog #dialog aria-labelledby="stream-icon-title" (close)="close()">
+  <div class="dialog-header">
+    <h2 id="stream-icon-title">Icon</h2>
+    <button
+      type="button"
+      class="close"
+      aria-label="Schließen"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </div>
+  <form (submit)="submit($event)">
+    <div class="preview">
+      <app-stream-avatar
+        [label]="streamName()"
+        [streamId]="streamId()"
+        [icon]="previewIcon()"
+      />
+      <span class="preview-name">{{ streamName() }}</span>
+      @if (emojiValue()) {
+      <button
+        type="button"
+        class="clear-emoji"
+        [disabled]="disabled()"
+        (click)="clearEmoji()"
+      >
+        Kein Emoji
+      </button>
+      }
+    </div>
+    @if (pickerState() === 'error') {
+    <p class="hint" role="status">
+      Die Emoji-Auswahl ist gerade nicht verfügbar.
+    </p>
+    } @else {
+    <div class="picker-wrap" [class.disabled]="disabled()">
+      <emoji-picker
+        #picker
+        [class.light]="theme.effective() === 'light'"
+        [class.dark]="theme.effective() === 'dark'"
+        (emoji-click)="onEmojiClick($event)"
+      ></emoji-picker>
+    </div>
+    }
+    <fieldset [disabled]="disabled()">
+      <legend>Farbe</legend>
+      <div class="colors" role="radiogroup" aria-label="Farbe">
+        @for (option of colorOptions; track option.color) {
+        <button
+          type="button"
+          class="swatch"
+          [attr.data-color]="option.color"
+          [attr.aria-label]="option.label"
+          role="radio"
+          [attr.aria-checked]="colorValue() === option.color"
+          [class.selected]="colorValue() === option.color"
+          (click)="selectColor(option.color)"
+        ></button>
+        }
+      </div>
+    </fieldset>
+    @if (notice()) {
+    <p class="hint notice" role="status">{{ notice() }}</p>
+    }
+    <div class="actions">
+      @if (hasSavedIcon()) {
+      <button
+        type="button"
+        class="danger"
+        [disabled]="disabled()"
+        (click)="remove()"
+      >
+        Entfernen
+      </button>
+      }
+      <span class="end">
+        <button type="button" [disabled]="pending()" (click)="close()">
+          Abbrechen
+        </button>
+        <button
+          type="submit"
+          class="primary"
+          [disabled]="disabled() || unchanged()"
+        >
+          Übernehmen
+        </button>
+      </span>
+    </div>
+  </form>
+</dialog>

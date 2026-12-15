@@ -15,12 +15,15 @@ import { FolderStateService } from './folder-state';
 import { SessionState } from './session-state';
 import { ShareHandoff } from './share-handoff';
 import { StreamAdmin } from './stream-admin';
+import { StreamAvatar } from './stream-avatar';
+import { StreamIconDialog } from './stream-icon-dialog';
+import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
 
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
   selector: 'app-stream-manager',
-  imports: [Snackbar, SharingSection],
+  imports: [Snackbar, SharingSection, StreamAvatar, StreamIconDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-manager.html',
   styleUrl: './stream-manager.css',
@@ -29,20 +32,24 @@ export class StreamManager {
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(StreamAdmin);
   protected readonly nav = inject(StreamNav);
+  protected readonly streamIconState = inject(StreamIconState);
   private readonly folderState = inject(FolderStateService);
   private readonly sharing = inject(SharingState);
   private readonly share = inject(ShareHandoff);
   /**
-   * #271 D2: opened in a stream, the dialog is „Stream bearbeiten“ with
-   * only this stream's actions (rename, share, delete; #293: no creating of
-   * another stream); on the list (also under the share view) „Streams
-   * verwalten“ (create). Also the profile menu label.
+   * #271 D2 / #328: opened in a stream, the dialog is „Stream bearbeiten“
+   * with only this stream's actions (rename, share, delete; #293: no
+   * creating of another stream); on the list (also under the share view)
+   * it is „Neuer Stream“ (create). The profile menu's account-panel button
+   * only shows this dialog (and only as „Stream bearbeiten“) while a
+   * stream is open; on the overview the FAB is the only entry point, so
+   * no duplicate menu item is shown there (#328).
    */
   readonly editsStream = computed(
     () => this.nav.view() === 'stream' && !this.share.visible(),
   );
   readonly title = computed(() =>
-    this.editsStream() ? 'Stream bearbeiten' : 'Streams verwalten',
+    this.editsStream() ? 'Stream bearbeiten' : 'Neuer Stream',
   );
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -167,5 +174,16 @@ export class StreamManager {
       this.nav.toList();
       this.close();
     }
+  }
+
+  /** ADR-38 §4: owner-only sub-dialog to set/change/remove the icon. */
+  protected openIconDialog(dialog: StreamIconDialog): void {
+    const stream = this.current();
+    if (!stream) return;
+    dialog.open(
+      stream.streamId,
+      stream.name,
+      this.streamIconState.icons().get(stream.streamId),
+    );
   }
 }

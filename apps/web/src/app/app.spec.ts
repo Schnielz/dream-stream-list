@@ -23,6 +23,53 @@ describe('product shell', () => {
   });
 });
 
+describe('#327: header avatar before the current stream title', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  it('shows the current stream\u2019s avatar in the title row', async () => {
+    await TestBed.configureTestingModule({
+      imports: [App],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    const session = TestBed.inject(SessionState);
+    session.account.set({
+      accountId: 'a',
+      defaultStreamId: 'home',
+      authenticationGeneration: '1',
+      sessionExpiresAt: '2999-01-01',
+    });
+    session.streams.set([
+      {
+        streamId: 'home',
+        name: 'Einkauf',
+        createdAt: '2030-01-01T00:00:00Z',
+        lastActivityAt: '2030-01-01T00:00:00Z',
+        role: 'owner',
+        revision: '0',
+        orderRevision: '0',
+      },
+    ]);
+    session.selected.set('home');
+    const { StreamNav } = await import('./stream-nav');
+    TestBed.inject(StreamNav).view.set('stream');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const row = element.querySelector('.stream-title-row')!;
+    expect(row).not.toBeNull();
+    expect(row.querySelector('app-stream-avatar')).not.toBeNull();
+    expect(row.querySelector('.stream-title')!.textContent).toBe('Einkauf');
+    // The avatar comes BEFORE the title (header layout, ADR-38 §5).
+    const children = [...row.children].map((c) => c.tagName.toLowerCase());
+    expect(children.indexOf('app-stream-avatar')).toBeLessThan(
+      children.indexOf('span'),
+    );
+  });
+});
+
 /** Calls the protected `logout()` method the template buttons bind to. */
 function callLogout(app: App): Promise<void> {
   return (app as unknown as { logout(): Promise<void> }).logout();

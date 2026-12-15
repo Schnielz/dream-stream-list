@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { BackgroundSync } from './background-sync';
 import { FolderStateService } from './folder-state';
+import { StreamIconState } from './stream-icon-state';
 import { OfflineCache } from './offline-cache';
 import { ReadApi } from './read-api';
 import { SessionState } from './session-state';
@@ -17,22 +18,38 @@ function setup() {
   const folders = vi.fn(() =>
     Promise.resolve({ revision: '0', folders: [], assignments: [] }),
   );
+  const streamIcons = vi.fn(() => Promise.resolve({ icons: [] }));
   const streams = vi.fn(() => Promise.resolve({ streams: [] }));
   const sharing = vi.fn(() => Promise.resolve({ streams: [], joined: [] }));
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: ReadApi, useValue: { folders, streams, sharing } },
+      {
+        provide: ReadApi,
+        useValue: { folders, streamIcons, streams, sharing },
+      },
       { provide: OfflineCache, useValue: new TransferCacheDouble() },
     ],
   });
   const session = TestBed.inject(SessionState);
   const folderState = TestBed.inject(FolderStateService);
+  const streamIconState = TestBed.inject(StreamIconState);
   const refreshSpy = vi.spyOn(folderState, 'refresh');
   const loadFromCacheSpy = vi.spyOn(folderState, 'loadFromCache');
+  const streamIconRefreshSpy = vi.spyOn(streamIconState, 'refresh');
+  const streamIconLoadFromCacheSpy = vi.spyOn(streamIconState, 'loadFromCache');
   const sync = TestBed.inject(BackgroundSync);
   void sync;
-  return { session, folderState, refreshSpy, loadFromCacheSpy, folders };
+  return {
+    session,
+    folderState,
+    refreshSpy,
+    loadFromCacheSpy,
+    folders,
+    streamIconState,
+    streamIconRefreshSpy,
+    streamIconLoadFromCacheSpy,
+  };
 }
 
 beforeEach(() => {
@@ -64,6 +81,8 @@ describe('BackgroundSync wires the folder overview (ADR-36 §4)', () => {
     await Promise.resolve();
     expect(t.loadFromCacheSpy).toHaveBeenCalledWith('a');
     expect(t.refreshSpy).toHaveBeenCalledWith('a');
+    expect(t.streamIconLoadFromCacheSpy).toHaveBeenCalledWith('a');
+    expect(t.streamIconRefreshSpy).toHaveBeenCalledWith('a');
   });
 
   it('empties the folder state when the account disappears', async () => {
@@ -84,5 +103,6 @@ describe('BackgroundSync wires the folder overview (ADR-36 §4)', () => {
       folders: [],
       assignments: [],
     });
+    expect(t.streamIconState.icons()).toEqual(new Map());
   });
 });

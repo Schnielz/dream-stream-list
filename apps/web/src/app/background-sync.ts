@@ -9,6 +9,7 @@ import { ApiFailure } from './read-api';
 import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { FolderStateService } from './folder-state';
+import { StreamIconState } from './stream-icon-state';
 
 /** ADR-30 §5: poll every 5 s while the app is visible. */
 export const POLL_INTERVAL_MS = 5_000;
@@ -18,6 +19,8 @@ export const POLL_BACKOFF_MS = [10_000, 20_000, 40_000, 60_000] as const;
 export const SHARING_INTERVAL_MS = 60_000;
 /** ADR-36 §4: the folder overview is read at the same cadence as sharing. */
 export const FOLDER_INTERVAL_MS = 60_000;
+/** ADR-38 §4: stream icons are read at the same cadence as folders. */
+export const STREAM_ICON_INTERVAL_MS = 60_000;
 
 /**
  * Polls the stream list so changes by other members appear without a
@@ -31,6 +34,7 @@ export class BackgroundSync {
   private readonly session = inject(SessionState);
   private readonly sharing = inject(SharingState);
   private readonly folderState = inject(FolderStateService);
+  private readonly streamIconState = inject(StreamIconState);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
   /** An immediate poll was asked for while one was running. */
@@ -38,6 +42,7 @@ export class BackgroundSync {
   private failures = 0;
   private lastSharing = 0;
   private lastFolder = 0;
+  private lastStreamIcons = 0;
 
   /** Created once by the app root; wires listeners and effects. */
   constructor() {
@@ -71,14 +76,19 @@ export class BackgroundSync {
         this.failures = 0;
         this.lastSharing = 0;
         this.lastFolder = 0;
+        this.lastStreamIcons = 0;
         this.folderState.setAccount(current ?? null);
+        this.streamIconState.setAccount(current ?? null);
         if (current) {
           void this.folderState.loadFromCache(current);
+          void this.streamIconState.loadFromCache(current);
           if (!this.session.offlineUnconfirmed()) {
             void this.sharing.refresh();
             this.lastSharing = Date.now();
             void this.folderState.refresh(current);
             this.lastFolder = Date.now();
+            void this.streamIconState.refresh(current);
+            this.lastStreamIcons = Date.now();
           }
           this.schedule(POLL_INTERVAL_MS);
         }
@@ -136,6 +146,13 @@ export class BackgroundSync {
       if (accountId && Date.now() - this.lastFolder >= FOLDER_INTERVAL_MS) {
         this.lastFolder = Date.now();
         await this.folderState.refresh(accountId);
+      }
+      if (
+        accountId &&
+        Date.now() - this.lastStreamIcons >= STREAM_ICON_INTERVAL_MS
+      ) {
+        this.lastStreamIcons = Date.now();
+        await this.streamIconState.refresh(accountId);
       }
     } catch (error) {
       failed = true;

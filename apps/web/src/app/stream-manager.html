@@ -17,6 +17,21 @@
       Prüfung offen ist. Bitte zuerst abschließen.
     </p>
     } @if (editsStream() && isOwner()) {
+    <div class="icon-row">
+      <app-stream-avatar
+        [label]="current()?.name ?? ''"
+        [streamId]="current()!.streamId"
+        [icon]="streamIconState.icons().get(current()!.streamId)"
+      />
+      <button
+        type="button"
+        [disabled]="lockedForChange() || !session.streamsEditable()"
+        (click)="openIconDialog(iconDialog)"
+      >
+        Icon ändern
+      </button>
+    </div>
+    } @if (editsStream() && isOwner()) {
     <form (submit)="rename($event)">
       <label>
         Name des aktiven Streams
@@ -117,5 +132,6 @@
     }
     <p class="sr-only" aria-live="polite">{{ admin.message() }}</p>
     <app-snackbar scope="dialog" class="in-dialog" />
+    <app-stream-icon-dialog #iconDialog />
   </div>
 </dialog>

@@ -340,3 +340,164 @@ describe('edit dialog (#271)', () => {
     expect(host.querySelector('.search-bar')).toBeNull();
   });
 });
+
+/**
+ * #329: the dialog's compact collapsible rows (Preis, Termin, Bilder) –
+ * all start collapsed, summaries, independent toggling, auto-expand on a
+ * chip tap or a blocked save, and collapsing never drops a typed draft.
+ */
+const rowHeader = (host: HTMLElement, row: 'price' | 'due' | 'images') =>
+  dialog(host).querySelector<HTMLButtonElement>(
+    `[aria-controls="edit-row-${row}-body"]`,
+  )!;
+const rowBody = (host: HTMLElement, row: 'price' | 'due' | 'images') =>
+  dialog(host).querySelector<HTMLElement>(`[data-row-body="${row}"]`)!;
+
+describe('edit dialog collapsible rows (#329)', () => {
+  it('all rows start collapsed, with a summary for a set field', async () => {
+    const { host } = await setup([
+      item('a', 'Brot', {
+        price: { amountMinor: 299, currency: 'EUR' },
+        due: { date: '2030-02-03' },
+      }),
+    ]);
+    await editFromMenu(host, 'a');
+    for (const row of ['price', 'due', 'images'] as const) {
+      expect(rowHeader(host, row).getAttribute('aria-expanded')).toBe('false');
+      expect(rowBody(host, row).hasAttribute('hidden')).toBe(true);
+    }
+    expect(rowHeader(host, 'price').textContent).toContain('2,99');
+    expect(rowHeader(host, 'due').textContent).toContain('03.02');
+    // No images attached: no value shown.
+    expect(
+      rowHeader(host, 'images').querySelector('.edit-row-value'),
+    ).toBeNull();
+  });
+
+  it('an empty price/due field shows no value in its row header', async () => {
+    const { host } = await setup([item('a', 'Milch')]);
+    await editFromMenu(host, 'a');
+    expect(
+      rowHeader(host, 'price').querySelector('.edit-row-value'),
+    ).toBeNull();
+    expect(rowHeader(host, 'due').querySelector('.edit-row-value')).toBeNull();
+  });
+
+  it('tapping a row header expands just that row; several rows may be open at once', async () => {
+    const { host } = await setup([item('a', 'Milch')]);
+    await editFromMenu(host, 'a');
+    rowHeader(host, 'price').click();
+    await settle();
+    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe('true');
+    expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(false);
+    expect(rowBody(host, 'due').hasAttribute('hidden')).toBe(true);
+    rowHeader(host, 'due').click();
+    await settle();
+    expect(rowBody(host, 'due').hasAttribute('hidden')).toBe(false);
+    // Price stayed open.
+    expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(false);
+    // Tapping an open row's header collapses it again.
+    rowHeader(host, 'price').click();
+    await settle();
+    expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(true);
+    expect(rowBody(host, 'due').hasAttribute('hidden')).toBe(false);
+  });
+
+  it('collapsing a row never drops a typed, unsaved value', async () => {
+    const { host } = await setup([item('a', 'Milch')]);
+    await editFromMenu(host, 'a');
+    rowHeader(host, 'price').click();
+    await settle();
+    const price =
+      dialog(host).querySelector<HTMLInputElement>('.edit-price input')!;
+    price.value = '3,50';
+    price.dispatchEvent(new Event('input'));
+    await settle();
+    rowHeader(host, 'price').click();
+    await settle();
+    expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(true);
+    expect(price.value).toBe('3,50');
+    rowHeader(host, 'price').click();
+    await settle();
+    expect(price.value).toBe('3,50');
+  });
+
+  it('every dialog open resets the rows to collapsed (not persisted)', async () => {
+    const { host } = await setup([item('a', 'Milch'), item('b', 'Brot')]);
+    await editFromMenu(host, 'a');
+    rowHeader(host, 'price').click();
+    await settle();
+    named(dialog(host), 'Abbrechen')!.click();
+    await settle();
+    await editFromMenu(host, 'b');
+    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
+  it('a price chip opens and auto-expands the price row, focused (D3)', async () => {
+    const { host } = await setup([
+      item('a', 'Brot', { price: { amountMinor: 299, currency: 'EUR' } }),
+    ]);
+    row(host, 'a')
+      .querySelector<HTMLButtonElement>('button.price-chip')!
+      .click();
+    await settle();
+    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe('true');
+    expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(false);
+    expect(document.activeElement).toBe(
+      dialog(host).querySelector('.edit-price input'),
+    );
+  });
+
+  it('a due chip opens and auto-expands the due row, focused (D3)', async () => {
+    const { host } = await setup([
+      item('a', 'Arzt', { due: { date: '2030-02-03' } }),
+    ]);
+    row(host, 'a')
+      .querySelector<HTMLButtonElement>('button.due-badge')!
+      .click();
+    await settle();
+    expect(rowHeader(host, 'due').getAttribute('aria-expanded')).toBe('true');
+    expect(rowBody(host, 'due').hasAttribute('hidden')).toBe(false);
+    expect(document.activeElement).toBe(
+      dialog(host).querySelector('#due-date-input'),
+    );
+  });
+
+  it('a blocked save (invalid price) auto-expands the price row and keeps the error visible', async () => {
+    const { host } = await setup([item('a', 'Milch')]);
+    await editFromMenu(host, 'a');
+    rowHeader(host, 'price').click();
+    await settle();
+    const price =
+      dialog(host).querySelector<HTMLInputElement>('.edit-price input')!;
+    price.value = '12,345';
+    price.dispatchEvent(new Event('input'));
+    await settle();
+    rowHeader(host, 'price').click();
+    await settle();
+    expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(true);
+    named(dialog(host), 'Speichern')!.click();
+    await settle();
+    expect(rowHeader(host, 'price').getAttribute('aria-expanded')).toBe('true');
+    expect(rowBody(host, 'price').hasAttribute('hidden')).toBe(false);
+    expect(dialog(host).querySelector('#price-error')?.textContent).toContain(
+      'Nachkommastellen',
+    );
+  });
+
+  it('the heading variant shows no rows', async () => {
+    const { host } = await setup([
+      {
+        entryId: 'h',
+        streamId: 's',
+        type: 'heading',
+        createdAt: '2030-01-01T00:00:00Z',
+        content: { text: 'Obst' },
+      },
+    ]);
+    await editFromMenu(host, 'h');
+    expect(dialog(host).querySelector('[data-row-body]')).toBeNull();
+  });
+});

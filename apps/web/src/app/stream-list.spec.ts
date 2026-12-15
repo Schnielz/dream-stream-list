@@ -118,8 +118,13 @@ function setup(options: {
     await fixture.whenStable();
     fixture.detectChanges();
   };
-  const contentSection = () =>
-    host.querySelector<HTMLElement>('section[aria-labelledby]');
+  const contentSection = () => {
+    // #328: aria-labelledby (and the h3 it points to) now only exist with
+    // hits; `.idle` still tracks whether a search is running at all, so
+    // tests can keep asserting on "is there a content-search area".
+    const section = host.querySelector<HTMLElement>('section.content-search');
+    return section && !section.classList.contains('idle') ? section : null;
+  };
   const folderState = TestBed.inject(FolderStateService);
   return {
     host,
@@ -239,14 +244,33 @@ describe('overview content search (#179)', () => {
     expect(t.contentSection()!.textContent).toContain('Weitere Treffer');
   });
 
-  it('says so when no entry matches', async () => {
+  it('both empty (no stream name matches and no content hit) shows exactly one combined line', async () => {
     const t = setup({
       search: () => Promise.resolve({ hits: [], truncated: false }),
     });
     t.type('nichts');
     await t.settle();
-    expect(t.contentSection()!.textContent).toContain(
-      'Keine Treffer in Einträgen.',
+    const names = t.host.querySelector('ul[aria-label="Streams"]')!;
+    expect(names.querySelectorAll('li')).toHaveLength(0);
+    const section = t.contentSection()!;
+    expect(section.querySelector('h3')).toBeNull();
+    expect(section.querySelector('ul.hits')).toBeNull();
+    expect(section.textContent?.trim()).toBe('Keine Treffer.');
+    expect(section.textContent).not.toContain('Keine Treffer in Einträgen.');
+  });
+
+  it('0 content hits with matching stream names omits the heading/list and shows no status text', async () => {
+    const t = setup({
+      search: () => Promise.resolve({ hits: [], truncated: false }),
+    });
+    // "gar" matches the stream "Garten", so the stream list is not empty.
+    t.type('gar');
+    await t.settle();
+    const section = t.contentSection()!;
+    expect(section.querySelector('h3')).toBeNull();
+    expect(section.querySelector('ul.hits')).toBeNull();
+    expect(section.querySelector('[role=status]')!.textContent?.trim()).toBe(
+      '',
     );
   });
 
@@ -288,6 +312,21 @@ describe('overview content search (#179)', () => {
     ]);
     expect(rows[0]!.textContent).toContain('Überschrift');
     expect(rows[1]!.textContent).toContain('Erledigt');
+  });
+
+  it('offline with 0 hits keeps the stale label visible even with 0 stream matches (uncertainty, not a confirmed empty result)', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const t = setup({ cached: { garden: [item('i1', 'garden', 'Birnen')] } });
+    // "nichts" matches neither stream name.
+    t.type('nichts');
+    await t.settle();
+    const names = t.host.querySelector('ul[aria-label="Streams"]')!;
+    expect(names.querySelectorAll('li')).toHaveLength(0);
+    const section = t.contentSection()!;
+    expect(section.querySelector('h3')).toBeNull();
+    expect(section.querySelector('ul.hits')).toBeNull();
+    expect(section.textContent).toContain('veraltet');
+    expect(section.textContent).not.toContain('Keine Treffer.');
   });
 
   it('falls back to the cache when the server is unreachable', async () => {
@@ -590,7 +629,7 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('L');
   });
 
-  it('shows the folder initial on the front of the stacked icon, not a stream initial', () => {
+  it('#327: a non-empty folder shows its top stream\u2019s avatar on the front of the stacked icon, not the folder initial', () => {
     const t = setup({});
     t.session.streams.set([stream('g', 'Garten')]);
     t.folderState.state.set({
@@ -601,7 +640,26 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     t.fixture.detectChanges();
     const icon = list(t).querySelector('.folder-icon')!;
     expect(icon.querySelectorAll('.folder-icon-layer')).toHaveLength(3);
-    expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('P');
+    expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('G');
+  });
+
+  it('#327: with several streams in a folder, the most recently active one is the top stream shown', () => {
+    const t = setup({});
+    t.session.streams.set([
+      stream('old', 'Alt', { lastActivityAt: '2030-01-01T00:00:00Z' }),
+      stream('new', 'Neu', { lastActivityAt: '2030-06-01T00:00:00Z' }),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'projekte')],
+      assignments: [
+        { streamId: 'old', folderId: 'f1' },
+        { streamId: 'new', folderId: 'f1' },
+      ],
+    });
+    t.fixture.detectChanges();
+    const icon = list(t).querySelector('.folder-icon')!;
+    expect(icon.querySelector('.layer-front')!.textContent?.trim()).toBe('N');
   });
 
   it('leaves an entered folder that was deleted elsewhere', () => {
@@ -704,6 +762,44 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     t.fixture.detectChanges();
     expect(list(t).textContent).toContain('Gartenarbeit');
     expect(list(t).textContent).not.toContain('Werkzeug');
+  });
+
+  it('#328: a query with 0 matches inside a folder renders nothing (no empty message)', () => {
+    const t = setup({});
+    t.session.streams.set([stream('garden', 'Gartenarbeit')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    t.nav.enterFolder('f1');
+    t.fixture.detectChanges();
+    t.type('nichts');
+    t.fixture.detectChanges();
+    expect(list(t).querySelectorAll('li')).toHaveLength(0);
+    expect(list(t).textContent).not.toContain('Keine Streams');
+  });
+
+  it('#328: an entered empty folder WITHOUT a query still shows „Keine Streams in diesem Ordner.“', () => {
+    const t = setup({});
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Leer')],
+      assignments: [],
+    });
+    t.fixture.detectChanges();
+    t.nav.enterFolder('f1');
+    t.fixture.detectChanges();
+    expect(list(t).textContent).toContain('Keine Streams in diesem Ordner.');
+  });
+
+  it('#328: a top-level query with 0 stream matches renders nothing (no empty message)', () => {
+    const t = setup({});
+    t.type('nichts');
+    t.fixture.detectChanges();
+    expect(list(t).querySelectorAll('li')).toHaveLength(0);
+    expect(list(t).textContent).not.toContain('Kein Stream gefunden.');
   });
 
   it('assigns a stream to a folder via the row menu and the move dialog', async () => {

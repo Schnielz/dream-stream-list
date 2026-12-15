@@ -1,0 +1,342 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  CUSTOM_ELEMENTS_SCHEMA,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import {
+  STREAM_ICON_COLORS,
+  defaultStreamIconColor,
+  normalizeStreamIconEmoji,
+  type StreamIcon,
+  type StreamIconColor,
+} from '@dream-stream/contracts';
+import { closeModalDialog, showModalDialog } from './modal-dialog';
+import { SessionState } from './session-state';
+import { StreamAvatar } from './stream-avatar';
+import { StreamIconState } from './stream-icon-state';
+import { ThemeState } from './theme-picker';
+
+/** German label for each palette swatch's `aria-label` (ADR-38 §4). */
+const COLOR_LABELS: Record<StreamIconColor, string> = {
+  gray: 'Grau',
+  red: 'Rot',
+  orange: 'Orange',
+  yellow: 'Gelb',
+  green: 'Grün',
+  teal: 'Türkis',
+  blue: 'Blau',
+  purple: 'Lila',
+};
+
+/** Self-hosted German CLDR data for the picker (ADR-38 §5, #327). */
+const EMOJI_DATA_SOURCE = '/emoji/de/data.json';
+
+/**
+ * #333: one picker cell is `--emoji-size` (1.375rem = 22 px) plus 2 ×
+ * `--emoji-padding` (0.5rem) = 38 px; the picker adds ~40 px around the
+ * grid (scrollbar, padding; measured: 8 columns → 344 px). Keep a 2 px
+ * reserve, at least 5 and at most 9 columns.
+ */
+const EMOJI_CELL_PX = 38;
+const EMOJI_PICKER_CHROME_PX = 42;
+export function emojiPickerColumns(availableWidth: number): number {
+  const fit = Math.floor(
+    (availableWidth - EMOJI_PICKER_CHROME_PX) / EMOJI_CELL_PX,
+  );
+  return Math.min(9, Math.max(5, fit));
+}
+
+/**
+ * #333: size of one category tab so `tabs` tabs fit into `availableWidth`
+ * (minus the picker's 2 px border): emoji 22 px (18 px when tight),
+ * padding up to the picker's default 8 px, at least 2 px.
+ */
+export function emojiPickerTab(
+  availableWidth: number,
+  tabs: number,
+): { size: number; padding: number } {
+  const per = Math.floor((availableWidth - 2) / Math.max(1, tabs));
+  const size = per >= 22 + 2 * 4 ? 22 : 18;
+  const padding = Math.min(8, Math.max(2, Math.floor((per - size) / 2)));
+  return { size, padding };
+}
+
+interface ColorOption {
+  readonly color: StreamIconColor;
+  readonly label: string;
+}
+
+/**
+ * ADR-38 §5 (#327): loaded once, lazily (own chunk; the initial bundle
+ * stays unchanged) on the first time ANY icon dialog is opened, then
+ * reused — never imported twice, never on module load.
+ */
+let pickerModulePromise: Promise<typeof import('emoji-picker-element')> | null =
+  null;
+
+function loadPickerModule(): Promise<typeof import('emoji-picker-element')> {
+  pickerModulePromise ??= import('emoji-picker-element');
+  return pickerModulePromise;
+}
+
+/**
+ * ADR-38 §4/§5 (#327): sub-dialog opened from „Stream bearbeiten“ (owner
+ * only) to set/change/remove a stream's shared icon. Modelled on
+ * `FolderNameDialog`: native `<dialog>`, OnPush, signals, no success
+ * message, a short German hint on failure. Nested inside the stream
+ * manager's `<dialog>` so it stacks on top of it (top layer).
+ * `emoji-picker` (custom element from `emoji-picker-element`) replaces
+ * the former text field; `CUSTOM_ELEMENTS_SCHEMA` is required because
+ * Angular does not know its properties/events.
+ */
+@Component({
+  selector: 'app-stream-icon-dialog',
+  imports: [StreamAvatar],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './stream-icon-dialog.html',
+  styleUrl: './stream-icon-dialog.css',
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+})
+export class StreamIconDialog {
+  protected readonly session = inject(SessionState);
+  protected readonly theme = inject(ThemeState);
+  private readonly streamIconState = inject(StreamIconState);
+  private readonly injector = inject(Injector);
+  private readonly dialogRef =
+    viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly pickerRef = viewChild<ElementRef<HTMLElement>>('picker');
+
+  protected readonly colorOptions: readonly ColorOption[] =
+    STREAM_ICON_COLORS.map((color) => ({ color, label: COLOR_LABELS[color] }));
+
+  protected readonly streamId = signal('');
+  protected readonly streamName = signal('');
+  /** '' = colour only; otherwise exactly one normalised emoji. */
+  protected readonly emojiValue = signal('');
+  protected readonly colorValue = signal<StreamIconColor>('gray');
+  protected readonly pending = signal(false);
+  protected readonly notice = signal('');
+  /**
+   * ADR-38 §5: `'error'` when the picker's lazy chunk or its data could
+   * not be loaded (offline before first use) — colour editing still
+   * works, only the picker area shows a short message instead.
+   */
+  protected readonly pickerState = signal<'loading' | 'ready' | 'error'>(
+    'loading',
+  );
+  private savedEmoji = '';
+  private savedColor: StreamIconColor = 'gray';
+  /** Whether an icon is currently saved (shows „Entfernen“). */
+  protected readonly hasSavedIcon = signal(false);
+  /** Guards a picker load that outlives its dialog open() (stale apply). */
+  private openSequence = 0;
+
+  protected readonly previewIcon = computed<StreamIcon>(() => ({
+    streamId: this.streamId(),
+    emoji: this.emojiValue() || null,
+    color: this.colorValue(),
+  }));
+  protected readonly unchanged = computed(
+    () =>
+      this.emojiValue() === this.savedEmoji &&
+      this.colorValue() === this.savedColor,
+  );
+  protected readonly disabled = computed(
+    () => this.pending() || !this.session.streamsEditable(),
+  );
+
+  /** Opens for the given stream; `icon` is the currently saved one, if any. */
+  open(
+    streamId: string,
+    streamName: string,
+    icon: StreamIcon | undefined,
+  ): void {
+    // ADR-38 §5 (#327): without a saved icon the dialog starts with the
+    // id-derived fallback colour, not a fixed default — "Entfernen" falls
+    // back to the same colour every avatar shows without an icon.
+    const fallback = defaultStreamIconColor(streamId);
+    this.streamId.set(streamId);
+    this.streamName.set(streamName);
+    this.savedEmoji = icon?.emoji ?? '';
+    this.savedColor = icon?.color ?? fallback;
+    this.hasSavedIcon.set(!!icon);
+    this.emojiValue.set(this.savedEmoji);
+    this.colorValue.set(this.savedColor);
+    this.notice.set('');
+    // #282 review: a write abandoned by the identity guard leaves `pending`
+    // set; a fresh open must never start disabled.
+    this.pending.set(false);
+    showModalDialog(this.dialogRef().nativeElement);
+    this.loadPicker();
+  }
+
+  /**
+   * ADR-38 §5: imports the picker module once (module-level promise, own
+   * lazy chunk) and preflights the self-hosted data file; on either
+   * failure (offline before first use) the picker area shows a short
+   * German message and colour editing keeps working. The element is
+   * already in the DOM (template), so once `customElements.define` runs
+   * the browser upgrades it in place; properties are then set directly.
+   */
+  private loadPicker(): void {
+    const sequence = ++this.openSequence;
+    this.pickerState.set('loading');
+    void (async () => {
+      try {
+        const emojiPickerElement = await loadPickerModule();
+        // #327 review: a 404 or an HTML fallback counts as unavailable. GET
+        // (not HEAD): only GET is answered by the service worker offline.
+        const response = await fetch(EMOJI_DATA_SOURCE);
+        if (
+          !response.ok ||
+          !(response.headers.get('content-type') ?? '').includes('json')
+        )
+          throw new Error('emoji data unavailable');
+        const i18n = (await import('emoji-picker-element/i18n/de.js')).default;
+        if (sequence !== this.openSequence) return;
+        this.pickerState.set('ready');
+        afterNextRender(() => this.configurePicker(emojiPickerElement, i18n), {
+          injector: this.injector,
+        });
+      } catch {
+        if (sequence !== this.openSequence) return;
+        this.pickerState.set('error');
+      }
+    })();
+  }
+
+  private configurePicker(
+    emojiPickerElement: typeof import('emoji-picker-element'),
+    i18n: unknown,
+  ): void {
+    const el = this.pickerRef()?.nativeElement;
+    if (!el) return;
+    // Referencing the module keeps it from being tree-shaken away and
+    // ensures `customElements.define('emoji-picker', …)` already ran.
+    void emojiPickerElement.Picker;
+    Object.assign(el, {
+      locale: 'de',
+      dataSource: EMOJI_DATA_SOURCE,
+      i18n,
+    });
+    this.fitPickerColumns(el);
+  }
+
+  private pickerResize: ResizeObserver | null = null;
+
+  /**
+   * #333: `emoji-picker` is `width: min-content` with a fixed grid of
+   * `--num-columns` × emoji cell; 8 columns need ~344 px, wider than the
+   * dialog on phones (282 px inside at 360 px) → horizontal scrolling.
+   * Fit the column count to the width actually available instead.
+   */
+  private fitPickerColumns(el: HTMLElement): void {
+    const wrap = el.parentElement;
+    if (!wrap) return;
+    const apply = () => {
+      const width = wrap.clientWidth;
+      el.style.setProperty('--num-columns', String(emojiPickerColumns(width)));
+      // The category tabs (one per emoji group) form a fixed row too and
+      // were clipped on phones; shrink their padding so all fit.
+      const tabs = el.shadowRoot?.querySelectorAll('.nav-button').length || 10;
+      const tab = emojiPickerTab(width, tabs);
+      el.style.setProperty('--category-emoji-size', `${tab.size}px`);
+      el.style.setProperty('--category-emoji-padding', `${tab.padding}px`);
+    };
+    apply();
+    this.pickerResize?.disconnect();
+    if (typeof ResizeObserver === 'undefined') return;
+    this.pickerResize = new ResizeObserver(apply);
+    this.pickerResize.observe(wrap);
+  }
+
+  protected close(): void {
+    closeModalDialog(this.dialogRef().nativeElement);
+  }
+
+  /** ADR-38 §5: `emoji-click` from the picker; invalid/custom ignored. */
+  protected onEmojiClick(event: Event): void {
+    const detail = (event as CustomEvent<{ unicode?: string }>).detail;
+    const unicode = detail?.unicode;
+    if (!unicode) return;
+    const candidate = normalizeStreamIconEmoji(unicode);
+    if (candidate) this.emojiValue.set(candidate);
+  }
+
+  /** „Kein Emoji“: back to colour-only. */
+  protected clearEmoji(): void {
+    if (this.disabled()) return;
+    this.emojiValue.set('');
+  }
+
+  protected selectColor(color: StreamIconColor): void {
+    if (this.disabled()) return;
+    this.colorValue.set(color);
+  }
+
+  private identity(): string | null {
+    const account = this.session.account();
+    return account
+      ? `${account.accountId}:${account.authenticationGeneration}:${this.session.sessionGeneration()}:${this.streamId()}`
+      : null;
+  }
+
+  protected async submit(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.disabled() || this.unchanged()) return;
+    const accountId = this.session.account()?.accountId;
+    const identity = this.identity();
+    if (!accountId || !identity) return;
+    this.pending.set(true);
+    this.notice.set('');
+    const result = await this.streamIconState.set(
+      accountId,
+      this.streamId(),
+      this.emojiValue() || null,
+      this.colorValue(),
+    );
+    // #282: guard against a stream/account switch while pending.
+    if (this.identity() !== identity) return;
+    this.pending.set(false);
+    if (!result.ok) {
+      this.notice.set(this.messageFor(result.reason));
+      return;
+    }
+    this.close();
+  }
+
+  protected async remove(): Promise<void> {
+    if (this.disabled()) return;
+    const accountId = this.session.account()?.accountId;
+    const identity = this.identity();
+    if (!accountId || !identity) return;
+    this.pending.set(true);
+    this.notice.set('');
+    const result = await this.streamIconState.remove(
+      accountId,
+      this.streamId(),
+    );
+    if (this.identity() !== identity) return;
+    this.pending.set(false);
+    if (!result.ok) {
+      this.notice.set(this.messageFor(result.reason));
+      return;
+    }
+    this.close();
+  }
+
+  private messageFor(
+    reason: 'offline' | 'invalid' | 'forbidden' | 'notFound',
+  ): string {
+    if (reason === 'forbidden')
+      return 'Nur der Eigentümer kann das Icon ändern.';
+    return 'Das hat nicht geklappt. Bitte später erneut versuchen.';
+  }
+}

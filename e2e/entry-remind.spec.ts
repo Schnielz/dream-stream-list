@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 /**
  * #262 (ADR-33 §7): reminder rows in the inline editor and the bell on the
@@ -151,6 +152,7 @@ async function openEditor(page: Page, id: string): Promise<void> {
   await row(page, id).hover();
   await row(page, id).locator('.menu-trigger').click();
   await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expandEditRow(page, 'Termin');
 }
 async function noHorizontalScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(() =>

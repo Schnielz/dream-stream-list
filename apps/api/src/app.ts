@@ -74,6 +74,11 @@ import { registerSharingRoutes } from './sharing-routes.js';
 import { registerFolderRoutes } from './folder-routes.js';
 import { FolderNotFoundError } from './storage/folders.js';
 import {
+  registerStreamIconRoutes,
+  StreamIconInvalidError,
+} from './stream-icon-routes.js';
+import { StreamIconNotFoundError } from './storage/stream-icons.js';
+import {
   PushEndpointNotAllowedError,
   registerReminderRoutes,
 } from './reminder-routes.js';
@@ -282,6 +287,15 @@ export function buildApp(options: BuildAppOptions) {
     if (error instanceof FolderNotFoundError)
       return reply.code(404).send({
         error: { code: 'NOT_FOUND', message: 'Not found.' },
+      });
+    // ADR-38 (#282 PR 1): non-member/unknown/soft-deleted stream.
+    if (error instanceof StreamIconNotFoundError)
+      return reply.code(404).send({
+        error: { code: 'NOT_FOUND', message: 'Not found.' },
+      });
+    if (error instanceof StreamIconInvalidError)
+      return reply.code(400).send({
+        error: { code: 'STREAM_ICON_INVALID', message: error.message },
       });
     if (error instanceof ReminderLimitError)
       return reply.code(409).send({
@@ -901,6 +915,10 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
   });
   registerFolderRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
+  registerStreamIconRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
   });

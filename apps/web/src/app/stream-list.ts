@@ -36,6 +36,8 @@ import type { Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
 import { SharedMarker } from './shared-marker';
+import { StreamAvatar } from './stream-avatar';
+import { StreamIconState } from './stream-icon-state';
 import { creationOrderLabels } from './stream-order';
 import { StreamNav } from './stream-nav';
 
@@ -74,6 +76,13 @@ export interface OverviewFolderRow {
   readonly folder: Folder;
   /** Every stream inside, even one not shown in the icon. */
   readonly totalCount: number;
+  /**
+   * #327: the folder's icon-stack front layer shows this stream's
+   * avatar (first of the folder's activity-sorted streams, same order
+   * `buildFolderOverview` already applies, ADR-36 §3); `undefined` for
+   * an empty folder (shows the folder initial instead, ADR-36 §4).
+   */
+  readonly topStream: StreamSummary | undefined;
 }
 export type OverviewRow =
   OverviewFolderRow | ({ kind: 'stream' } & OverviewStreamRow);
@@ -91,6 +100,7 @@ export type OverviewRow =
   selector: 'app-stream-list',
   imports: [
     SharedMarker,
+    StreamAvatar,
     FolderNameDialog,
     FolderMoveDialog,
     CdkDropList,
@@ -106,6 +116,7 @@ export class StreamList {
   protected readonly session = inject(SessionState);
   protected readonly nav = inject(StreamNav);
   protected readonly folderState = inject(FolderStateService);
+  protected readonly streamIconState = inject(StreamIconState);
   private readonly crossSearch = inject(CrossSearch);
   readonly create = output<void>();
   /** Longer queries would be rejected by the server contract (ADR-27). */
@@ -206,6 +217,7 @@ export class StreamList {
           kind: 'folder',
           folder: entry.folder,
           totalCount: entry.streams.length,
+          topStream: entry.streams[0],
         });
         continue;
       }
@@ -214,6 +226,7 @@ export class StreamList {
           kind: 'folder',
           folder: entry.folder,
           totalCount: entry.streams.length,
+          topStream: entry.streams[0],
         });
         continue;
       }

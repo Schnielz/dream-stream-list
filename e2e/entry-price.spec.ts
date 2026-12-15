@@ -8,6 +8,7 @@ import {
   oklchToLinearSrgb,
   relativeLuminance,
 } from '../apps/web/src/app/accent.js';
+import { expandEditRow } from './helpers/edit-dialog.js';
 
 /**
  * #202: price chip in the bubble (geometry, accessibility, done state,
@@ -261,6 +262,7 @@ for (const path of ['reload', 'conflict'] as const) {
     ]);
     await page.goto('/');
     await openEditor(page, 'milk');
+    await expandEditRow(page, 'Preis');
     await page.getByLabel('Preis', { exact: true }).fill('');
     replaceEntries([item('milk', text)]);
     if (path === 'conflict')
@@ -649,6 +651,7 @@ test('the editor has a price field: set, change, clear, invalid is rejected clea
   const { posts } = await setup(page, 1200);
   await page.goto('/');
   await openEditor(page, 'plain');
+  await expandEditRow(page, 'Preis');
   const price = page.getByLabel('Preis', { exact: true });
   await expect(price).toBeVisible();
   await expect(price).toHaveAttribute('inputmode', 'decimal');
@@ -693,6 +696,7 @@ test('the editor has a price field: set, change, clear, invalid is rejected clea
 
   // Change amount and currency through the select, then clear it again.
   await openEditor(page, 'plain');
+  await expandEditRow(page, 'Preis');
   await expect(price).toHaveValue('12,99');
   await currency.selectOption('CHF');
   await price.fill('9.5');
@@ -703,6 +707,7 @@ test('the editor has a price field: set, change, clear, invalid is rejected clea
     currency: 'CHF',
   });
   await openEditor(page, 'plain');
+  await expandEditRow(page, 'Preis');
   await price.fill('');
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect.poll(() => posts.length).toBe(3);
@@ -909,6 +914,7 @@ test.describe('price on touch devices (emulated)', () => {
         overlaps(await box(chip), await box(milk.locator('.drag-handle'))),
       ).toBe(false);
       await page.getByRole('button', { name: 'Auswahl bearbeiten' }).tap();
+      await expandEditRow(page, 'Preis');
       const field = page.getByLabel('Preis', { exact: true });
       await expect(field).toHaveValue('1,99');
       await field.fill('2,49');
@@ -933,6 +939,7 @@ for (const width of [320, 390]) {
     await setup(page, width);
     await page.goto('/');
     await openEditor(page, 'milk');
+    await expandEditRow(page, 'Preis');
     const price = page.getByLabel('Preis', { exact: true });
     await expect(price).toHaveValue('1,99');
     const form = await box(page.locator('dialog.edit-dialog .edit-body'));

@@ -21,6 +21,7 @@ import {
   formatDueDateInput,
   formatPrice,
   formatPriceSpoken,
+  formatRemindBefore,
   isPriceCurrency,
   isValidDueDate,
   parseDueDateInput,
@@ -30,6 +31,7 @@ import {
   type ImageIndexEntry,
   type OnlineCommand,
   type Price,
+  type Remind,
   type RemindBefore,
 } from '@dream-stream/contracts';
 import { PushDevice } from './push-device';
@@ -131,6 +133,8 @@ const EDIT_DISMISS = 'save' as 'save' | 'discard';
  */
 const EDIT_CHIP_FOCUSES_FIELD = true as boolean;
 type EditTarget = 'price' | 'due';
+/** #329: the edit dialog's collapsible rows. */
+type EditRow = 'price' | 'due' | 'images';
 /** How long a check from this view explains a row being hidden. */
 const LOCAL_CHECK_MS = 10_000;
 const EMPTY_SNAPSHOT: RenderedSnapshot = {
@@ -168,6 +172,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-sums.css',
     './stream-editor-due.css',
     './stream-editor-remind.css',
+    './stream-editor-dialog-rows.css',
     './image-remove.css',
     './stream-editor-foreign.css',
     './stream-editor-trash.css',
@@ -502,6 +507,37 @@ export class StreamEditor {
   /** Control in the row that gets the focus back when the dialog closes. */
   private editReturn = '[data-edit]';
   /**
+   * #329: the dialog's compact collapsible rows (Preis, Termin, Bilder).
+   * Open state is per dialog open, never persisted; several rows may be
+   * open at once.
+   */
+  private readonly openRowsState = signal<ReadonlySet<EditRow>>(new Set());
+  protected isRowOpen(row: EditRow): boolean {
+    return this.openRowsState().has(row);
+  }
+  /** Row header tap: toggles just that row, others stay as they are. */
+  protected toggleRow(row: EditRow): void {
+    const next = new Set(this.openRowsState());
+    if (next.has(row)) next.delete(row);
+    else next.add(row);
+    this.openRowsState.set(next);
+  }
+  /**
+   * Expands a row (idempotent) and, if its body was hidden, unhides it in
+   * the DOM at once – the signal update alone only takes effect on the
+   * next render, too late for a focus call in the same tick.
+   */
+  private revealRow(row: EditRow): void {
+    if (!this.openRowsState().has(row)) {
+      const next = new Set(this.openRowsState());
+      next.add(row);
+      this.openRowsState.set(next);
+    }
+    this.editDialog()
+      ?.nativeElement.querySelector<HTMLElement>(`[data-row-body="${row}"]`)
+      ?.removeAttribute('hidden');
+  }
+  /**
    * Shows or closes the native dialog for the current draft. Runs before
    * the focus return of the render, so the row is no longer inert then.
    */
@@ -509,6 +545,7 @@ export class StreamEditor {
     const dialog = this.editDialog()?.nativeElement;
     if (!dialog) return;
     if (open && !dialog.open) {
+      this.openRowsState.set(new Set());
       showModalDialog(dialog);
       this.nav.openLayer('edit', () => this.editBack());
       this.focusEditStart();
@@ -541,6 +578,7 @@ export class StreamEditor {
   private focusEditStart(): void {
     const target = this.editTarget;
     this.editTarget = null;
+    if (target === 'price' || target === 'due') this.revealRow(target);
     const field =
       target === 'price'
         ? this.priceInputField()?.nativeElement
@@ -583,6 +621,12 @@ export class StreamEditor {
   protected editImageCount(entryId: string): number {
     return this.imageStore.index().filter((image) => image.entryId === entryId)
       .length;
+  }
+  /** #329: the Bilder row's collapsed summary ("1 Bild"/"n Bilder"). */
+  protected editImagesSummary(entryId: string): string | null {
+    const count = this.editImageCount(entryId);
+    if (!count) return null;
+    return count === 1 ? '1 Bild' : `${count} Bilder`;
   }
   /** #321 part B 5c: the entry's saved images, same ordering as the row. */
   protected editImagesList(entryId: string): readonly ImageIndexEntry[] {
@@ -1958,6 +2002,10 @@ export class StreamEditor {
   ): Price | undefined {
     return entry.type === 'item' ? entry.content.price : undefined;
   }
+  /** #329: the price row's collapsed summary, same formatter as the chip. */
+  protected priceRowSummary(content: { price?: Price }): string | null {
+    return content.price ? formatPrice(content.price) : null;
+  }
   /**
    * #232: username of the account that added a foreign item (mirrored
    * tail, name bottom left); null for own entries and for headings, which
@@ -2026,6 +2074,28 @@ export class StreamEditor {
       this.dueClock.clock(),
       this.dueZone(),
     );
+  }
+  /**
+   * #329: the Termin row's collapsed summary – the same text the due badge
+   * shows, plus the shared reminder when one is set (reuses the same
+   * formatter as the bell label).
+   */
+  protected dueRowSummary(content: {
+    due?: Due;
+    checked: boolean;
+    remind?: Remind;
+  }): string | null {
+    if (!content.due) return null;
+    const badge = dueBadge(
+      content.due,
+      content.checked,
+      this.dueClock.clock(),
+      this.dueZone(),
+    );
+    const before = content.remind?.before;
+    return before
+      ? `${badge.label} · Erinnerung ${formatRemindBefore(before)}`
+      : badge.label;
   }
   /** Reserve text for badge (+ price) at the end of the entry text. */
   protected dueSpace(
@@ -2236,11 +2306,15 @@ export class StreamEditor {
     if (!this.reminders.saving()) this.startDialogWrite();
     await this.reminders.saveEdit();
     if (!this.state.draft()) return;
-    if (this.state.priceField().error)
+    if (this.state.priceField().error) {
+      this.revealRow('price');
       this.priceInputField()?.nativeElement.focus({ preventScroll: true });
-    else {
+    } else {
       const field = this.state.dueField().errorField;
-      if (field) this.focusDueField(field);
+      if (field) {
+        this.revealRow('due');
+        this.focusDueField(field);
+      }
     }
   }
   protected toggle(event: Event, entry: Entry): void {
