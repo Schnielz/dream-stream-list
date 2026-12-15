@@ -35,6 +35,10 @@ h2 {
 }
 form {
   display: grid;
+  /* #333: the single column never grows to a child's min-content width
+     (emoji-picker is `width: min-content`), so nothing pushes past the
+     dialog edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 4px 20px 20px;
 }
@@ -58,17 +62,15 @@ form {
   min-height: 36px;
   padding: 0 10px;
 }
-/* ADR-38 §5 (#327): the picker replaces the former text field. 8 columns
-   fit 380 px, 7 at the narrowest supported width (320 px). */
+/* ADR-38 §5 (#327): the picker replaces the former text field. #333: the
+   column count follows the available width (`emojiPickerColumns`, set as
+   `--num-columns` by the component), so the grid never overflows. */
+.picker-wrap {
+  min-width: 0;
+}
 .picker-wrap emoji-picker {
   width: 100%;
   height: 300px;
-  --num-columns: 8;
-}
-@media (max-width: 340px) {
-  .picker-wrap emoji-picker {
-    --num-columns: 7;
-  }
 }
 .picker-wrap.disabled emoji-picker {
   pointer-events: none;
