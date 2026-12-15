@@ -67,6 +67,9 @@ export class BackgroundSync {
       window.removeEventListener('online', onOnline);
     });
     let accountId: string | undefined;
+    // #325: guards the second effect below ("already handled this claim")
+    // — declared here so the account-switch effect can reset it.
+    let claimedAccountId: string | undefined;
     effect(() => {
       const current = this.session.account()?.accountId;
       untracked(() => {
@@ -77,20 +80,39 @@ export class BackgroundSync {
         this.lastSharing = 0;
         this.lastFolder = 0;
         this.lastStreamIcons = 0;
+        // #325: reset the "already handled this claim" guard below so an
+        // account switch (or a relogin of the same account after a prior
+        // claim) always waits for its own fresh `cacheAccountId` match
+        // instead of reusing a stale one.
+        claimedAccountId = undefined;
         this.folderState.setAccount(current ?? null);
         this.streamIconState.setAccount(current ?? null);
-        if (current) {
-          void this.folderState.loadFromCache(current);
-          void this.streamIconState.loadFromCache(current);
-          if (!this.session.offlineUnconfirmed()) {
-            void this.sharing.refresh();
-            this.lastSharing = Date.now();
-            void this.folderState.refresh(current);
-            this.lastFolder = Date.now();
-            void this.streamIconState.refresh(current);
-            this.lastStreamIcons = Date.now();
-          }
-          this.schedule(POLL_INTERVAL_MS);
+        if (current) this.schedule(POLL_INTERVAL_MS);
+      });
+    });
+    // #325: `account()` can be set (login, restore) before `claimCache`
+    // has claimed the cache for it; `OfflineCache.owned()` silently drops
+    // writes until then, so the first `loadFromCache`/`refresh` must wait
+    // for `SessionState.cacheAccountId()` to confirm the claim for this
+    // exact account — otherwise the write is lost until the next 60-s
+    // poll. Kept as its own effect so the reset above always runs first
+    // on an account switch.
+    effect(() => {
+      const claimed = this.session.cacheAccountId();
+      const current = this.session.account()?.accountId;
+      untracked(() => {
+        if (!claimed || claimed !== current || claimed === claimedAccountId)
+          return;
+        claimedAccountId = claimed;
+        void this.folderState.loadFromCache(claimed);
+        void this.streamIconState.loadFromCache(claimed);
+        if (!this.session.offlineUnconfirmed()) {
+          void this.sharing.refresh();
+          this.lastSharing = Date.now();
+          void this.folderState.refresh(claimed);
+          this.lastFolder = Date.now();
+          void this.streamIconState.refresh(claimed);
+          this.lastStreamIcons = Date.now();
         }
       });
     });
@@ -143,12 +165,18 @@ export class BackgroundSync {
         await this.sharing.refresh();
       }
       const accountId = this.session.account()?.accountId;
-      if (accountId && Date.now() - this.lastFolder >= FOLDER_INTERVAL_MS) {
+      const claimed = accountId === this.session.cacheAccountId();
+      if (
+        accountId &&
+        claimed &&
+        Date.now() - this.lastFolder >= FOLDER_INTERVAL_MS
+      ) {
         this.lastFolder = Date.now();
         await this.folderState.refresh(accountId);
       }
       if (
         accountId &&
+        claimed &&
         Date.now() - this.lastStreamIcons >= STREAM_ICON_INTERVAL_MS
       ) {
         this.lastStreamIcons = Date.now();

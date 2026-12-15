@@ -13,6 +13,13 @@ import { SessionState } from './session-state';
  * stream list (account appears) and refreshed in the background, the
  * same way `SharingState` already is. Trivial wiring per
  * `dsl-tdd-tests`: coverage of the actual calls, no artificial RED.
+ *
+ * #325 Nachtrag: `account()` alone is not enough — the cache is only
+ * claimed (writes accepted by `OfflineCache.owned()`) once
+ * `SessionState.cacheAccountId()` equals the account id. The real
+ * `SessionState.login()`/`restore()` set `account` before `claimCache`
+ * resolves, so these tests set `account` and `cacheAccountId`
+ * separately to reproduce that gap.
  */
 function setup() {
   const folders = vi.fn(() =>
@@ -52,6 +59,15 @@ function setup() {
   };
 }
 
+function account(accountId: string) {
+  return {
+    accountId,
+    defaultStreamId: 'home',
+    authenticationGeneration: '1',
+    sessionExpiresAt: '2999-01-01',
+  };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('navigator', { onLine: true });
@@ -68,14 +84,10 @@ afterEach(() => {
 });
 
 describe('BackgroundSync wires the folder overview (ADR-36 §4)', () => {
-  it('loads the folder cache and refreshes once an account appears', async () => {
+  it('loads the folder cache and refreshes once the cache is claimed', async () => {
     const t = setup();
-    t.session.account.set({
-      accountId: 'a',
-      defaultStreamId: 'home',
-      authenticationGeneration: '1',
-      sessionExpiresAt: '2999-01-01',
-    });
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
     TestBed.tick();
     await Promise.resolve();
     await Promise.resolve();
@@ -87,12 +99,103 @@ describe('BackgroundSync wires the folder overview (ADR-36 §4)', () => {
 
   it('empties the folder state when the account disappears', async () => {
     const t = setup();
-    t.session.account.set({
-      accountId: 'a',
-      defaultStreamId: 'home',
-      authenticationGeneration: '1',
-      sessionExpiresAt: '2999-01-01',
+    t.session.account.set(account('a'));
+    TestBed.tick();
+    await Promise.resolve();
+    t.session.account.set(null);
+    TestBed.tick();
+    await Promise.resolve();
+    expect(t.folderState.state()).toEqual({
+      revision: '0',
+      folders: [],
+      assignments: [],
     });
+    expect(t.streamIconState.icons()).toEqual(new Map());
+  });
+});
+
+describe('BackgroundSync defers cache writes until the cache is claimed (#325)', () => {
+  it('does not refresh or read the cache while the account appeared but the cache is not claimed yet', async () => {
+    const t = setup();
+    t.session.account.set(account('a'));
+    TestBed.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(t.loadFromCacheSpy).not.toHaveBeenCalled();
+    expect(t.refreshSpy).not.toHaveBeenCalled();
+    expect(t.streamIconLoadFromCacheSpy).not.toHaveBeenCalled();
+    expect(t.streamIconRefreshSpy).not.toHaveBeenCalled();
+  });
+
+  it('refreshes exactly once each once cacheAccountId confirms the claim', async () => {
+    const t = setup();
+    t.session.account.set(account('a'));
+    TestBed.tick();
+    await Promise.resolve();
+    t.session.cacheAccountId.set('a');
+    TestBed.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(t.loadFromCacheSpy).toHaveBeenCalledTimes(1);
+    expect(t.loadFromCacheSpy).toHaveBeenCalledWith('a');
+    expect(t.refreshSpy).toHaveBeenCalledTimes(1);
+    expect(t.refreshSpy).toHaveBeenCalledWith('a');
+    expect(t.streamIconLoadFromCacheSpy).toHaveBeenCalledTimes(1);
+    expect(t.streamIconLoadFromCacheSpy).toHaveBeenCalledWith('a');
+    expect(t.streamIconRefreshSpy).toHaveBeenCalledTimes(1);
+    expect(t.streamIconRefreshSpy).toHaveBeenCalledWith('a');
+    // Further ticks must not fire another immediate refresh.
+    TestBed.tick();
+    await Promise.resolve();
+    expect(t.loadFromCacheSpy).toHaveBeenCalledTimes(1);
+    expect(t.refreshSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('account switch A→B resets state first and refreshes B only after B is claimed', async () => {
+    const t = setup();
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    TestBed.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    t.refreshSpy.mockClear();
+    t.loadFromCacheSpy.mockClear();
+    t.streamIconRefreshSpy.mockClear();
+    t.streamIconLoadFromCacheSpy.mockClear();
+
+    // B appears, but its cache is not claimed yet: state resets, but no
+    // refresh/loadFromCache for B yet (and none for A's stale id either).
+    t.session.account.set(account('b'));
+    TestBed.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(t.folderState.state()).toEqual({
+      revision: '0',
+      folders: [],
+      assignments: [],
+    });
+    expect(t.streamIconState.icons()).toEqual(new Map());
+    expect(t.refreshSpy).not.toHaveBeenCalled();
+    expect(t.loadFromCacheSpy).not.toHaveBeenCalled();
+
+    // B's cache gets claimed: exactly one refresh for B.
+    t.session.cacheAccountId.set('b');
+    TestBed.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(t.loadFromCacheSpy).toHaveBeenCalledTimes(1);
+    expect(t.loadFromCacheSpy).toHaveBeenCalledWith('b');
+    expect(t.refreshSpy).toHaveBeenCalledTimes(1);
+    expect(t.refreshSpy).toHaveBeenCalledWith('b');
+    expect(t.streamIconLoadFromCacheSpy).toHaveBeenCalledTimes(1);
+    expect(t.streamIconLoadFromCacheSpy).toHaveBeenCalledWith('b');
+    expect(t.streamIconRefreshSpy).toHaveBeenCalledTimes(1);
+    expect(t.streamIconRefreshSpy).toHaveBeenCalledWith('b');
+  });
+
+  it('logout empties the states even while the cache was never claimed', async () => {
+    const t = setup();
+    t.session.account.set(account('a'));
     TestBed.tick();
     await Promise.resolve();
     t.session.account.set(null);

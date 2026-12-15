@@ -359,6 +359,16 @@ export class SessionState {
   }
   private selection = 0;
   readonly account = signal<AuthResponse | null>(null);
+  /**
+   * #325 Nachtrag: the account whose cache (`OfflineCache`) is actually
+   * claimed, i.e. whose offline writes `owned()` will accept. `null`
+   * whenever `account` is `null`, and also briefly `null` while `account`
+   * already holds a freshly logged-in/restored account but `claimCache`
+   * has not resolved yet — `BackgroundSync` must not write to the cache
+   * during that gap (the write would be silently dropped by `owned()` and
+   * lost until the next 60-s poll).
+   */
+  readonly cacheAccountId = signal<string | null>(null);
   readonly streams = signal<Stream[]>([]);
   readonly entries = signal<Entry[]>([]);
   /**
@@ -1603,6 +1613,7 @@ export class SessionState {
     this.resetUndo();
     this.selection++;
     this.account.set(null);
+    this.cacheAccountId.set(null);
     this.streams.set([]);
     this.showNoEntries();
     this.selected.set('');
@@ -1641,6 +1652,7 @@ export class SessionState {
       return false;
     this.offlineUnconfirmed.set(true);
     this.account.set(owner);
+    this.cacheAccountId.set(owner.accountId);
     await this.attachOutbox(owner.accountId, generation);
     this.streams.set([...cached.streams]);
     this.streamsFromCache = true;
@@ -1708,7 +1720,9 @@ export class SessionState {
     if (!this.current(generation)) return false;
     void navigator.storage?.persist?.().catch(() => false);
     await this.attachOutbox(account.accountId, generation);
-    return this.current(generation);
+    const claimed = this.current(generation);
+    if (claimed) this.cacheAccountId.set(account.accountId);
+    return claimed;
   }
   /** Asks before another account's unsent changes are dropped (ADR-24 §4). */
   private confirmDiscardForeign(count: number): Promise<boolean> {
