@@ -5,12 +5,19 @@ import { OfflineCache, type CachedStreamIconThumb } from './offline-cache';
 
 const EMPTY_ICONS: ReadonlyMap<string, StreamIcon> = new Map();
 
-/** A short German reason the UI can turn into a message (ADR-38 §4). */
+/** A short German reason the UI can turn into a message (ADR-38 §4/§7). */
 export type StreamIconWriteResult =
   | { readonly ok: true }
   | {
       readonly ok: false;
-      readonly reason: 'offline' | 'invalid' | 'forbidden' | 'notFound';
+      readonly reason:
+        | 'offline'
+        | 'invalid'
+        | 'forbidden'
+        | 'notFound'
+        | 'tooLarge'
+        | 'unsupportedFormat'
+        | 'quota';
     };
 
 function toMap(icons: readonly StreamIcon[]): ReadonlyMap<string, StreamIcon> {
@@ -205,7 +212,14 @@ export class StreamIconState {
     if (error instanceof ApiFailure) {
       if (error.status === 403) return { ok: false, reason: 'forbidden' };
       if (error.status === 404) return { ok: false, reason: 'notFound' };
-      if (error.status === 400) return { ok: false, reason: 'invalid' };
+      if (error.status === 400 || error.status === 422)
+        return { ok: false, reason: 'invalid' };
+      // ADR-38 §7 (#282 PR 2): the upload step reuses the entry-image API,
+      // whose quota/size/format errors need their own short message.
+      if (error.status === 409) return { ok: false, reason: 'quota' };
+      if (error.status === 413) return { ok: false, reason: 'tooLarge' };
+      if (error.status === 415)
+        return { ok: false, reason: 'unsupportedFormat' };
     }
     throw error;
   }
