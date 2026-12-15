@@ -164,7 +164,7 @@ export class StreamIconState {
         .map((icon) => [icon.streamId, icon.imageId] as const),
     );
     let changed = false;
-    let working = new Map(this.thumbs);
+    const working = new Map(this.thumbs);
     for (const [streamId, entry] of [...working])
       if (referenced.get(streamId) !== entry.imageId) {
         URL.revokeObjectURL(entry.url);

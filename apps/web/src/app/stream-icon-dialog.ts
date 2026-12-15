@@ -154,6 +154,14 @@ export class StreamIconDialog {
     // Own icon images are shown via [imageUrl] on app-stream-avatar, not here.
     imageId: null,
   }));
+  protected readonly previewImageUrl = computed(() => {
+    if (this.imageRemoved()) return null;
+    return (
+      this.photoPreviewUrl() ??
+      this.streamIconState.iconImageUrl(this.streamId())
+    );
+  });
+
   protected readonly hasImage = computed(
     () =>
       !this.imageRemoved() &&

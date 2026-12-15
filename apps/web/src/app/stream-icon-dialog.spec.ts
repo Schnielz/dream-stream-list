@@ -15,7 +15,10 @@ import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 function pngBytes(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(33);
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
-  bytes.set([...'IHDR'].map((c) => c.charCodeAt(0)), 12);
+  bytes.set(
+    [...'IHDR'].map((c) => c.charCodeAt(0)),
+    12,
+  );
   new DataView(bytes.buffer).setUint32(16, width);
   new DataView(bytes.buffer).setUint32(20, height);
   return bytes;
@@ -421,13 +424,13 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
   });
 
   describe('ADR-38 §7: own icon image (#282 PR 2)', () => {
+    let revokeMock: ReturnType<typeof vi.fn<(url: string) => void>>;
     async function choosePhoto(
       t: ReturnType<typeof setup>,
       name = 'photo.png',
     ): Promise<void> {
-      const input = t.host.querySelector<HTMLInputElement>(
-        'input[type="file"]',
-      )!;
+      const input =
+        t.host.querySelector<HTMLInputElement>('input[type="file"]')!;
       const file = new File([pngBytes(100, 100) as BlobPart], name, {
         type: 'image/png',
       });
@@ -443,7 +446,8 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
 
     beforeEach(() => {
       URL.createObjectURL = vi.fn(() => 'blob:preview');
-      URL.revokeObjectURL = vi.fn();
+      revokeMock = vi.fn<(url: string) => void>();
+      URL.revokeObjectURL = revokeMock;
       vi.stubGlobal(
         'createImageBitmap',
         vi.fn(() =>
@@ -484,9 +488,8 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
         b.textContent?.includes('Foto wählen'),
       );
       expect(button).toBeTruthy();
-      const input = t.host.querySelector<HTMLInputElement>(
-        'input[type="file"]',
-      )!;
+      const input =
+        t.host.querySelector<HTMLInputElement>('input[type="file"]')!;
       expect(input.hasAttribute('hidden')).toBe(true);
       expect(input.getAttribute('accept')).toBe(
         'image/jpeg,image/png,image/webp',
@@ -559,7 +562,9 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     it('an upload error keeps the dialog open with the mapped message', async () => {
       const t = setup({
         uploadImage: () =>
-          Promise.reject(new ApiFailure(413, new Response(null, { status: 413 }))),
+          Promise.reject(
+            new ApiFailure(413, new Response(null, { status: 413 })),
+          ),
       });
       t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
       t.fixture.detectChanges();
@@ -627,7 +632,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       t.fixture.detectChanges();
       await choosePhoto(t);
       t.fixture.componentInstance['close']();
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+      expect(revokeMock).toHaveBeenCalledWith('blob:preview');
     });
 
     it('disables „Foto wählen“ while offline, like „Icon ändern“', () => {
@@ -635,9 +640,8 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       t.session.offlineSince.set('2030-01-01T00:00:00Z');
       t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
       t.fixture.detectChanges();
-      const input = t.host.querySelector<HTMLInputElement>(
-        'input[type="file"]',
-      )!;
+      const input =
+        t.host.querySelector<HTMLInputElement>('input[type="file"]')!;
       expect(input.disabled).toBe(true);
     });
   });

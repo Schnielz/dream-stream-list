@@ -18,7 +18,8 @@ function render(
   fixture.componentRef.setInput('label', label);
   fixture.componentRef.setInput('streamId', streamId);
   fixture.componentRef.setInput('icon', icon);
-  if (imageUrl !== undefined) fixture.componentRef.setInput('imageUrl', imageUrl);
+  if (imageUrl !== undefined)
+    fixture.componentRef.setInput('imageUrl', imageUrl);
   fixture.detectChanges();
   const span = (fixture.nativeElement as HTMLElement).querySelector('.avatar')!;
   return { fixture, span };

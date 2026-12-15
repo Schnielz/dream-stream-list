@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, effect, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  input,
+  signal,
+} from '@angular/core';
 import type { StreamIcon } from '@dream-stream/contracts';
 import { streamAvatarView } from './stream-avatar-view';
 
