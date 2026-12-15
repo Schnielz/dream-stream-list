@@ -46,21 +46,29 @@ form {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
   --avatar-size: 72px;
 }
 .preview-name {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+/* ADR-38 §7 (#282 PR 2): compact buttons next to the preview, same size
+   as „Kein Emoji“ (not the global 44 px touch target). */
+.photo-pick,
+.remove-image {
+  min-height: 36px;
+  padding: 0 10px;
+}
+.clear-emoji,
+.photo-pick,
+.remove-image {
+  margin-left: auto;
+}
 .field {
   display: grid;
   gap: 4px;
   font-weight: 600;
-}
-.clear-emoji {
-  margin-left: auto;
-  min-height: 36px;
-  padding: 0 10px;
 }
 /* ADR-38 §5 (#327): the picker replaces the former text field. #333: the
    column count follows the available width (`emojiPickerColumns`, set as

@@ -93,7 +93,7 @@ describe('schema 5 migration (#202)', () => {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(12);
+      expect(storage.schemaVersion).toBe(13);
       storage.close();
     }
     const after = tables.map((table) =>

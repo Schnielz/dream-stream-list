@@ -186,21 +186,61 @@ describe('ADR-38 stream icon contracts', () => {
 
   it('rejects an unknown colour and additional properties on the icon shape', () => {
     const validate = ajv.compile(streamIconSchema);
-    expect(validate({ streamId: 'stream-1', emoji: '🛒', color: 'gray' })).toBe(
-      true,
-    );
-    expect(validate({ streamId: 'stream-1', emoji: null, color: 'gray' })).toBe(
-      true,
-    );
-    expect(validate({ streamId: 'stream-1', emoji: '🛒', color: 'pink' })).toBe(
-      false,
-    );
     expect(
       validate({
         streamId: 'stream-1',
         emoji: '🛒',
         color: 'gray',
+        imageId: null,
+      }),
+    ).toBe(true);
+    expect(
+      validate({
+        streamId: 'stream-1',
+        emoji: null,
+        color: 'gray',
+        imageId: null,
+      }),
+    ).toBe(true);
+    expect(
+      validate({
+        streamId: 'stream-1',
+        emoji: '🛒',
+        color: 'pink',
+        imageId: null,
+      }),
+    ).toBe(false);
+    expect(
+      validate({
+        streamId: 'stream-1',
+        emoji: '🛒',
+        color: 'gray',
+        imageId: null,
         extra: 1,
+      }),
+    ).toBe(false);
+  });
+
+  // ADR-38 §7 (#282 PR 2): `imageId` is a required field in the wire shape.
+  it('requires imageId on the icon shape and accepts a valid image id', () => {
+    const validate = ajv.compile(streamIconSchema);
+    expect(validate({ streamId: 'stream-1', emoji: '🛒', color: 'gray' })).toBe(
+      false,
+    );
+    expect(
+      validate({
+        streamId: 'stream-1',
+        emoji: null,
+        color: 'gray',
+        imageId: '12345678-1234-1234-1234-123456789012',
+      }),
+    ).toBe(true);
+    expect(
+      validate({
+        streamId: 'stream-1',
+        emoji: null,
+        color: 'gray',
+        imageId: 'not-a-uuid',
       }),
     ).toBe(false);
   });
@@ -209,7 +249,9 @@ describe('ADR-38 stream icon contracts', () => {
     const validateResponse = ajv.compile(streamIconsResponseSchema);
     expect(
       validateResponse({
-        icons: [{ streamId: 'stream-1', emoji: '🛒', color: 'gray' }],
+        icons: [
+          { streamId: 'stream-1', emoji: '🛒', color: 'gray', imageId: null },
+        ],
       }),
     ).toBe(true);
     expect(validateResponse({ icons: [], extra: 1 })).toBe(false);
@@ -217,9 +259,22 @@ describe('ADR-38 stream icon contracts', () => {
     const validatePut = ajv.compile(streamIconPutRequestSchema);
     expect(validatePut({ emoji: '🛒', color: 'gray' })).toBe(true);
     expect(validatePut({ emoji: null, color: 'gray' })).toBe(true);
+    expect(validatePut({ emoji: null, color: 'gray', imageId: null })).toBe(
+      true,
+    );
+    expect(
+      validatePut({
+        emoji: null,
+        color: 'gray',
+        imageId: '12345678-1234-1234-1234-123456789012',
+      }),
+    ).toBe(true);
     expect(validatePut({ emoji: '🛒', color: 'gray', streamId: 'x' })).toBe(
       false,
     );
     expect(validatePut({ color: 'gray' })).toBe(false);
+    expect(validatePut({ emoji: null, color: 'gray', imageId: 'nope' })).toBe(
+      false,
+    );
   });
 });

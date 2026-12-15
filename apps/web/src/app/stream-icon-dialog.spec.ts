@@ -11,6 +11,19 @@ import {
 } from './stream-icon-dialog';
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 
+/** Minimal valid PNG header bytes (100×100), real enough for `prepareImage`. */
+function pngBytes(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(33);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+  bytes.set(
+    [...'IHDR'].map((c) => c.charCodeAt(0)),
+    12,
+  );
+  new DataView(bytes.buffer).setUint32(16, width);
+  new DataView(bytes.buffer).setUint32(20, height);
+  return bytes;
+}
+
 // #333: the picker's grid and category tabs must fit the dialog's inner
 // width (measured: 242 px at a 320 px screen, 282 px at 360, 306 px at 384).
 describe('emoji picker fitting (#333)', () => {
@@ -44,22 +57,34 @@ function setup(
       streamId: string,
       emoji: string | null,
       color: string,
+      imageId?: string | null,
     ) => Promise<unknown>;
     deleteStreamIcon?: (streamId: string) => Promise<unknown>;
+    uploadImage?: (
+      streamId: string,
+      imageId: string,
+      blob: Blob,
+    ) => Promise<unknown>;
   } = {},
 ) {
   const putStreamIcon = vi.fn(
     options.putStreamIcon ??
       ((streamId: string, emoji: string | null, color: string) =>
-        Promise.resolve({ streamId, emoji, color })),
+        Promise.resolve({ streamId, emoji, color, imageId: null })),
   );
   const deleteStreamIcon = vi.fn(
     options.deleteStreamIcon ?? (() => Promise.resolve()),
   );
+  const uploadImage = vi.fn(
+    options.uploadImage ?? (() => Promise.resolve(undefined)),
+  );
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: ReadApi, useValue: { putStreamIcon, deleteStreamIcon } },
+      {
+        provide: ReadApi,
+        useValue: { putStreamIcon, deleteStreamIcon, uploadImage },
+      },
       { provide: OfflineCache, useValue: new TransferCacheDouble() },
     ],
   });
@@ -74,7 +99,14 @@ function setup(
   const fixture = TestBed.createComponent(StreamIconDialog);
   fixture.detectChanges();
   const host = fixture.nativeElement as HTMLElement;
-  return { fixture, host, session, putStreamIcon, deleteStreamIcon };
+  return {
+    fixture,
+    host,
+    session,
+    putStreamIcon,
+    deleteStreamIcon,
+    uploadImage,
+  };
 }
 
 /** Fires a fake `emoji-click` event the way `emoji-picker` would. */
@@ -113,7 +145,12 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
 
   it('pre-fills a saved icon and shows Entfernen', () => {
     const t = setup();
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
     expect(t.host.querySelector('.preview-name')!.textContent).toBe('Einkauf');
@@ -153,7 +190,12 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
 
   it('„Kein Emoji“ clears a chosen emoji back to colour-only', () => {
     const t = setup();
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
     expect(t.host.querySelector('.clear-emoji')).not.toBeNull();
@@ -192,14 +234,19 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
-    expect(t.putStreamIcon).toHaveBeenCalledWith('s1', '🛒', 'red');
+    expect(t.putStreamIcon).toHaveBeenCalledWith('s1', '🛒', 'red', null);
     t.fixture.detectChanges();
     expect(t.host.querySelector('dialog')!.open).toBe(false);
   });
 
   it('removes a saved icon via Entfernen without a confirmation', async () => {
     const t = setup();
-    const icon: StreamIcon = { streamId: 's1', emoji: '🛒', color: 'green' };
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
     t.host.querySelector<HTMLButtonElement>('button.danger')!.click();
@@ -341,7 +388,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       authenticationGeneration: '1',
       sessionExpiresAt: '2999-01-01',
     });
-    resolveFn({ streamId: 's1', emoji: '🛒', color: 'blue' });
+    resolveFn({ streamId: 's1', emoji: '🛒', color: 'blue', imageId: null });
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -362,6 +409,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       streamId: 's1',
       emoji: null,
       color: 'teal',
+      imageId: null,
     });
     t.fixture.detectChanges();
     const radios = t.host.querySelectorAll(
@@ -373,5 +421,228 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     );
     expect(checked.length).toBe(1);
     expect(checked[0]!.getAttribute('aria-label')).toBe('Türkis');
+  });
+
+  describe('ADR-38 §7: own icon image (#282 PR 2)', () => {
+    let revokeMock: ReturnType<typeof vi.fn<(url: string) => void>>;
+    async function choosePhoto(
+      t: ReturnType<typeof setup>,
+      name = 'photo.png',
+    ): Promise<void> {
+      const input =
+        t.host.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const file = new File([pngBytes(100, 100) as BlobPart], name, {
+        type: 'image/png',
+      });
+      Object.defineProperty(input, 'files', {
+        configurable: true,
+        value: [file],
+      });
+      input.dispatchEvent(new Event('change'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      t.fixture.detectChanges();
+    }
+
+    beforeEach(() => {
+      URL.createObjectURL = vi.fn(() => 'blob:preview');
+      revokeMock = vi.fn<(url: string) => void>();
+      URL.revokeObjectURL = revokeMock;
+      vi.stubGlobal(
+        'createImageBitmap',
+        vi.fn(() =>
+          Promise.resolve({ width: 100, height: 100, close: () => {} }),
+        ),
+      );
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        drawImage: () => {},
+      } as unknown as CanvasRenderingContext2D);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(
+        (callback) => callback(new Blob(['resized'], { type: 'image/webp' })),
+      );
+      // Keeps `pickerState` from flipping to 'error' while the test awaits
+      // the photo-pick pipeline, so `emoji-picker` stays in the DOM.
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve(
+            new Response('{}', {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          ),
+        ),
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('shows a „Foto wählen“ button opening a hidden file input (no capture)', () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      const button = [...t.host.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Foto wählen'),
+      );
+      expect(button).toBeTruthy();
+      const input =
+        t.host.querySelector<HTMLInputElement>('input[type="file"]')!;
+      expect(input.hasAttribute('hidden')).toBe(true);
+      expect(input.getAttribute('accept')).toBe(
+        'image/jpeg,image/png,image/webp',
+      );
+      expect(input.hasAttribute('capture')).toBe(false);
+    });
+
+    it('photo pick shows the preview and clears the chosen emoji', async () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      fakeEmojiClick(t.host, '🛒');
+      t.fixture.detectChanges();
+      await choosePhoto(t);
+      const img = t.host.querySelector('img');
+      expect(img?.getAttribute('src')).toBe('blob:preview');
+      expect(t.fixture.componentInstance['previewIcon']().emoji).toBeNull();
+      expect(t.host.querySelector('.clear-emoji')).toBeNull();
+    });
+
+    it('picking an emoji afterwards clears the picked photo', async () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      await choosePhoto(t);
+      expect(t.host.querySelector('img')).not.toBeNull();
+      fakeEmojiClick(t.host, '🛒');
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('img')).toBeNull();
+      expect(t.fixture.componentInstance['previewIcon']().emoji).toBe('🛒');
+    });
+
+    it('Übernehmen with a picked photo calls setImage (not set) with the resized file, busy while uploading', async () => {
+      let resolveUpload!: () => void;
+      const t = setup({
+        uploadImage: () =>
+          new Promise((resolve) => {
+            resolveUpload = () => resolve(undefined);
+          }),
+      });
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      await choosePhoto(t);
+      const submit = t.host.querySelector<HTMLButtonElement>(
+        'button[type=submit]',
+      )!;
+      expect(submit.disabled).toBe(false);
+      t.host
+        .querySelector<HTMLFormElement>('form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await Promise.resolve();
+      t.fixture.detectChanges();
+      expect(submit.disabled).toBe(true);
+      expect(t.uploadImage).toHaveBeenCalled();
+      expect(t.putStreamIcon).not.toHaveBeenCalled();
+      resolveUpload();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      t.fixture.detectChanges();
+      expect(t.putStreamIcon).toHaveBeenCalledWith(
+        's1',
+        null,
+        'red',
+        expect.any(String) as string,
+      );
+      expect(t.host.querySelector('dialog')!.open).toBe(false);
+    });
+
+    it('an upload error keeps the dialog open with the mapped message', async () => {
+      const t = setup({
+        uploadImage: () =>
+          Promise.reject(
+            new ApiFailure(413, new Response(null, { status: 413 })),
+          ),
+      });
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      await choosePhoto(t);
+      t.host
+        .querySelector<HTMLFormElement>('form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('dialog')!.open).toBe(true);
+      expect(t.host.querySelector('.notice')).not.toBeNull();
+    });
+
+    it('„Bild entfernen“ is shown only when an image is set (picked or saved)', async () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('.remove-image')).toBeNull();
+      await choosePhoto(t);
+      expect(t.host.querySelector('.remove-image')).not.toBeNull();
+
+      const withImage: StreamIcon = {
+        streamId: 's2',
+        emoji: null,
+        color: 'blue',
+        imageId: 'img-1',
+      };
+      t.fixture.componentInstance.open('s2', 'Garten', withImage);
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('.remove-image')).not.toBeNull();
+    });
+
+    it('„Bild entfernen“ sets back to no image; Übernehmen then calls set (not setImage)', async () => {
+      const withImage: StreamIcon = {
+        streamId: 's1',
+        emoji: null,
+        color: 'blue',
+        imageId: 'img-1',
+      };
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', withImage);
+      t.fixture.detectChanges();
+      t.host.querySelector<HTMLButtonElement>('.remove-image')!.click();
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('.remove-image')).toBeNull();
+      const submit = t.host.querySelector<HTMLButtonElement>(
+        'button[type=submit]',
+      )!;
+      expect(submit.disabled).toBe(false);
+      t.host
+        .querySelector<HTMLFormElement>('form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(t.putStreamIcon).toHaveBeenCalledWith('s1', null, 'blue', null);
+      expect(t.uploadImage).not.toHaveBeenCalled();
+    });
+
+    it('revokes the preview object URL on close', async () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      await choosePhoto(t);
+      t.fixture.componentInstance['close']();
+      expect(revokeMock).toHaveBeenCalledWith('blob:preview');
+    });
+
+    it('disables „Foto wählen“ while offline, like „Icon ändern“', () => {
+      const t = setup();
+      t.session.offlineSince.set('2030-01-01T00:00:00Z');
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      const input =
+        t.host.querySelector<HTMLInputElement>('input[type="file"]')!;
+      expect(input.disabled).toBe(true);
+    });
   });
 });

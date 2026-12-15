@@ -16,6 +16,7 @@
         [label]="streamName()"
         [streamId]="streamId()"
         [icon]="previewIcon()"
+        [imageUrl]="previewImageUrl()"
       />
       <span class="preview-name">{{ streamName() }}</span>
       @if (emojiValue()) {
@@ -26,6 +27,32 @@
         (click)="clearEmoji()"
       >
         Kein Emoji
+      </button>
+      }
+      <input
+        #photoInput
+        type="file"
+        hidden
+        accept="image/jpeg,image/png,image/webp"
+        [disabled]="disabled()"
+        (change)="onPhotoChosen($event)"
+      />
+      <button
+        type="button"
+        class="photo-pick"
+        [disabled]="disabled()"
+        (click)="photoInput.click()"
+      >
+        Foto wählen
+      </button>
+      @if (hasImage()) {
+      <button
+        type="button"
+        class="remove-image"
+        [disabled]="disabled()"
+        (click)="removeImage()"
+      >
+        Bild entfernen
       </button>
       }
     </div>

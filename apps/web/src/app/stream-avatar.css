@@ -56,3 +56,13 @@
   font-weight: 400;
   font-size: calc(var(--avatar-size, 40px) * 0.55);
 }
+/* ADR-38 §7 (#282 PR 2): the image replaces letter/emoji, filling the
+   circle; the colour stays as the background while it loads or on
+   error. */
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center;
+}

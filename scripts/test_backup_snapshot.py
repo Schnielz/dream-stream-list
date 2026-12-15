@@ -21,7 +21,7 @@ STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
 
 def app_schema(db, version=2):
     source = STORAGE.read_text()
-    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve')[:version]:
+    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen')[:version]:
         sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
         db.executescript(sql)
     db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
@@ -297,13 +297,40 @@ class BackupSnapshotTest(unittest.TestCase):
                     [('stream', '🛒', 'blue')],
                 )
 
+    def test_snapshot_accepts_real_version_thirteen_stream_icon_images_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db, version=13)
+                db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01')")
+                db.execute("INSERT INTO streams (id, creator_user_id, created_at, name) VALUES ('stream', 'owner', '2026-01-01', 'Films')")
+                db.execute("INSERT INTO stream_members (stream_id, user_id, role, created_at) VALUES ('stream', 'owner', 'owner', '2026-01-01')")
+                # Schema 13 (ADR-38 §7): icon image instead of emoji.
+                db.execute(
+                    "INSERT INTO entry_images (id, stream_id, state, uploader_user_id, width, height, full_bytes, thumb_bytes, source_sha256, created_at) "
+                    "VALUES ('11111111-1111-1111-1111-111111111111', 'stream', 'staged', 'owner', 10, 10, 100, 10, '" + ('a' * 64) + "', '2026-12-15')"
+                )
+                db.execute(
+                    "INSERT INTO stream_icons (stream_id, emoji, color, image_id, updated_at, updated_by_user_id) "
+                    "VALUES ('stream', NULL, 'blue', '11111111-1111-1111-1111-111111111111', '2026-12-15', 'owner')"
+                )
+                db.commit()
+            backup_snapshot.snapshot(source, target)
+            with closing(sqlite3.connect(target)) as copy:
+                self.assertEqual(copy.execute('SELECT schema_version FROM schema_meta').fetchone(), (13,))
+                self.assertEqual(
+                    copy.execute('SELECT stream_id, emoji, color, image_id FROM stream_icons').fetchall(),
+                    [('stream', None, 'blue', '11111111-1111-1111-1111-111111111111')],
+                )
+
     def test_snapshot_rejects_unknown_newer_schema_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
             with closing(sqlite3.connect(source)) as db:
-                app_schema(db, version=12)
-                db.execute('UPDATE schema_meta SET schema_version = 13')
+                app_schema(db, version=13)
+                db.execute('UPDATE schema_meta SET schema_version = 14')
                 db.commit()
             with self.assertRaises(ValueError):
                 backup_snapshot.snapshot(source, target)

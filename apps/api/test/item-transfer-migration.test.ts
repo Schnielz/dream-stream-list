@@ -105,7 +105,7 @@ const rows = (path: string, sql: string) => {
 
 describe('schema 10 item transfer migration (#273)', () => {
   it('is the next forward-only migration after the reminders', () => {
-    expect(LATEST).toBe(12);
+    expect(LATEST).toBe(13);
     expect(
       DEFAULT_MIGRATIONS.map(({ version, name }) => [version, name]).slice(
         8,
