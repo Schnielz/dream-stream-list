@@ -16,6 +16,9 @@ import {
 } from './auth/session.js';
 import type { Storage } from './storage/index.js';
 import { OnlineAccessError } from './storage/online.js';
+import { StreamIconInvalidError } from './storage/stream-icons.js';
+
+export { StreamIconInvalidError } from './storage/stream-icons.js';
 
 export interface StreamIconRouteDependencies {
   readonly storage: Storage;
@@ -29,18 +32,6 @@ function route<Id extends ContractId>(
   const found = routeContracts.find((candidate) => candidate.id === id);
   if (!found) throw new Error(`Route contract is missing: ${id}`);
   return found as Extract<(typeof routeContracts)[number], { id: Id }>;
-}
-
-/**
- * Thrown by the handler, never storage, before any write: invalid emoji
- * (fails the grapheme rule) or unknown colour. Mapped to
- * `400 STREAM_ICON_INVALID` by the app-wide error handler.
- */
-export class StreamIconInvalidError extends Error {
-  constructor() {
-    super('Invalid emoji or colour.');
-    this.name = 'StreamIconInvalidError';
-  }
 }
 
 /**
@@ -95,7 +86,11 @@ export function registerStreamIconRoutes(
   const put = route('streamIcons.put');
   app.put<{
     Params: { streamId: string };
-    Body: { emoji: string | null; color: StreamIcon['color'] };
+    Body: {
+      emoji: string | null;
+      color: StreamIcon['color'];
+      imageId?: string | null;
+    };
   }>(
     put.path,
     {
@@ -134,6 +129,7 @@ export function registerStreamIconRoutes(
         request.params.streamId,
         normalizedEmoji,
         request.body.color,
+        request.body.imageId ?? null,
       );
       return reply.code(200).send(icon);
     },

@@ -137,7 +137,7 @@ function schemaEightDatabaseWithImages() {
 
 describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
   it('runs reminders as the last migration, right after the images', () => {
-    expect(LATEST).toBe(12);
+    expect(LATEST).toBe(13);
     expect(
       DEFAULT_MIGRATIONS.map(({ version, name }) => [version, name]).slice(
         7,
@@ -165,7 +165,7 @@ describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
     eight.close();
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(12);
+      expect(storage.schemaVersion).toBe(13);
       expect(storage.countRows('entry_images')).toBe(0);
       storage.close();
     }
@@ -216,7 +216,7 @@ describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
     expect(imagesBefore).toHaveLength(5);
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(12);
+      expect(storage.schemaVersion).toBe(13);
       expect(storage.countRows('entry_images')).toBe(5);
       expect(storage.countRows('personal_reminders')).toBe(0);
       storage.close();

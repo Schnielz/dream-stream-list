@@ -154,9 +154,10 @@
             @if (row.topStream; as topStream) {
             <span class="folder-icon-layer layer-front avatar-layer">
               <app-stream-avatar
-                label="{{ topStream.name }}"
+                [label]="topStream.name"
                 [streamId]="topStream.streamId"
                 [icon]="streamIconState.icons().get(topStream.streamId)"
+                [imageUrl]="streamIconState.iconImageUrl(topStream.streamId)"
                 style="--avatar-size: 27px"
               />
             </span>
@@ -250,6 +251,7 @@
           [label]="row.label"
           [streamId]="row.stream.streamId"
           [icon]="streamIconState.icons().get(row.stream.streamId)"
+          [imageUrl]="streamIconState.iconImageUrl(row.stream.streamId)"
         />
         <span class="name-block"
           ><span class="name"

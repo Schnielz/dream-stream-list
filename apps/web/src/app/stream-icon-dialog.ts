@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -18,6 +19,7 @@ import {
   type StreamIconColor,
 } from '@dream-stream/contracts';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
+import { prepareImage } from './image-resize';
 import { SessionState } from './session-state';
 import { StreamAvatar } from './stream-avatar';
 import { StreamIconState } from './stream-icon-state';
@@ -101,17 +103,19 @@ function loadPickerModule(): Promise<typeof import('emoji-picker-element')> {
   imports: [StreamAvatar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-icon-dialog.html',
-  styleUrl: './stream-icon-dialog.css',
+  styleUrls: ['./stream-icon-dialog.css', './image-remove.css'],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class StreamIconDialog {
   protected readonly session = inject(SessionState);
   protected readonly theme = inject(ThemeState);
-  private readonly streamIconState = inject(StreamIconState);
+  protected readonly streamIconState = inject(StreamIconState);
   private readonly injector = inject(Injector);
   private readonly dialogRef =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly pickerRef = viewChild<ElementRef<HTMLElement>>('picker');
+  private readonly emojiButtonRef =
+    viewChild<ElementRef<HTMLButtonElement>>('emojiButton');
 
   protected readonly colorOptions: readonly ColorOption[] =
     STREAM_ICON_COLORS.map((color) => ({ color, label: COLOR_LABELS[color] }));
@@ -131,10 +135,20 @@ export class StreamIconDialog {
   protected readonly pickerState = signal<'loading' | 'ready' | 'error'>(
     'loading',
   );
+  /** #339: the picker is closed behind „Emoji wählen“ until toggled open. */
+  protected readonly pickerOpen = signal(false);
   private savedEmoji = '';
   private savedColor: StreamIconColor = 'gray';
+  /** The currently saved icon's image id, if any (null = none). */
+  private readonly savedImageId = signal<string | null>(null);
   /** Whether an icon is currently saved (shows „Entfernen“). */
   protected readonly hasSavedIcon = signal(false);
+  /** A freshly picked, client-resized photo not uploaded yet. */
+  private readonly pickedFile = signal<Blob | null>(null);
+  /** Local object URL for `pickedFile`'s preview; revoked on replace/close. */
+  protected readonly photoPreviewUrl = signal<string | null>(null);
+  /** User asked to drop the current/picked image back to letter/emoji. */
+  private readonly imageRemoved = signal(false);
   /** Guards a picker load that outlives its dialog open() (stale apply). */
   private openSequence = 0;
 
@@ -142,11 +156,34 @@ export class StreamIconDialog {
     streamId: this.streamId(),
     emoji: this.emojiValue() || null,
     color: this.colorValue(),
+    // Own icon images are shown via [imageUrl] on app-stream-avatar, not here.
+    imageId: null,
   }));
+  protected readonly previewImageUrl = computed(() => {
+    if (this.imageRemoved()) return null;
+    return (
+      this.photoPreviewUrl() ??
+      this.streamIconState.iconImageUrl(this.streamId())
+    );
+  });
+
+  protected readonly hasImage = computed(
+    () =>
+      !this.imageRemoved() &&
+      (this.pickedFile() !== null || this.savedImageId() !== null),
+  );
+  /** #339: whether an emoji is currently chosen (drives the round remove button). */
+  protected readonly hasEmoji = computed(() => this.emojiValue() !== '');
+  /** #339: the shared round remove button is shown for either a photo or an emoji. */
+  protected readonly canRemovePreview = computed(
+    () => this.hasImage() || this.hasEmoji(),
+  );
   protected readonly unchanged = computed(
     () =>
       this.emojiValue() === this.savedEmoji &&
-      this.colorValue() === this.savedColor,
+      this.colorValue() === this.savedColor &&
+      this.pickedFile() === null &&
+      !this.imageRemoved(),
   );
   protected readonly disabled = computed(
     () => this.pending() || !this.session.streamsEditable(),
@@ -166,15 +203,43 @@ export class StreamIconDialog {
     this.streamName.set(streamName);
     this.savedEmoji = icon?.emoji ?? '';
     this.savedColor = icon?.color ?? fallback;
+    this.savedImageId.set(icon?.imageId ?? null);
     this.hasSavedIcon.set(!!icon);
     this.emojiValue.set(this.savedEmoji);
     this.colorValue.set(this.savedColor);
     this.notice.set('');
+    this.clearPickedPhoto();
+    this.imageRemoved.set(false);
     // #282 review: a write abandoned by the identity guard leaves `pending`
     // set; a fresh open must never start disabled.
     this.pending.set(false);
+    // #339: a picker left open from a previous stream must not survive
+    // the switch (stale ResizeObserver target, confusing re-render).
+    this.closePicker();
     showModalDialog(this.dialogRef().nativeElement);
+  }
+
+  /**
+   * #339: „Emoji wählen“ toggles the picker. Opening loads the picker
+   * module on first use (module-level promise, own lazy chunk — see
+   * `loadPickerModule`); closing drops the DOM and disconnects the fit
+   * `ResizeObserver` (#333).
+   */
+  protected togglePicker(): void {
+    if (this.disabled()) return;
+    if (this.pickerOpen()) {
+      this.closePicker();
+      return;
+    }
+    this.pickerOpen.set(true);
     this.loadPicker();
+  }
+
+  /** #339: closes the picker (if open) and disconnects its ResizeObserver. */
+  protected closePicker(): void {
+    this.pickerOpen.set(false);
+    this.pickerResize?.disconnect();
+    this.pickerResize = null;
   }
 
   /**
@@ -231,6 +296,12 @@ export class StreamIconDialog {
 
   private pickerResize: ResizeObserver | null = null;
 
+  constructor() {
+    // #339: a picker's ResizeObserver must not survive the whole dialog
+    // being destroyed (nested inside the stream manager dialog).
+    inject(DestroyRef).onDestroy(() => this.pickerResize?.disconnect());
+  }
+
   /**
    * #333: `emoji-picker` is `width: min-content` with a fixed grid of
    * `--num-columns` × emoji cell; 8 columns need ~344 px, wider than the
@@ -258,7 +329,48 @@ export class StreamIconDialog {
   }
 
   protected close(): void {
+    this.clearPickedPhoto();
+    this.closePicker();
     closeModalDialog(this.dialogRef().nativeElement);
+  }
+
+  /** Revokes the preview object URL and drops the picked (unuploaded) file. */
+  private clearPickedPhoto(): void {
+    const url = this.photoPreviewUrl();
+    if (url) URL.revokeObjectURL(url);
+    this.photoPreviewUrl.set(null);
+    this.pickedFile.set(null);
+  }
+
+  /** „Foto wählen“ → hidden file input `change`. */
+  protected async onPhotoChosen(event: Event): Promise<void> {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || this.disabled()) return;
+    this.notice.set('');
+    try {
+      const blob = await prepareImage(file);
+      this.clearPickedPhoto();
+      this.pickedFile.set(blob);
+      this.photoPreviewUrl.set(URL.createObjectURL(blob));
+      // ADR-38 §7: the picked image replaces any chosen emoji.
+      this.emojiValue.set('');
+      this.imageRemoved.set(false);
+    } catch (error) {
+      this.notice.set(
+        error instanceof Error
+          ? error.message
+          : 'Bild konnte nicht vorbereitet werden.',
+      );
+    }
+  }
+
+  /** „Bild entfernen“: back to letter/emoji on the colour. */
+  protected removeImage(): void {
+    if (this.disabled()) return;
+    this.clearPickedPhoto();
+    this.imageRemoved.set(true);
   }
 
   /** ADR-38 §5: `emoji-click` from the picker; invalid/custom ignored. */
@@ -267,13 +379,32 @@ export class StreamIconDialog {
     const unicode = detail?.unicode;
     if (!unicode) return;
     const candidate = normalizeStreamIconEmoji(unicode);
-    if (candidate) this.emojiValue.set(candidate);
+    if (candidate) {
+      this.emojiValue.set(candidate);
+      // ADR-38 §7: picking an emoji clears a picked (unuploaded) photo.
+      this.clearPickedPhoto();
+      // #339: a successful choice closes the picker and returns focus to
+      // the button that opened it.
+      this.closePicker();
+      this.emojiButtonRef()?.nativeElement.focus();
+    }
   }
 
   /** „Kein Emoji“: back to colour-only. */
   protected clearEmoji(): void {
     if (this.disabled()) return;
     this.emojiValue.set('');
+  }
+
+  /**
+   * #339: the shared round remove button on the preview. An image takes
+   * priority (the same single control removes whichever is currently
+   * shown); aria-label in the template reflects the same choice.
+   */
+  protected removePreview(): void {
+    if (this.disabled()) return;
+    if (this.hasImage()) this.removeImage();
+    else this.clearEmoji();
   }
 
   protected selectColor(color: StreamIconColor): void {
@@ -296,12 +427,20 @@ export class StreamIconDialog {
     if (!accountId || !identity) return;
     this.pending.set(true);
     this.notice.set('');
-    const result = await this.streamIconState.set(
-      accountId,
-      this.streamId(),
-      this.emojiValue() || null,
-      this.colorValue(),
-    );
+    const pickedFile = this.pickedFile();
+    const result = pickedFile
+      ? await this.streamIconState.setImage(
+          accountId,
+          this.streamId(),
+          pickedFile,
+          this.colorValue(),
+        )
+      : await this.streamIconState.set(
+          accountId,
+          this.streamId(),
+          this.emojiValue() || null,
+          this.colorValue(),
+        );
     // #282: guard against a stream/account switch while pending.
     if (this.identity() !== identity) return;
     this.pending.set(false);
@@ -333,10 +472,24 @@ export class StreamIconDialog {
   }
 
   private messageFor(
-    reason: 'offline' | 'invalid' | 'forbidden' | 'notFound',
+    reason:
+      | 'offline'
+      | 'invalid'
+      | 'forbidden'
+      | 'notFound'
+      | 'tooLarge'
+      | 'unsupportedFormat'
+      | 'quota',
   ): string {
     if (reason === 'forbidden')
       return 'Nur der Eigentümer kann das Icon ändern.';
+    // ADR-38 §7: everyday German, reusing the existing entry-image wording
+    // (apps/web/src/app/image-operations.ts).
+    if (reason === 'tooLarge') return 'Das Bild ist zu groß.';
+    if (reason === 'unsupportedFormat')
+      return 'Dieses Dateiformat wird nicht unterstützt.';
+    if (reason === 'quota')
+      return 'Die Bilder konnten nicht gespeichert werden. Vielleicht ist dein Speicherplatz voll. Bitte erneut speichern.';
     return 'Das hat nicht geklappt. Bitte später erneut versuchen.';
   }
 }

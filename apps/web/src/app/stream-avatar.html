@@ -3,5 +3,13 @@
   aria-hidden="true"
   [attr.data-color]="view().color"
   [class.emoji]="view().isEmoji"
-  >{{ view().text }}</span
+  [class.has-image]="hasLoadedImage()"
+  >@if (showImageUrl(); as url) {<img
+    [src]="url"
+    alt=""
+    loading="lazy"
+    decoding="async"
+    (load)="onImageLoad()"
+    (error)="onImageError()"
+  />} @else {{{ view().text }}}</span
 >

@@ -179,6 +179,7 @@
               label="{{ currentStreamName() }}"
               [streamId]="stream.streamId"
               [icon]="streamIconState.icons().get(stream.streamId)"
+              [imageUrl]="streamIconState.iconImageUrl(stream.streamId)"
               style="--avatar-size: 24px"
             />}<span class="stream-title">{{ currentStreamName() }}</span>@if
             (currentStream(); as stream) {<app-shared-marker

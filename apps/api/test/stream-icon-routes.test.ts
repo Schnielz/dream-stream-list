@@ -34,12 +34,14 @@ function iconFixture(options: Partial<Parameters<typeof fixture>[0]> = {}) {
       emoji: string | null,
       color: string,
       extraHeaders: Record<string, string> = {},
+      imageId?: string | null,
     ) =>
       f.app.inject({
         method: 'PUT',
         url: `/v1/stream-icons/${streamId}`,
         headers: { ...headers, ...extraHeaders },
-        payload: { emoji, color },
+        payload:
+          imageId === undefined ? { emoji, color } : { emoji, color, imageId },
       });
     const del = (streamId: string, extraHeaders: Record<string, string> = {}) =>
       f.app.inject({
@@ -106,7 +108,12 @@ describe('ADR-38 shared stream icons', () => {
     expect(created.statusCode, created.body).toBe(200);
     const icon = created.json<StreamIcon>();
     expect(validIcon(icon)).toBe(true);
-    expect(icon).toEqual({ streamId, emoji: '🛒', color: 'blue' });
+    expect(icon).toEqual({
+      streamId,
+      emoji: '🛒',
+      color: 'blue',
+      imageId: null,
+    });
     expect(await nils.list()).toEqual({ icons: [icon] });
 
     // Idempotent: same value twice.
@@ -120,6 +127,7 @@ describe('ADR-38 shared stream icons', () => {
       streamId,
       emoji: '🥦',
       color: 'green',
+      imageId: null,
     });
 
     const removed = await nils.del(streamId);
@@ -141,6 +149,7 @@ describe('ADR-38 shared stream icons', () => {
       streamId,
       emoji: null,
       color: 'gray',
+      imageId: null,
     });
   });
 
@@ -158,7 +167,7 @@ describe('ADR-38 shared stream icons', () => {
     const editorForbiddenDelete = await editor.del(streamId);
     expect(editorForbiddenDelete.statusCode).toBe(403);
     expect(await editor.list()).toEqual({
-      icons: [{ streamId, emoji: '🛒', color: 'blue' }],
+      icons: [{ streamId, emoji: '🛒', color: 'blue', imageId: null }],
     });
 
     await f.accept(viewer, await owner.invite(streamId));
@@ -166,7 +175,7 @@ describe('ADR-38 shared stream icons', () => {
     const viewerForbidden = await viewer.put(streamId, '🥦', 'green');
     expect(viewerForbidden.statusCode, viewerForbidden.body).toBe(403);
     expect(await viewer.list()).toEqual({
-      icons: [{ streamId, emoji: '🛒', color: 'blue' }],
+      icons: [{ streamId, emoji: '🛒', color: 'blue', imageId: null }],
     });
   });
 
@@ -211,6 +220,40 @@ describe('ADR-38 shared stream icons', () => {
     expect(await nils.list()).toEqual({ icons: [] });
   });
 
+  it('rejects emoji + imageId together with 400 STREAM_ICON_INVALID', async () => {
+    const f = iconFixture();
+    const nils = await f.member('nils');
+    const streamId = await nils.createStream('Einkauf');
+    const both = await nils.put(
+      streamId,
+      '🛒',
+      'blue',
+      {},
+      '12345678-1234-1234-1234-123456789012',
+    );
+    expect(both.statusCode, both.body).toBe(400);
+    expect(both.json()).toMatchObject({
+      error: { code: 'STREAM_ICON_INVALID' },
+    });
+  });
+
+  it('rejects an unknown imageId with 400 STREAM_ICON_INVALID', async () => {
+    const f = iconFixture();
+    const nils = await f.member('nils');
+    const streamId = await nils.createStream('Einkauf');
+    const unknownImage = await nils.put(
+      streamId,
+      null,
+      'blue',
+      {},
+      '12345678-1234-1234-1234-123456789012',
+    );
+    expect(unknownImage.statusCode, unknownImage.body).toBe(400);
+    expect(unknownImage.json()).toMatchObject({
+      error: { code: 'STREAM_ICON_INVALID' },
+    });
+  });
+
   it('requires authentication and the session CSRF token', async () => {
     const f = iconFixture();
     const unauthenticated = await f.app.inject({
@@ -242,7 +285,9 @@ describe('ADR-38 shared stream icons', () => {
     await f.accept(ben, await anna.invite(sharedStreamId));
 
     expect(await ben.list()).toEqual({
-      icons: [{ streamId: sharedStreamId, emoji: '🛒', color: 'blue' }],
+      icons: [
+        { streamId: sharedStreamId, emoji: '🛒', color: 'blue', imageId: null },
+      ],
     });
   });
 

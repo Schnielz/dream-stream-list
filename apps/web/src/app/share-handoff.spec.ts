@@ -62,8 +62,12 @@ function setup(
           entries: vi.fn().mockResolvedValue(page),
           mutate,
           putStreamIcon: vi.fn(
-            (streamId: string, emoji: string | null, color: string) =>
-              Promise.resolve({ streamId, emoji, color }),
+            (
+              streamId: string,
+              emoji: string | null,
+              color: string,
+              imageId: string | null = null,
+            ) => Promise.resolve({ streamId, emoji, color, imageId }),
           ),
         },
       },
@@ -142,6 +146,7 @@ describe('ShareHandoff (#216)', () => {
       streamId: 'one',
       emoji: '\ud83d\uded2',
       color: 'green',
+      imageId: null,
     });
   });
 
