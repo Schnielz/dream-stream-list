@@ -488,6 +488,17 @@ export class StreamList {
     dialog.openRename(folder.folderId, folder.name);
   }
 
+  /**
+   * #340: the rename dialog only knows the folder id (it has no Folder
+   * reference of its own); resolve it here and reuse `deleteFolder` as-is.
+   */
+  protected onFolderDeleteRequested(folderId: string): void {
+    const folder = this.folderState
+      .folders()
+      .find((f) => f.folderId === folderId);
+    if (folder) void this.deleteFolder(folder);
+  }
+
   protected async deleteFolder(folder: Folder): Promise<void> {
     this.openFolderMenu.set(null);
     this.focusTrigger(`folder:${folder.folderId}`);

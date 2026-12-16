@@ -695,13 +695,13 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     t.fixture.detectChanges();
     expect(t.nav.currentFolderId()).toBe('f1');
     expect(t.host.querySelector('.list-head h2')).toBeNull();
-    const back = t.host.querySelector('.back')!;
-    expect(back.textContent).toContain('Projekte');
+    const title = t.host.querySelector('.folder-title')!;
+    expect(title.textContent).toContain('Projekte');
     expect(list(t).textContent).toContain('Garten');
     expect(list(t).textContent).not.toContain('Einkauf');
     expect(list(t).querySelector('.folder')).toBeNull();
     // The back header leaves the folder again.
-    (back as HTMLButtonElement).click();
+    t.host.querySelector<HTMLButtonElement>('.back')!.click();
     t.fixture.detectChanges();
     expect(t.nav.currentFolderId()).toBeNull();
   });
@@ -1092,6 +1092,57 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     expect(t.nav.currentFolderId()).toBeNull();
     expect(t.host.querySelector('.list-head h2')).not.toBeNull();
     expect(document.activeElement).toBe(t.host.querySelector('button.row'));
+    t.host.remove();
+  });
+
+  it('#340: tapping the folder name opens the rename dialog with „Ordner löschen“, which deletes the folder', async () => {
+    const t = setup({});
+    document.body.appendChild(t.host);
+    t.session.streams.set([stream('home', 'Einkauf')]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'home', folderId: 'f1' }],
+    });
+    t.fixture.detectChanges();
+    t.nav.enterFolder('f1');
+    t.fixture.detectChanges();
+    // The back button only exits (arrow, no name); no „⋮“ trigger exists.
+    const back = t.host.querySelector<HTMLButtonElement>('.back')!;
+    expect(back.getAttribute('aria-label')).toBe('Ordner verlassen');
+    expect(back.textContent?.trim()).toBe('←');
+    expect(t.host.querySelector('.folder-menu-trigger')).toBeNull();
+    const title = t.host.querySelector<HTMLButtonElement>('.folder-title')!;
+    expect(title.getAttribute('aria-label')).toBe(
+      'Ordner umbenennen: Projekte',
+    );
+    title.click();
+    t.fixture.detectChanges();
+    const dialog = t.host.querySelector('app-folder-name-dialog dialog')!;
+    expect(dialog.querySelector('h2')!.textContent).toBe('Ordner umbenennen');
+    expect(
+      dialog.querySelector<HTMLInputElement>('input[name="folder-name"]')!
+        .value,
+    ).toBe('Projekte');
+    const deleteFolder = vi
+      .spyOn(t.folderState, 'deleteFolder')
+      .mockImplementation(() => {
+        t.folderState.state.set({
+          revision: '2',
+          folders: [],
+          assignments: [],
+        });
+        return Promise.resolve();
+      });
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.trim() === 'Ordner löschen')!
+      .click();
+    await Promise.resolve();
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    t.fixture.detectChanges();
+    expect(deleteFolder).toHaveBeenCalledWith('a', 'f1');
+    expect(t.nav.currentFolderId()).toBeNull();
     t.host.remove();
   });
 });

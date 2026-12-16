@@ -8,53 +8,31 @@
   @let searching = !!trimmedQuery();
   <div class="list-head">
     @if (currentFolder(); as folder) {
-    <button
-      type="button"
-      class="back"
-      cdkDropList
-      data-drop-target="out"
-      [class.drop-target]="dropTarget() === 'out'"
-      [cdkDropListData]="noDragItems"
-      [cdkDropListDisabled]="!session.streamsEditable()"
-      (cdkDropListDropped)="onDrop($event, null)"
-      (click)="exitFolder()"
-    >
-      <span aria-hidden="true">←</span> {{ folder.name }}
-    </button>
-    <button
-      type="button"
-      class="folder-menu-trigger"
-      [attr.data-menu-for]="'folder:' + folder.folderId"
-      [attr.aria-label]="'Menü für Ordner ' + folder.name"
-      [attr.aria-expanded]="openFolderMenu() === folder.folderId"
-      (click)="toggleFolderMenu(folder.folderId, $event)"
-    >
-      ⋮
-    </button>
-    @if (openFolderMenu() === folder.folderId) {
-    <div
-      class="folder-menu"
-      role="group"
-      [attr.data-menu]="'folder:' + folder.folderId"
-      [attr.aria-label]="'Ordneraktionen ' + folder.name"
-    >
+    <div class="folder-head">
       <button
         type="button"
-        [disabled]="!session.streamsEditable()"
+        class="back"
+        cdkDropList
+        data-drop-target="out"
+        [class.drop-target]="dropTarget() === 'out'"
+        [cdkDropListData]="noDragItems"
+        [cdkDropListDisabled]="!session.streamsEditable()"
+        (cdkDropListDropped)="onDrop($event, null)"
+        aria-label="Ordner verlassen"
+        (click)="exitFolder()"
+      >
+        <span aria-hidden="true">←</span>
+      </button>
+      <button
+        type="button"
+        class="folder-title"
+        [attr.aria-label]="'Ordner umbenennen: ' + folder.name"
         (click)="renameFolder(folder, nameDialog)"
       >
-        Umbenennen
-      </button>
-      <button
-        type="button"
-        class="danger"
-        [disabled]="!session.streamsEditable()"
-        (click)="deleteFolder(folder)"
-      >
-        Löschen
+        {{ folder.name }}
       </button>
     </div>
-    } } @else {
+    } @else {
     <h2>Streams</h2>
     }
     <div class="head-actions">
@@ -390,5 +368,8 @@
   </button>
 </div>
 
-<app-folder-name-dialog #nameDialog />
+<app-folder-name-dialog
+  #nameDialog
+  (deleteRequested)="onFolderDeleteRequested($event)"
+/>
 <app-folder-move-dialog #moveDialog />
