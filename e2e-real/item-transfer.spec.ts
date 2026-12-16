@@ -576,7 +576,13 @@ test('a second tab discards a server read started before fencing and completed a
     { times: 1 },
   );
   // #340: no reload button; reopening the stream always reads its entries.
-  await openStream(other, /^Standardstream/u);
+  // The read is held by the route above, so the stream view may not be
+  // shown yet – only start the reopen here (no `openStream` assertion).
+  await other.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await other
+    .getByRole('list', { name: 'Streams' })
+    .getByRole('button', { name: /^Standardstream/u })
+    .click();
   await captured;
   await select(owner, 'LateOriginal');
   const dialog = await moveTo(owner, [/^Lateziel/u]);
