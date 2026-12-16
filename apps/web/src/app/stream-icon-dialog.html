@@ -12,23 +12,28 @@
   </div>
   <form (submit)="submit($event)">
     <div class="preview">
-      <app-stream-avatar
-        [label]="streamName()"
-        [streamId]="streamId()"
-        [icon]="previewIcon()"
-        [imageUrl]="previewImageUrl()"
-      />
+      <figure class="preview-avatar">
+        <app-stream-avatar
+          [label]="streamName()"
+          [streamId]="streamId()"
+          [icon]="previewIcon()"
+          [imageUrl]="previewImageUrl()"
+        />
+        @if (canRemovePreview()) {
+        <button
+          type="button"
+          class="remove"
+          [attr.aria-label]="hasImage() ? 'Bild entfernen' : 'Emoji entfernen'"
+          [disabled]="disabled()"
+          (click)="removePreview()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 12h10" />
+          </svg>
+        </button>
+        }
+      </figure>
       <span class="preview-name">{{ streamName() }}</span>
-      @if (emojiValue()) {
-      <button
-        type="button"
-        class="clear-emoji"
-        [disabled]="disabled()"
-        (click)="clearEmoji()"
-      >
-        Kein Emoji
-      </button>
-      }
       <input
         #photoInput
         type="file"
@@ -45,16 +50,6 @@
       >
         Foto wählen
       </button>
-      @if (hasImage()) {
-      <button
-        type="button"
-        class="remove-image"
-        [disabled]="disabled()"
-        (click)="removeImage()"
-      >
-        Bild entfernen
-      </button>
-      }
     </div>
     @if (pickerState() === 'error') {
     <p class="hint" role="status">

@@ -160,22 +160,24 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     expect(t.host.querySelector('button.danger')).not.toBeNull();
   });
 
-  it('renders the emoji-picker element and no „Kein Emoji“ button without an emoji', () => {
+  it('renders the emoji-picker element and no remove button without an emoji or image', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
     expect(t.host.querySelector('emoji-picker')).not.toBeNull();
-    expect(t.host.querySelector('.clear-emoji')).toBeNull();
+    expect(t.host.querySelector('button.remove')).toBeNull();
   });
 
-  it('an emoji-click with a valid unicode sets the preview and shows „Kein Emoji“', () => {
+  it('an emoji-click with a valid unicode sets the preview and shows the round remove button labelled „Emoji entfernen“', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
     fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     expect(t.fixture.componentInstance['previewIcon']().emoji).toBe('🛒');
-    expect(t.host.querySelector('.clear-emoji')).not.toBeNull();
+    const remove = t.host.querySelector('button.remove')!;
+    expect(remove).not.toBeNull();
+    expect(remove.getAttribute('aria-label')).toBe('Emoji entfernen');
   });
 
   it('an emoji-click without a usable unicode (custom emoji) is ignored', () => {
@@ -185,10 +187,10 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     fakeEmojiClick(t.host, undefined);
     t.fixture.detectChanges();
     expect(t.fixture.componentInstance['previewIcon']().emoji).toBeNull();
-    expect(t.host.querySelector('.clear-emoji')).toBeNull();
+    expect(t.host.querySelector('button.remove')).toBeNull();
   });
 
-  it('„Kein Emoji“ clears a chosen emoji back to colour-only', () => {
+  it('the round remove button clears a chosen emoji back to colour-only', () => {
     const t = setup();
     const icon: StreamIcon = {
       streamId: 's1',
@@ -198,15 +200,34 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     };
     t.fixture.componentInstance.open('s1', 'Einkauf', icon);
     t.fixture.detectChanges();
-    expect(t.host.querySelector('.clear-emoji')).not.toBeNull();
-    t.host.querySelector<HTMLButtonElement>('.clear-emoji')!.click();
+    expect(t.host.querySelector('button.remove')).not.toBeNull();
+    t.host.querySelector<HTMLButtonElement>('button.remove')!.click();
     t.fixture.detectChanges();
     expect(t.fixture.componentInstance['previewIcon']().emoji).toBeNull();
-    expect(t.host.querySelector('.clear-emoji')).toBeNull();
+    expect(t.host.querySelector('button.remove')).toBeNull();
     const submit = t.host.querySelector<HTMLButtonElement>(
       'button[type=submit]',
     )!;
     expect(submit.disabled).toBe(false);
+  });
+
+  it('old text buttons „Bild entfernen“/„Kein Emoji“ no longer exist as visible-text buttons (#339)', () => {
+    const t = setup();
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: null,
+    };
+    t.fixture.componentInstance.open('s1', 'Einkauf', icon);
+    t.fixture.detectChanges();
+    const texts = [...t.host.querySelectorAll('button')].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(texts).not.toContain('Bild entfernen');
+    expect(texts).not.toContain('Kein Emoji');
+    expect(t.host.querySelector('.clear-emoji')).toBeNull();
+    expect(t.host.querySelector('.remove-image')).toBeNull();
   });
 
   it('Übernehmen is disabled while nothing changed vs. the saved state', () => {
@@ -507,7 +528,8 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       const img = t.host.querySelector('img');
       expect(img?.getAttribute('src')).toBe('blob:preview');
       expect(t.fixture.componentInstance['previewIcon']().emoji).toBeNull();
-      expect(t.host.querySelector('.clear-emoji')).toBeNull();
+      const remove = t.host.querySelector('button.remove')!;
+      expect(remove.getAttribute('aria-label')).toBe('Bild entfernen');
     });
 
     it('picking an emoji afterwards clears the picked photo', async () => {
@@ -580,13 +602,16 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       expect(t.host.querySelector('.notice')).not.toBeNull();
     });
 
-    it('„Bild entfernen“ is shown only when an image is set (picked or saved)', async () => {
+    it('the round remove button is shown only when an image is set (picked or saved)', async () => {
       const t = setup();
       t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
       t.fixture.detectChanges();
-      expect(t.host.querySelector('.remove-image')).toBeNull();
+      expect(t.host.querySelector('button.remove')).toBeNull();
       await choosePhoto(t);
-      expect(t.host.querySelector('.remove-image')).not.toBeNull();
+      expect(t.host.querySelector('button.remove')).not.toBeNull();
+      expect(
+        t.host.querySelector('button.remove')!.getAttribute('aria-label'),
+      ).toBe('Bild entfernen');
 
       const withImage: StreamIcon = {
         streamId: 's2',
@@ -596,10 +621,10 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       };
       t.fixture.componentInstance.open('s2', 'Garten', withImage);
       t.fixture.detectChanges();
-      expect(t.host.querySelector('.remove-image')).not.toBeNull();
+      expect(t.host.querySelector('button.remove')).not.toBeNull();
     });
 
-    it('„Bild entfernen“ sets back to no image; Übernehmen then calls set (not setImage)', async () => {
+    it('the round remove button sets back to no image; Übernehmen then calls set (not setImage)', async () => {
       const withImage: StreamIcon = {
         streamId: 's1',
         emoji: null,
@@ -609,9 +634,9 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       const t = setup();
       t.fixture.componentInstance.open('s1', 'Einkauf', withImage);
       t.fixture.detectChanges();
-      t.host.querySelector<HTMLButtonElement>('.remove-image')!.click();
+      t.host.querySelector<HTMLButtonElement>('button.remove')!.click();
       t.fixture.detectChanges();
-      expect(t.host.querySelector('.remove-image')).toBeNull();
+      expect(t.host.querySelector('button.remove')).toBeNull();
       const submit = t.host.querySelector<HTMLButtonElement>(
         'button[type=submit]',
       )!;

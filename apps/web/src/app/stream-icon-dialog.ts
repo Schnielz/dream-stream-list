@@ -102,7 +102,7 @@ function loadPickerModule(): Promise<typeof import('emoji-picker-element')> {
   imports: [StreamAvatar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-icon-dialog.html',
-  styleUrl: './stream-icon-dialog.css',
+  styleUrls: ['./stream-icon-dialog.css', './image-remove.css'],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class StreamIconDialog {
@@ -166,6 +166,12 @@ export class StreamIconDialog {
     () =>
       !this.imageRemoved() &&
       (this.pickedFile() !== null || this.savedImageId() !== null),
+  );
+  /** #339: whether an emoji is currently chosen (drives the round remove button). */
+  protected readonly hasEmoji = computed(() => this.emojiValue() !== '');
+  /** #339: the shared round remove button is shown for either a photo or an emoji. */
+  protected readonly canRemovePreview = computed(
+    () => this.hasImage() || this.hasEmoji(),
   );
   protected readonly unchanged = computed(
     () =>
@@ -347,6 +353,17 @@ export class StreamIconDialog {
   protected clearEmoji(): void {
     if (this.disabled()) return;
     this.emojiValue.set('');
+  }
+
+  /**
+   * #339: the shared round remove button on the preview. An image takes
+   * priority (the same single control removes whichever is currently
+   * shown); aria-label in the template reflects the same choice.
+   */
+  protected removePreview(): void {
+    if (this.disabled()) return;
+    if (this.hasImage()) this.removeImage();
+    else this.clearEmoji();
   }
 
   protected selectColor(color: StreamIconColor): void {

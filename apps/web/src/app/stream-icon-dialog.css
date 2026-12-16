@@ -53,17 +53,27 @@ form {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-/* ADR-38 §7 (#282 PR 2): compact buttons next to the preview, same size
-   as „Kein Emoji“ (not the global 44 px touch target). */
-.photo-pick,
-.remove-image {
+/* ADR-38 §7 (#282 PR 2): compact button next to the preview, same size
+   as the swatches (not the global 44 px touch target). */
+.photo-pick {
   min-height: 36px;
   padding: 0 10px;
-}
-.clear-emoji,
-.photo-pick,
-.remove-image {
   margin-left: auto;
+}
+/* #339: positioned container for the shared round remove button
+   (`image-remove.css`), sized to the avatar it wraps. The dialog has no
+   hover context, so the button stays visible (opacity 1) always, placed
+   so its visible 24 px circle sits on the avatar's top-right edge. */
+.preview-avatar {
+  position: relative;
+  margin: 0;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+}
+.preview-avatar > button.remove {
+  top: -10px;
+  right: -10px;
+  opacity: 1;
 }
 .field {
   display: grid;
