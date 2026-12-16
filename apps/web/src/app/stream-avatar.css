@@ -10,6 +10,12 @@
   border-radius: 50%;
   font-weight: 600;
   line-height: 1;
+  /* #339: the clip for the round image comes from here, not from the
+     <img>'s own border-radius, so two anti-aliased circles never stack
+     (hi-dpi colour fringe behind the photo). */
+  overflow: hidden;
+  aspect-ratio: 1;
+  position: relative;
 }
 /* ADR-38 §4/§5: every avatar has a palette colour now (fallback via
    defaultStreamIconColor), defined for light and dark (contrast of the
@@ -58,11 +64,21 @@
 }
 /* ADR-38 §7 (#282 PR 2): the image replaces letter/emoji, filling the
    circle; the colour stays as the background while it loads or on
-   error. */
+   error. #339: the round clip comes from `.avatar`'s own `overflow:
+   hidden` (above), not from a second border-radius on the image. */
 .avatar img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
+  max-width: none;
+  border-radius: 0;
   object-fit: cover;
   object-position: center;
+}
+/* #339: only once the image has actually loaded does the colour
+   disappear behind it — while loading or on error the letter/emoji on
+   its colour stays visible, never a fringe of colour behind the photo. */
+.avatar.has-image {
+  background: transparent;
 }

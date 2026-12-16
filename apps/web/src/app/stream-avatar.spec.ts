@@ -142,4 +142,51 @@ describe('StreamAvatar (ADR-38 §4/§5, #327)', () => {
       expect(span.textContent).toBe('🛒');
     });
   });
+
+  describe('#339: round avatar without a colour fringe behind a loaded image', () => {
+    const icon: StreamIcon = {
+      streamId: 's1',
+      emoji: '🛒',
+      color: 'green',
+      imageId: 'image-1',
+    };
+
+    it('does not have has-image before the image fires load', () => {
+      const { span } = render('Einkauf', 's1', icon, '/thumb.png');
+      expect(span.classList.contains('has-image')).toBe(false);
+    });
+
+    it('adds has-image once the <img> fires load (colour hidden behind it)', () => {
+      const { fixture, span } = render('Einkauf', 's1', icon, '/thumb.png');
+      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+      img.dispatchEvent(new Event('load'));
+      fixture.detectChanges();
+      expect(span.classList.contains('has-image')).toBe(true);
+    });
+
+    it('removes has-image on a load error, falling back to the colour', () => {
+      const { fixture, span } = render('Einkauf', 's1', icon, '/broken.png');
+      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+      img.dispatchEvent(new Event('load'));
+      fixture.detectChanges();
+      expect(span.classList.contains('has-image')).toBe(true);
+      img.dispatchEvent(new Event('error'));
+      fixture.detectChanges();
+      expect(span.classList.contains('has-image')).toBe(false);
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('img'),
+      ).toBeNull();
+    });
+
+    it('resets has-image while a new imageUrl has not loaded yet', () => {
+      const { fixture, span } = render('Einkauf', 's1', icon, '/thumb.png');
+      const img = (fixture.nativeElement as HTMLElement).querySelector('img')!;
+      img.dispatchEvent(new Event('load'));
+      fixture.detectChanges();
+      expect(span.classList.contains('has-image')).toBe(true);
+      fixture.componentRef.setInput('imageUrl', '/new-thumb.png');
+      fixture.detectChanges();
+      expect(span.classList.contains('has-image')).toBe(false);
+    });
+  });
 });

@@ -12,23 +12,41 @@
   </div>
   <form (submit)="submit($event)">
     <div class="preview">
-      <app-stream-avatar
-        [label]="streamName()"
-        [streamId]="streamId()"
-        [icon]="previewIcon()"
-        [imageUrl]="previewImageUrl()"
-      />
+      <figure class="preview-avatar">
+        <app-stream-avatar
+          [label]="streamName()"
+          [streamId]="streamId()"
+          [icon]="previewIcon()"
+          [imageUrl]="previewImageUrl()"
+        />
+        @if (canRemovePreview()) {
+        <button
+          type="button"
+          class="remove"
+          [attr.aria-label]="hasImage() ? 'Bild entfernen' : 'Emoji entfernen'"
+          [disabled]="disabled()"
+          (click)="removePreview()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 12h10" />
+          </svg>
+        </button>
+        }
+      </figure>
       <span class="preview-name">{{ streamName() }}</span>
-      @if (emojiValue()) {
+    </div>
+    <div class="picker-actions">
       <button
+        #emojiButton
         type="button"
-        class="clear-emoji"
+        class="emoji-pick"
+        [attr.aria-expanded]="pickerOpen()"
+        aria-controls="icon-emoji-picker"
         [disabled]="disabled()"
-        (click)="clearEmoji()"
+        (click)="togglePicker()"
       >
-        Kein Emoji
+        Emoji wählen
       </button>
-      }
       <input
         #photoInput
         type="file"
@@ -41,27 +59,21 @@
         type="button"
         class="photo-pick"
         [disabled]="disabled()"
-        (click)="photoInput.click()"
+        (click)="closePicker(); photoInput.click()"
       >
         Foto wählen
       </button>
-      @if (hasImage()) {
-      <button
-        type="button"
-        class="remove-image"
-        [disabled]="disabled()"
-        (click)="removeImage()"
-      >
-        Bild entfernen
-      </button>
-      }
     </div>
-    @if (pickerState() === 'error') {
+    @if (pickerOpen()) { @if (pickerState() === 'error') {
     <p class="hint" role="status">
       Die Emoji-Auswahl ist gerade nicht verfügbar.
     </p>
     } @else {
-    <div class="picker-wrap" [class.disabled]="disabled()">
+    <div
+      class="picker-wrap"
+      id="icon-emoji-picker"
+      [class.disabled]="disabled()"
+    >
       <emoji-picker
         #picker
         [class.light]="theme.effective() === 'light'"
@@ -69,7 +81,7 @@
         (emoji-click)="onEmojiClick($event)"
       ></emoji-picker>
     </div>
-    }
+    } }
     <fieldset [disabled]="disabled()">
       <legend>Farbe</legend>
       <div class="colors" role="radiogroup" aria-label="Farbe">

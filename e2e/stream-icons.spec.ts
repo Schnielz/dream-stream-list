@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
 
 interface MockStream {
   streamId: string;
@@ -142,6 +143,18 @@ async function openIconDialog(page: Page) {
   return { manager, iconDialog };
 }
 
+/**
+ * #339: the emoji picker is closed behind „Emoji wählen“; every spec that
+ * interacts with `emoji-picker` directly must open it first.
+ */
+async function openEmojiPicker(
+  iconDialog: ReturnType<Page['getByRole']>,
+): Promise<void> {
+  const button = iconDialog.getByRole('button', { name: 'Emoji wählen' });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+}
+
 test('owner sets an emoji + colour via the picker; row and header show it', async ({
   page,
 }) => {
@@ -155,6 +168,7 @@ test('owner sets an emoji + colour via the picker; row and header show it', asyn
   const { manager, iconDialog } = await openIconDialog(page);
 
   const picker = iconDialog.locator('emoji-picker');
+  await openEmojiPicker(iconDialog);
   await expect(picker).toBeVisible();
   await picker.getByRole('combobox', { name: 'Suchen' }).fill('Einkauf');
   await picker
@@ -173,7 +187,7 @@ test('owner sets an emoji + colour via the picker; row and header show it', asyn
   ).toBeVisible();
 });
 
-test('„Kein Emoji“ clears a chosen emoji back to colour-only', async ({
+test('the round remove button clears a chosen emoji back to colour-only (#339)', async ({
   page,
 }) => {
   const streams = [stream('home', 'Einkauf')];
@@ -183,12 +197,11 @@ test('„Kein Emoji“ clears a chosen emoji back to colour-only', async ({
   await page.goto('/');
   const { iconDialog } = await openIconDialog(page);
 
+  const remove = iconDialog.getByRole('button', { name: 'Emoji entfernen' });
+  await expect(remove).toBeVisible();
+  await remove.click();
   await expect(
-    iconDialog.getByRole('button', { name: 'Kein Emoji' }),
-  ).toBeVisible();
-  await iconDialog.getByRole('button', { name: 'Kein Emoji' }).click();
-  await expect(
-    iconDialog.getByRole('button', { name: 'Kein Emoji' }),
+    iconDialog.getByRole('button', { name: 'Emoji entfernen' }),
   ).toHaveCount(0);
   await iconDialog.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(iconDialog).toBeHidden();
@@ -461,6 +474,13 @@ for (const width of [320, 360, 384, 390, 1200]) {
     const box = await iconDialog.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+    // #339: with the picker closed the whole dialog fits without
+    // vertical scrolling (measured on the dialog itself).
+    const fitsClosed = await iconDialog.evaluate(
+      (dialog) => dialog.scrollHeight <= dialog.clientHeight,
+    );
+    expect(fitsClosed).toBe(true);
+    await openEmojiPicker(iconDialog);
     // #333: measure the dialog's OWN content after the picker has loaded
     // (the page itself never scrolled; the dialog did).
     await expect(
@@ -693,5 +713,64 @@ for (const width of [320, 360, 384, 390, 1200]) {
       );
     });
     expect(inside).toBe(true);
+  });
+}
+
+/**
+ * #339 Part 2: with a landscape (600×300) and a portrait (300×600) source
+ * image, the preview `<img>` must still fill the 72×72 avatar box exactly
+ * (object-fit: cover, no stretching into an oval) and the avatar's own
+ * background becomes transparent once it has loaded (no colour fringe
+ * behind the photo).
+ */
+for (const [label, width, height] of [
+  ['landscape', 600, 300],
+  ['portrait', 300, 600],
+] as const) {
+  test(`${label} photo (${width}×${height}): preview stays 72×72 round, colour transparent after load (#339)`, async ({
+    page,
+  }) => {
+    const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
+    setupIconBackend(page, streams);
+    await page.goto('/');
+    const list = page.getByRole('list', { name: 'Streams' });
+    await expect(list.getByText('Einkauf')).toBeVisible();
+    await page.getByRole('button', { name: /^Einkauf/u }).click();
+    const { iconDialog } = await openIconDialog(page);
+
+    const buffer = await sharp({
+      create: {
+        width,
+        height,
+        channels: 3,
+        background: { r: 10, g: 120, b: 200 },
+      },
+    })
+      .png()
+      .toBuffer();
+    await iconDialog.locator('input[type="file"]').setInputFiles({
+      name: `${label}.png`,
+      mimeType: 'image/png',
+      buffer,
+    });
+    const avatar = iconDialog.locator('.preview-avatar .avatar');
+    const img = iconDialog.locator('.preview-avatar img');
+    await expect(img).toBeVisible();
+
+    const avatarBox = await avatar.boundingBox();
+    const imgBox = await img.boundingBox();
+    expect(avatarBox).not.toBeNull();
+    expect(imgBox).not.toBeNull();
+    expect(Math.round(avatarBox!.width)).toBe(72);
+    expect(Math.round(avatarBox!.height)).toBe(72);
+    expect(Math.round(imgBox!.width)).toBe(72);
+    expect(Math.round(imgBox!.height)).toBe(72);
+    expect(Math.abs(avatarBox!.x - imgBox!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(avatarBox!.y - imgBox!.y)).toBeLessThanOrEqual(1);
+
+    const background = await avatar.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    );
+    expect(background).toBe('rgba(0, 0, 0, 0)');
   });
 }
