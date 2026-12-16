@@ -7,6 +7,7 @@ import {
   type Response,
 } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openStreamEditor } from './helpers/stream-editor.js';
 
 /**
  * #262 (ADR-33 §1, §3, §7) against the real API and a real SQLite file,
@@ -48,11 +49,9 @@ async function account(browser: Browser, username: string): Promise<Page> {
 }
 
 async function openManager(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  // #271 D2 / #328: only shown as „Stream bearbeiten“ inside an open
-  // stream (the overview has no stream-manager entry in the menu).
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   const name = 'Stream bearbeiten';
-  await page.locator('#account-panel').getByRole('button', { name }).click();
   const dialog = page.getByRole('dialog', { name });
   await expect(dialog).toBeVisible();
   return dialog;

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
+import { openStreamEditor } from './helpers/stream-editor.js';
 
 interface MockStream {
   streamId: string;
@@ -134,8 +135,8 @@ function setupIconBackend(
 
 /** Opens the icon dialog for the currently open stream (owner only). */
 async function openIconDialog(page: Page) {
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
   await manager.getByRole('button', { name: 'Icon ändern' }).click();
   const iconDialog = page.getByRole('dialog', { name: 'Icon' });
@@ -232,8 +233,8 @@ test('colour only shows the initial letter on the colour; Entfernen falls back t
   ).toBeVisible();
 
   await page.getByRole('button', { name: /^Einkauf/u }).click();
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   await manager.getByRole('button', { name: 'Icon ändern' }).click();
   await expect(
     iconDialog.getByRole('button', { name: 'Entfernen' }),
@@ -287,8 +288,8 @@ test('a member (non-owner) sees the icon but no „Icon ändern“', async ({
   ]);
   await page.goto('/');
   await expect(page.locator('.stream-title')).toHaveText('Einkauf');
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
   await expect(
     manager.getByRole('button', { name: 'Icon ändern' }),
@@ -351,8 +352,8 @@ test('offline: „Icon ändern“ is disabled and the cached icon is still shown
     list.getByRole('button', { name: /^Einkauf/u }).getByText('🛒'),
   ).toBeVisible();
   await page.getByRole('button', { name: /^Einkauf/u }).click();
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
   await expect(
     manager.getByRole('button', { name: 'Icon ändern' }),
@@ -565,8 +566,8 @@ test('a member sees the icon image but no „Icon ändern“ button', async ({
     list.getByRole('button', { name: /^Einkauf/u }).locator('img'),
   ).toBeVisible();
   await page.getByRole('button', { name: /^Einkauf/u }).click();
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
   await expect(
     manager.getByRole('button', { name: 'Icon ändern' }),
@@ -784,8 +785,8 @@ test('the avatar itself is the „Icon ändern“ button', async ({ page }) => {
   ]);
   await page.goto('/');
   await page.getByRole('button', { name: /^Einkauf/u }).click();
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
   const edit = manager.getByRole('button', { name: 'Icon ändern' });
   await expect(edit.locator('.avatar')).toHaveCount(1);

@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { longPress } from './followup-mock.js';
 import { closeSettings, openSettings } from './settings.js';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openStreamEditor } from './helpers/stream-editor.js';
 import { tokenColor } from './theme.js';
 import {
   ACCENT_COLORS,
@@ -577,13 +578,8 @@ for (const mode of ['light', 'dark'] as const) {
     await verifyVisible(page);
     await shot(page, `${mode}-tokens`);
     await page.keyboard.press('Escape');
-    await page
-      .getByRole('button', { name: 'Konto öffnen', exact: true })
-      .click();
-    // #271 D2: inside the stream the menu edits this stream.
-    await page
-      .getByRole('button', { name: 'Stream bearbeiten', exact: true })
-      .click();
+    // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+    await openStreamEditor(page);
     const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
     await expect(manager.getByText('Anna', { exact: true })).toBeVisible();
     await manager
@@ -871,11 +867,11 @@ test.describe('compact account menu touch reachability', () => {
           .click();
         const panel = page.locator('#account-panel');
         const controls = panel.locator('button, input');
-        // #271: the menu holds only actions; settings are a dialog.
-        await expect(controls).toHaveCount(4);
+        // #340: the menu holds only Einstellungen/Agenten-Tokens/Abmelden.
+        await expect(controls).toHaveCount(3);
         // Check both directions: last and all top actions. This tests
         // vertical reachability, unlike the separate horizontal-overflow helper.
-        for (const index of [3, 0, 1, 2, 3]) {
+        for (const index of [2, 0, 1, 2]) {
           const control = controls.nth(index);
           await control.scrollIntoViewIfNeeded();
           await control.focus();
