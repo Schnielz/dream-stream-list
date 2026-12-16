@@ -774,3 +774,24 @@ for (const [label, width, height] of [
     expect(background).toBe('rgba(0, 0, 0, 0)');
   });
 }
+
+// #343: a tap on the avatar in „Stream bearbeiten“ opens the icon dialog;
+// there is no separate text button „Icon ändern“ any more.
+test('the avatar itself is the „Icon ändern“ button', async ({ page }) => {
+  setupIconBackend(page, [
+    stream('home', 'Einkauf'),
+    stream('garden', 'Garten'),
+  ]);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Einkauf/u }).click();
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
+  const edit = manager.getByRole('button', { name: 'Icon ändern' });
+  await expect(edit.locator('.avatar')).toHaveCount(1);
+  await expect(manager.getByText('Icon ändern', { exact: true })).toHaveCount(
+    0,
+  );
+  await edit.click();
+  await expect(page.getByRole('dialog', { name: 'Icon' })).toBeVisible();
+});
