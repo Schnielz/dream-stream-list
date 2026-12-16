@@ -38,6 +38,8 @@ export class StreamAvatar {
   readonly imageUrl = input<string | null>(null);
 
   private readonly failedUrl = signal<string | null>(null);
+  /** #339: the last `imageUrl` that actually fired `(load)`, not errored. */
+  private readonly loadedUrl = signal<string | null>(null);
 
   protected readonly view = () =>
     streamAvatarView(this.label(), this.icon(), this.streamId());
@@ -48,6 +50,17 @@ export class StreamAvatar {
     return url && url !== this.failedUrl() ? url : null;
   };
 
+  /**
+   * #339: true only while the currently shown image has actually loaded.
+   * Drives `.has-image`, which hides the colour behind it (no fringe) —
+   * false again while loading a new URL or after an error, so the
+   * colour/letter fallback stays visible exactly then.
+   */
+  protected readonly hasLoadedImage = () => {
+    const url = this.showImageUrl();
+    return url !== null && url === this.loadedUrl();
+  };
+
   constructor() {
     // A new URL (different image) deserves a fresh attempt.
     effect(() => {
@@ -56,7 +69,12 @@ export class StreamAvatar {
     });
   }
 
+  protected onImageLoad(): void {
+    this.loadedUrl.set(this.imageUrl());
+  }
+
   protected onImageError(): void {
     this.failedUrl.set(this.imageUrl());
+    if (this.loadedUrl() === this.imageUrl()) this.loadedUrl.set(null);
   }
 }
