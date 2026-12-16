@@ -575,7 +575,8 @@ test('a second tab discards a server read started before fencing and completed a
     },
     { times: 1 },
   );
-  await other.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // #340: no reload button; reopening the stream always reads its entries.
+  await openStream(other, /^Standardstream/u);
   await captured;
   await select(owner, 'LateOriginal');
   const dialog = await moveTo(owner, [/^Lateziel/u]);

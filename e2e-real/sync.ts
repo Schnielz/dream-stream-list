@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 
 // #311: a GET to either the ADR-30 `scoped-entries` route or the legacy
 // `entries` route is an entries read; `include=creators` and other query
@@ -29,24 +29,38 @@ export async function composerIdle(page: Page): Promise<void> {
 }
 
 /**
- * #340: the manual „Aktuellen Stand laden“ button is gone. `BackgroundSync`
- * already polls `GET /v1/streams` on `focus`/`visibilitychange`/`online`
- * (`background-sync.ts` `wake()` → `pollNow()` → `poll()` →
- * `SessionState.pollStreams()`), which refreshes the OPEN stream's entries
- * (`refreshInBackground()`) whenever its `revision`/`orderRevision` moved
- * since the last load — exactly the deterministic trigger the button used
- * to force by hand. A real concurrent write from another session changes
- * that revision, so dispatching a `focus` event reproduces the same
- * refresh; `waitForResponse` is registered before the dispatch so a
- * response that resolves faster than the assertion is still observed.
+ * #340: the manual „Aktuellen Stand laden“ button is gone. Returning to the
+ * app (`focus`) makes `BackgroundSync` poll `GET /v1/streams` at once
+ * (`background-sync.ts` `wake()` → `pollNow()` → `SessionState.pollStreams()`);
+ * that reloads the OPEN stream's entries only when its revision moved
+ * (`refreshInBackground()`). So this helper waits for the list poll and,
+ * if the poll started an entries read, for that read too – it never waits
+ * for a read that will not come when nothing changed. Then it waits for an
+ * idle composer (the textarea is enabled before any load has finished).
  */
 export async function reloadAndWaitComposerIdle(page: Page): Promise<void> {
-  const read = page.waitForResponse(
+  const list = page.waitForResponse(
     (response) =>
       response.request().method() === 'GET' &&
-      ENTRIES_READ.test(new URL(response.url()).pathname),
+      new URL(response.url()).pathname === '/v1/streams',
   );
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await read;
+  const entries: { read: Promise<unknown> | null } = { read: null };
+  const onRequest = (request: Request) => {
+    if (
+      request.method() === 'GET' &&
+      ENTRIES_READ.test(new URL(request.url()).pathname)
+    )
+      entries.read ??= request.response();
+  };
+  page.on('request', onRequest);
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await list;
+    // A read triggered by this poll starts right after the list arrived.
+    await page.waitForTimeout(300);
+    if (entries.read) await entries.read;
+  } finally {
+    page.off('request', onRequest);
+  }
   await composerIdle(page);
 }

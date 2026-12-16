@@ -237,6 +237,48 @@ test('edit dialog respects composition, Shift-Enter and focus, and reload preser
   const response = page.waitForResponse((response) =>
     /\/(?:scoped-)?entries$/u.test(new URL(response.url()).pathname),
   );
+  // #340: no manual reload button any more. Another client changes the
+  // last entry (below the viewport), so the background refresh on return
+  // (`focus` → poll → revision moved → entries read) must keep the scroll.
+  const status = await page.evaluate(async () => {
+    const streams = (await (await fetch('/v1/streams')).json()) as {
+      streams: { streamId: string }[];
+    };
+    const id = streams.streams[0]!.streamId;
+    const current = (await (
+      await fetch(`/v1/streams/${id}/entries`)
+    ).json()) as {
+      precondition: string;
+      entries: { entryId: string; content?: { text?: string } }[];
+    };
+    const last = current.entries.find((entry) =>
+      entry.content?.text?.startsWith('Entry 9 '),
+    )!;
+    const csrf = document.cookie
+      .split('; ')
+      .find((c) => c.startsWith('dream_stream_csrf='))!
+      .split('=')[1]!;
+    return (
+      await fetch(`/v1/streams/${id}/mutations`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-dream-stream-csrf': decodeURIComponent(csrf),
+        },
+        body: JSON.stringify({
+          operationId: crypto.randomUUID(),
+          precondition: current.precondition,
+          command: {
+            kind: 'edit',
+            entryId: last.entryId,
+            type: 'item',
+            content: { text: 'Entry 9 changed elsewhere', checked: false },
+          },
+        }),
+      })
+    ).status;
+  });
+  expect(status).toBe(200);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await response;
   await expect
