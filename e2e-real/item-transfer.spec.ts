@@ -591,7 +591,8 @@ test('a second tab discards a server read started before fencing and completed a
   );
   release();
   await expect.poll(() => texts(other)).toEqual([]);
-  await other.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // #340: a fresh, complete read (reopen) shows the empty-stream text.
+  await openStream(other, /^Standardstream/u);
   await expect(
     other.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();

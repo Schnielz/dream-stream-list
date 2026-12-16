@@ -397,7 +397,8 @@ test.describe('cold start inside a stream (AC 4)', () => {
     await expect(page.locator('.stream-title')).toHaveText('Einkauf');
     // A first tap re-anchors the list below the stream (Chrome skips
     // entries pushed without a gesture); Back still lands on the list.
-    await page.locator('.stream-title').click();
+    // #340: the title opens „Stream bearbeiten“; tap a neutral spot.
+    await page.locator('main > h1').click();
     await page.goBack();
     await expect(overview(page)).toBeVisible();
   });
