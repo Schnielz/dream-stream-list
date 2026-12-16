@@ -575,9 +575,7 @@ test('a second tab discards a server read started before fencing and completed a
     },
     { times: 1 },
   );
-  await other
-    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-    .click();
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')));
   await captured;
   await select(owner, 'LateOriginal');
   const dialog = await moveTo(owner, [/^Lateziel/u]);
@@ -586,9 +584,7 @@ test('a second tab discards a server read started before fencing and completed a
   );
   release();
   await expect.poll(() => texts(other)).toEqual([]);
-  await other
-    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-    .click();
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(
     other.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();

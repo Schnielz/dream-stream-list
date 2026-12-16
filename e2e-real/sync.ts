@@ -29,12 +29,16 @@ export async function composerIdle(page: Page): Promise<void> {
 }
 
 /**
- * Clicks „Aktuellen Stand laden“ and waits for the entries GET it triggers
- * to resolve, then for the composer to be idle again. `waitForResponse` is
- * registered before the click so a response that resolves faster than the
- * assertion is still observed. Use this instead of clicking the button and
- * checking `toBeEnabled()` on the composer textarea: the textarea is
- * enabled immediately, before `loadEntries()` has even started.
+ * #340: the manual „Aktuellen Stand laden“ button is gone. `BackgroundSync`
+ * already polls `GET /v1/streams` on `focus`/`visibilitychange`/`online`
+ * (`background-sync.ts` `wake()` → `pollNow()` → `poll()` →
+ * `SessionState.pollStreams()`), which refreshes the OPEN stream's entries
+ * (`refreshInBackground()`) whenever its `revision`/`orderRevision` moved
+ * since the last load — exactly the deterministic trigger the button used
+ * to force by hand. A real concurrent write from another session changes
+ * that revision, so dispatching a `focus` event reproduces the same
+ * refresh; `waitForResponse` is registered before the dispatch so a
+ * response that resolves faster than the assertion is still observed.
  */
 export async function reloadAndWaitComposerIdle(page: Page): Promise<void> {
   const read = page.waitForResponse(
@@ -42,9 +46,7 @@ export async function reloadAndWaitComposerIdle(page: Page): Promise<void> {
       response.request().method() === 'GET' &&
       ENTRIES_READ.test(new URL(response.url()).pathname),
   );
-  await page
-    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-    .click();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await read;
   await composerIdle(page);
 }

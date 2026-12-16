@@ -66,7 +66,6 @@ test('product labels hide stream IDs while retaining selection', async ({
   await list.getByRole('button', { name: /^Stream 2/ }).click();
   await expect(page.locator('.stream-title')).toHaveText('Stream 2');
   expect(requested).toContain('/v1/streams/private-id-two/entries');
-  const refresh = page.getByRole('button', { name: 'Aktuellen Stand laden' });
   for (const width of [320, 390, 1200]) {
     await page.setViewportSize({ width, height: 740 });
     const toolbarBox = (await page.locator('.titleline').boundingBox())!;
@@ -77,15 +76,6 @@ test('product labels hide stream IDs while retaining selection', async ({
     expect(profileBox.x + profileBox.width).toBeLessThanOrEqual(width);
     expect(toolbarBox.height).toBeGreaterThanOrEqual(44);
   }
-  await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname ===
-          '/v1/streams/private-id-two/entries' && response.ok(),
-    ),
-    refresh.click(),
-  ]);
-  await expect(page.getByText('Einträge werden geladen …')).toHaveCount(0);
   const composer = page.getByRole('region', { name: 'Composer' });
   await composer
     .getByRole('textbox', { name: 'Neuer Eintrag' })

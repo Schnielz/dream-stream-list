@@ -252,52 +252,48 @@ async function openEditor(page: Page, id: string): Promise<void> {
   await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
 }
 
-for (const path of ['reload', 'conflict'] as const) {
-  test(`explicit price clear survives concurrent removal and ${path}/review`, async ({
-    page,
-  }) => {
-    const text = 'Milch 2,00 € Rabatt';
-    const { posts, replaceEntries } = await setup(page, 390, [
-      item('milk', text, { price: eur(299) }),
-    ]);
-    await page.goto('/');
-    await openEditor(page, 'milk');
-    await expandEditRow(page, 'Preis');
-    await page.getByLabel('Preis', { exact: true }).fill('');
-    replaceEntries([item('milk', text)]);
-    if (path === 'conflict')
-      await page
-        .getByRole('button', { name: 'Speichern', exact: true })
-        .click();
-    else
-      // Invoke reload without the separate pointerdown outside-save shortcut.
-      await page
-        .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-        .dispatchEvent('click');
-    const review = page.getByRole('button', {
-      name: 'Aktuellen Stand geprüft',
-      exact: false,
-    });
-    await expect(review).toBeVisible();
-    await expect(
-      page.getByText('Einträge werden geladen …', { exact: true }),
-    ).toHaveCount(0);
-    await expect(page.getByLabel('Preis', { exact: true })).toHaveValue('');
-    // #271: the review notice and the draft are inside the edit dialog.
-    const editDialog = page.locator('dialog.edit-dialog');
-    await expect(editDialog.locator('textarea')).toHaveValue(text);
-    await expect(
-      editDialog.getByRole('button', { name: /Aktuellen Stand geprüft/ }),
-    ).toBeVisible();
-    await review.click();
-    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
-    await expect(editDialog).not.toBeVisible();
-    expect(posts).toHaveLength(path === 'conflict' ? 2 : 1);
-    expect(posts.at(-1)?.command.content).toEqual({ text, checked: false });
-    await expect(row(page, 'milk').getByTestId('price-chip')).toHaveCount(0);
-    await expect(row(page, 'milk').locator('.entry-text')).toHaveText(text);
+// #340: this used to also test a "reload" path (the removed
+// „Aktuellen Stand laden“ button forced an unconditional reload even with
+// the edit dialog open). `refreshInBackground()` (background poll) is
+// gated by `refreshBlocked()` and only defers while a dialog is open, so
+// that forced-conflict path is no longer reachable by any user action;
+// only an explicit concurrent write via „Speichern“ still applies.
+test('explicit price clear survives concurrent removal and conflict/review', async ({
+  page,
+}) => {
+  const text = 'Milch 2,00 € Rabatt';
+  const { posts, replaceEntries } = await setup(page, 390, [
+    item('milk', text, { price: eur(299) }),
+  ]);
+  await page.goto('/');
+  await openEditor(page, 'milk');
+  await expandEditRow(page, 'Preis');
+  await page.getByLabel('Preis', { exact: true }).fill('');
+  replaceEntries([item('milk', text)]);
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const review = page.getByRole('button', {
+    name: 'Aktuellen Stand geprüft',
+    exact: false,
   });
-}
+  await expect(review).toBeVisible();
+  await expect(
+    page.getByText('Einträge werden geladen …', { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel('Preis', { exact: true })).toHaveValue('');
+  // #271: the review notice and the draft are inside the edit dialog.
+  const editDialog = page.locator('dialog.edit-dialog');
+  await expect(editDialog.locator('textarea')).toHaveValue(text);
+  await expect(
+    editDialog.getByRole('button', { name: /Aktuellen Stand geprüft/ }),
+  ).toBeVisible();
+  await review.click();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(editDialog).not.toBeVisible();
+  expect(posts).toHaveLength(2);
+  expect(posts.at(-1)?.command.content).toEqual({ text, checked: false });
+  await expect(row(page, 'milk').getByTestId('price-chip')).toHaveCount(0);
+  await expect(row(page, 'milk').locator('.entry-text')).toHaveText(text);
+});
 
 for (const width of [320, 390, 1200]) {
   test(`price chip sits right-aligned in the bubble without overlaps at ${width}px`, async ({

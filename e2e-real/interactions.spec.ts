@@ -237,9 +237,7 @@ test('edit dialog respects composition, Shift-Enter and focus, and reload preser
   const response = page.waitForResponse((response) =>
     /\/(?:scoped-)?entries$/u.test(new URL(response.url()).pathname),
   );
-  await page
-    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-    .click();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await response;
   await expect
     .poll(async () =>

@@ -647,19 +647,25 @@ for (const mode of ['light', 'dark'] as const) {
     await page
       .getByRole('button', { name: 'Auswahl beenden', exact: true })
       .click();
-    await page.route('**/scoped-entries?*', (route) =>
+    // #340: no reload button any more. A `page.reload()` on this page
+    // reliably hangs after the preceding drag interaction (leftover
+    // pointer capture), so open a second tab on the same mocked session
+    // instead — same effect: a fresh load hitting the failing route.
+    const second = await page.context().newPage();
+    await second.setViewportSize({ width: 390, height: 900 });
+    await second.emulateMedia({ colorScheme: mode });
+    await mock(second);
+    await second.route('**/scoped-entries?*', (route) =>
       route.fulfill({
         status: 503,
         json: { error: { code: 'UNAVAILABLE', message: 'Offline test' } },
       }),
     );
-    await page
-      .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-      .click();
-    await expect(page.locator('.offline-banner')).toBeVisible();
-    await verifyVisible(page);
-    await shot(page, `${mode}-offline`);
-    await page.unroute('**/scoped-entries?*');
+    await second.goto('/');
+    await expect(second.locator('.offline-banner')).toBeVisible();
+    await verifyVisible(second);
+    await shot(second, `${mode}-offline`);
+    await second.close();
     await page.route(
       (url) => url.pathname === '/einladung',
       async (route) =>

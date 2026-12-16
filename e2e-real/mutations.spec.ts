@@ -469,9 +469,7 @@ test('manual reload after closing the edit dialog shows external changes and wri
     .getByRole('button', { name: 'Abbrechen' })
     .click();
   await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
-  await page
-    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-    .click();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(
     page.getByRole('listitem').getByText('Other client', { exact: true }),
   ).toBeVisible();
