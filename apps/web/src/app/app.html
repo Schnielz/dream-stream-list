@@ -172,15 +172,16 @@
               [attr.aria-label]="'Stream bearbeiten: ' + currentStreamName()"
               [disabled]="session.busy()"
               (click)="streamManager.open()"
-              >@if (currentStream(); as stream) {<app-stream-avatar
+            >
+              @if (currentStream(); as stream) {<app-stream-avatar
                 label="{{ currentStreamName() }}"
                 [streamId]="stream.streamId"
                 [icon]="streamIconState.icons().get(stream.streamId)"
                 [imageUrl]="streamIconState.iconImageUrl(stream.streamId)"
                 style="--avatar-size: 24px"
-              />}<span class="stream-title">{{
-                currentStreamName()
-              }}</span></button
+              />}<span class="stream-title"
+                >{{ currentStreamName() }}</span
+              ></button
             >@if (currentStream(); as stream) {<app-shared-marker
               [stream]="stream"
             />}</span

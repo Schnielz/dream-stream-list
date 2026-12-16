@@ -5,7 +5,5 @@ import type { Page } from '@playwright/test';
  * the opened stream's header (avatar + name) opens it directly.
  */
 export async function openStreamEditor(page: Page): Promise<void> {
-  await page
-    .getByRole('button', { name: /^Stream bearbeiten:/u })
-    .click();
+  await page.getByRole('button', { name: /^Stream bearbeiten:/u }).click();
 }
