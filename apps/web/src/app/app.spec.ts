@@ -62,8 +62,14 @@ describe('#327: header avatar before the current stream title', () => {
     expect(row).not.toBeNull();
     expect(row.querySelector('app-stream-avatar')).not.toBeNull();
     expect(row.querySelector('.stream-title')!.textContent).toBe('Einkauf');
-    // The avatar comes BEFORE the title (header layout, ADR-38 §5).
-    const children = [...row.children].map((c) => c.tagName.toLowerCase());
+    // The avatar comes BEFORE the title (header layout, ADR-38 §5); since
+    // #340 both sit inside the button that opens „Stream bearbeiten“.
+    const button = row.querySelector('button.title-button')!;
+    expect(button).not.toBeNull();
+    expect(button.getAttribute('aria-label')).toBe(
+      'Stream bearbeiten: Einkauf',
+    );
+    const children = [...button.children].map((c) => c.tagName.toLowerCase());
     expect(children.indexOf('app-stream-avatar')).toBeLessThan(
       children.indexOf('span'),
     );

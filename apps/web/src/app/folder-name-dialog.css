@@ -69,3 +69,9 @@ input:disabled {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.danger {
+  color: var(--danger);
+}
+.delete {
+  margin: 0 20px 4px;
+}

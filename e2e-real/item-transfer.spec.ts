@@ -575,8 +575,13 @@ test('a second tab discards a server read started before fencing and completed a
     },
     { times: 1 },
   );
+  // #340: no reload button; reopening the stream always reads its entries.
+  // The read is held by the route above, so the stream view may not be
+  // shown yet – only start the reopen here (no `openStream` assertion).
+  await other.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
   await other
-    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
+    .getByRole('list', { name: 'Streams' })
+    .getByRole('button', { name: /^Standardstream/u })
     .click();
   await captured;
   await select(owner, 'LateOriginal');
@@ -586,9 +591,8 @@ test('a second tab discards a server read started before fencing and completed a
   );
   release();
   await expect.poll(() => texts(other)).toEqual([]);
-  await other
-    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-    .click();
+  // #340: a fresh, complete read (reopen) shows the empty-stream text.
+  await openStream(other, /^Standardstream/u);
   await expect(
     other.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();

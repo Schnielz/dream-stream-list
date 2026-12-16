@@ -54,7 +54,6 @@ import {
   type DueBadge,
 } from './due-display';
 import type { OutboxItem } from './offline-cache';
-import { AppUpdate } from './app-update';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
@@ -263,17 +262,12 @@ export class StreamEditor {
   private readonly nav = inject(StreamNav);
   private readonly injector = inject(Injector);
   private readonly sharing = inject(SharingState);
-  private readonly appUpdate = inject(AppUpdate);
   /** #262: own personal reminders and the editor's „Nur für mich“ row. */
   protected readonly reminders = inject(Reminders);
   protected readonly push = inject(PushDevice);
   protected readonly reminderChoices = REMINDER_CHOICES;
   readonly jumpBlocked = input(false);
   protected readonly savedMessage = SAVED_MESSAGE;
-  /** „Aktuellen Stand laden“: reads the entries and also looks for a new app version (#207). */
-  protected reloadEntries(): void {
-    void this.appUpdate.check(this.state.reloadEntries());
-  }
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** ADR-25: without a confirmed connection only the link chips show. */
   protected readonly previewsOffline = computed(

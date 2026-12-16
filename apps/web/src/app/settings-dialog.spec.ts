@@ -134,8 +134,8 @@ describe('settings dialog and profile menu (#271)', () => {
     await fixture.whenStable();
     await settle();
     const panel = await openPanel();
+    // #340: „Stream bearbeiten“ no longer lives in the account menu.
     expect(labels(panel)).toEqual([
-      'Stream bearbeiten',
       'Einstellungen',
       'Agenten-Tokens',
       'Abmelden',

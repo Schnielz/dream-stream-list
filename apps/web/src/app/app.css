@@ -223,6 +223,31 @@ main > section[aria-label='Konto'] p:empty {
   min-width: 0;
 }
 
+/* #340: the opened stream's header (avatar + name) is itself the
+   „Stream bearbeiten“ button – keep the plain layout, no button chrome. */
+.title-button {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.title-button:disabled {
+  cursor: default;
+}
+.title-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* #327: the header avatar sits before the stream title; the row itself
    must shrink (min-width: 0) so .stream-title's ellipsis still works. */
 .stream-title-row {

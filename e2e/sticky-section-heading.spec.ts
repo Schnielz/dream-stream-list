@@ -162,7 +162,12 @@ async function setup(page: Page, width = 390) {
       entries = next;
       revision++;
       const response = page.waitForResponse('**/v1/streams/s/entries');
-      await page.getByRole('button', { name: 'Aktuellen Stand laden' }).click();
+      // #340: no reload button any more; `BackgroundSync` polls
+      // `/v1/streams` on `focus` and `pollStreams` always sees this
+      // mock's static stream-list revision ('0') mismatch the entries'
+      // loaded revision (tracks `revision` above, starting at 1), so it
+      // refreshes the open stream's entries.
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       await response;
       await expect(page.locator('.composer-input')).not.toHaveAttribute(
         'aria-busy',

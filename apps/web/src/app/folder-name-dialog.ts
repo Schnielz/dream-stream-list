@@ -4,6 +4,7 @@ import {
   ElementRef,
   computed,
   inject,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -36,6 +37,13 @@ export class FolderNameDialog {
   protected readonly notice = signal('');
   private readonly editingId = signal<string | null>(null);
 
+  /**
+   * #340: „Ordner löschen“ shows only in rename mode; the parent owns the
+   * actual delete (and its confirm), this just emits the folder id.
+   */
+  readonly deleteRequested = output<string>();
+  protected readonly renaming = computed(() => this.editingId() !== null);
+
   protected readonly title = computed(() =>
     this.editingId() ? 'Ordner umbenennen' : 'Neuer Ordner',
   );
@@ -64,6 +72,14 @@ export class FolderNameDialog {
 
   protected close(): void {
     closeModalDialog(this.dialogRef().nativeElement);
+  }
+
+  /** #340: closes first, then hands the delete off to the parent. */
+  protected requestDelete(): void {
+    const folderId = this.editingId();
+    if (!folderId) return;
+    this.close();
+    this.deleteRequested.emit(folderId);
   }
 
   protected input(event: Event): void {

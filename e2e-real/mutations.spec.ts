@@ -378,8 +378,8 @@ for (const recovery of ['stale rejection'] as const) {
     // #311: `toBeEnabled()` on the composer textarea is true immediately,
     // before `loadEntries()` has even started — it is deliberately never
     // disabled while loading, so the phone keyboard stays open. Wait for
-    // the entries GET this click triggers, then for the composer to be
-    // idle, before filling it.
+    // the refresh on return (#340: no reload button) and any entries read
+    // it starts, then for the composer to be idle, before filling it.
     await reloadAndWaitComposerIdle(page);
     expect((await readEntries()).entries).toEqual([]);
     expect(writes).toHaveLength(expectedWrites);
@@ -469,9 +469,7 @@ test('manual reload after closing the edit dialog shows external changes and wri
     .getByRole('button', { name: 'Abbrechen' })
     .click();
   await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
-  await page
-    .getByRole('button', { name: 'Aktuellen Stand laden', exact: true })
-    .click();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(
     page.getByRole('listitem').getByText('Other client', { exact: true }),
   ).toBeVisible();

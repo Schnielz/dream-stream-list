@@ -6,6 +6,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { composerIdle } from './sync.js';
+import { openStreamEditor } from './helpers/stream-editor.js';
 
 // ADR-30 Phase 1 against the real API with two browser contexts (two
 // accounts): link, consent, parallel work, polling, roles, leave, remove.
@@ -38,11 +39,9 @@ async function account(browser: Browser, username: string) {
 }
 
 async function openManager(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  // #271 D2 / #328: only shown as „Stream bearbeiten“ inside an open
-  // stream (the overview has no stream-manager entry in the menu).
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   const name = 'Stream bearbeiten';
-  await page.locator('#account-panel').getByRole('button', { name }).click();
   const dialog = page.getByRole('dialog', { name });
   await expect(dialog).toBeVisible();
   return dialog;

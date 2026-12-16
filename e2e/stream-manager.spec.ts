@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openStreamEditor } from './helpers/stream-editor.js';
 
 interface MockStream {
   streamId: string;
@@ -73,9 +74,8 @@ test('streams can be created, renamed and deleted after confirmation', async ({
   // A single stream opens directly.
   await expect(page.locator('.stream-title')).toHaveText('Standardstream');
   const title = page.locator('.stream-title');
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  // #271 D2: inside the open stream the menu says „Stream bearbeiten“.
-  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+  await openStreamEditor(page);
   const dialog = page.getByRole('dialog', { name: 'Stream bearbeiten' });
   await expect(dialog).toBeVisible();
   await expect(
@@ -100,8 +100,7 @@ test('streams can be created, renamed and deleted after confirmation', async ({
   await expect(manager).toBeHidden();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page.getByRole('button', { name: 'Stream bearbeiten' }).click();
+  await openStreamEditor(page);
   await expect(dialog).toBeVisible();
   await dialog
     .getByRole('textbox', { name: 'Name des aktiven Streams' })
