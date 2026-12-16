@@ -34,6 +34,19 @@
         }
       </figure>
       <span class="preview-name">{{ streamName() }}</span>
+    </div>
+    <div class="picker-actions">
+      <button
+        #emojiButton
+        type="button"
+        class="emoji-pick"
+        [attr.aria-expanded]="pickerOpen()"
+        aria-controls="icon-emoji-picker"
+        [disabled]="disabled()"
+        (click)="togglePicker()"
+      >
+        Emoji wählen
+      </button>
       <input
         #photoInput
         type="file"
@@ -46,17 +59,21 @@
         type="button"
         class="photo-pick"
         [disabled]="disabled()"
-        (click)="photoInput.click()"
+        (click)="closePicker(); photoInput.click()"
       >
         Foto wählen
       </button>
     </div>
-    @if (pickerState() === 'error') {
+    @if (pickerOpen()) { @if (pickerState() === 'error') {
     <p class="hint" role="status">
       Die Emoji-Auswahl ist gerade nicht verfügbar.
     </p>
     } @else {
-    <div class="picker-wrap" [class.disabled]="disabled()">
+    <div
+      class="picker-wrap"
+      id="icon-emoji-picker"
+      [class.disabled]="disabled()"
+    >
       <emoji-picker
         #picker
         [class.light]="theme.effective() === 'light'"
@@ -64,7 +81,7 @@
         (emoji-click)="onEmojiClick($event)"
       ></emoji-picker>
     </div>
-    }
+    } }
     <fieldset [disabled]="disabled()">
       <legend>Farbe</legend>
       <div class="colors" role="radiogroup" aria-label="Farbe">

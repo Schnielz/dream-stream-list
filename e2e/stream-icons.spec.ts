@@ -142,6 +142,18 @@ async function openIconDialog(page: Page) {
   return { manager, iconDialog };
 }
 
+/**
+ * #339: the emoji picker is closed behind „Emoji wählen“; every spec that
+ * interacts with `emoji-picker` directly must open it first.
+ */
+async function openEmojiPicker(
+  iconDialog: ReturnType<Page['getByRole']>,
+): Promise<void> {
+  const button = iconDialog.getByRole('button', { name: 'Emoji wählen' });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+}
+
 test('owner sets an emoji + colour via the picker; row and header show it', async ({
   page,
 }) => {
@@ -155,6 +167,7 @@ test('owner sets an emoji + colour via the picker; row and header show it', asyn
   const { manager, iconDialog } = await openIconDialog(page);
 
   const picker = iconDialog.locator('emoji-picker');
+  await openEmojiPicker(iconDialog);
   await expect(picker).toBeVisible();
   await picker.getByRole('combobox', { name: 'Suchen' }).fill('Einkauf');
   await picker
@@ -173,7 +186,7 @@ test('owner sets an emoji + colour via the picker; row and header show it', asyn
   ).toBeVisible();
 });
 
-test('„Kein Emoji“ clears a chosen emoji back to colour-only', async ({
+test('the round remove button clears a chosen emoji back to colour-only (#339)', async ({
   page,
 }) => {
   const streams = [stream('home', 'Einkauf')];
@@ -183,12 +196,11 @@ test('„Kein Emoji“ clears a chosen emoji back to colour-only', async ({
   await page.goto('/');
   const { iconDialog } = await openIconDialog(page);
 
+  const remove = iconDialog.getByRole('button', { name: 'Emoji entfernen' });
+  await expect(remove).toBeVisible();
+  await remove.click();
   await expect(
-    iconDialog.getByRole('button', { name: 'Kein Emoji' }),
-  ).toBeVisible();
-  await iconDialog.getByRole('button', { name: 'Kein Emoji' }).click();
-  await expect(
-    iconDialog.getByRole('button', { name: 'Kein Emoji' }),
+    iconDialog.getByRole('button', { name: 'Emoji entfernen' }),
   ).toHaveCount(0);
   await iconDialog.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(iconDialog).toBeHidden();
@@ -461,6 +473,13 @@ for (const width of [320, 360, 384, 390, 1200]) {
     const box = await iconDialog.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+    // #339: with the picker closed the whole dialog fits without
+    // vertical scrolling (measured on the dialog itself).
+    const fitsClosed = await iconDialog.evaluate(
+      (dialog) => dialog.scrollHeight <= dialog.clientHeight,
+    );
+    expect(fitsClosed).toBe(true);
+    await openEmojiPicker(iconDialog);
     // #333: measure the dialog's OWN content after the picker has loaded
     // (the page itself never scrolled; the dialog did).
     await expect(

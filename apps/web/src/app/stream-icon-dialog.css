@@ -53,12 +53,15 @@ form {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-/* ADR-38 §7 (#282 PR 2): compact button next to the preview, same size
-   as the swatches (not the global 44 px touch target). */
-.photo-pick {
-  min-height: 36px;
-  padding: 0 10px;
-  margin-left: auto;
+/* #339: two equal buttons below the preview (closed emoji picker,
+   same style, wrap on narrow screens). */
+.picker-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.picker-actions button {
+  flex: 1 1 140px;
 }
 /* #339: positioned container for the shared round remove button
    (`image-remove.css`), sized to the avatar it wraps. The dialog has no

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -113,6 +114,8 @@ export class StreamIconDialog {
   private readonly dialogRef =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly pickerRef = viewChild<ElementRef<HTMLElement>>('picker');
+  private readonly emojiButtonRef =
+    viewChild<ElementRef<HTMLButtonElement>>('emojiButton');
 
   protected readonly colorOptions: readonly ColorOption[] =
     STREAM_ICON_COLORS.map((color) => ({ color, label: COLOR_LABELS[color] }));
@@ -132,6 +135,8 @@ export class StreamIconDialog {
   protected readonly pickerState = signal<'loading' | 'ready' | 'error'>(
     'loading',
   );
+  /** #339: the picker is closed behind „Emoji wählen“ until toggled open. */
+  protected readonly pickerOpen = signal(false);
   private savedEmoji = '';
   private savedColor: StreamIconColor = 'gray';
   /** The currently saved icon's image id, if any (null = none). */
@@ -208,8 +213,33 @@ export class StreamIconDialog {
     // #282 review: a write abandoned by the identity guard leaves `pending`
     // set; a fresh open must never start disabled.
     this.pending.set(false);
+    // #339: a picker left open from a previous stream must not survive
+    // the switch (stale ResizeObserver target, confusing re-render).
+    this.closePicker();
     showModalDialog(this.dialogRef().nativeElement);
+  }
+
+  /**
+   * #339: „Emoji wählen“ toggles the picker. Opening loads the picker
+   * module on first use (module-level promise, own lazy chunk — see
+   * `loadPickerModule`); closing drops the DOM and disconnects the fit
+   * `ResizeObserver` (#333).
+   */
+  protected togglePicker(): void {
+    if (this.disabled()) return;
+    if (this.pickerOpen()) {
+      this.closePicker();
+      return;
+    }
+    this.pickerOpen.set(true);
     this.loadPicker();
+  }
+
+  /** #339: closes the picker (if open) and disconnects its ResizeObserver. */
+  protected closePicker(): void {
+    this.pickerOpen.set(false);
+    this.pickerResize?.disconnect();
+    this.pickerResize = null;
   }
 
   /**
@@ -266,6 +296,12 @@ export class StreamIconDialog {
 
   private pickerResize: ResizeObserver | null = null;
 
+  constructor() {
+    // #339: a picker's ResizeObserver must not survive the whole dialog
+    // being destroyed (nested inside the stream manager dialog).
+    inject(DestroyRef).onDestroy(() => this.pickerResize?.disconnect());
+  }
+
   /**
    * #333: `emoji-picker` is `width: min-content` with a fixed grid of
    * `--num-columns` × emoji cell; 8 columns need ~344 px, wider than the
@@ -294,6 +330,7 @@ export class StreamIconDialog {
 
   protected close(): void {
     this.clearPickedPhoto();
+    this.closePicker();
     closeModalDialog(this.dialogRef().nativeElement);
   }
 
@@ -346,6 +383,10 @@ export class StreamIconDialog {
       this.emojiValue.set(candidate);
       // ADR-38 §7: picking an emoji clears a picked (unuploaded) photo.
       this.clearPickedPhoto();
+      // #339: a successful choice closes the picker and returns focus to
+      // the button that opened it.
+      this.closePicker();
+      this.emojiButtonRef()?.nativeElement.focus();
     }
   }
 

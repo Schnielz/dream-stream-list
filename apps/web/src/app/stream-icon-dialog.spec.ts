@@ -116,6 +116,28 @@ function fakeEmojiClick(host: HTMLElement, unicode: string | undefined): void {
   el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode } }));
 }
 
+/** #339: the picker is closed behind „Emoji wählen“; opens it and returns the button. */
+function emojiButton(host: HTMLElement): HTMLButtonElement {
+  const button = [...host.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === 'Emoji wählen',
+  );
+  if (!button) throw new Error('„Emoji wählen“ button not found');
+  return button;
+}
+function photoButton(host: HTMLElement): HTMLButtonElement {
+  const button = [...host.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === 'Foto wählen',
+  );
+  if (!button) throw new Error('„Foto wählen“ button not found');
+  return button;
+}
+function openPicker(t: ReturnType<typeof setup>): HTMLButtonElement {
+  const button = emojiButton(t.host);
+  button.click();
+  t.fixture.detectChanges();
+  return button;
+}
+
 beforeEach(() => {
   vi.stubGlobal('navigator', { onLine: true });
 });
@@ -160,11 +182,14 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     expect(t.host.querySelector('button.danger')).not.toBeNull();
   });
 
-  it('renders the emoji-picker element and no remove button without an emoji or image', () => {
+  it('shows „Emoji wählen“ and „Foto wählen“; the picker is closed initially (#339)', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
-    expect(t.host.querySelector('emoji-picker')).not.toBeNull();
+    expect(t.host.querySelector('emoji-picker')).toBeNull();
+    const emoji = emojiButton(t.host);
+    expect(emoji.getAttribute('aria-expanded')).toBe('false');
+    expect(photoButton(t.host)).toBeTruthy();
     expect(t.host.querySelector('button.remove')).toBeNull();
   });
 
@@ -172,6 +197,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
+    openPicker(t);
     fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     expect(t.fixture.componentInstance['previewIcon']().emoji).toBe('🛒');
@@ -184,6 +210,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
+    openPicker(t);
     fakeEmojiClick(t.host, undefined);
     t.fixture.detectChanges();
     expect(t.fixture.componentInstance['previewIcon']().emoji).toBeNull();
@@ -247,6 +274,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
+    openPicker(t);
     fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     t.host
@@ -288,6 +316,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     });
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
+    openPicker(t);
     fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     t.host
@@ -312,6 +341,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     });
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
+    openPicker(t);
     fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     t.host
@@ -328,8 +358,10 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
 
   it('disables the picker area while offline', () => {
     const t = setup();
-    t.session.offlineSince.set('2030-01-01T00:00:00Z');
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+    t.fixture.detectChanges();
+    openPicker(t);
+    t.session.offlineSince.set('2030-01-01T00:00:00Z');
     t.fixture.detectChanges();
     expect(
       t.host.querySelector('.picker-wrap')!.classList.contains('disabled'),
@@ -345,6 +377,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
+    openPicker(t);
     await vi.waitFor(() => {
       t.fixture.detectChanges();
       expect(t.fixture.componentInstance['pickerState']()).toBe('error');
@@ -379,6 +412,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     const t = setup();
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
+    openPicker(t);
     await vi.waitFor(() => {
       t.fixture.detectChanges();
       expect(t.fixture.componentInstance['pickerState']()).toBe('error');
@@ -396,6 +430,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     });
     t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
     t.fixture.detectChanges();
+    openPicker(t);
     fakeEmojiClick(t.host, '🛒');
     t.fixture.detectChanges();
     t.host
@@ -419,9 +454,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
     // #282 review: reopening after an abandoned write starts enabled.
     t.fixture.componentInstance.open('s2', 'Garten', undefined);
     t.fixture.detectChanges();
-    expect(
-      t.host.querySelector('.picker-wrap')!.classList.contains('disabled'),
-    ).toBe(false);
+    expect(emojiButton(t.host).disabled).toBe(false);
   });
 
   it('exposes the colours as a radio group with aria-checked', () => {
@@ -522,6 +555,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       const t = setup();
       t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
       t.fixture.detectChanges();
+      openPicker(t);
       fakeEmojiClick(t.host, '🛒');
       t.fixture.detectChanges();
       await choosePhoto(t);
@@ -538,6 +572,7 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       t.fixture.detectChanges();
       await choosePhoto(t);
       expect(t.host.querySelector('img')).not.toBeNull();
+      openPicker(t);
       fakeEmojiClick(t.host, '🛒');
       t.fixture.detectChanges();
       expect(t.host.querySelector('img')).toBeNull();
@@ -668,6 +703,86 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       const input =
         t.host.querySelector<HTMLInputElement>('input[type="file"]')!;
       expect(input.disabled).toBe(true);
+    });
+  });
+
+  describe('#339: emoji picker behind a button', () => {
+    it('„Emoji wählen“ toggles the picker open/closed with aria-expanded', () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      const button = openPicker(t);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(t.host.querySelector('emoji-picker')).not.toBeNull();
+      button.click();
+      t.fixture.detectChanges();
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(t.host.querySelector('emoji-picker')).toBeNull();
+    });
+
+    it('choosing an emoji closes the picker and returns focus to „Emoji wählen“', () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      const button = openPicker(t);
+      const focusSpy = vi.spyOn(button, 'focus');
+      fakeEmojiClick(t.host, '🛒');
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('emoji-picker')).toBeNull();
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(focusSpy).toHaveBeenCalled();
+    });
+
+    it('an ignored emoji-click (no usable unicode) leaves the picker open', () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      const button = openPicker(t);
+      fakeEmojiClick(t.host, undefined);
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('emoji-picker')).not.toBeNull();
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('„Foto wählen“ closes an open picker', () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      openPicker(t);
+      expect(t.host.querySelector('emoji-picker')).not.toBeNull();
+      photoButton(t.host).click();
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('emoji-picker')).toBeNull();
+      expect(emojiButton(t.host).getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('closePicker disconnects an active ResizeObserver (#333)', () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      const disconnect = vi.fn();
+      (
+        t.fixture.componentInstance as unknown as {
+          pickerResize: ResizeObserver;
+        }
+      ).pickerResize = {
+        disconnect,
+        observe: vi.fn(),
+      } as unknown as ResizeObserver;
+      t.fixture.componentInstance['closePicker']();
+      expect(disconnect).toHaveBeenCalled();
+    });
+
+    it('re-opening the dialog closes a picker left open from a previous stream', () => {
+      const t = setup();
+      t.fixture.componentInstance.open('s1', 'Einkauf', undefined);
+      t.fixture.detectChanges();
+      openPicker(t);
+      expect(t.host.querySelector('emoji-picker')).not.toBeNull();
+      t.fixture.componentInstance.open('s2', 'Garten', undefined);
+      t.fixture.detectChanges();
+      expect(t.host.querySelector('emoji-picker')).toBeNull();
+      expect(emojiButton(t.host).getAttribute('aria-expanded')).toBe('false');
     });
   });
 });
