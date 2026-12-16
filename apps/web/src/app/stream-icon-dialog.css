@@ -61,7 +61,7 @@ form {
   flex-wrap: wrap;
 }
 .picker-actions button {
-  flex: 1 1 140px;
+  flex: 1 1 110px;
 }
 /* #339: positioned container for the shared round remove button
    (`image-remove.css`), sized to the avatar it wraps. The dialog has no
