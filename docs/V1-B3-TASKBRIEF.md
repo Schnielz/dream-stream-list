@@ -1,6 +1,6 @@
 # V1-B3 – Taskbrief
 
-Basis: `c4c4e786da0e3d0edfa2242a89d1a34a3c343147`, Branch `feat/v1-b3`.
+Basis: `5a8e8dc9a170154fb6d10b592a80ccefbdcd1338`, Branch `feat/v1-b3`.
 
 ## Ziel und Abnahme
 

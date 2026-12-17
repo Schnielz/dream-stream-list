@@ -2,7 +2,7 @@
 
 **Status:** Accepted (2026-12-06) – Produktentscheidungen von Nils am 05.12.2026 ([#283, Kommentar](https://github.com/Schnielz/dream-stream-list/issues/283#issuecomment-7445923293)). Technische Ausgestaltung durch den Orchestrator; unabhängiges Review vor Merge. Produktivmigration (Schema 11) erst mit Nils' Release-Go.  
 **Datum:** 2026-12-06  
-**Entscheidungsgrundlage:** [#283](https://github.com/Schnielz/dream-stream-list/issues/283) inkl. Annahmen vom 24.11.2026 und Nachtrag vom 05.12.2026; Sortierung nach Aktivität aus PR #300 (`lastActivityAt`, `compareStreamsByActivity`); Basis `origin/develop` 20e2fbd (Schema 10).  
+**Entscheidungsgrundlage:** [#283](https://github.com/Schnielz/dream-stream-list/issues/283) inkl. Annahmen vom 24.11.2026 und Nachtrag vom 05.12.2026; Sortierung nach Aktivität aus PR #300 (`lastActivityAt`, `compareStreamsByActivity`); Basis `origin/develop` 8df2051 (Schema 10).  
 **Supersedes / Superseded by:** keine. Ergänzt [ADR-30](ADR-30-stream-sharing.md) (Kontentrennung) und [ADR-17](ADR-17-online-first-v1.md) (online first).
 
 ## Kontext

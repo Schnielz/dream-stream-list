@@ -12,7 +12,7 @@ Am 31. Oktober 2026 aus GitHub zurückgelesen:
 
 | Nachweis               | Exakter Stand                                                                                                                |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Releasequelle / `main` | `2ac0e3c45305cfdf8b233b9a51dd50f13742a728`                                                                                   |
+| Releasequelle / `main` | `9c3ffeffe31da6bae10f48e303ea7f298d19917e`                                                                                   |
 | Aktivierung            | PR [#81](https://github.com/Schnielz/dream-stream-list/pull/81), gemergt am 31. Oktober 2026 um 07:05:39 UTC                 |
 | Releaseworkflow        | Lauf [41179221698](https://github.com/Schnielz/dream-stream-list/actions/runs/41179221698), `success`, identischer Quell-SHA |
 | `deploy`-Ref           | `fe3215b1a563718e78dddf0bad13d640fa2096f9`                                                                                   |
@@ -36,7 +36,7 @@ Im bisherigen Betreiber-/Gerätetest berichtet:
 - Private Origin `https://dream-stream.example.com:8443`; Android/Vivaldi zeigte sie im privaten Tab als sicher an. Kein öffentlicher Cloudflare-Tunnel.
 - Privater Proxy-Upstream `192.168.1.40:8641`; dediziertes Named Volume `dream-stream-list-data`, Eigentümer `1000:1000`. Dies dokumentiert den gemeldeten Zielstand, keine erneute Prüfung von Routing, Kapazität oder WAL-Dateisystemsemantik.
 - Registrierung, Login und gespeicherte Einträge wurden zuvor am Ziel getestet. Das belegt weder Ziel-Neustartpersistenz noch den vollständigen Telefon-Smoke.
-- Login nach Reload war zuvor defekt. PR [#77](https://github.com/Schnielz/dream-stream-list/pull/77) ist seit dem 31. Oktober 2026 um 00:53:10 UTC gemergt (`fd600b27a524684e5601135a27c6fa0eff14a79d`) und im Release enthalten. **Ein erneuter erfolgreicher Reload-/Sitzungstest nach diesem Update ist noch nicht bestätigt.**
+- Login nach Reload war zuvor defekt. PR [#77](https://github.com/Schnielz/dream-stream-list/pull/77) ist seit dem 31. Oktober 2026 um 00:53:10 UTC gemergt (`11c68aa1fd885cc4d8cede7e5f6c3befaa65841a`) und im Release enthalten. **Ein erneuter erfolgreicher Reload-/Sitzungstest nach diesem Update ist noch nicht bestätigt.**
 
 ## Freigabe, Restrisiken und offene Nachweise
 

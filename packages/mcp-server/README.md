@@ -19,7 +19,7 @@ npm run build:mcp
 
 | Variable              | Pflicht | Bedeutung                                                                                                     |
 | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
-| `DSL_API_ORIGIN`      | ja      | Nur `https://` mit Host und Port, ohne Pfad, z. B. `https://dream-stream.example.com:8443`                  |
+| `DSL_API_ORIGIN`      | ja      | Nur `https://` mit Host und Port, ohne Pfad, z. B. `https://dream-stream.example.com:8443`                    |
 | `DSL_AGENT_TOKEN`     | ja      | Agenten-Token `dsl_at_…` – als maskiertes Secret hinterlegen, nie in Repository, Chat oder Logs               |
 | `NODE_EXTRA_CA_CERTS` | ja\*    | Pfad zum PEM-Zertifikat der „Dream Stream Local CA“ (\*entfällt nur bei öffentlich vertrauenswürdigem Server) |
 

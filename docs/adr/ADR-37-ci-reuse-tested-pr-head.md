@@ -56,7 +56,7 @@ Von den letzten 20 Merges nach `develop` hatten 12 exakt den Dateibaum (Git-Tree
 ## Verifikation
 
 - **Ausgeführt:**
-  - Das Prüfskript lief lokal gegen echte Merges: `759805a` (#316, gleicher Tree, PR grün) ergab `true`, `0fb4cf2` (#309, anderer Tree) und ein Nicht-Merge-Commit ergaben `false`.
+  - Das Prüfskript lief lokal gegen echte Merges: `40b5f69` (#316, gleicher Tree, PR grün) ergab `true`, `934efd6` (#309, anderer Tree) und ein Nicht-Merge-Commit ergaben `false`.
   - Guard-Tests in `scripts/test_runner.py`, `scripts/test_release_guard.py` und `scripts/test_deployment.py` sichern Bedingung, Rechte, Pflicht-Checks und das `publish`-Gate ab. Alle fünf Script-Suiten sind grün.
 - **Ausstehend:**
   - Ein echter `develop`-Push mit wiederverwendbarem Tree: `reuse` meldet `true`, `validate` und `real-e2e` sind übersprungen, `publish` deployt Staging.

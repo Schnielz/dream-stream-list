@@ -4,7 +4,7 @@
 
 ## Ergebnis und Diffscope
 
-- Basis `b471eeb`, Worktree `/workspace/projects/dream-stream-list-worktrees/v1-b2`, Branch `feat/v1-b2`. Autorarbeit ohne externe Writes; Commit/Push/PR/Integration anschließend ausdrücklich autorisiert. Exakten Integrationsstatus zeigt der Feature-PR. Root-/DSL-016-Worktrees und Infrastruktur unangetastet.
+- Basis `aee8f16`, Worktree `/workspace/projects/dream-stream-list-worktrees/v1-b2`, Branch `feat/v1-b2`. Autorarbeit ohne externe Writes; Commit/Push/PR/Integration anschließend ausdrücklich autorisiert. Exakten Integrationsstatus zeigt der Feature-PR. Root-/DSL-016-Worktrees und Infrastruktur unangetastet.
 - V1-AC-02/03/06/07: gemeinsame Onlineverträge, atomare SQLite-Mutationen/Ergebnisidentität, Angular-Bedienung für Create/Edit/Checkbox/visuelle Überschrift/Delete/Online-Undo. [Taskbrief](V1-B2-TASK.md), [Vertrag](ONLINE-MUTATIONS.md), [ADR-18 (Accepted)](adr/ADR-18-online-mutation-results.md).
 - Autorisierung/Sitzungsgeneration/Write-Rolle/CAS/Mutation/Receipt im selben Lock. Stale Writes laden neu und erhalten den Entwurf zur ausdrücklichen Prüfung. Kein Merge, blindes Retry, Stream-Upsert oder Offlinequeue.
 - Ergebnisaufklärung versiegelt auch abwesende IDs atomar. Ein später Originalrequest kann danach nicht mehr schreiben. Browser bestätigt nur identifizierte Serverergebnisse; native Checkbox zeigt bei unklarem Ausgang weiter den bestätigten Wert, der beabsichtigte Wert bleibt im Entwurf.

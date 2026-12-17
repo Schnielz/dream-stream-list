@@ -1,6 +1,32 @@
-# Dream Stream
+# Dream Stream List
 
-Persönliche Listenanwendung für Aufgaben, Einkäufe und Gedanken: zuerst Online-V1, später vollständige Offlinebearbeitung. Ein flacher, frei geordneter Stream enthält Einträge und rein visuelle Überschriften.
+[![Lizenz: Apache-2.0](https://img.shields.io/badge/Lizenz-Apache--2.0-blue.svg)](LICENSE)
+![Angular](https://img.shields.io/badge/Angular-22-dd0031.svg)
+![Node.js](https://img.shields.io/badge/Node.js-26-339933.svg)
+![SQLite](https://img.shields.io/badge/SQLite-Fastify-003b57.svg)
+
+Persönliche Listen-App für Aufgaben, Einkäufe, Wünsche und Gedanken, gebaut als installierbare Web-App (PWA). Ein Stream ist eine frei geordnete Liste aus Einträgen und rein visuellen Überschriften.
+
+> **Selbst hosten:** Es gibt keine öffentliche Instanz. Wer Dream Stream List nutzen will, betreibt sie selbst (Docker-Images aus dem `Dockerfile`, Beispiel-Compose unter [`ops/`](ops/compose.production.yaml)).
+
+## Funktionen
+
+- Mehrere Streams, Ordner, Icons (Emoji, Farbe oder eigenes Bild)
+- Einträge mit Abhaken, Überschriften, Drag & Drop, Mehrfachauswahl und Rückgängig
+- Streams teilen und gemeinsam bearbeiten (Einladung mit Zustimmung)
+- Preise mit Summen je Überschrift, Fälligkeiten und Erinnerungen per Web Push
+- Bilder an Einträgen (S3-kompatibler Speicher, z. B. MinIO), Linkvorschauen
+- Teilen-Menü von Android: Links direkt in eine Liste übernehmen
+- Hell, Dunkel oder System; minimaler Offlinebetrieb mit Warteschlange
+- Agenten-Schnittstelle: API-Tokens mit Rechten und ein [MCP-Server](packages/mcp-server/README.md)
+
+## Lizenz und Weiterverwendung
+
+Apache License 2.0, siehe [LICENSE](LICENSE) und [NOTICE](NOTICE). Wer den Code weitergibt oder darauf aufbaut, muss Lizenz und `NOTICE` mitliefern und geänderte Dateien deutlich als geändert kennzeichnen. Sicherheitslücken bitte nach [SECURITY.md](SECURITY.md) melden, Beiträge siehe [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Entwicklung
+
+Die folgenden Abschnitte beschreiben Entwicklung und Betrieb im Detail. Viele Dokumente sind Arbeitsstände eines persönlichen Projekts und auf Deutsch.
 
 ## Kurzer Einstieg
 
@@ -8,9 +34,8 @@ Persönliche Listenanwendung für Aufgaben, Einkäufe und Gedanken: zuerst Onlin
 2. [V1-Plan](docs/IMPLEMENTATION-PLAN.md) und [aktueller Workflow](docs/WORKTREE-REVIEW-CONVENTIONS.md).
 3. [Historische Baselines](docs/archive/README.md): [Spezifikation](docs/SPECIFICATION.md), Architektur, Sync und [AGENT-WORKFLOW](docs/AGENT-WORKFLOW.md) sind Referenzen für später, keine V1-Pflichtlektüre.
 4. [Akzeptierter Mock V3](mockups/stream-screen.html) – visuelle Referenz.
-5. [Notion-Ablage](docs/NOTION.md) – konsolidierte Dokumentation.
-6. [Entwicklungsstand](development-state.md) – Freigaben, Issue-Status, Blocker und besondere Restriktionen.
-7. [Privater Deploymentstand](docs/DEPLOYMENT-STATUS.md) und [Compose-Betriebsanleitung](docs/COMPOSE-DEPLOYMENT.md) – Releasebelege, Betreiberangaben und verbleibende Betriebs-/Gerätegates.
+5. [Entwicklungsstand](development-state.md) – Freigaben, Issue-Status, Blocker und besondere Restriktionen.
+6. [Historischer Deploymentstand](docs/DEPLOYMENT-STATUS.md) und [Compose-Betriebsanleitung](docs/COMPOSE-DEPLOYMENT.md) – Releasebelege, Betreiberangaben und verbleibende Betriebs-/Gerätegates.
 
 Die historische Baseline bleibt in `docs/planning/work-items.json` mit SHA-256-Prüfsummen fixiert. Für V1 gelten der abgegrenzte Scope und API-first definierte Verträge; Mock-Grundbedienung inklusive Undo/Drag bleibt online erhalten.
 

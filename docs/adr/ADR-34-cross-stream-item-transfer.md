@@ -2,7 +2,7 @@
 
 **Status:** Accepted (2026-11-21) – Entscheidungen von Nils siehe unten; unabhängiges Architekturreview PASS (Commit `8ec6e43`). Produktivmigration erst nach Implementierung, Review, grüner CI und eigenem Merge-Go.  
 **Datum:** 2026-11-21  
-**Entscheidungsgrundlage:** [#273](https://github.com/Schnielz/dream-stream-list/issues/273), AC 1–10, Issue und leere Kommentarliste am 21.11.2026 per `gh api` gelesen; untersuchte Basis `2ee699091a4b40903614d00b882c76ada3692b8a` (`origin/main`, Schema 9).  
+**Entscheidungsgrundlage:** [#273](https://github.com/Schnielz/dream-stream-list/issues/273), AC 1–10, Issue und leere Kommentarliste am 21.11.2026 per `gh api` gelesen; untersuchte Basis `1ac493dcb2fdd651e005dfee01616d665dd4cac4` (`origin/main`, Schema 9).  
 **Supersedes / Superseded by:** keine. Ergänzt [ADR-18](ADR-18-online-mutation-results.md), [ADR-30](ADR-30-stream-sharing.md), [ADR-31](ADR-31-entry-images.md) und [ADR-33](ADR-33-entry-reminders-web-push.md); ändert deren bestehende Verträge nicht still.
 
 ## Kontext und Abbruch der Implementierung
@@ -137,7 +137,7 @@ Nach Annahme: vorwärtsgerichtete Migration samt befülltem Vorgängerschema, `D
 
 ### Tatsächlich ausgeführt (nur Untersuchung/Dokumentation)
 
-- Eigener Worktree `273-stream-transfer` / Branch `feat/273-stream-transfer` von `origin/main` bei `2ee6990`; Rootänderungen sowie #271/#272 nicht angefasst. Issue #273 samt Kommentarliste exakt gelesen. ADR-34/35 waren in `git log --all -- docs/adr/ADR-34* docs/adr/ADR-35*` und bei Dateisuche in den Worktrees unbelegt.
+- Eigener Worktree `273-stream-transfer` / Branch `feat/273-stream-transfer` von `origin/main` bei `1ac493d`; Rootänderungen sowie #271/#272 nicht angefasst. Issue #273 samt Kommentarliste exakt gelesen. ADR-34/35 waren in `git log --all -- docs/adr/ADR-34* docs/adr/ADR-35*` und bei Dateisuche in den Worktrees unbelegt.
 - Node aus `/workspace/projects/tmp/node-v26.13.0-linux-arm64/bin/node --version`: `v26.13.0`. Kein `npm ci`/Produktbuild für den Doku-only-Branch; Formatierung mit vorhandenem gepinntem Repository-Prettier, keine fremden `node_modules` verlinkt.
 - `python3 /workspace/projects/tmp/273/probe.py` erfolgreich: reale Migrationen 1–9 über vorhandenen Helfer `scripts.test_backup_snapshot.app_schema`, isolierte SQLite-Datei, `foreign_keys = ON`. Tatsächliche `stream_id`-Änderung scheitert am Identitätstrigger; zweite Bildzuordnung mit gleicher ID scheitert am PK; zwei Deliveryzeilen für dieselbe Geräte-/Zeit-/Artkombination mit **verschiedenen Item-IDs** sind erlaubt; `command_kind = transfer` ist ohne neue Spalte speicherbar. `foreign_key_check` leer, `integrity_check = ok`; temporäre Datenbank automatisch entfernt. Das ist Bestandsnachweis, **kein** Test einer implementierten Transferfunktion.
 - Abschlussgates für diese Markdownänderung bestanden: `npm run check:baseline` (8 Baseline-, 35 Regel- und 5 Featurelistenprüfungen plus Agentassetvalidierung), `npm run check:upstream`, gepinntes `prettier --check` auf beiden geänderten Markdowndateien und `git diff --check`. Die Regelprüfung enthält die lokalen ADR-/Instruction-Linkprüfungen. Unabhängiges Architekturreview bleibt Aufgabe des Orchestrators. Kein Produkt-/Browser-/NAS-Test und keine Transferabnahme daraus abgeleitet.
