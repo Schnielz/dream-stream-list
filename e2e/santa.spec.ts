@@ -94,9 +94,9 @@ for (const width of [320, 390, 1200]) {
     expect(response.ok()).toBe(true);
     expect(response.headers()['content-type']).toBe('image/png');
     const bytes = await response.body();
-    expect(bytes.byteLength).toBe(2142821);
+    expect(bytes.byteLength).toBe(2132910);
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-      'a3eb63d0de6f10f400cd0fc9730793b44e3124446178e10a0d76f4091c2c454d',
+      'b137f01fb6a83c2cc5a4c32c8da878e571dce9b37a4538ea5ba959c024127610',
     );
     expect(bytes.readUInt32BE(16)).toBe(941);
     expect(bytes.readUInt32BE(20)).toBe(1672);
