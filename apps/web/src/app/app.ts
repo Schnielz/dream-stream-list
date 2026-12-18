@@ -48,15 +48,15 @@ import {
   type VirtualStreamRecord,
 } from './variable-virtual-scroll';
 
-function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
+function createScrollSpikeRecords(i18n: I18n): readonly VirtualStreamRecord[] {
   return Array.from({ length: 10_000 }, (_, index) => ({
     id: `spike-record-${index}`,
     text:
       index === 5_000
-        ? `Mehrzeiliger Risikoeintrag: ${'x'.repeat(1_970)}\nZ`
+        ? `${i18n.t('shell.scrollSpikeMultilineRisk')}: ${'x'.repeat(1_970)}\nZ`
         : index % 97 === 0
-          ? `Mehrzeiliger Eintrag ${index}\nLeseposition bleibt an der stabilen ID.`
-          : `Eintrag ${index}`,
+          ? `${i18n.t('shell.scrollSpikeMultilineEntry', { index })}\n${i18n.t('shell.scrollSpikeStablePosition')}`
+          : i18n.t('shell.scrollSpikeEntry', { index }),
   }));
 }
 
@@ -84,6 +84,7 @@ function createScrollSpikeRecords(): readonly VirtualStreamRecord[] {
   styleUrls: ['./app.css', './app-auth.css'],
 })
 export class App {
+  protected readonly i18n = inject(I18n);
   protected readonly snackbarVisible = signal(false);
   // Instantiate for the whole app lifetime, not only while the picker is open.
   protected readonly theme = inject(ThemeState);
@@ -124,14 +125,22 @@ export class App {
     const queue = !waiting
       ? ''
       : reason === 'auth'
-        ? `Anmelden, um ${waiting} ${waiting === 1 ? 'Änderung' : 'Änderungen'} zu senden`
-        : `${waiting} ${waiting === 1 ? 'Änderung wartet' : 'Änderungen warten'}${
+        ? this.i18n.t(
+            waiting === 1 ? 'shell.signInToSendOne' : 'shell.signInToSendOther',
+            { count: waiting },
+          )
+        : this.i18n.t(
             reason === 'forbidden' ||
-            reason === 'unclear' ||
-            reason === 'format'
-              ? ' – Senden angehalten'
-              : ''
-          }`;
+              reason === 'unclear' ||
+              reason === 'format'
+              ? waiting === 1
+                ? 'shell.changesWaitingPausedOne'
+                : 'shell.changesWaitingPausedOther'
+              : waiting === 1
+                ? 'shell.changesWaitingOne'
+                : 'shell.changesWaitingOther',
+            { count: waiting },
+          );
     return [connection, queue].filter(Boolean).join(' · ');
   });
   /** The banner offers the reconnect/send icon. */
@@ -162,8 +171,13 @@ export class App {
       const waiting = await this.cache.queuedCount();
       if (waiting) {
         const proceed = await this.confirmDialog.confirm({
-          message: `${waiting} ${waiting === 1 ? 'Änderung ist' : 'Änderungen sind'} noch nicht gesendet und ${waiting === 1 ? 'geht' : 'gehen'} beim Abmelden verloren.`,
-          confirmLabel: 'Abmelden',
+          message: this.i18n.t(
+            waiting === 1
+              ? 'shell.unsentChangesWillBeLostOne'
+              : 'shell.unsentChangesWillBeLostOther',
+            { count: waiting },
+          ),
+          confirmLabel: this.i18n.t('shell.signOut'),
           danger: true,
         });
         if (!proceed) return;
@@ -176,7 +190,7 @@ export class App {
         const afterConfirm = await this.cache.queuedCount();
         if (afterConfirm > waiting) {
           this.session.writeMessage.set(
-            'Es sind inzwischen weitere Änderungen hinzugekommen. Bitte Abmeldung erneut versuchen.',
+            this.i18n.t('shell.moreChangesSinceRetry'),
           );
           return;
         }
@@ -201,16 +215,21 @@ export class App {
       return this.session.online()
         ? ''
         : this.session.queueMode()
-          ? 'Offline'
-          : 'Offline – Änderungen werden nicht gesendet';
+          ? this.i18n.t('shell.offline')
+          : this.i18n.t('shell.offlineNotSending');
     const time = new Date(since);
     const today = new Date().toDateString() === time.toDateString();
-    const stamp = time.toLocaleString('de-DE', {
+    const stamp = time.toLocaleString(this.i18n.locale(), {
       ...(today ? {} : { day: '2-digit', month: '2-digit' }),
       hour: '2-digit',
       minute: '2-digit',
     });
-    return `${this.session.offlineUnconfirmed() ? 'Offline – Anmeldung nicht geprüft' : 'Offline'} – Stand von ${stamp}`;
+    return this.i18n.t('shell.offlineStatusStamp', {
+      status: this.session.offlineUnconfirmed()
+        ? this.i18n.t('shell.offlineUnconfirmedSignIn')
+        : this.i18n.t('shell.offline'),
+      stamp,
+    });
   });
   protected reloadApp(): void {
     document.location.reload();
@@ -218,7 +237,7 @@ export class App {
   constructor() {
     // #352 (ADR-39 §1): device ?? browser ?? fallback, before login; the
     // account's language (if any) is applied once the session loads it.
-    inject(I18n).setLanguage(
+    this.i18n.setLanguage(
       resolveLanguage({
         account: null,
         device: readDeviceLanguage(),
@@ -301,7 +320,7 @@ export class App {
     return letters.length
       ? letters
           .slice(0, 2)
-          .map((c) => c.toLocaleUpperCase('de'))
+          .map((c) => c.toLocaleUpperCase(this.i18n.language()))
           .join('')
           .slice(0, 2)
       : '●';
@@ -443,7 +462,7 @@ export class App {
   protected readonly diagnosticMode =
     new URLSearchParams(window.location.search).get('diagnose') === 'scroll';
   protected readonly scrollSpikeRecords = signal(
-    this.diagnosticMode ? createScrollSpikeRecords() : [],
+    this.diagnosticMode ? createScrollSpikeRecords(this.i18n) : [],
   );
   private readonly virtualScrollStrategy = viewChild.required(
     MeasuredVariableVirtualScrollDirective,
@@ -465,7 +484,7 @@ export class App {
     this.scrollSpikeRecords.update((records) => [
       {
         id: 'remote-record-above-reading-anchor',
-        text: 'Remote ergänzter mehrzeiliger Eintrag\noberhalb des Leseankers.',
+        text: this.i18n.t('shell.scrollSpikeRemoteEntry'),
       },
       ...records,
     ]);

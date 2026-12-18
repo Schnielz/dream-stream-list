@@ -2,8 +2,13 @@
   @if (session.account() && nav.view() !== 'stream' && transfer.phase() ===
   'unclear') {
   <div role="status" class="transfer-recovery">
-    <p>{{ transfer.message() }} Quelle: {{ transfer.context()?.sourceName }}</p>
-    <button type="button" (click)="transfer.resolve()">Klären</button>
+    <p>
+      {{ transfer.message() }} {{ i18n.t('shell.source') }} {{
+      transfer.context()?.sourceName }}
+    </p>
+    <button type="button" (click)="transfer.resolve()">
+      {{ i18n.t('shell.clarify') }}
+    </button>
   </div>
   }
   <h1 class="brand" [class.brand-auth]="!session.account()">
@@ -17,20 +22,20 @@
   </h1>
   @if (updateReady()) {
   <p class="update-banner" role="status">
-    <span>Neue Version verfügbar</span>
-    <button type="button" (click)="reloadApp()">Neu laden</button>
+    <span>{{ i18n.t('shell.newVersionAvailable') }}</span>
+    <button type="button" (click)="reloadApp()">
+      {{ i18n.t('shell.reload') }}
+    </button>
   </p>
   }
-  <section aria-label="Konto">
+  <section [attr.aria-label]="i18n.t('shell.account')">
     @if (!session.account() && !session.locked() && !session.restoring()) { @if
     (share.visible()) {
-    <p class="share-waiting">
-      Geteilter Inhalt wartet. Nach der Anmeldung wählst du den Stream.
-    </p>
+    <p class="share-waiting">{{ i18n.t('shell.sharedContentWaiting') }}</p>
     }
     <form class="auth-form" (submit)="$event.preventDefault(); submit('login')">
       <label
-        >Benutzername
+        >{{ i18n.t('shell.username') }}
         <input
           name="username"
           required
@@ -39,7 +44,7 @@
           (input)="username = $any($event.target).value"
       /></label>
       <label
-        >Passwort
+        >{{ i18n.t('shell.password') }}
         <input
           name="password"
           type="password"
@@ -50,14 +55,14 @@
       /></label>
       <div class="auth-actions">
         <button type="submit" class="primary" [disabled]="session.busy()">
-          Anmelden
+          {{ i18n.t('shell.signIn') }}
         </button>
         <button
           type="button"
           [disabled]="session.busy() || !username || !password"
           (click)="submit('register')"
         >
-          Registrieren
+          {{ i18n.t('shell.register') }}
         </button>
       </div>
     </form>
@@ -68,13 +73,10 @@
       [disabled]="session.busy() || loggingOut()"
       (click)="logout()"
     >
-      Abmelden
+      {{ i18n.t('shell.signOut') }}
     </button>
     } @if (!session.account() && invitation.token()) {
-    <p class="invitation-hint">
-      Einladungslink geöffnet. Bitte anmelden – danach kannst du die Einladung
-      ansehen und annehmen.
-    </p>
+    <p class="invitation-hint">{{ i18n.t('shell.invitationLinkOpened') }}</p>
     } @if (!session.account()) {
     <p role="status">{{ session.message() }}</p>
     } @else {
@@ -82,7 +84,7 @@
     }
   </section>
   @if (session.account() && !diagnosticMode) {
-  <section aria-label="Streams und Einträge">
+  <section [attr.aria-label]="i18n.t('shell.streamsAndEntries')">
     @if (offlineLabel()) {
     <p class="offline-banner" role="status">
       <span>{{ offlineLabel() }}</span>
@@ -90,8 +92,8 @@
       <button
         type="button"
         class="reconnect"
-        aria-label="Erneut verbinden"
-        title="Erneut verbinden"
+        [attr.aria-label]="i18n.t('shell.reconnect')"
+        [attr.title]="i18n.t('shell.reconnect')"
         [disabled]="session.outbox.sending()"
         (click)="retry()"
       >
@@ -108,7 +110,7 @@
         <button
           type="button"
           class="account"
-          [attr.aria-label]="profileOpen() ? 'Konto schließen' : 'Konto öffnen'"
+          [attr.aria-label]="profileOpen() ? i18n.t('shell.closeAccountMenu') : i18n.t('shell.openAccountMenu')"
           [attr.aria-expanded]="profileOpen()"
           aria-controls="account-panel"
           (click)="profileTap()"
@@ -117,7 +119,7 @@
         </button>
         @if (profileOpen()) {
         <div id="account-panel" class="account-panel">
-          <strong>Konto</strong>
+          <strong>{{ i18n.t('shell.account') }}</strong>
           <!-- #340: „Stream bearbeiten“ no longer lives here – a tap on the
           stream header (avatar + name) opens it directly. -->
           <button
@@ -125,21 +127,21 @@
             [disabled]="session.busy()"
             (click)="openSettings(); profileOpen.set(false)"
           >
-            Einstellungen
+            {{ i18n.t('shell.settings') }}
           </button>
           <button
             type="button"
             [disabled]="session.busy()"
             (click)="openAgentTokens(); profileOpen.set(false)"
           >
-            Agenten-Tokens
+            {{ i18n.t('shell.agentTokens') }}
           </button>
           <button
             type="button"
             [disabled]="session.busy() || loggingOut()"
             (click)="logout(); profileOpen.set(false)"
           >
-            Abmelden
+            {{ i18n.t('shell.signOut') }}
           </button>
         </div>
         }
@@ -155,8 +157,8 @@
         <button
           type="button"
           class="back-button"
-          aria-label="Zurück zur Streamliste"
-          title="Zurück zur Streamliste"
+          [attr.aria-label]="i18n.t('shell.backToStreamList')"
+          [attr.title]="i18n.t('shell.backToStreamList')"
           (pointerdown)="nav.preserveComposerFocus($event)"
           (click)="nav.back()"
         >
@@ -169,7 +171,7 @@
             ><button
               type="button"
               class="title-button"
-              [attr.aria-label]="'Stream bearbeiten: ' + currentStreamName()"
+              [attr.aria-label]="i18n.t('shell.editStream', { name: currentStreamName() })"
               [disabled]="session.busy()"
               (click)="streamManager.open()"
             >
@@ -216,11 +218,11 @@
     (close)="santaClosed()"
   >
     <header class="santa-header">
-      <h2 id="santa-title">Ein Blick in die Weihnachtswerkstatt</h2>
+      <h2 id="santa-title">{{ i18n.t('shell.santaDialogTitle') }}</h2>
       <button
         class="santa-close"
         type="button"
-        aria-label="Weihnachtsillustration schließen"
+        [attr.aria-label]="i18n.t('shell.closeSantaIllustration')"
         (click)="closeSanta()"
         autofocus
       >
@@ -233,28 +235,25 @@
       src="/illustrations/santa-workshop.png"
       width="941"
       height="1672"
-      alt="Weihnachtsmann von hinten am Holztisch vor Kamin und geschmücktem Weihnachtsbaum. Er hält ein Tablet mit Dream Stream List, der Wunschliste und dem Eintrag RuhrTop Card."
+      [attr.alt]="i18n.t('shell.santaAlt')"
     />
     }
   </dialog>
   } @if (diagnosticMode) {
-  <p>Risikospitze für variable Zeilenhöhen – keine Produktfunktionen.</p>
+  <p>{{ i18n.t('shell.scrollSpikeIntro') }}</p>
 
   <section aria-labelledby="scroll-spike-heading">
-    <h2 id="scroll-spike-heading">CDK-Messfenster mit 10.000 Einträgen</h2>
-    <p>
-      Lokaler Chromium-Nachweis für stabile IDs, gemessene Höhen und
-      Scroll-Anker.
-    </p>
+    <h2 id="scroll-spike-heading">{{ i18n.t('shell.scrollSpikeHeading') }}</h2>
+    <p>{{ i18n.t('shell.scrollSpikeDescription') }}</p>
     <div class="scroll-spike-actions">
       <button type="button" (click)="scrollToMeasuredBottom()">
-        Zum unteren Ende
+        {{ i18n.t('shell.scrollSpikeToBottom') }}
       </button>
       <button type="button" (click)="jumpToMeasuredTarget()">
-        Zu Eintrag 5000 springen
+        {{ i18n.t('shell.scrollSpikeJump') }}
       </button>
       <button type="button" (click)="insertMeasuredRecordAboveReadingAnchor()">
-        Eintrag oberhalb des Leseankers ergänzen
+        {{ i18n.t('shell.scrollSpikeInsertAbove') }}
       </button>
     </div>
     <cdk-virtual-scroll-viewport
