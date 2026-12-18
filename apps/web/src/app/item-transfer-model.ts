@@ -3,12 +3,15 @@ import {
   type Entry,
   type ItemTransferPrepareRequest,
   type ItemTransferTarget,
+  type Language,
 } from '@dream-stream/contracts';
 
 /**
  * #273 (ADR-34 §6): the pure parts of „Verschieben“ – which entries, which
  * targets, why the action is blocked and what the confirmation must say.
- * No DOM, no HTTP; tested directly.
+ * No DOM, no HTTP; tested directly. `language` (ADR-39 §4) defaults to
+ * `de` so callers outside this leaf's files (e.g. `stream-editor.ts`,
+ * another area) keep working unchanged until they pass it explicitly.
  */
 
 /** The selected items in source order, only those currently shown. */
@@ -39,28 +42,72 @@ export interface TransferGateInput {
   readonly transferOpen: boolean;
 }
 
-/** `null`: „Verschieben“ may open; else the visible reason (German). */
-export function transferBlockReason(input: TransferGateInput): string | null {
+const TRANSFER_BLOCK_REASON: Record<
+  | 'hasHeading'
+  | 'offline'
+  | 'transferOpen'
+  | 'dragging'
+  | 'editorBusy'
+  | 'queued'
+  | 'undoActive',
+  Record<Language, string>
+> = {
+  hasHeading: {
+    de: 'Nur Listeneinträge auswählen',
+    en: 'Select list items only',
+  },
+  offline: {
+    de: 'Offline: Verschieben braucht eine Verbindung',
+    en: 'Offline: moving needs a connection',
+  },
+  transferOpen: {
+    de: 'Erst das laufende Verschieben abschließen',
+    en: 'Finish the move in progress first',
+  },
+  dragging: {
+    de: 'Erst das Ziehen beenden',
+    en: 'Finish dragging first',
+  },
+  editorBusy: {
+    de: 'Erst die offene Änderung abschließen',
+    en: 'Finish the open edit first',
+  },
+  queued: {
+    de: 'Erst die Warteschlange senden lassen',
+    en: 'Let the queue send first',
+  },
+  undoActive: {
+    de: 'Erst die Rückgängig-Frist abwarten',
+    en: 'Wait for the undo window first',
+  },
+};
+
+/** `null`: „Verschieben“ may open; else the visible reason. */
+export function transferBlockReason(
+  input: TransferGateInput,
+  language: Language = 'de',
+): string | null {
   if (input.selectedCount === 0) return null;
-  if (input.hasHeading) return 'Nur Listeneinträge auswählen';
-  if (!input.online) return 'Offline: Verschieben braucht eine Verbindung';
-  if (input.transferOpen) return 'Erst das laufende Verschieben abschließen';
-  if (input.dragging) return 'Erst das Ziehen beenden';
-  if (input.editorBusy) return 'Erst die offene Änderung abschließen';
-  if (input.queued) return 'Erst die Warteschlange senden lassen';
-  if (input.undoActive) return 'Erst die Rückgängig-Frist abwarten';
+  if (input.hasHeading) return TRANSFER_BLOCK_REASON.hasHeading[language];
+  if (!input.online) return TRANSFER_BLOCK_REASON.offline[language];
+  if (input.transferOpen) return TRANSFER_BLOCK_REASON.transferOpen[language];
+  if (input.dragging) return TRANSFER_BLOCK_REASON.dragging[language];
+  if (input.editorBusy) return TRANSFER_BLOCK_REASON.editorBusy[language];
+  if (input.queued) return TRANSFER_BLOCK_REASON.queued[language];
+  if (input.undoActive) return TRANSFER_BLOCK_REASON.undoActive[language];
   return null;
 }
 
-/** Case-insensitive (German rules) name filter; never drops a selection. */
+/** Case-insensitive name filter (follows the display language); never drops a selection. */
 export function filterTargets(
   targets: readonly ItemTransferTarget[],
   query: string,
+  language: Language = 'de',
 ): ItemTransferTarget[] {
-  const needle = query.trim().toLocaleLowerCase('de');
+  const needle = query.trim().toLocaleLowerCase(language);
   if (!needle) return [...targets];
   return targets.filter((target) =>
-    target.name.toLocaleLowerCase('de').includes(needle),
+    target.name.toLocaleLowerCase(language).includes(needle),
   );
 }
 
@@ -71,11 +118,12 @@ export function filterTargets(
 export function targetLabel(
   target: ItemTransferTarget,
   all: readonly ItemTransferTarget[],
+  language: Language = 'de',
 ): string {
   const twins = all.filter(
     (other) =>
-      other.name.toLocaleLowerCase('de') ===
-      target.name.toLocaleLowerCase('de'),
+      other.name.toLocaleLowerCase(language) ===
+      target.name.toLocaleLowerCase(language),
   );
   if (twins.length < 2) return target.name;
   return `${target.name} · ${target.streamId.slice(-4)}`;
@@ -133,30 +181,74 @@ export interface TransferSummaryInput {
   readonly withImages: boolean;
 }
 
+const ENTRY_WORD: Record<
+  Language,
+  { one: string; other: (n: number) => string }
+> = {
+  de: { one: '1 Eintrag', other: (n) => `${n} Einträge` },
+  en: { one: '1 entry', other: (n) => `${n} entries` },
+};
+const MOVE_VERB: Record<Language, { one: string; other: string }> = {
+  de: { one: 'wandert', other: 'wandern' },
+  en: { one: 'will move', other: 'will move' },
+};
+const DISAPPEAR_VERB: Record<Language, { one: string; other: string }> = {
+  de: { one: 'verschwindet', other: 'verschwinden' },
+  en: { one: 'will disappear', other: 'will disappear' },
+};
+
 /** What the confirmation states before anything is sent. */
-export function transferSummary(input: TransferSummaryInput): string[] {
+export function transferSummary(
+  input: TransferSummaryInput,
+  language: Language = 'de',
+): string[] {
+  const entryWord = ENTRY_WORD[language];
   const items =
-    input.entryCount === 1 ? '1 Eintrag' : `${input.entryCount} Einträge`;
+    input.entryCount === 1 ? entryWord.one : entryWord.other(input.entryCount);
   const others = input.targets.filter((target) => !target.source);
   const lines: string[] = [];
   const includesSource = input.targets.some((target) => target.source);
   const one = input.entryCount === 1;
+  if (language === 'de') {
+    const moveVerb = one ? MOVE_VERB.de.one : MOVE_VERB.de.other;
+    const disappearVerb = one ? DISAPPEAR_VERB.de.one : DISAPPEAR_VERB.de.other;
+    lines.push(
+      includesSource
+        ? `${items} ${moveVerb} in „${input.sourceName}“ ans Ende.`
+        : `${items} ${disappearVerb} aus „${input.sourceName}“, sobald alles übertragen ist.`,
+    );
+    if (others.length)
+      lines.push(
+        `Jeder weitere Stream bekommt eigene Kopien am Ende: ${others
+          .map((target) => `„${target.name}“`)
+          .join(', ')}.`,
+      );
+    if (input.withImages && others.length)
+      lines.push('Bildkopien zählen zu deinem Bildkontingent.');
+    if (input.withDue && input.targets.length > 1)
+      lines.push(
+        'Erinnerungen gelten je Stream: Wer in mehreren Ziel-Streams ist, kann mehrere Benachrichtigungen bekommen.',
+      );
+    return lines;
+  }
+  const moveVerb = one ? MOVE_VERB.en.one : MOVE_VERB.en.other;
+  const disappearVerb = one ? DISAPPEAR_VERB.en.one : DISAPPEAR_VERB.en.other;
   lines.push(
     includesSource
-      ? `${items} ${one ? 'wandert' : 'wandern'} in „${input.sourceName}“ ans Ende.`
-      : `${items} ${one ? 'verschwindet' : 'verschwinden'} aus „${input.sourceName}“, sobald alles übertragen ist.`,
+      ? `${items} ${moveVerb} to the end of "${input.sourceName}".`
+      : `${items} ${disappearVerb} from "${input.sourceName}" once everything is transferred.`,
   );
   if (others.length)
     lines.push(
-      `Jeder weitere Stream bekommt eigene Kopien am Ende: ${others
-        .map((target) => `„${target.name}“`)
+      `Every other stream gets its own copies at the end: ${others
+        .map((target) => `"${target.name}"`)
         .join(', ')}.`,
     );
   if (input.withImages && others.length)
-    lines.push('Bildkopien zählen zu deinem Bildkontingent.');
+    lines.push('Image copies count toward your image quota.');
   if (input.withDue && input.targets.length > 1)
     lines.push(
-      'Erinnerungen gelten je Stream: Wer in mehreren Ziel-Streams ist, kann mehrere Benachrichtigungen bekommen.',
+      'Reminders apply per stream: being in several target streams can mean several notifications.',
     );
   return lines;
 }
