@@ -11,7 +11,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { AccentPicker } from './accent-picker';
+import { I18n } from './i18n/i18n';
 import { LanguagePicker } from './language-picker';
+import { LanguagePreferenceService } from './i18n/language-preference';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { PushSettings } from './push-settings';
 import { SessionState } from './session-state';
@@ -38,12 +40,12 @@ import { ThemePicker } from './theme-picker';
     >
       <header class="settings-header">
         <h2 id="settings-title" #title tabindex="-1" autofocus>
-          Einstellungen
+          {{ i18n.t('settings.title') }}
         </h2>
         <button
           type="button"
           class="settings-close"
-          aria-label="Einstellungen schließen"
+          [attr.aria-label]="i18n.t('settings.closeAriaLabel')"
           (click)="close()"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -55,6 +57,11 @@ import { ThemePicker } from './theme-picker';
         <app-theme-picker />
         <app-accent-picker />
         <app-language-picker />
+        @if (preference.lastError()) {
+          <p class="language-error" role="status" aria-live="polite">
+            {{ i18n.t('settings.languageSaveFailed') }}
+          </p>
+        }
         <app-push-settings />
       </div>
     </dialog>
@@ -120,6 +127,11 @@ import { ThemePicker } from './theme-picker';
     .settings-body > :first-child {
       border-top: 0;
     }
+    .language-error {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: var(--danger, #c0392b);
+    }
     @media (max-width: 600px) {
       dialog {
         width: 100vw;
@@ -137,6 +149,8 @@ import { ThemePicker } from './theme-picker';
 export class SettingsDialog {
   private readonly session = inject(SessionState);
   private readonly nav = inject(StreamNav);
+  protected readonly i18n = inject(I18n);
+  protected readonly preference = inject(LanguagePreferenceService);
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');

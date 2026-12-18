@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ThemePicker, ThemeState } from './theme-picker';
 import { THEME_STORAGE_KEY } from './theme';
+import { I18n } from './i18n/i18n';
 
 const cleanup = () => {
   TestBed.resetTestingModule();
@@ -15,6 +16,7 @@ afterEach(cleanup);
 
 it('renders a labelled native group with the stored active value and applies selection', async () => {
   window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+  TestBed.inject(I18n).setLanguage('de');
   const fixture = TestBed.createComponent(ThemePicker);
   await fixture.whenStable();
   const root = fixture.nativeElement as HTMLElement;
@@ -93,4 +95,22 @@ it('removes the app-lifetime controller listeners when Angular destroys the serv
     new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'dark' }),
   );
   expect(document.documentElement.dataset['theme']).toBe(before);
+});
+
+it('#352: shows the English labels and follows a language switch at render time', async () => {
+  window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+  TestBed.inject(I18n).setLanguage('en');
+  const fixture = TestBed.createComponent(ThemePicker);
+  await fixture.whenStable();
+  const root = fixture.nativeElement as HTMLElement;
+  expect(root.querySelector('legend')?.textContent).toBe('Appearance');
+  const radios = [
+    ...root.querySelectorAll<HTMLInputElement>('input[type=radio]'),
+  ];
+  expect(
+    radios.map((radio) => radio.parentElement?.textContent?.trim()),
+  ).toEqual(['System', 'Light', 'Dark']);
+  TestBed.inject(I18n).setLanguage('de');
+  await fixture.whenStable();
+  expect(root.querySelector('legend')?.textContent).toBe('Darstellung');
 });

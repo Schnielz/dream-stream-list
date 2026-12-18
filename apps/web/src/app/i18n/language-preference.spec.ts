@@ -72,7 +72,7 @@ describe('#352 LanguagePreferenceService (ADR-39 §1/§3)', () => {
     await service.select('de');
     expect(i18n.language()).toBe('de');
     expect(putPreference).toHaveBeenCalledWith('de');
-    expect(service.lastError).toBe(false);
+    expect(service.lastError()).toBe(false);
   });
 
   it('select() on PUT failure keeps the local language and flags lastError', async () => {
@@ -81,6 +81,6 @@ describe('#352 LanguagePreferenceService (ADR-39 §1/§3)', () => {
     service.setAccount('a1');
     await service.select('de');
     expect(i18n.language()).toBe('de');
-    expect(service.lastError).toBe(true);
+    expect(service.lastError()).toBe(true);
   });
 });

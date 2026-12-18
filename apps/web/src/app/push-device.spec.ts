@@ -5,6 +5,7 @@ import type { AuthResponse } from '@dream-stream/contracts';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
+import { I18n } from './i18n/i18n';
 import { NotificationJump } from './notification-jump';
 import { OfflineCache } from './offline-cache';
 import { PushDevice, entryTargetFromUrl, entryTargetOf } from './push-device';
@@ -81,6 +82,7 @@ function setup(): { push: PushDevice; state: SessionState } {
     ],
   });
   const state = TestBed.inject(SessionState);
+  TestBed.inject(I18n).setLanguage('de');
   const push = TestBed.inject(PushDevice);
   return { push, state };
 }

@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import type { Language } from '@dream-stream/contracts';
 import { ApiFailure, NetworkFailure, ReadApi } from '../read-api';
 import { I18n } from './i18n';
@@ -9,8 +9,8 @@ import { I18n } from './i18n';
  * `setAccount` discards stale state on logout/account switch, `load` is
  * called once the session is confirmed. `select` applies the language
  * immediately (offline-first UX) and persists it; a failed `PUT` keeps the
- * local language and reports a short error via `lastError` (consumed by
- * the settings dialog's shared snackbar).
+ * local language and reports a short error via `lastError` (a signal,
+ * consumed by the settings dialog's inline error message).
  */
 @Injectable({ providedIn: 'root' })
 export class LanguagePreferenceService {
@@ -19,7 +19,7 @@ export class LanguagePreferenceService {
 
   private currentAccountId: string | null = null;
   /** Set right after a failed `select`; cleared by the consumer. */
-  lastError = false;
+  readonly lastError = signal(false);
 
   setAccount(accountId: string | null): void {
     this.currentAccountId = accountId;
@@ -66,10 +66,10 @@ export class LanguagePreferenceService {
     if (!accountId) return;
     try {
       await this.api.putPreference(language);
-      if (this.isCurrent(accountId)) this.lastError = false;
+      if (this.isCurrent(accountId)) this.lastError.set(false);
     } catch (error) {
       if (error instanceof NetworkFailure || error instanceof ApiFailure) {
-        if (this.isCurrent(accountId)) this.lastError = true;
+        if (this.isCurrent(accountId)) this.lastError.set(true);
         return;
       }
       throw error;

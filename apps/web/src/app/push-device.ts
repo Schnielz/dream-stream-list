@@ -14,6 +14,7 @@ import {
 } from '@dream-stream/contracts';
 import { firstValueFrom } from 'rxjs';
 import { deviceTimeZone } from './due-display';
+import { I18n } from './i18n/i18n';
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 
@@ -73,9 +74,6 @@ function base64Url(buffer: ArrayBuffer | null | undefined): string | null {
     .replace(/=+$/u, '');
 }
 
-const ENDPOINT_NOT_ALLOWED =
-  'Dieser Browser nutzt einen nicht freigegebenen Push-Dienst.';
-
 /**
  * #262 (ADR-33 §5, §7): this device's push subscription. The permission
  * prompt only ever runs inside a click (`enable`); the start only renews an
@@ -87,6 +85,7 @@ export class PushDevice {
   private readonly swPush = inject(SwPush, { optional: true });
   private readonly api = inject(ReadApi);
   private readonly session = inject(SessionState);
+  private readonly i18n = inject(I18n);
   readonly status = signal<PushStatus>('hidden');
   readonly busy = signal(false);
   readonly message = signal('');
@@ -213,7 +212,7 @@ export class PushDevice {
       if (Notification.permission === 'denied') this.status.set('denied');
       else {
         this.status.set('off');
-        this.message.set('Benachrichtigungen konnten nicht aktiviert werden.');
+        this.message.set(this.i18n.t('settings.pushEnableFailed'));
       }
       return;
     }
@@ -278,12 +277,12 @@ export class PushDevice {
             .catch(() => undefined);
           if (!this.current(identity)) return;
           this.status.set('off');
-          this.message.set(ENDPOINT_NOT_ALLOWED);
+          this.message.set(this.i18n.t('settings.pushEndpointNotAllowed'));
           return;
         }
       }
       this.status.set('off');
-      this.message.set('Gerät konnte nicht angemeldet werden.');
+      this.message.set(this.i18n.t('settings.pushRegisterFailed'));
     }
   }
 
@@ -309,9 +308,7 @@ export class PushDevice {
         this.session.rejectSession(generation);
         return;
       }
-      this.message.set(
-        'Abmelden des Geräts fehlgeschlagen – erneut versuchen.',
-      );
+      this.message.set(this.i18n.t('settings.pushUnregisterFailed'));
     } finally {
       if (this.current(identity)) this.busy.set(false);
     }
@@ -331,10 +328,10 @@ export class PushDevice {
       if (!isPushTestResponse(answer)) throw new Error('Unexpected');
       this.message.set(
         answer.outcome === 'accepted'
-          ? 'Testbenachrichtigung gesendet.'
+          ? this.i18n.t('settings.pushTestSent')
           : answer.outcome === 'rejected'
-            ? 'Testbenachrichtigung abgelehnt.'
-            : 'Ausgang der Testbenachrichtigung unklar.',
+            ? this.i18n.t('settings.pushTestRejected')
+            : this.i18n.t('settings.pushTestUnclear'),
       );
     } catch (error) {
       if (!this.current(identity)) return;
@@ -344,8 +341,8 @@ export class PushDevice {
       }
       this.message.set(
         error instanceof ApiFailure && error.status === 429
-          ? 'Zu viele Testbenachrichtigungen – bitte kurz warten.'
-          : 'Testbenachrichtigung nicht gesendet.',
+          ? this.i18n.t('settings.pushTestTooMany')
+          : this.i18n.t('settings.pushTestFailed'),
       );
     } finally {
       if (this.current(identity)) this.busy.set(false);

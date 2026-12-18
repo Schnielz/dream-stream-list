@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { PushDevice } from './push-device';
+import { I18n } from './i18n/i18n';
 
 /**
  * #262 (ADR-33 §7): „Benachrichtigungen auf diesem Gerät“ in the settings
@@ -15,48 +16,42 @@ import { PushDevice } from './push-device';
         aria-labelledby="push-settings-title"
         data-testid="push-settings"
       >
-        <h3 id="push-settings-title">Benachrichtigungen auf diesem Gerät</h3>
+        <h3 id="push-settings-title">{{ i18n.t('settings.pushTitle') }}</h3>
         @switch (push.status()) {
           @case ('unsupported') {
-            <p>
-              Dieser Browser kann keine Benachrichtigungen empfangen. iPhone:
-              erst zum Home-Bildschirm hinzufügen.
-            </p>
+            <p>{{ i18n.t('settings.pushUnsupported') }}</p>
           }
           @case ('unavailable') {
-            <p>Der Server versendet keine Benachrichtigungen.</p>
+            <p>{{ i18n.t('settings.pushUnavailable') }}</p>
           }
           @case ('denied') {
-            <p>
-              Benachrichtigungen sind für diese Seite blockiert. Freigabe in den
-              Browser-Einstellungen.
-            </p>
+            <p>{{ i18n.t('settings.pushDenied') }}</p>
           }
           @case ('off') {
-            <p>Aus.</p>
+            <p>{{ i18n.t('settings.pushOff') }}</p>
             <button
               type="button"
               [disabled]="push.busy()"
               (click)="push.enable()"
             >
-              Aktivieren
+              {{ i18n.t('settings.pushEnable') }}
             </button>
           }
           @case ('on') {
-            <p>An – Erinnerungen kommen auf dieses Gerät.</p>
+            <p>{{ i18n.t('settings.pushOn') }}</p>
             <button
               type="button"
               [disabled]="push.busy()"
               (click)="push.disable()"
             >
-              Aus
+              {{ i18n.t('settings.pushDisable') }}
             </button>
             <button
               type="button"
               [disabled]="push.busy()"
               (click)="push.test()"
             >
-              Testbenachrichtigung senden
+              {{ i18n.t('settings.pushTest') }}
             </button>
           }
         }
@@ -98,4 +93,5 @@ import { PushDevice } from './push-device';
 })
 export class PushSettings {
   protected readonly push = inject(PushDevice);
+  protected readonly i18n = inject(I18n);
 }
