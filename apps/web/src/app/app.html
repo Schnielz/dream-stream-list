@@ -118,17 +118,8 @@
         @if (profileOpen()) {
         <div id="account-panel" class="account-panel">
           <strong>Konto</strong>
-          <!-- #271 D2 / #328: shown only while a stream is open; the
-          overview's only entry point for the dialog is the FAB. -->
-          @if (streamManager.editsStream()) {
-          <button
-            type="button"
-            [disabled]="session.busy()"
-            (click)="streamManager.open(); profileOpen.set(false)"
-          >
-            {{ streamManager.title() }}
-          </button>
-          }
+          <!-- #340: „Stream bearbeiten“ no longer lives here – a tap on the
+          stream header (avatar + name) opens it directly. -->
           <button
             type="button"
             [disabled]="session.busy()"
@@ -175,14 +166,23 @@
         </button>
         <span class="title-block"
           ><span class="stream-title-row"
-            >@if (currentStream(); as stream) {<app-stream-avatar
-              label="{{ currentStreamName() }}"
-              [streamId]="stream.streamId"
-              [icon]="streamIconState.icons().get(stream.streamId)"
-              [imageUrl]="streamIconState.iconImageUrl(stream.streamId)"
-              style="--avatar-size: 24px"
-            />}<span class="stream-title">{{ currentStreamName() }}</span>@if
-            (currentStream(); as stream) {<app-shared-marker
+            ><button
+              type="button"
+              class="title-button"
+              [attr.aria-label]="'Stream bearbeiten: ' + currentStreamName()"
+              [disabled]="session.busy()"
+              (click)="streamManager.open()"
+            >
+              @if (currentStream(); as stream) {<app-stream-avatar
+                label="{{ currentStreamName() }}"
+                [streamId]="stream.streamId"
+                [icon]="streamIconState.icons().get(stream.streamId)"
+                [imageUrl]="streamIconState.iconImageUrl(stream.streamId)"
+                style="--avatar-size: 24px"
+              />}<span class="stream-title"
+                >{{ currentStreamName() }}</span
+              ></button
+            >@if (currentStream(); as stream) {<app-shared-marker
               [stream]="stream"
             />}</span
           ></span

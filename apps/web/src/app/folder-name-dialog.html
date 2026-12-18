@@ -30,7 +30,16 @@
       {{ submitLabel() }}
     </button>
   </form>
-  @if (!session.streamsEditable() && !pending()) {
+  @if (renaming()) {
+  <button
+    type="button"
+    class="danger delete"
+    [disabled]="!session.streamsEditable()"
+    (click)="requestDelete()"
+  >
+    Ordner löschen
+  </button>
+  } @if (!session.streamsEditable() && !pending()) {
   <p class="hint">Das geht nur online, solange nichts anderes offen ist.</p>
   } @if (notice()) {
   <p class="hint notice" role="status">{{ notice() }}</p>

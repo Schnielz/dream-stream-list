@@ -2,7 +2,7 @@
 
 **Status:** Accepted (2026-12-12) – Produktentscheidungen von Nils am 12.12.2026 ([#282, Kommentar](https://github.com/Schnielz/dream-stream-list/issues/282#issuecomment-7652203027)). Technische Ausgestaltung durch den Orchestrator; Review vor Merge. Produktivmigration (Schema 12) erst mit Nils' Release-Go.  
 **Datum:** 2026-12-12  
-**Entscheidungsgrundlage:** [#282](https://github.com/Schnielz/dream-stream-list/issues/282) (Wunsch Nils, 22.11.2026; Entscheidungen 12.12.2026); Basis `origin/develop` 3dcd061 (Schema 11).  
+**Entscheidungsgrundlage:** [#282](https://github.com/Schnielz/dream-stream-list/issues/282) (Wunsch Nils, 22.11.2026; Entscheidungen 12.12.2026); Basis `origin/develop` 1e024cf (Schema 11).  
 **Supersedes / Superseded by:** keine. **Nachtrag #327 (13.12.2026)** in §5, **Nachtrag #325 (15.12.2026)** in §6, **Nachtrag #282 PR 2 (15.12.2026, eigene Bilder, Schema 13)** in §7, **Nachtrag #339 (16.12.2026, Entfernen-Knopf/runder Avatar/Emoji-Auswahl hinter Knopf)** in §7. Ergänzt [ADR-30](ADR-30-stream-sharing.md) (Rechte je Rolle), [ADR-36](ADR-36-stream-folders.md) (Muster eigene Route statt `StreamSummary`), [ADR-17](ADR-17-online-first-v1.md) (online first).
 
 ## Kontext

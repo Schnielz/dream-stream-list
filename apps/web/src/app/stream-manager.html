@@ -17,19 +17,27 @@
       Prüfung offen ist. Bitte zuerst abschließen.
     </p>
     } @if (editsStream() && isOwner()) {
+    <!-- #343: a tap on the avatar itself opens the icon dialog (no extra
+         „Icon ändern“ button); the pencil badge shows it is tappable. -->
     <div class="icon-row">
-      <app-stream-avatar
-        [label]="current()?.name ?? ''"
-        [streamId]="current()!.streamId"
-        [icon]="streamIconState.icons().get(current()!.streamId)"
-        [imageUrl]="streamIconState.iconImageUrl(current()!.streamId)"
-      />
       <button
         type="button"
+        class="icon-edit"
+        aria-label="Icon ändern"
         [disabled]="lockedForChange() || !session.streamsEditable()"
         (click)="openIconDialog(iconDialog)"
       >
-        Icon ändern
+        <app-stream-avatar
+          [label]="current()?.name ?? ''"
+          [streamId]="current()!.streamId"
+          [icon]="streamIconState.icons().get(current()!.streamId)"
+          [imageUrl]="streamIconState.iconImageUrl(current()!.streamId)"
+        />
+        <span class="icon-edit-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 20h4L19 9l-4-4L4 16v4z M14 6l4 4" />
+          </svg>
+        </span>
       </button>
     </div>
     } @if (editsStream() && isOwner()) {

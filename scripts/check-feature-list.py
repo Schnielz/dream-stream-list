@@ -33,7 +33,7 @@ def active_violations(root: Path) -> list[str]:
             errors.append(f'retired runtime wiring: {path.relative_to(root)}')
     # Active entrypoints must not point at removed modules/generation commands.
     # ADRs, archives and baseline sources deliberately remain outside this scan.
-    active = [root / name for name in ('README.md', 'AGENTS.md', 'docs/IMPLEMENTATION-PLAN.md', 'apps/web/README.md')]
+    active = [root / name for name in ('README.md', 'docs/DEVELOPMENT.md', 'AGENTS.md', 'docs/IMPLEMENTATION-PLAN.md', 'apps/web/README.md')]
     for directory in ('.agents/skills', '.github/agents', '.github/workflows'):
         active.extend((root / directory).rglob('*.md'))
         active.extend((root / directory).rglob('*.yaml'))
@@ -57,7 +57,7 @@ class FeatureListPolicyTests(unittest.TestCase):
                        'stündlich', 'zurücklesen', 'blockiert', 'kein blindes Retry',
                        'Telefonabnahme offen', 'pausiert'):
             self.assertIn(marker, policy)
-        paths = ['README.md', 'AGENTS.md', 'docs/IMPLEMENTATION-PLAN.md']
+        paths = ['docs/DEVELOPMENT.md', 'AGENTS.md', 'docs/IMPLEMENTATION-PLAN.md']
         paths += [str(path.relative_to(ROOT)) for path in (ROOT / '.github/agents').glob('*.md')]
         paths += [f'.agents/skills/{name}/SKILL.md' for name in
                   ('dsl-frontend-dev', 'dsl-backend-dev', 'dsl-tdd-tests', 'dsl-independent-review', 'dsl-release-safety')]

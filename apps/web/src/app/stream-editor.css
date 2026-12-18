@@ -228,31 +228,6 @@ dialog::backdrop {
   align-items: center;
   gap: 4px;
 }
-.reload-button {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.reload-button:hover:not(:disabled) {
-  background: var(--accent-soft);
-}
-.reload-button svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 .header-actions {
   display: flex;
   flex: none;

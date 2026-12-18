@@ -16,11 +16,16 @@ class BaselineTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256((ROOT/'docs'/name).read_bytes()).hexdigest(),expected['sha256'])
 
     def test_readme_is_stable_entrypoint_and_delegates_status(self):
+        # #348: the README is the English product page; the developer entry
+        # point with planning and status links lives in docs/DEVELOPMENT.md.
         readme=(ROOT/'README.md').read_text()
+        self.assertIn('docs/DEVELOPMENT.md',readme)
+        development=(ROOT/'docs/DEVELOPMENT.md').read_text()
         for required in ['V1-SCOPE.md','IMPLEMENTATION-PLAN.md','WORKTREE-REVIEW-CONVENTIONS.md','archive/README.md','SPECIFICATION.md','AGENT-WORKFLOW.md','development-state.md','Produktgrenzen']:
-            self.assertIn(required,readme)
+            self.assertIn(required,development)
         for forbidden in ['Aktuell freigegebener Umfang','Weitere Produktfunktionen und nachfolgende Issues sind noch nicht gestartet','Dies ist eine **Entwicklungsgrundlage**']:
             self.assertNotIn(forbidden,readme)
+            self.assertNotIn(forbidden,development)
 
     def test_v1_mapping_covers_every_historical_package_exactly_once(self):
         mapping=(ROOT/'docs/planning/V1-DSL-MAPPING.md').read_text()
@@ -67,9 +72,11 @@ class BaselineTests(unittest.TestCase):
                 self.assert_valid_adr_status(f'**Status:** {adr}',f'ADR-17 ist **{state}**')
 
     def test_readme_local_links_exist(self):
-        for link in re.findall(r'\[[^\]]+\]\(([^)]+)\)',(ROOT/'README.md').read_text()):
-            if '://' not in link and not link.startswith('#'):
-                self.assertTrue((ROOT/link.split('#')[0]).is_file(),link)
+        for relative in ['README.md','docs/DEVELOPMENT.md']:
+            path=ROOT/relative
+            for link in re.findall(r'\[[^\]]*\]\(([^)\s]+)\)',path.read_text()):
+                if '://' not in link and not link.startswith('#'):
+                    self.assertTrue((path.parent/link.split('#')[0]).is_file(),(relative,link))
 
     def test_exact_acceptance_ids_and_acyclic_backlog(self):
         spec=(ROOT/'docs/SPECIFICATION.md').read_text()

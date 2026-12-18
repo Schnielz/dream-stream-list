@@ -157,23 +157,24 @@ test('a folder can be created, entered, assigned to and deleted', async ({
   // #307: no stream is shown nested under the folder row at the top level.
   await expect(folderRow.getByText('Garten')).toBeHidden();
 
-  // #307: entering the folder shows only its own stream and a back header.
+  // #340: entering the folder shows only its own stream and a header with
+  // just „← “ to exit and the name as its own rename button.
   await folderRow.locator('.folder-row').click();
   await expect(
-    page.getByRole('button', { name: 'Projekte', exact: true }),
+    page.getByRole('button', { name: 'Ordner umbenennen: Projekte' }),
   ).toBeVisible();
   await expect(list.getByText('Garten')).toBeVisible();
   await expect(list.getByText('Einkauf')).toBeHidden();
 
-  // Leaving the folder (header) returns to the top level.
-  await page.getByRole('button', { name: 'Projekte', exact: true }).click();
+  // Leaving the folder (header arrow) returns to the top level.
+  await page.getByRole('button', { name: 'Ordner verlassen' }).click();
   await expect(page.getByRole('heading', { name: 'Streams' })).toBeVisible();
   await expect(list.getByText('Einkauf')).toBeVisible();
 
   // Browser back also works once a folder is entered.
   await folderRow.locator('.folder-row').click();
   await expect(
-    page.getByRole('button', { name: 'Projekte', exact: true }),
+    page.getByRole('button', { name: 'Ordner umbenennen: Projekte' }),
   ).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Streams' })).toBeVisible();
@@ -186,10 +187,15 @@ test('a folder can be created, entered, assigned to and deleted', async ({
   await expect(list.locator('.folder-suffix')).toContainText('Projekte');
   await page.getByPlaceholder('Streams und Einträge durchsuchen').fill('');
 
-  // Deleting the currently entered folder returns to the top level.
+  // #340: „Ordner löschen“ lives in the rename dialog now; deleting the
+  // currently entered folder returns to the top level.
   await folderRow.locator('.folder-row').click();
-  await page.getByRole('button', { name: 'Menü für Ordner Projekte' }).click();
-  await page.getByRole('button', { name: 'Löschen' }).click();
+  await page
+    .getByRole('button', { name: 'Ordner umbenennen: Projekte' })
+    .click();
+  const renameDialog = page.getByRole('dialog', { name: 'Ordner umbenennen' });
+  await expect(renameDialog).toBeVisible();
+  await renameDialog.getByRole('button', { name: 'Ordner löschen' }).click();
   await expect(page.locator('li.folder')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Streams' })).toBeVisible();
   await expect(list.getByText('Garten')).toBeVisible();
@@ -249,9 +255,9 @@ test('dragging a stream onto a folder assigns it, and dropping outside restores 
   await expect(page.locator('.cdk-drag-preview')).toHaveCount(0);
   await expect(page.locator('li[style*="translate3d"]')).toHaveCount(0);
 
-  // Taking it back out: drag onto the „← Projekte“ header inside the folder.
+  // Taking it back out: drag onto the „←“ exit header inside the folder.
   await folderRow.locator('.folder-row').click();
-  const back = page.getByRole('button', { name: 'Projekte', exact: true });
+  const back = page.getByRole('button', { name: 'Ordner verlassen' });
   const insideRow = list.locator('li', { hasText: 'Garten' }).first();
   const insideBox = (await insideRow.boundingBox())!;
   const backBox = (await back.boundingBox())!;
@@ -389,7 +395,7 @@ test('hovering the „← Ordnername“ header while dragging out also gets the 
   const list = page.getByRole('list', { name: 'Streams' });
   const folderRow = list.locator('li.folder').filter({ hasText: 'Projekte' });
   await folderRow.locator('.folder-row').click();
-  const back = page.getByRole('button', { name: 'Projekte', exact: true });
+  const back = page.getByRole('button', { name: 'Ordner verlassen' });
   const insideRow = list.locator('li', { hasText: 'Garten' }).first();
 
   const insideBox = (await insideRow.boundingBox())!;

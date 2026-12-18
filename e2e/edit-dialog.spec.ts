@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { longPress } from './followup-mock.js';
+import { openStreamEditor } from './helpers/stream-editor.js';
 
 /**
  * #271: edit dialog, Back order, chip taps, × for the due, settings dialog
@@ -324,10 +325,8 @@ for (const context of contexts) {
       await expect(account).toBeFocused();
 
       await openStream(page, 'Einkauf');
+      // #340: „Stream bearbeiten“ no longer lives in the account menu.
       await page.getByRole('button', { name: 'Konto öffnen' }).click();
-      await expect(
-        panel.getByRole('button', { name: 'Stream bearbeiten' }),
-      ).toBeVisible();
       await expect(
         panel.getByRole('button', { name: 'Streams verwalten' }),
       ).toHaveCount(0);
@@ -361,11 +360,8 @@ for (const context of contexts) {
       await mock(page);
       await page.goto('/');
       await openStream(page, 'Garten');
-      await page.getByRole('button', { name: 'Konto öffnen' }).click();
-      await page
-        .locator('#account-panel')
-        .getByRole('button', { name: 'Stream bearbeiten' })
-        .click();
+      // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
+      await openStreamEditor(page);
       const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
       await expect(manager).toBeVisible();
       await expect(manager.getByLabel('Name des aktiven Streams')).toHaveValue(
@@ -401,7 +397,8 @@ test.describe('cold start inside a stream (AC 4)', () => {
     await expect(page.locator('.stream-title')).toHaveText('Einkauf');
     // A first tap re-anchors the list below the stream (Chrome skips
     // entries pushed without a gesture); Back still lands on the list.
-    await page.locator('.stream-title').click();
+    // #340: the title opens „Stream bearbeiten“; tap a neutral spot.
+    await page.locator('main > h1').click();
     await page.goBack();
     await expect(overview(page)).toBeVisible();
   });

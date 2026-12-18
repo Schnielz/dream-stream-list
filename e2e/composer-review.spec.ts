@@ -54,16 +54,12 @@ for (const width of [390, 1200]) {
     await page.goto('/');
     const composer = page.getByRole('region', { name: 'Composer' });
     const input = composer.locator('textarea');
-    const refresh = page.getByRole('button', { name: 'Aktuellen Stand laden' });
-    await expect(refresh).toBeEnabled();
     await composer
       .getByRole('button', { name: 'Überschrift hinzufügen' })
       .click();
-    await expect(refresh).toBeEnabled();
     await composer
       .getByRole('button', { name: 'Zurück zum Listeneintrag' })
       .click();
-    await expect(refresh).toBeEnabled();
     await input.fill('Mein Entwurf');
     const toggle = composer.getByRole('button', {
       name: 'Überschrift hinzufügen',
@@ -111,7 +107,6 @@ for (const width of [390, 1200]) {
     await expect(
       composer.getByRole('button', { name: 'Zurück zum Listeneintrag' }),
     ).toHaveAttribute('aria-pressed', 'true');
-    await expect(refresh).toBeEnabled();
     await input.fill('Leere Auswahl');
     await composer.locator('.composer-add').click();
     await expect.poll(() => commands.length).toBe(3);

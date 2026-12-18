@@ -12,7 +12,8 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
-// #207: „Aktuellen Stand laden“ also fetches a new app version. The real
+// #207/#341: returning to the app checks for a new app version, which the
+// header banner offers („Neue Version verfügbar“ → „Neu laden“). The real
 // service worker runs against two builds of the app served from one origin.
 test.use({ serviceWorkers: 'allow' });
 
@@ -190,149 +191,64 @@ async function openOnV1(page: Page) {
   return api;
 }
 
-/** The visible snackbar text (the status region repeats it for screen readers). */
-const snack = (page: Page, text: string) =>
-  page.locator('app-snackbar .snackbar .text', { hasText: text });
+/**
+ * Simulates the user coming back to the (visible) tab. Note: in this test
+ * setup the service worker may also find a new version on its own after
+ * start-up; the trigger itself is covered by app-update.spec.ts (unit).
+ */
+const returnToApp = (page: Page) =>
+  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
-const reloadButton = (page: Page) =>
-  page.getByRole('button', { name: 'Aktuellen Stand laden' });
+const banner = (page: Page) =>
+  page.locator('.update-banner', { hasText: 'Neue Version verfügbar' });
 
-test('without a new version the click reloads and says the app is current', async ({
+test('without a new version returning to the app stays silent', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
-  const api = await openOnV1(page);
-  const reads = api.entryReads();
-  const checks = ngswRequests;
-  await reloadButton(page).click();
-  await expect(snack(page, 'App ist aktuell')).toBeVisible();
-  await expect.poll(() => api.entryReads()).toBeGreaterThan(reads);
-  expect(ngswRequests).toBeGreaterThan(checks);
+  await openOnV1(page);
+  const before = ngswRequests;
+  await returnToApp(page);
+  await expect.poll(() => ngswRequests).toBeGreaterThan(before);
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.locator('app-snackbar .snackbar')).toHaveCount(0);
   expect(await build(page)).toBe('v1');
-  // Disappears by itself, focus stays on the button.
-  await expect(reloadButton(page)).toBeFocused();
-  await expect(snack(page, 'App ist aktuell')).toBeHidden({
-    timeout: 10_000,
-  });
 });
 
-test('a new version is loaded by the click and the page reloads when idle', async ({
+test('a new version shows the banner on return; „Neu laden“ activates it', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
   await openOnV1(page);
   current = versions['v2']!;
-  await Promise.all([
-    page.waitForEvent('framenavigated'),
-    reloadButton(page).click(),
-  ]);
-  await expect.poll(() => build(page)).toBe('v2');
-  await expect(page.getByText('Neue Version verfügbar')).toHaveCount(0);
-});
-
-test('an open draft keeps the page: hint and banner, reload only on demand', async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  await openOnV1(page);
-  const composer = page
-    .getByRole('region', { name: 'Composer' })
-    .getByRole('textbox', { name: 'Neuer Eintrag' });
-  await composer.fill('Nicht verlieren');
-  current = versions['v2']!;
-  await reloadButton(page).click();
-  await expect(snack(page, 'Neue Version geladen')).toBeVisible();
-  await expect(page.getByText('Neue Version verfügbar')).toBeVisible();
+  await returnToApp(page);
+  await expect(banner(page)).toBeVisible({ timeout: 30_000 });
+  // No automatic reload: the user decides.
   expect(await build(page)).toBe('v1');
-  await expect(composer).toHaveValue('Nicht verlieren');
-  await page.getByRole('button', { name: 'Neu laden' }).click();
-  await expect.poll(() => build(page)).toBe('v2');
+  await expect(page.getByText('Milch', { exact: true })).toBeVisible();
+  await banner(page).getByRole('button', { name: 'Neu laden' }).click();
+  await expect.poll(() => build(page), { timeout: 30_000 }).toBe('v2');
 });
 
-/** Status text a user or screen reader gets (snackbar and live region). */
-const statusText = (page: Page) =>
-  page.evaluate(() =>
-    [
-      ...document.querySelectorAll(
-        'app-snackbar .snackbar .text, .sr-only[aria-live]',
-      ),
-    ]
-      .map((node) => node.textContent?.trim() ?? '')
-      .join('')
-      .trim(),
-  );
-
-for (const mode of ['status503', 'drop'] as const)
-  test(`a failed check (${mode}) stays silent while the entries load`, async ({
-    page,
-  }) => {
-    test.setTimeout(120_000);
-    const api = await openOnV1(page);
-    const reads = api.entryReads();
-    ngswMode = mode;
-    const checks = ngswRequests;
-    await reloadButton(page).click();
-    // Deterministic signals: the entries were read and the manifest was
-    // requested by the service worker check and by our own probe.
-    await expect.poll(() => api.entryReads()).toBeGreaterThan(reads);
-    await expect.poll(() => ngswRequests).toBeGreaterThanOrEqual(checks + 2);
-    // Stable window: ten consecutive empty samples, bounded by the timeout.
-    let quiet = 0;
-    await expect
-      .poll(
-        async () => {
-          quiet = (await statusText(page)) === '' ? quiet + 1 : 0;
-          return quiet;
-        },
-        { timeout: 10_000, intervals: [200] },
-      )
-      .toBeGreaterThanOrEqual(10);
-    await expect(snack(page, 'App ist aktuell')).toHaveCount(0);
-    await expect(snack(page, 'Neue Version geladen')).toHaveCount(0);
-    await expect(page.getByText('Milch', { exact: true })).toBeVisible();
-  });
-
-test('the hint leaves no status text behind and the empty stream text returns', async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  await openOnV1(page);
-  emptyStream = true;
-  await reloadButton(page).click();
-  await expect(snack(page, 'App ist aktuell')).toBeVisible();
-  await expect(snack(page, 'App ist aktuell')).toBeHidden({ timeout: 10_000 });
-  await expect.poll(() => statusText(page)).toBe('');
-  await expect(page.getByText('Keine Einträge.')).toBeVisible();
-});
-
-for (const width of [320, 390, 1200]) {
-  test(`hint does not change the layout at ${width} px`, async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.setViewportSize({ width, height: 800 });
+for (const mode of ['status503', 'drop'] as const) {
+  test(`a failed check (${mode}) stays silent`, async ({ page }) => {
     await openOnV1(page);
-    const button = reloadButton(page);
-    const before = await button.boundingBox();
-    await button.click();
-    const hint = snack(page, 'App ist aktuell');
-    await expect(hint).toBeVisible();
-    const after = await button.boundingBox();
-    expect(after).toEqual(before);
-    const box = await hint.boundingBox();
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-    expect(
-      await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth <=
-          document.documentElement.clientWidth,
-      ),
-    ).toBe(true);
-    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe(
-      'BODY',
-    );
-    // A live region exists next to the (already shown) text.
-    expect(
-      await page.locator('app-snackbar [aria-live="polite"]').count(),
-    ).toBeGreaterThan(0);
+    ngswMode = mode;
+    const before = ngswRequests;
+    await returnToApp(page);
+    await expect.poll(() => ngswRequests).toBeGreaterThan(before);
+    await expect(banner(page)).toHaveCount(0);
+    await expect(page.locator('app-snackbar .snackbar')).toHaveCount(0);
+    await expect(page.getByText('Milch', { exact: true })).toBeVisible();
+    ngswMode = 'ok';
   });
 }
+
+test('returning twice within a minute checks only once', async ({ page }) => {
+  await openOnV1(page);
+  const before = ngswRequests;
+  await returnToApp(page);
+  await expect.poll(() => ngswRequests).toBeGreaterThan(before);
+  const after = ngswRequests;
+  await returnToApp(page);
+  await page.waitForTimeout(1_000);
+  expect(ngswRequests).toBe(after);
+});

@@ -2,7 +2,7 @@
 
 **Status:** Accepted (16.11.2026, Entscheidungen von Nils) – siehe „Entscheidungen von Nils“; Merge der Umsetzung (Schema 7) vorab freigegeben, Bedingung: unabhängiger Review und grüne CI  
 **Datum:** 2026-11-16 (Entwurf und Annahme)  
-**Entscheidungsgrundlage:** Issue [#125](https://github.com/Schnielz/dream-stream-list/issues/125) (LATER-09 in [POST-MVP-FEATURES](../POST-MVP-FEATURES.md) und [Plan](../IMPLEMENTATION-PLAN.md)), Vorbild Preis-Funktion #202/#211 (Schema 5), [ADR-18](ADR-18-online-mutation-results.md), [ADR-24](ADR-24-minimal-offline-outbox.md), [ADR-28](ADR-28-agent-tokens-mcp.md), [ADR-30](ADR-30-stream-sharing.md), [ADR-31](ADR-31-entry-images.md), [Onlinevertrag](../ONLINE-MUTATIONS.md), [BACKUP](../operations/BACKUP.md); Code-Stand `main` bei `cde727e` (Schema 6)  
+**Entscheidungsgrundlage:** Issue [#125](https://github.com/Schnielz/dream-stream-list/issues/125) (LATER-09 in [POST-MVP-FEATURES](../POST-MVP-FEATURES.md) und [Plan](../IMPLEMENTATION-PLAN.md)), Vorbild Preis-Funktion #202/#211 (Schema 5), [ADR-18](ADR-18-online-mutation-results.md), [ADR-24](ADR-24-minimal-offline-outbox.md), [ADR-28](ADR-28-agent-tokens-mcp.md), [ADR-30](ADR-30-stream-sharing.md), [ADR-31](ADR-31-entry-images.md), [Onlinevertrag](../ONLINE-MUTATIONS.md), [BACKUP](../operations/BACKUP.md); Code-Stand `main` bei `eb5c44d` (Schema 6)  
 **Supersedes / Superseded by:** keine. **Ergänzt** ADR-18 (Inhaltsstand eines Items um `due` erweitert, gleiche Precondition), ADR-24 (Lesecache und Warteschlange tragen `due` mit), ADR-28 (`check`-Token darf `due` nicht ändern, wie den Preis) und ADR-30 Phase 2 (Eintrags-Precondition deckt `due` ab, ohne Routenänderung). Erinnerungen bleiben LATER-05.
 
 ## Kontext

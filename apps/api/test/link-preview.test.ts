@@ -346,9 +346,7 @@ describe('preview service', () => {
 
   it('refuses private targets before any fetch', () => {
     const { calls, service } = fakeWeb({});
-    expect(() => service.preview('http://192.168.1.1/')).toThrow(
-      FetchRefused,
-    );
+    expect(() => service.preview('http://192.168.1.1/')).toThrow(FetchRefused);
     expect(calls).toEqual([]);
   });
 });
