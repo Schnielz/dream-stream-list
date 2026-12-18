@@ -16,6 +16,8 @@ import type {
   PersonalReminderBody,
   PushSubscriptionRequest,
   RegisterRequest,
+  PreferencesResponse,
+  Language,
 } from '@dream-stream/contracts';
 import { isScopedRequest, type MutationRequest } from './scoped-writes';
 
@@ -326,6 +328,15 @@ export class ReadApi {
       `/v1/stream-icons/${encodeURIComponent(streamId)}`,
       {},
     );
+  }
+  /** #352 (ADR-39 §3): the account's own language preference. */
+  preferences(): Promise<PreferencesResponse> {
+    return this.request('/v1/preferences', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  putPreference(language: Language): Promise<PreferencesResponse> {
+    return this.csrfRequest('PUT', '/v1/preferences', { language });
   }
   private mutationPost<T>(path: string, body: unknown): Promise<T> {
     return this.csrfRequest('POST', path, body);

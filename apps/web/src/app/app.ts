@@ -18,6 +18,8 @@ import { AccentState } from './accent-picker';
 import { ThemeState } from './theme-picker';
 import { AgentTokenManager } from './agent-token-manager';
 import { BackgroundSync } from './background-sync';
+import { I18n, readDeviceLanguage } from './i18n/i18n';
+import { resolveLanguage } from './i18n/resolve-language';
 import { ConfirmDialog, ConfirmDialogHost } from './confirm-dialog';
 import { InvitationInbox } from './invitation-inbox';
 import { InvitationPanel } from './invitation-panel';
@@ -214,6 +216,15 @@ export class App {
     document.location.reload();
   }
   constructor() {
+    // #352 (ADR-39 §1): device ?? browser ?? fallback, before login; the
+    // account's language (if any) is applied once the session loads it.
+    inject(I18n).setLanguage(
+      resolveLanguage({
+        account: null,
+        device: readDeviceLanguage(),
+        browser: navigator.languages,
+      }),
+    );
     // ADR-30 §5: others' changes appear while the app is visible.
     inject(BackgroundSync);
     // #271: the accent picker is in the lazy settings dialog; the colour

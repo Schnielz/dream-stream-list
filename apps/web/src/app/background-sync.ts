@@ -10,6 +10,7 @@ import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { FolderStateService } from './folder-state';
 import { StreamIconState } from './stream-icon-state';
+import { LanguagePreferenceService } from './i18n/language-preference';
 
 /** ADR-30 §5: poll every 5 s while the app is visible. */
 export const POLL_INTERVAL_MS = 5_000;
@@ -35,6 +36,7 @@ export class BackgroundSync {
   private readonly sharing = inject(SharingState);
   private readonly folderState = inject(FolderStateService);
   private readonly streamIconState = inject(StreamIconState);
+  private readonly languagePreference = inject(LanguagePreferenceService);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
   /** An immediate poll was asked for while one was running. */
@@ -87,6 +89,7 @@ export class BackgroundSync {
         claimedAccountId = undefined;
         this.folderState.setAccount(current ?? null);
         this.streamIconState.setAccount(current ?? null);
+        this.languagePreference.setAccount(current ?? null);
         if (current) this.schedule(POLL_INTERVAL_MS);
       });
     });
@@ -106,6 +109,9 @@ export class BackgroundSync {
         claimedAccountId = claimed;
         void this.folderState.loadFromCache(claimed);
         void this.streamIconState.loadFromCache(claimed);
+        // #352 (ADR-39 §1): loaded once per confirmed account, not on
+        // every refresh — other devices' changes apply at next login.
+        void this.languagePreference.load(claimed);
         if (!this.session.offlineUnconfirmed()) {
           void this.sharing.refresh();
           this.lastSharing = Date.now();
