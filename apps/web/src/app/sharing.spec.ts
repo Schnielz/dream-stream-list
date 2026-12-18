@@ -21,6 +21,7 @@ import { SharingState } from './sharing-state';
 import { StreamAdmin } from './stream-admin';
 import { StreamManager } from './stream-manager';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 /** ADR-30 web unit tests: token handling, markers, roles, lost access. */
 
@@ -67,6 +68,7 @@ function setup(api: Record<string, unknown> = {}, cache?: unknown) {
       ...(cache ? [{ provide: OfflineCache, useValue: cache }] : []),
     ],
   });
+  TestBed.inject(I18n).setLanguage('de');
 }
 
 beforeEach(() => {
