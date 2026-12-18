@@ -14,6 +14,7 @@ import {
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { StreamAdmin } from './stream-admin';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 /** How long a finished (non-progress) message stays visible. */
 export const SNACKBAR_MS = 5_000;
@@ -26,7 +27,7 @@ export const PROGRESS_DELAY_MS = 1_000;
 export const PROGRESS_MIN_MS = 1_500;
 /** Failures and locks: shown until they change or are closed (review #169). */
 const ERROR =
-  /nicht |fehlgeschlagen|gesperrt|abgelehnt|unklar|erneut|Fehler|ungültig/iu;
+  /nicht |fehlgeschlagen|gesperrt|abgelehnt|unklar|erneut|Fehler|ungültig|not\b|failed|locked|rejected|unclear|couldn't|can't|again|invalid/iu;
 
 /** A message the user must act on (failure, lock); also used by dialogs. */
 export function isErrorMessage(text: string): boolean {
@@ -92,7 +93,7 @@ interface SnackMessage {
             [disabled]="undoBlocked()"
             (click)="session.undoDelete()"
           >
-            Rückgängig ({{ session.undoSeconds() }} s)
+            {{ i18n.t('shell.undoLabel', { seconds: session.undoSeconds() }) }}
           </button>
         }
         <!-- #199: the undo message can be closed too; closing keeps the
@@ -100,7 +101,7 @@ interface SnackMessage {
         <button
           type="button"
           class="close"
-          aria-label="Meldung schließen"
+          [attr.aria-label]="i18n.t('shell.closeMessage')"
           (click)="close(message)"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -198,6 +199,7 @@ interface SnackMessage {
   `,
 })
 export class Snackbar {
+  protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   private readonly nav = inject(StreamNav);
   private readonly admin = inject(StreamAdmin);
@@ -229,7 +231,7 @@ export class Snackbar {
         return {
           // Each deletion is a new message, even after closing the last one.
           key: `undo:${undo.deleteOperationId}`,
-          text: 'Gelöscht.',
+          text: this.i18n.t('shell.deleted'),
           sticky: true,
           undo: true,
           announced: false,

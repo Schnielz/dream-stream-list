@@ -160,6 +160,9 @@ export const shell = defineMessages(
     'shell.outcomeClarificationPending': 'Ergebnisaufklärung ausstehend …',
     'shell.connectionInterruptedQueued':
       'Verbindung unterbrochen – die Änderung wartet und wird automatisch geklärt.',
+    'shell.deleted': 'Gelöscht.',
+    'shell.undoLabel': 'Rückgängig ({seconds} s)',
+    'shell.closeMessage': 'Meldung schließen',
   },
   {
     'shell.source': 'Source:',
@@ -313,5 +316,8 @@ export const shell = defineMessages(
     'shell.outcomeClarificationPending': 'Resolving the outcome …',
     'shell.connectionInterruptedQueued':
       'Connection interrupted – the change is waiting and will be resolved automatically.',
+    'shell.deleted': 'Deleted.',
+    'shell.undoLabel': 'Undo ({seconds}s)',
+    'shell.closeMessage': 'Close message',
   },
 );
