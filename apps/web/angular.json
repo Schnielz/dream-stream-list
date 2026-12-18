@@ -26,6 +26,11 @@
                 "glob": "data.json",
                 "input": "emoji-picker-data-de",
                 "output": "/emoji/de"
+              },
+              {
+                "glob": "data.json",
+                "input": "emoji-picker-data-en",
+                "output": "/emoji/en"
               }
             ]
           },

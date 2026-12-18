@@ -6,10 +6,10 @@ import { defaultStreamIconColor } from '@dream-stream/contracts';
  * circle. Without a saved icon the colour is the id-derived fallback
  * (`defaultStreamIconColor`, never `null` any more — the plain accent
  * look is gone) and the text is today's initial letter
- * (`label.slice(0, 1).toLocaleUpperCase('de')`, unchanged); with an icon
- * but no emoji, the letter is kept but drawn on the icon's colour; with
- * an emoji, the emoji replaces the letter. `app-stream-avatar` builds on
- * this (no DOM here).
+ * (`label.slice(0, 1).toLocaleUpperCase(locale)`, `locale` follows the
+ * display language, ADR-39 §4); with an icon but no emoji, the letter is
+ * kept but drawn on the icon's colour; with an emoji, the emoji replaces
+ * the letter. `app-stream-avatar` builds on this (no DOM here).
  */
 export interface StreamAvatarView {
   readonly text: string;
@@ -21,8 +21,9 @@ export function streamAvatarView(
   label: string,
   icon: StreamIcon | undefined,
   streamId: string,
+  locale: string = 'de',
 ): StreamAvatarView {
-  const initial = label.slice(0, 1).toLocaleUpperCase('de');
+  const initial = label.slice(0, 1).toLocaleUpperCase(locale);
   if (!icon)
     return {
       text: initial,
