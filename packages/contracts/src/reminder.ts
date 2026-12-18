@@ -4,6 +4,7 @@
  * route, visible to its owner only). No DOM, no I/O; server, web app and MCP
  * server import exactly these functions.
  */
+import type { Language } from './language.js';
 import {
   addDays,
   formatDueDateShort,
@@ -163,38 +164,68 @@ export function reminderFireAt(
   return msToInstant(instantToMs(base) - minutes * MINUTE_MS);
 }
 
-// --- Display (de-DE) --------------------------------------------------------
+// --- Display (de-DE default, en when `language` is 'en') -------------------
 
 const UNIT_WORDS: Record<ReminderUnit, readonly [string, string]> = {
   minutes: ['Minute', 'Minuten'],
   hours: ['Stunde', 'Stunden'],
   days: ['Tag', 'Tage'],
 };
+const UNIT_WORDS_EN: Record<ReminderUnit, readonly [string, string]> = {
+  minutes: ['minute', 'minutes'],
+  hours: ['hour', 'hours'],
+  days: ['day', 'days'],
+};
 
-/** `1 Stunde`, `30 Minuten`, `2 Tage` (span only). */
-export function formatRemindSpan(before: RemindBefore): string {
-  const [one, many] = UNIT_WORDS[before.unit];
+/** `1 Stunde`, `30 Minuten`, `2 Tage` / `1 hour`, `30 minutes`, `2 days`. */
+export function formatRemindSpan(
+  before: RemindBefore,
+  language: Language = 'de',
+): string {
+  const [one, many] =
+    language === 'en' ? UNIT_WORDS_EN[before.unit] : UNIT_WORDS[before.unit];
   return `${before.value} ${before.value === 1 ? one : many}`;
 }
 
-/** `1 Stunde vorher`, `zur Fälligkeit` (0 minutes). */
-export function formatRemindBefore(before: RemindBefore): string {
-  if (before.unit === 'minutes' && before.value === 0) return 'zur Fälligkeit';
-  return `${formatRemindSpan(before)} vorher`;
+/** `1 Stunde vorher`, `zur Fälligkeit` (0 min) / `1 hour before`, `at due time`. */
+export function formatRemindBefore(
+  before: RemindBefore,
+  language: Language = 'de',
+): string {
+  if (before.unit === 'minutes' && before.value === 0)
+    return language === 'en' ? 'at due time' : 'zur Fälligkeit';
+  return language === 'en'
+    ? `${formatRemindSpan(before, language)} before`
+    : `${formatRemindSpan(before)} vorher`;
 }
 
-/** `Sa 28.03., 10:00 Uhr` – an instant's wall time in `zone`. */
-export function formatFireAt(at: string, zone: string): string | null {
+/** `Sa 28.03., 10:00 Uhr` / `Fri 20 Nov, 14:30` – an instant's wall time. */
+export function formatFireAt(
+  at: string,
+  zone: string,
+  language: Language = 'de',
+): string | null {
   const local = utcToZonedLocal(at, zone);
   if (!local) return null;
-  return `${formatDueDateShort(local.date, false)}, ${local.time} Uhr`;
+  return language === 'en'
+    ? `${formatDueDateShort(local.date, false, 'en')}, ${local.time}`
+    : `${formatDueDateShort(local.date, false)}, ${local.time} Uhr`;
 }
 
 /**
- * `Fr 20.11.` or `Fr 20.11., 14:30 Uhr` – a due as shown in a
- * notification on a device in `zone` (calendar days carry no zone).
+ * `Fr 20.11.` or `Fr 20.11., 14:30 Uhr` / `Fri 20 Nov` or `Fri 20 Nov, 14:30`
+ * – a due as shown in a notification on a device in `zone` (calendar days
+ * carry no zone).
  */
-export function formatDueForZone(due: Due, zone: string): string {
-  if (!isTimedDue(due)) return formatDueDateShort(due.date, false);
-  return formatFireAt(due.at, zone) ?? formatFireAt(due.at, due.zone) ?? '';
+export function formatDueForZone(
+  due: Due,
+  zone: string,
+  language: Language = 'de',
+): string {
+  if (!isTimedDue(due)) return formatDueDateShort(due.date, false, language);
+  return (
+    formatFireAt(due.at, zone, language) ??
+    formatFireAt(due.at, due.zone, language) ??
+    ''
+  );
 }

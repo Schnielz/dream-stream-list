@@ -454,6 +454,22 @@ describe('money formatting (AC 10)', () => {
       expect(parseMoneyInput(text)).toMatchObject({ ok: true, amountMinor });
     }
   });
+
+  it('formats en-GB with the currency ahead of the amount (#352)', () => {
+    expect(formatPrice(eur(1250), 'en')).toBe('€12.50');
+    expect(formatPrice({ amountMinor: 1250, currency: 'CHF' }, 'en')).toBe(
+      `CHF${NBSP}12.50`,
+    );
+    expect(formatPrice({ amountMinor: 1250, currency: 'USD' }, 'en')).toBe(
+      '$12.50',
+    );
+    expect(formatPrice({ amountMinor: 1250, currency: 'GBP' }, 'en')).toBe(
+      '£12.50',
+    );
+  });
+  it('prefills the English field with a dot amount', () => {
+    expect(formatPriceInputAmount(eur(1299), 'en')).toBe('12.99');
+  });
 });
 
 describe('price model', () => {

@@ -296,6 +296,15 @@ describe('reminder display', () => {
     expect(formatRemindBefore(before(2, 'days'))).toBe('2 Tage vorher');
   });
 
+  it('names the span in English (#352)', () => {
+    expect(formatRemindBefore(before(0, 'minutes'), 'en')).toBe('at due time');
+    expect(formatRemindBefore(before(1, 'hours'), 'en')).toBe('1 hour before');
+    expect(formatRemindBefore(before(30, 'minutes'), 'en')).toBe(
+      '30 minutes before',
+    );
+    expect(formatRemindBefore(before(2, 'days'), 'en')).toBe('2 days before');
+  });
+
   it('formats instants and dues in a given zone', () => {
     expect(formatFireAt('2026-03-28T09:00:00Z', BERLIN)).toBe(
       'Sa 28.03., 10:00 Uhr',
@@ -303,6 +312,16 @@ describe('reminder display', () => {
     expect(formatDueForZone(dated('2026-11-20'), LA)).toBe('Fr 20.11.');
     expect(formatDueForZone(timed('2026-11-20T13:30:00Z'), BERLIN)).toBe(
       'Fr 20.11., 14:30 Uhr',
+    );
+  });
+
+  it('formats instants and dues in English (#352)', () => {
+    expect(formatFireAt('2026-03-28T09:00:00Z', BERLIN, 'en')).toBe(
+      'Sat 28 Mar, 10:00',
+    );
+    expect(formatDueForZone(dated('2026-11-20'), LA, 'en')).toBe('Fri 20 Nov');
+    expect(formatDueForZone(timed('2026-11-20T13:30:00Z'), BERLIN, 'en')).toBe(
+      'Fri 20 Nov, 14:30',
     );
   });
 });

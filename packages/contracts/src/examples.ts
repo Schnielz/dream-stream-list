@@ -893,4 +893,14 @@ export const contractExamples = {
     invalidRequest: { streamId: 'stream-1', emoji: '🛒' },
     validResponse: {},
   },
+  'preferences.get': {
+    validRequest: {},
+    invalidRequest: { accountId: 'account-1' },
+    validResponse: { language: 'de' },
+  },
+  'preferences.put': {
+    validRequest: { language: 'en' },
+    invalidRequest: { language: 'fr' },
+    validResponse: { language: 'en' },
+  },
 } as const satisfies Record<RouteId, ContractExample>;
