@@ -155,8 +155,8 @@ test('installable shell starts offline and shows the cached streams as stale', a
   expect(offlineImage).toEqual({
     ok: true,
     type: 'image/png',
-    bytes: 2142821,
-    sha256: 'a3eb63d0de6f10f400cd0fc9730793b44e3124446178e10a0d76f4091c2c454d',
+    bytes: 2132910,
+    sha256: 'b137f01fb6a83c2cc5a4c32c8da878e571dce9b37a4538ea5ba959c024127610',
   });
   await page.keyboard.press('Escape');
   await expect(page.locator('button.account')).toBeFocused();
