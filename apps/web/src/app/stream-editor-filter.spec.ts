@@ -1,5 +1,6 @@
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { I18n } from './i18n/i18n';
 import type {
   AuthResponse,
   Entry,
@@ -121,6 +122,7 @@ async function setup(
   session = TestBed.inject(SessionState);
   session.account.set(account('a'));
   await session.select('s');
+  TestBed.inject(I18n).setLanguage('de');
   fixture = TestBed.createComponent(StreamEditor);
   fixture.autoDetectChanges();
   await settle();
@@ -385,6 +387,7 @@ describe('stream view filter "Abgehakte anzeigen" (#184)', () => {
     );
     // A later visit uses the stored preference again.
     fixture.destroy();
+    TestBed.inject(I18n).setLanguage('de');
     fixture = TestBed.createComponent(StreamEditor);
     fixture.autoDetectChanges();
     await settle();

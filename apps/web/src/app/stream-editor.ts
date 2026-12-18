@@ -36,6 +36,7 @@ import {
 } from '@dream-stream/contracts';
 import { PushDevice } from './push-device';
 import { freeAreaTap } from './edit-tap';
+import { I18n } from './i18n/i18n';
 import {
   REMINDER_CHOICES,
   parseReminderField,
@@ -187,6 +188,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
   },
 })
 export class StreamEditor {
+  protected readonly i18n = inject(I18n);
   protected readonly state = inject(SessionState);
   private readonly confirmDialog = inject(ConfirmDialog);
   protected readonly composerImagesOpen = signal(false);
