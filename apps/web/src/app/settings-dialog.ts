@@ -11,6 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { AccentPicker } from './accent-picker';
+import { LanguagePicker } from './language-picker';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { PushSettings } from './push-settings';
 import { SessionState } from './session-state';
@@ -25,7 +26,7 @@ import { ThemePicker } from './theme-picker';
  */
 @Component({
   selector: 'app-settings-dialog',
-  imports: [ThemePicker, AccentPicker, PushSettings],
+  imports: [ThemePicker, AccentPicker, PushSettings, LanguagePicker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <dialog
@@ -53,6 +54,7 @@ import { ThemePicker } from './theme-picker';
       <div class="settings-body">
         <app-theme-picker />
         <app-accent-picker />
+        <app-language-picker />
         <app-push-settings />
       </div>
     </dialog>
