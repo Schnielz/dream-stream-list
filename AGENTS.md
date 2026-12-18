@@ -13,7 +13,7 @@ Pro Funktionsblock ein kurzer Taskbrief: Ziel/Nicht-Ziele, Abnahmekriterien, Pfa
 - TDD risikobasiert: Regressionstest zuerst bei Fehlern; tatsächliches RED/GREEN bei riskanter Fach-, Auth-, Persistenz- und Nebenläufigkeitslogik. Triviales Wiring verlangt keinen künstlichen RED-Zyklus, aber passende Verifikation.
 - Strict TypeScript, kein unbegründetes `any`/`@ts-ignore`, keine stummen Fehler. Kleine fachlich benannte Funktionen; Fachmodell von HTTP, DOM und SQL trennen. Code/Testnamen Englisch, UI/Dokumentation Deutsch.
 - Parametrisiertes SQL, kurze atomare Transaktionen; keine Hash-/Netzwerkarbeit unter DB-Schreiblock. Eine Backendwriterinstanz. Angular-Standalone-Komponenten und klare Service-/Darstellungsgrenzen.
-- Tatsächliche Befehle aus [README](README.md) und `package.json` verwenden; keine geplanten Kommandos als ausführbar behaupten.
+- Tatsächliche Befehle aus [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) und `package.json` verwenden; keine geplanten Kommandos als ausführbar behaupten.
 
 ## Produkt- und Sicherheitsgrenzen
 
