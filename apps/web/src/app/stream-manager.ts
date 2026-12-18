@@ -19,6 +19,7 @@ import { StreamAvatar } from './stream-avatar';
 import { StreamIconDialog } from './stream-icon-dialog';
 import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
@@ -29,6 +30,7 @@ import { StreamNav } from './stream-nav';
   styleUrl: './stream-manager.css',
 })
 export class StreamManager {
+  protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(StreamAdmin);
   protected readonly nav = inject(StreamNav);
@@ -49,7 +51,9 @@ export class StreamManager {
     () => this.nav.view() === 'stream' && !this.share.visible(),
   );
   readonly title = computed(() =>
-    this.editsStream() ? 'Stream bearbeiten' : 'Neuer Stream',
+    this.editsStream()
+      ? this.i18n.t('streams.manager.editTitle')
+      : this.i18n.t('streams.manager.newStreamLabel'),
   );
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -75,7 +79,7 @@ export class StreamManager {
     const names = this.members();
     if (!names.length) return '';
     if (names.length === 1) return names[0]!;
-    return `${names.slice(0, -1).join(', ')} und ${names.at(-1)!}`;
+    return `${names.slice(0, -1).join(', ')} ${this.i18n.t('streams.and')} ${names.at(-1)!}`;
   });
   protected readonly isDefault = computed(
     () => this.session.account()?.defaultStreamId === this.session.selected(),
@@ -145,11 +149,11 @@ export class StreamManager {
           await this.folderState.assign(accountId, streamId, folderId);
           if (this.folderState.lastMutationUnfulfilled())
             this.admin.message.set(
-              'Stream angelegt, aber nicht im Ordner einsortiert. Bitte per Menü verschieben.',
+              this.i18n.t('streams.manager.createdNotInFolder'),
             );
         } catch {
           this.admin.message.set(
-            'Stream angelegt, aber ohne Verbindung nicht im Ordner einsortiert. Bitte per Menü verschieben.',
+            this.i18n.t('streams.manager.createdOfflineNotInFolder'),
           );
         }
       }

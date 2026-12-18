@@ -40,6 +40,7 @@ import { StreamAvatar } from './stream-avatar';
 import { StreamIconState } from './stream-icon-state';
 import { creationOrderLabels } from './stream-order';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 /** Wait after the last keystroke before the content search runs (AC 5). */
 export const CONTENT_SEARCH_DEBOUNCE_MS = 250;
@@ -54,7 +55,7 @@ interface ContentRow {
   /** For the shared marker (ADR-30 §7: hits name stream and symbol). */
   readonly stream: Stream | undefined;
   readonly snippet: Snippet;
-  readonly kindLabel: 'Überschrift' | 'Erledigt' | 'Eintrag';
+  readonly kindLabel: string;
 }
 
 /** A single stream, wherever it is shown (top level or inside a folder). */
@@ -113,6 +114,7 @@ export type OverviewRow =
   styleUrl: './stream-list.css',
 })
 export class StreamList {
+  protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   protected readonly nav = inject(StreamNav);
   protected readonly folderState = inject(FolderStateService);
@@ -174,13 +176,13 @@ export class StreamList {
    * name matches as a folder row.
    */
   protected readonly rows = computed<OverviewRow[]>(() => {
-    const needle = this.trimmedQuery().toLocaleLowerCase('de');
+    const needle = this.trimmedQuery().toLocaleLowerCase(this.i18n.locale());
     const searching = !!needle;
     const streams = this.session.streams();
     const labels = creationOrderLabels(streams);
     const defaultId = this.session.account()?.defaultStreamId;
     const matches = (label: string) =>
-      label.toLocaleLowerCase('de').includes(needle);
+      label.toLocaleLowerCase(this.i18n.locale()).includes(needle);
     const toRow = (
       stream: StreamSummary,
       folderId: string | null,
@@ -255,10 +257,10 @@ export class StreamList {
       snippet: buildSnippet(hit.text, query),
       kindLabel:
         hit.type === 'heading'
-          ? 'Überschrift'
+          ? this.i18n.t('streams.list.kindHeading')
           : hit.checked
-            ? 'Erledigt'
-            : 'Eintrag',
+            ? this.i18n.t('streams.list.kindDone')
+            : this.i18n.t('streams.list.kindEntry'),
     }));
   });
   /** „Offline – veraltet, Stand von …“ for a result from the read cache. */
@@ -267,12 +269,12 @@ export class StreamList {
     if (state.kind !== 'offline') return '';
     const time = new Date(state.savedAt);
     const today = new Date().toDateString() === time.toDateString();
-    const stamp = time.toLocaleString('de-DE', {
+    const stamp = time.toLocaleString(this.i18n.locale(), {
       ...(today ? {} : { day: '2-digit', month: '2-digit' }),
       hour: '2-digit',
       minute: '2-digit',
     });
-    return `Offline – veraltet, Stand von ${stamp}`;
+    return this.i18n.t('streams.list.staleOffline', { stamp });
   });
   private timer: ReturnType<typeof setTimeout> | undefined;
   private sequence = 0;
@@ -534,11 +536,11 @@ export class StreamList {
         );
       }
     } catch {
-      this.showNotice('Keine Verbindung. Bitte später erneut versuchen.');
+      this.showNotice(this.i18n.t('streams.noConnection'));
       return;
     }
     if (this.folderState.lastMutationUnfulfilled())
-      this.showNotice('Löschen hat nicht geklappt. Bitte erneut versuchen.');
+      this.showNotice(this.i18n.t('streams.deleteFailed'));
   }
 
   protected openMoveDialog(
@@ -559,13 +561,11 @@ export class StreamList {
     try {
       await this.folderState.assign(accountId, streamId, folderId);
     } catch {
-      this.showNotice('Keine Verbindung. Bitte später erneut versuchen.');
+      this.showNotice(this.i18n.t('streams.noConnection'));
       return;
     }
     if (this.folderState.lastMutationUnfulfilled())
-      this.showNotice(
-        'Verschieben hat nicht geklappt. Bitte erneut versuchen.',
-      );
+      this.showNotice(this.i18n.t('streams.moveFailed'));
   }
 
   /**

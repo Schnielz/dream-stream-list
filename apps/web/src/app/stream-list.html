@@ -18,7 +18,7 @@
         [cdkDropListData]="noDragItems"
         [cdkDropListDisabled]="!session.streamsEditable()"
         (cdkDropListDropped)="onDrop($event, null)"
-        aria-label="Ordner verlassen"
+        [attr.aria-label]="i18n.t('streams.list.exitFolder')"
         (click)="exitFolder()"
       >
         <span aria-hidden="true">←</span>
@@ -26,14 +26,14 @@
       <button
         type="button"
         class="folder-title"
-        [attr.aria-label]="'Ordner umbenennen: ' + folder.name"
+        [attr.aria-label]="i18n.t('streams.list.renameFolderAria', { name: folder.name })"
         (click)="renameFolder(folder, nameDialog)"
       >
         {{ folder.name }}
       </button>
     </div>
     } @else {
-    <h2>Streams</h2>
+    <h2>{{ i18n.t('streams.list.title') }}</h2>
     }
     <div class="head-actions">
       <ng-content />
@@ -41,15 +41,15 @@
   </div>
   <label class="search">
     <span class="sr-only"
-      >{{ currentFolder() ? "Streams in " + currentFolder()!.name + "
-      durchsuchen" : "Streams und Einträge durchsuchen" }}</span
+      >{{ currentFolder() ? i18n.t('streams.list.searchInFolderSr', { name:
+      currentFolder()!.name }) : i18n.t('streams.list.searchAll') }}</span
     >
     <input
       type="search"
       [placeholder]="
       currentFolder()
-        ? 'In ' + currentFolder()!.name + ' suchen'
-        : 'Streams und Einträge durchsuchen'
+        ? i18n.t('streams.list.searchInFolderPlaceholder', { name: currentFolder()!.name })
+        : i18n.t('streams.list.searchAll')
     "
       autocomplete="off"
       [attr.maxlength]="queryMaxLength"
@@ -68,7 +68,7 @@
   or Escape.
 -->
   <ul
-    aria-label="Streams"
+    [attr.aria-label]="i18n.t('streams.list.streamsAria')"
     cdkDropList
     [cdkDropListData]="noDragItems"
     [cdkDropListSortingDisabled]="true"
@@ -90,7 +90,7 @@
       <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
     </li>
     } } @empty { @if (!searching) {
-    <li class="empty">Keine Streams in diesem Ordner.</li>
+    <li class="empty">{{ i18n.t('streams.list.emptyFolder') }}</li>
     } }
   </ul>
   } @else {
@@ -107,7 +107,7 @@
   Reordering indices are ignored — the display order always follows
   activity.
 -->
-  <ul aria-label="Streams">
+  <ul [attr.aria-label]="i18n.t('streams.list.streamsAria')">
     @for (row of rows(); track row.kind === 'folder' ? 'f:' +
     row.folder.folderId : 's:' + row.stream.streamId) { @if (row.kind ===
     'folder') {
@@ -141,15 +141,18 @@
             </span>
             } @else {
             <span class="folder-icon-layer layer-front"
-              >{{ row.folder.name.slice(0, 1).toLocaleUpperCase('de') }}</span
+              >{{ row.folder.name.slice(0, 1).toLocaleUpperCase(i18n.locale())
+              }}</span
             >
             }
           </span>
           <span class="name-block"
             ><span class="name">{{ row.folder.name }}</span
             ><span class="folder-count"
-              >{{ row.totalCount }} {{ row.totalCount === 1 ? 'Stream' :
-              'Streams' }}</span
+              >{{ row.totalCount }} {{ row.totalCount === 1 ?
+              i18n.t('streams.list.folderCountOne', { count: row.totalCount }) :
+              i18n.t('streams.list.folderCountOther', { count: row.totalCount })
+              }}</span
             ></span
           >
         </button>
@@ -157,7 +160,7 @@
           type="button"
           class="folder-menu-trigger"
           [attr.data-menu-for]="'folder:' + row.folder.folderId"
-          [attr.aria-label]="'Menü für Ordner ' + row.folder.name"
+          [attr.aria-label]="i18n.t('streams.list.folderMenuAria', { name: row.folder.name })"
           [attr.aria-expanded]="openFolderMenu() === row.folder.folderId"
           (click)="toggleFolderMenu(row.folder.folderId, $event)"
         >
@@ -169,14 +172,14 @@
         class="folder-menu"
         role="group"
         [attr.data-menu]="'folder:' + row.folder.folderId"
-        [attr.aria-label]="'Ordneraktionen ' + row.folder.name"
+        [attr.aria-label]="i18n.t('streams.list.folderActionsAria', { name: row.folder.name })"
       >
         <button
           type="button"
           [disabled]="!session.streamsEditable()"
           (click)="renameFolder(row.folder, nameDialog)"
         >
-          Umbenennen
+          {{ i18n.t('streams.rename') }}
         </button>
         <button
           type="button"
@@ -184,7 +187,7 @@
           [disabled]="!session.streamsEditable()"
           (click)="deleteFolder(row.folder)"
         >
-          Löschen
+          {{ i18n.t('common.delete') }}
         </button>
       </div>
       }
@@ -239,14 +242,14 @@
           ><app-shared-marker [stream]="row.stream"
         /></span>
         @if (row.isDefault) {
-        <span class="tag">Standard</span>
+        <span class="tag">{{ i18n.t('streams.list.default') }}</span>
         }
       </button>
       <button
         type="button"
         class="stream-menu-trigger"
         [attr.data-menu-for]="'stream:' + row.stream.streamId"
-        [attr.aria-label]="'Optionen für ' + row.label"
+        [attr.aria-label]="i18n.t('streams.list.streamOptionsAria', { name: row.label })"
         [attr.aria-expanded]="openStreamMenu() === row.stream.streamId"
         (click)="toggleStreamMenu(row.stream.streamId, $event)"
       >
@@ -257,10 +260,10 @@
         class="stream-menu"
         role="group"
         [attr.data-menu]="'stream:' + row.stream.streamId"
-        [attr.aria-label]="'Aktionen für ' + row.label"
+        [attr.aria-label]="i18n.t('streams.list.streamActionsAria', { name: row.label })"
       >
         <button type="button" (click)="openMoveDialog(row, moveDialog)">
-          In Ordner verschieben …
+          {{ i18n.t('streams.list.moveToFolderEllipsis') }}
         </button>
       </div>
       }
@@ -286,26 +289,28 @@
     [attr.aria-labelledby]="hasHits ? 'content-search-title' : null"
   >
     @if (hasHits) {
-    <h3 id="content-search-title">In Einträgen</h3>
+    <h3 id="content-search-title">{{ i18n.t('streams.list.inEntries') }}</h3>
     }
     <p class="status" role="status">
-      @if (searching) { @switch (state.kind) { @case ('loading') { Suche läuft …
-      } @case ('online') { @if (state.hits.length) { {{ state.hits.length }}{{
-      state.truncated ? '+' : '' }} Treffer } @else if (bothEmpty) { Keine
-      Treffer. } } @case ('offline') { {{ staleLabel() }}. @if
-      (state.hits.length) { {{ state.hits.length }}{{ state.truncated ? '+' : ''
-      }} Treffer } } @case ('no-cache') { Offline: Die Einträge sind nicht auf
-      diesem Gerät gespeichert. Die Suche in Einträgen ist erst mit Verbindung
-      wieder möglich. } @case ('failed') { {{ state.message }} } } }
+      @if (searching) { @switch (state.kind) { @case ('loading') { {{
+      i18n.t('streams.list.searching') }} } @case ('online') { @if
+      (state.hits.length) { {{ i18n.t('streams.list.hits', { count:
+      state.hits.length + (state.truncated ? '+' : '') }) }} } @else if
+      (bothEmpty) { {{ i18n.t('streams.list.noHits') }} } } @case ('offline') {
+      {{ staleLabel() }}. @if (state.hits.length) { {{
+      i18n.t('streams.list.hits', { count: state.hits.length + (state.truncated
+      ? '+' : '') }) }} } } @case ('no-cache') { {{
+      i18n.t('streams.list.offlineNoCache') }} } @case ('failed') { {{
+      state.message }} } } }
     </p>
     @if (searching) { @if (state.kind === 'offline' && state.missing) {
     <p class="hint">
-      {{ state.missing }} {{ state.missing === 1 ? 'Stream ist' : 'Streams sind'
-      }} nicht offline gespeichert und wurde{{ state.missing === 1 ? '' : 'n' }}
-      nicht durchsucht.
+      {{ state.missing === 1 ? i18n.t('streams.list.missingOne', { count:
+      state.missing }) : i18n.t('streams.list.missingOther', { count:
+      state.missing }) }}
     </p>
     } @if (hasHits) {
-    <ul aria-label="Treffer in Einträgen" class="hits">
+    <ul [attr.aria-label]="i18n.t('streams.list.hitsAria')" class="hits">
       @for (row of contentRows(); track row.hit.streamId + '/' +
       row.hit.entryId) {
       <li>
@@ -335,7 +340,7 @@
       }
     </ul>
     } @if (hasHits && state.truncated) {
-    <p class="hint">Weitere Treffer – bitte die Suche genauer fassen.</p>
+    <p class="hint">{{ i18n.t('streams.list.moreHits') }}</p>
     } }
   </section>
 </div>
@@ -345,7 +350,7 @@
   <button
     type="button"
     class="fab fab-secondary"
-    aria-label="Neuer Ordner"
+    [attr.aria-label]="i18n.t('streams.list.newFolderAria')"
     [disabled]="!session.streamsEditable()"
     (click)="nameDialog.openCreate()"
   >
@@ -359,7 +364,7 @@
   <button
     type="button"
     class="fab fab-primary"
-    aria-label="Neuer Stream"
+    [attr.aria-label]="i18n.t('streams.list.newStreamAria')"
     (click)="create.emit()"
   >
     <svg aria-hidden="true" viewBox="0 0 24 24">
