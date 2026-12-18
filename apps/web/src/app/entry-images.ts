@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
 import { EntryImageStore } from './entry-image-store';
+import { I18n } from './i18n/i18n';
 import { ImageDraftStrip } from './image-draft-strip';
 import { ImagePicker } from './image-picker';
 import { ImagePlaceholder } from './image-placeholder';
@@ -38,18 +39,20 @@ import { SessionState } from './session-state';
           type="button"
           class="thumbnail"
           [style.aspect-ratio]="image.width + ' / ' + image.height"
-          [attr.aria-label]="'Bild zu ' + entry().content.text + ' öffnen'"
+          [attr.aria-label]="
+            i18n.t('editor.openImageFor', { text: entry().content.text })
+          "
           (click)="open(image.imageId, $event)"
         >
           @if (view?.url) {
             <img [src]="view?.url" [alt]="entry().content.text" />
           } @else {
-            <span>{{ view?.error || 'Vorschau wird geladen …' }}</span>
+            <span>{{ view?.error || i18n.t('editor.previewLoading') }}</span>
           }
         </button>
         @if (view?.error) {
           <button type="button" (click)="store.retry(image.imageId)">
-            Vorschau erneut laden
+            {{ i18n.t('editor.previewRetry') }}
           </button>
         }
       }
@@ -63,7 +66,7 @@ import { SessionState } from './session-state';
     @if (selection(); as selection) {
       <!-- #286 AC3: a closed picker keeps the entry's selection here. -->
       <app-image-draft-strip
-        label="Ausgewählte Bilder, noch nicht gespeichert"
+        [label]="i18n.t('editor.imagesSelectedUnsaved')"
         [files]="selection.files()"
         [disabled]="!canSave()"
         (opened)="picker.set(true)"
@@ -75,7 +78,7 @@ import { SessionState } from './session-state';
         [disabled]="!canSave()"
         (click)="saveSelection()"
       >
-        Bilder speichern
+        {{ i18n.t('editor.saveImages') }}
       </button>
       @if (message()) {
         <p class="message" role="status">{{ message() }}</p>
@@ -88,7 +91,7 @@ import { SessionState } from './session-state';
           (closed)="closePicker()"
         />
       } @error {
-        <p>Bildauswahl konnte nicht geladen werden. Bitte App aktualisieren.</p>
+        <p>{{ i18n.t('editor.imagePickerLoadFailed') }}</p>
       }
     }
     @if (viewing(); as id) {
@@ -100,7 +103,7 @@ import { SessionState } from './session-state';
           (closed)="close()"
         />
       } @error {
-        <p>Bildansicht konnte nicht geladen werden. Bitte App aktualisieren.</p>
+        <p>{{ i18n.t('editor.imageViewerLoadFailed') }}</p>
       }
     }
   </div>`,
@@ -177,6 +180,7 @@ import { SessionState } from './session-state';
   `,
 })
 export class EntryImages {
+  protected readonly i18n = inject(I18n);
   readonly entry = input.required<Entry>();
   readonly requested = input(false);
   readonly closed = output<void>();
@@ -270,8 +274,7 @@ export class EntryImages {
         imageId: '',
       })
         ? ''
-        : this.owner.notice() ||
-            'An diesem Eintrag sind noch Bilder offen. Bitte zuerst speichern oder verwerfen.',
+        : this.owner.notice() || this.i18n.t('editor.imagesStillOpen'),
     );
   }
   protected readonly viewing = signal<string | null>(null);

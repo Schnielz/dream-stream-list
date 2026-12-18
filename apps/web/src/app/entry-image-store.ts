@@ -11,7 +11,9 @@ import {
   isImageIndexResponse,
   type ImageIndexEntry,
   type ImageIndexResponse,
+  type Language,
 } from '@dream-stream/contracts';
+import { I18n } from './i18n/i18n';
 import { OfflineCache } from './offline-cache';
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
@@ -19,7 +21,14 @@ import { SessionState } from './session-state';
 export type ImageView =
   | { readonly url: string; readonly error?: never }
   | { readonly url?: never; readonly error: string };
-export function imageReadError(error: unknown): string {
+export function imageReadError(
+  error: unknown,
+  language: Language = 'de',
+): string {
+  if (language === 'en')
+    return error instanceof ApiFailure && error.status === 404
+      ? 'Image unavailable'
+      : 'Image currently unavailable';
   return error instanceof ApiFailure && error.status === 404
     ? 'Bild nicht verfügbar'
     : 'Bild gerade nicht verfügbar';
@@ -30,6 +39,7 @@ export class EntryImageStore {
   private readonly session = inject(SessionState);
   private readonly api = inject(ReadApi);
   private readonly cache = inject(OfflineCache);
+  private readonly i18n = inject(I18n);
   readonly index = signal<readonly ImageIndexEntry[]>([]);
   readonly notice = signal('');
   /** #286: start of the newest applied server index read (placeholders). */
@@ -148,7 +158,7 @@ export class EntryImageStore {
         if (error.status === 401) this.session.rejectSession(generation);
         return;
       }
-      this.notice.set('Bildübersicht gerade nicht verfügbar.');
+      this.notice.set(this.i18n.t('editor.imageOverviewUnavailable'));
       this.indexFailedAt.set(startedAt);
       const cached = await this.cache.readImageIndex(account.accountId, stream);
       if (
@@ -213,7 +223,8 @@ export class EntryImageStore {
           ticket,
         );
     } catch (error) {
-      if (valid()) state.set({ error: imageReadError(error) });
+      if (valid())
+        state.set({ error: imageReadError(error, this.i18n.language()) });
     }
   }
   async full(imageId: string): Promise<Blob | null> {
