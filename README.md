@@ -1,110 +1,132 @@
 # Dream Stream List
 
-[![Lizenz: Apache-2.0](https://img.shields.io/badge/Lizenz-Apache--2.0-blue.svg)](LICENSE)
-![Angular](https://img.shields.io/badge/Angular-22-dd0031.svg)
-![Node.js](https://img.shields.io/badge/Node.js-26-339933.svg)
-![SQLite](https://img.shields.io/badge/SQLite-Fastify-003b57.svg)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+![Self-hosted](https://img.shields.io/badge/hosting-self--hosted-6f42c1.svg)
+![PWA](https://img.shields.io/badge/app-installable%20PWA-5a0fc8.svg)
 
-Persönliche Listen-App für Aufgaben, Einkäufe, Wünsche und Gedanken, gebaut als installierbare Web-App (PWA). Ein Stream ist eine frei geordnete Liste aus Einträgen und rein visuellen Überschriften.
+**Your lists, but they feel like a chat.** ✨
 
-> **Selbst hosten:** Es gibt keine öffentliche Instanz. Wer Dream Stream List nutzen will, betreibt sie selbst (Docker-Images aus dem `Dockerfile`, Beispiel-Compose unter [`ops/`](ops/compose.production.yaml)).
+Dream Stream List is what happens when a notes app and a messenger have a baby. Every list is a **stream**: you type into the box at the bottom, hit send, and your thought lands in the stream like a chat message. Except these messages can be ticked off, given a price, a due date, a reminder, a photo or a link, sorted into sections, searched, and shared with the people you live with.
 
-## Funktionen
+Use it for groceries, gift ideas, packing lists, the clothes you bought this year, random 2 a.m. ideas, or the family to-do list everybody pretends not to see.
 
-- Mehrere Streams, Ordner, Icons (Emoji, Farbe oder eigenes Bild)
-- Einträge mit Abhaken, Überschriften, Drag & Drop, Mehrfachauswahl und Rückgängig
-- Streams teilen und gemeinsam bearbeiten (Einladung mit Zustimmung)
-- Preise mit Summen je Überschrift, Fälligkeiten und Erinnerungen per Web Push
-- Bilder an Einträgen (S3-kompatibler Speicher, z. B. MinIO), Linkvorschauen
-- Teilen-Menü von Android: Links direkt in eine Liste übernehmen
-- Hell, Dunkel oder System; minimaler Offlinebetrieb mit Warteschlange
-- Agenten-Schnittstelle: API-Tokens mit Rechten und ein [MCP-Server](packages/mcp-server/README.md)
+<p align="center">
+  <img src="docs/readme/hero-overview.png" alt="Overview of all streams" width="260">
+  &nbsp;
+  <img src="docs/readme/hero-stream.png" alt="A stream with chat-like entries" width="260">
+  &nbsp;
+  <img src="docs/readme/hero-stream-dark.png" alt="The same stream in dark mode" width="260">
+</p>
 
-## Lizenz und Weiterverwendung
+> [!IMPORTANT]
+> **There is no public instance and no app store version.** Dream Stream List is a self-hosted app: you build it, deploy it and run it **on your own hardware** (a home server, a NAS, a small VPS). See [Run it yourself](#run-it-yourself).
 
-Apache License 2.0, siehe [LICENSE](LICENSE) und [NOTICE](NOTICE). Wer den Code weitergibt oder darauf aufbaut, muss Lizenz und `NOTICE` mitliefern und geänderte Dateien deutlich als geändert kennzeichnen. Sicherheitslücken bitte nach [SECURITY.md](SECURITY.md) melden, Beiträge siehe [CONTRIBUTING.md](CONTRIBUTING.md).
+> [!NOTE]
+> The app's interface is currently in **German**. Your content can of course be in any language.
 
-## Entwicklung
+## What it can do
 
-Die folgenden Abschnitte beschreiben Entwicklung und Betrieb im Detail. Viele Dokumente sind Arbeitsstände eines persönlichen Projekts und auf Deutsch.
+### Notes as streams
 
-## Kurzer Einstieg
+A stream is a list that reads like a conversation. Type, send, done. Entries show up as bubbles, you can tick them off, drag them into a new order, add headings to split a stream into sections, select several entries at once, and undo a delete if your thumb was faster than your brain.
 
-1. [Online-V1-Scope](docs/V1-SCOPE.md) – kompakte Abnahme der ersten nutzbaren Version.
-2. [V1-Plan](docs/IMPLEMENTATION-PLAN.md) und [aktueller Workflow](docs/WORKTREE-REVIEW-CONVENTIONS.md).
-3. [Historische Baselines](docs/archive/README.md): [Spezifikation](docs/SPECIFICATION.md), Architektur, Sync und [AGENT-WORKFLOW](docs/AGENT-WORKFLOW.md) sind Referenzen für später, keine V1-Pflichtlektüre.
-4. [Akzeptierter Mock V3](mockups/stream-screen.html) – visuelle Referenz.
-5. [Entwicklungsstand](development-state.md) – Freigaben, Issue-Status, Blocker und besondere Restriktionen.
-6. [Historischer Deploymentstand](docs/DEPLOYMENT-STATUS.md) und [Compose-Betriebsanleitung](docs/COMPOSE-DEPLOYMENT.md) – Releasebelege, Betreiberangaben und verbleibende Betriebs-/Gerätegates.
+<p align="center"><img src="docs/readme/streams.gif" alt="Typing an entry with a price into a stream and ticking one off" width="300"></p>
 
-Die historische Baseline bleibt in `docs/planning/work-items.json` mit SHA-256-Prüfsummen fixiert. Für V1 gelten der abgegrenzte Scope und API-first definierte Verträge; Mock-Grundbedienung inklusive Undo/Drag bleibt online erhalten.
+Streams live on an overview page, sorted by recent activity, with optional folders and icons (emoji, colour or your own photo) so you find the right list at a glance.
 
-## Produktgrenzen
+### Prices and sums per section
 
-Nicht zu V1 gehören Offline-Outbox, IndexedDB-Konfliktengine, automatisches Replay oder Mehrgeräte-Mergegarantien; ebenso wenig Bilder, Sharing-/Mehrstream-UI, KI, Erinnerungen, Themes, VPN-Einrichtung oder Hintergrundsynchronisierung (VPN seit 7. November 2026 vorgezogen, siehe [ADR-23](docs/adr/ADR-23-vpn-first-minimal-offline.md)). Dream Stream verwendet keinen öffentlichen Cloudflare-Tunnel. Das Datenmodell soll spätere Streams, Mitgliedschaften und Eintragstypen ermöglichen, ohne diese Funktionen vorwegzunehmen.
+Add a price to any entry (EUR, USD, GBP or CHF), or just type it: `Jeans 49,99 €` is recognised automatically. Each heading shows the sum of its open entries, and selecting entries shows their total. Perfect for budgets, wish lists, or the honest answer to "how much did I spend on clothes in February?".
 
-## Reproduzierbarer Einstieg
+<p align="center">
+  <img src="docs/readme/prices.png" alt="Clothes stream with monthly headings and a sum per month" width="300">
+  &nbsp;
+  <img src="docs/readme/prices-selection.png" alt="Selected entries with their total" width="300">
+</p>
 
-Voraussetzungen: **Node.js 26.13.0 LTS, npm 11.20.0**, Python 3, GNU `sha256sum` und ein installiertes Chromium. `.nvmrc`, `.node-version`, `engines` und `engine-strict` binden die Runtime; sie installieren oder ändern keine globale Runtime.
+### Due dates and reminders
 
-```sh
-# Node 26.13.0 über den eigenen Versionsmanager/isolierten PATH aktivieren.
-node --version   # v26.13.0
-npm --version    # 11.20.0
-mkdir -p .t
-export TMPDIR="$PWD/.t"
-export npm_config_cache="$PWD/.scratch/npm-cache"
-export NG_CLI_ANALYTICS=false
-npm ci
-npm run check
-```
+Give an entry a date (with or without a time), and let the app remind you with a push notification on your phone, right on time or a few minutes, hours or days before. Shared streams can carry a shared reminder, and everyone can add a personal one just for themselves.
 
-`npm ci` installiert die vier Workspaces (`apps/api`, `apps/web`, `packages/contracts`, `packages/mcp-server`) ausschließlich aus `package-lock.json`. Direkte Pakete sind exakt gepinnt; transitive Pakete und Integritäten stehen im Lockfile. Die optionalen Installskripte sind explizit verweigert (`allowScripts`). Keine globalen Installationen, Browserdownloads oder automatischen Deployschritte.
+<p align="center">
+  <img src="docs/readme/reminders.png" alt="Entries with due dates and reminders" width="300">
+  &nbsp;
+  <img src="docs/readme/reminders-dialog.png" alt="Edit dialog with date and reminder" width="300">
+</p>
 
-Der gezielte Override `@angular/build@22.2.4` → Vite **8.3.5** ersetzt dessen intern exakt gepinntes, auditbetroffenes Vite 8.3.0. Bei Angular-Build-Updates muss der Override neu geprüft werden. `npm audit --json` prüft den aktuellen Advisorystand, nicht die vollständige Anwendungssicherheit.
+### Images
 
-| Rootkommando                              | Zweck                                                                                                 |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `npm run check`                           | Baseline, Regeln, Upstreamhashes, Format, Lint, Typen, Build und Tests; stoppt bei Fehler             |
-| `npm run test:unit`                       | Unit-, API- und MCP-Tests (baut vorher Contracts und MCP-Server)                                      |
-| `npm run test:web`                        | Angular-Komponententests mit Vitest/jsdom und `TestBed`                                               |
-| `npm run test:e2e`                        | Produktionsbuild und Browserprüfungen mit Playwright im lokalen Chromium                              |
-| `npm test`                                | Unit-, Angular- und Browsertests nacheinander                                                         |
-| `npm run build`                           | Contracts, API und Angular-Produktionsbuild                                                           |
-| `npm run build:mcp`                       | Contracts und MCP-Server für Agenten ([packages/mcp-server](packages/mcp-server/README.md))           |
-| `npm run typecheck`                       | Strict TypeScript einschließlich Tests/Tools und Angular-Templateprüfung                              |
-| `npm run lint`                            | Typinformiertes ESLint für TypeScript und Regeln für JavaScript-Konfigurationen                       |
-| `npm run format:check` / `npm run format` | Prettier prüfen / anwenden                                                                            |
-| `npm run check:baseline`                  | Baseline-, Agenten-, Profil-, Skill-, Referenz- und Handoff-Regeln prüfen                             |
-| `npm run check:agent-assets`              | Profile, Skill-Frontmatter, Namen, relative Referenzen, Pflichtabschnitte und Handoffs prüfen         |
-| `npm run check:upstream`                  | Unveränderte Angular-Upstreamdateien einschließlich Lizenz anhand ihrer SHA-256-Prüfsummen bestätigen |
+Attach photos to an entry: the shirt you want, the plant you need to repot, the receipt you'll need later. Thumbnails show right in the stream, a tap opens them full screen.
 
-### Lokale Server und Browser
+<p align="center">
+  <img src="docs/readme/images.png" alt="Entries with photo thumbnails" width="300">
+  &nbsp;
+  <img src="docs/readme/images-viewer.png" alt="Full-screen image viewer" width="300">
+</p>
 
-`npm run test:e2e` nutzt standardmäßig `/usr/bin/chromium`. Alternativ:
+### Shared streams
 
-```sh
-PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/absoluter/pfad/chromium npm run test:e2e
-```
+Invite people to a stream and edit it together, just like a group chat. Invitations need to be accepted, everyone sees who added what, and your own entries are told apart from the others'.
 
-Playwright startet ausschließlich für den Testlauf einen lokalen Server auf `127.0.0.1:4173`, akzeptiert keinen vorhandenen Server und beendet den eigenen Prozess anschließend. Ein belegter Port ist ein Fehler und kein Anlass, fremde Prozesse zu beenden. Temporäre Browserdaten liegen unter `.t/`.
+<p align="center">
+  <img src="docs/readme/shared.png" alt="A shared stream with entries from two people" width="300">
+  &nbsp;
+  <img src="docs/readme/shared-dialog.png" alt="Sharing dialog with members" width="300">
+</p>
 
-Die technische CDK-Scroll-Diagnose mit 10.000 synthetischen Einträgen ist explizit über `/?diagnose=scroll` erreichbar. Sie ist keine Produktfunktion und der URL-Schalter ist kein Zugriffsschutz. Ohne diesen Parameter wird die Diagnose nicht angezeigt.
+### Offline mode
 
-Optional interaktiv, jeweils mit `Ctrl+C` beenden:
+No signal in the supermarket basement? Dream Stream List is an installable web app (PWA) that keeps a copy of your streams on the device. You can keep reading, add entries and tick things off; your changes wait in a queue and are sent as soon as you're back online.
 
-```sh
-npm run build:api
-npm run start -w @dream-stream/api
-# Bindet nur an 127.0.0.1 auf einem freien Port.
+<p align="center"><img src="docs/readme/offline.png" alt="The app while offline" width="300"></p>
 
-npm run build:contracts
-npm run start -w @dream-stream/web
-# Angular-Entwicklungsserver auf 127.0.0.1:4200.
-```
+### Full-text search
 
-## Mitarbeit
+Search finds stream names instantly and searches the text of every entry in all your streams, with the matching words highlighted. A tap on a hit takes you straight to the entry.
 
-Vor Änderungen [AGENTS.md](AGENTS.md), [development-state.md](development-state.md) und das betreffende GitHub-Issue samt Kommentaren lesen. Pro vertikalem Funktionsblock einen eigenen Branch/Worktree verwenden, Verträge zuerst ändern, risikobasiert testen und ein unabhängiges Review einholen (reine Statusdocs ausgenommen). Keine Secrets, privaten Roh-Notion-Exporte, `node_modules`, `dist`, `.env` oder temporären Screenshots einchecken.
+<p align="center"><img src="docs/readme/search.gif" alt="Searching across all streams" width="300"></p>
 
-Die Produktübersicht ist die bestehende [Featureliste „Dream Stream List“](docs/FEATURE-LIST.md), nicht eine generierte Momentaufnahme. Pflege bei Anforderung, Arbeitsbeginn, Integration und Abnahme; stündlicher Hermes-Abgleich als Sicherheitsnetz. `npm run check:feature-list` prüft Pflegepflicht und verhindert die Rückkehr aktiver Altartefakte.
+### Links with previews
+
+Paste a link and the entry shows a little preview card with title, description and image. On Android you can even share a link from any other app straight into a stream.
+
+<p align="center"><img src="docs/readme/links.png" alt="Entries with link preview cards" width="300"></p>
+
+### MCP server for AI agents
+
+Dream Stream List comes with an [MCP server](packages/mcp-server/README.md), so AI assistants such as Claude, Codex or Hermes can work with your streams: "Put milk and eggs on the grocery list", "What's still open for the trip?", "Remind me about the dentist on Friday at 9".
+
+Each agent gets its own token, created in the app's settings, with exactly the permissions you choose (read, create, check, edit, delete), only for the streams you allow and with an expiry date if you like. You can revoke a token at any time.
+
+<p align="center"><img src="docs/readme/mcp-tokens.png" alt="Agent token settings" width="300"></p>
+
+### And a few more things
+
+- Light, dark or system theme with several accent colours
+- A filter to hide ticked-off entries
+- Move entries between streams
+- Install it on your phone's home screen like a native app
+
+## Run it yourself
+
+Dream Stream List is built for **self-hosting**. There's no hosted service and no sign-up page somewhere on the internet: you run your own copy, and your lists stay on your own hardware.
+
+What that means in practice:
+
+1. **Build it.** The [`Dockerfile`](Dockerfile) builds two container images: `web` (the app, served by nginx) and `api` (the server, which also runs the helper services for link previews, images and push notifications).
+2. **Deploy it.** [`ops/compose.production.yaml`](ops/compose.production.yaml) is a hardened Docker Compose reference setup showing how the services fit together. Adapt it to your machine; it is a template, not a one-click installer.
+3. **Run it.** You'll want:
+   - a machine that runs Docker (home server, NAS, small VPS)
+   - **HTTPS** in front of it (a reverse proxy such as Caddy or nginx with a certificate); the app needs it for logins, offline mode and push notifications
+   - an S3-compatible storage (for example MinIO) if you want images
+   - outbound internet access for the link preview and push notification services, if you want those
+
+You are responsible for your own instance: updates, backups (the data is a single SQLite database plus your image storage) and security. If that sounds like a fun weekend project, welcome! 🎉
+
+Developers will find build commands, tests and architecture notes in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (mostly in German).
+
+## Contributing, security and license
+
+- Ideas and bug reports are welcome as issues; please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+- Found a security issue? Please report it privately as described in [SECURITY.md](SECURITY.md).
+- Licensed under the [Apache License 2.0](LICENSE), see also [NOTICE](NOTICE). If you redistribute or build on the code, include the license and `NOTICE` and mark modified files as changed.
