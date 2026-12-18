@@ -1,9 +1,16 @@
-import { formatDueForZone, type Due } from '@dream-stream/contracts';
+import {
+  formatDueForZone,
+  type Due,
+  type Language,
+} from '@dream-stream/contracts';
 
-/**
+/*
  * `ngsw` push payload (ADR-33 §6): `notification.title` makes the service
  * worker show it; `data.onActionClick.default` focuses or opens the app at
  * a relative same-origin deep link (never an absolute URL).
+ *
+ * #352 (ADR-39 §5): reminder and test notification texts follow the
+ * recipient's account language (`NULL` → `'en'`, resolved by the caller).
  */
 
 export const NOTIFICATION_ICON = '/icons/icon-192-any-purple-v2.png';
@@ -41,13 +48,20 @@ export interface ReminderNotificationInput {
   /** The subscription's device zone, for the due's wall time. */
   readonly zone: string;
   readonly timestampMs: number;
+  /** The recipient's account language (#352, ADR-39 §5). */
+  readonly language: Language;
 }
 
 export function reminderNotification(input: ReminderNotificationInput) {
+  const dueText = formatDueForZone(input.due, input.zone, input.language);
+  const body =
+    input.language === 'en'
+      ? `${notificationText(input.text, NOTIFICATION_TEXT_MAX)} – due ${dueText}`
+      : `${notificationText(input.text, NOTIFICATION_TEXT_MAX)} – fällig ${dueText}`;
   return {
     notification: {
       title: notificationText(input.streamName, NOTIFICATION_TITLE_MAX),
-      body: `${notificationText(input.text, NOTIFICATION_TEXT_MAX)} – fällig ${formatDueForZone(input.due, input.zone)}`,
+      body,
       tag: `dsl-entry-${input.entryId}`,
       icon: NOTIFICATION_ICON,
       badge: NOTIFICATION_ICON,
@@ -66,11 +80,14 @@ export function reminderNotification(input: ReminderNotificationInput) {
   };
 }
 
-export function testNotification(timestampMs: number) {
+export function testNotification(timestampMs: number, language: Language) {
   return {
     notification: {
       title: 'Dream Stream',
-      body: 'Testbenachrichtigung: Benachrichtigungen auf diesem Gerät funktionieren.',
+      body:
+        language === 'en'
+          ? 'Test notification: notifications work on this device.'
+          : 'Testbenachrichtigung: Benachrichtigungen auf diesem Gerät funktionieren.',
       tag: 'dsl-test',
       icon: NOTIFICATION_ICON,
       badge: NOTIFICATION_ICON,

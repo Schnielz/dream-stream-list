@@ -93,7 +93,7 @@ describe('schema 5 migration (#202)', () => {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(13);
+      expect(storage.schemaVersion).toBe(14);
       storage.close();
     }
     const after = tables.map((table) =>
@@ -139,6 +139,8 @@ describe('schema 5 migration (#202)', () => {
         delete entry[column];
       }
     }
+    for (const user of after[tables.indexOf('users')]!)
+      delete user['language'];
     expect(after).toEqual(before);
 
     const db = new Database(path);

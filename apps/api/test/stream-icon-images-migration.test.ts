@@ -54,7 +54,7 @@ describe('schema 13 migration (ADR-38 §7)', () => {
   it('migrates a schema-12 file with an existing icon forward, leaving image_id NULL on it', () => {
     const { path } = schemaTwelveDatabaseWithIcon();
     const storage = openStorage({ databasePath: path });
-    expect(storage.schemaVersion).toBe(13);
+    expect(storage.schemaVersion).toBe(14);
     storage.close();
     const db = new Database(path);
     cleanups.push(() => {

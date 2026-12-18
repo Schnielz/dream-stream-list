@@ -229,6 +229,8 @@ export class ReminderPlanner {
       return;
     }
     const fireAtMs = Date.parse(delivery.fireAt);
+    const language =
+      this.store.languageForUser(delivery.recipientUserId) ?? 'en';
     const payload = reminderNotification({
       streamId: content.streamId,
       entryId: delivery.entryId,
@@ -237,6 +239,7 @@ export class ReminderPlanner {
       due: content.due,
       zone: content.subscription.zone,
       timestampMs: fireAtMs,
+      language,
     });
     let outcome: RelayOutcome;
     try {
