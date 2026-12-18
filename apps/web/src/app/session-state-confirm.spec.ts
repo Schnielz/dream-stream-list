@@ -4,6 +4,7 @@ import { ReadApi } from './read-api';
 import { ConfirmDialog } from './confirm-dialog';
 import { ImageOperations } from './image-operations';
 import { OfflineCache } from './offline-cache';
+import { I18n } from './i18n/i18n';
 import { SessionState } from './session-state';
 
 /**
@@ -26,6 +27,8 @@ function setup(api: Partial<ReadApi>) {
   TestBed.configureTestingModule({
     providers: [{ provide: ReadApi, useValue: api }],
   });
+  // #352: these specs assert German texts; the catalog defaults to English.
+  TestBed.inject(I18n).setLanguage('de');
   return TestBed.inject(SessionState);
 }
 
