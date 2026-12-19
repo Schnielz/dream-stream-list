@@ -6,12 +6,15 @@ import { safeStorage, type StorageLike } from './safe-storage.js';
  * Per device in localStorage, never per account (cosmetic, also before login).
  */
 import { updateBrowserTheme } from './browser-theme.js';
+import type { MessageKey } from './i18n/catalog.js';
 
 export interface AccentColor {
   /** Stored id; never rename an existing one (stored values would fall back). */
   readonly id: string;
   /** German name shown as title and accessible name of the swatch. */
   readonly label: string;
+  /** #352: catalog key of the swatch name, looked up in the active language. */
+  readonly nameKey: MessageKey;
   /** OKLCH hue 0–360. */
   readonly hue: number;
   /** OKLCH chroma of `--accent` and `--accent-strong`. */
@@ -33,19 +36,42 @@ export const ACCENT_STORAGE_KEY = 'dsl.accent.v1';
  * adjust `lightness`/`strongLightness` or `chroma` if needed.
  */
 export const ACCENT_COLORS: readonly AccentColor[] = [
-  { id: 'lila', label: 'Lila', hue: 292, chroma: 0.17, themeColor: '#6E4FC1' },
-  { id: 'blau', label: 'Blau', hue: 255, chroma: 0.15, themeColor: '#1F68BC' },
+  {
+    id: 'lila',
+    label: 'Lila',
+    nameKey: 'settings.accentLila',
+    hue: 292,
+    chroma: 0.17,
+    themeColor: '#6E4FC1',
+  },
+  {
+    id: 'blau',
+    label: 'Blau',
+    nameKey: 'settings.accentBlau',
+    hue: 255,
+    chroma: 0.15,
+    themeColor: '#1F68BC',
+  },
   {
     id: 'petrol',
     label: 'Petrol',
+    nameKey: 'settings.accentPetrol',
     hue: 210,
     chroma: 0.09,
     themeColor: '#007785',
   },
-  { id: 'gruen', label: 'Grün', hue: 150, chroma: 0.13, themeColor: '#1D7D3E' },
+  {
+    id: 'gruen',
+    label: 'Grün',
+    nameKey: 'settings.accentGruen',
+    hue: 150,
+    chroma: 0.13,
+    themeColor: '#1D7D3E',
+  },
   {
     id: 'orange',
     label: 'Orange',
+    nameKey: 'settings.accentOrange',
     hue: 50,
     chroma: 0.14,
     lightness: 0.56,
@@ -55,6 +81,7 @@ export const ACCENT_COLORS: readonly AccentColor[] = [
   {
     id: 'beere',
     label: 'Beere',
+    nameKey: 'settings.accentBeere',
     hue: 355,
     chroma: 0.17,
     themeColor: '#AE316E',

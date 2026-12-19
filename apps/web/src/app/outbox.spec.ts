@@ -12,6 +12,7 @@ import { Outbox } from './outbox';
 import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
 import { isScopedRequest, type MutationRequest } from './scoped-writes';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 const item = (
   streamId: string,
@@ -246,6 +247,7 @@ function setup(cache = new FakeQueueCache(), server = new FakeServer()) {
     ],
   });
   const outbox = TestBed.inject(Outbox);
+  TestBed.inject(I18n).setLanguage('de');
   return { outbox, cache, server };
 }
 async function attached(cache?: FakeQueueCache, server?: FakeServer) {
@@ -842,6 +844,7 @@ describe('session with queue (ADR-24 phase 2)', { timeout: 20_000 }, () => {
       ],
     });
     const state = TestBed.inject(SessionState);
+    TestBed.inject(I18n).setLanguage('de');
     await state.restore();
     // Under load the first stream read can finish after restore() returns.
     await vi.waitFor(() => expect(state.ready()).toBe(true), LOADED);

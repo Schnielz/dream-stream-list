@@ -9,6 +9,7 @@ import { ItemTransferState } from './item-transfer-state';
 import { OfflineCache, type TransferFence } from './offline-cache';
 import { ApiFailure, NetworkFailure } from './read-api';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 /**
  * #273 (ADR-34 §6): the transfer state service with a controlled API.
@@ -69,6 +70,7 @@ function setup(storage = true) {
     providers: [{ provide: ItemTransferApi, useValue: api }],
   });
   const session = TestBed.inject(SessionState);
+  TestBed.inject(I18n).setLanguage('de');
   session.account.set({
     accountId: 'acc-1',
     username: 'test',

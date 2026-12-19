@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { I18n } from './i18n/i18n';
 
 /**
  * One decision the user must make before the app continues (#298). Texts
@@ -103,7 +104,7 @@ export class ConfirmDialog {
       <p id="confirm-dialog-message">{{ request.message }}</p>
       <div class="actions">
         <button type="button" #cancelBtn autofocus (click)="answer(false)">
-          {{ request.cancelLabel ?? 'Abbrechen' }}
+          {{ request.cancelLabel ?? i18n.t('common.cancel') }}
         </button>
         <button
           type="button"
@@ -174,6 +175,7 @@ export class ConfirmDialog {
   `,
 })
 export class ConfirmDialogHost {
+  protected readonly i18n = inject(I18n);
   private readonly service = inject(ConfirmDialog);
   protected readonly request = this.service.request;
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');

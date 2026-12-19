@@ -318,6 +318,10 @@ describe('ReminderPlanner', () => {
     const f = setup();
     const anna = await f.member('anna');
     const ben = await f.member('ben');
+    // #352 (ADR-39 §5): German account language, matching the pre-#352 default.
+    f.raw()
+      .prepare('UPDATE users SET language = ? WHERE id IN (?, ?)')
+      .run('de', anna.accountId, ben.accountId);
     const streamId = await f.share(anna, ben, 'Familie');
     const annaPhone = await f.subscribe(anna, 'anna');
     const benPhone = await f.subscribe(ben, 'ben');
@@ -367,6 +371,26 @@ describe('ReminderPlanner', () => {
     await f.planner().tick();
     expect(f.relay.requests).toHaveLength(2);
     expect(f.deliveries().map((d) => d.status)).toEqual(['sent', 'sent']);
+  });
+
+  it('sends English reminder texts for an account without a chosen language (#352, ADR-39 §5)', async () => {
+    const f = setup();
+    const anna = await f.member('anna');
+    const annaPhone = await f.subscribe(anna, 'anna');
+    await f.item(anna, anna.defaultId, {
+      text: 'Dentist appointment',
+      ...f.sharedRemind(30, 'minutes'),
+    });
+    f.at('2026-11-20T09:30:10Z');
+    await f.planner().tick();
+    expect(f.relay.requests).toHaveLength(1);
+    const payload = decrypt(f.relay.requests[0]!.body, annaPhone) as {
+      notification: { body: string; title: string };
+    };
+    expect(payload.notification).toMatchObject({
+      title: 'Standardstream',
+      body: 'Dentist appointment – due Fri 20 Nov, 11:00',
+    });
   });
 
   it('never notifies for checked, deleted, deleted-stream or resting reminders', async () => {

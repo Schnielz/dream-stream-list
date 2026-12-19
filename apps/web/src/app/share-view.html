@@ -1,16 +1,15 @@
 <section class="share" aria-labelledby="share-title">
   <!-- #271 AC 9: the profile menu (settings) also in the share view. -->
   <div class="share-heading">
-    <h2 id="share-title" tabindex="-1">Geteilter Inhalt</h2>
+    <h2 id="share-title" tabindex="-1">
+      {{ i18n.t('shell.sharedContentTitle') }}
+    </h2>
     <ng-content />
   </div>
   <!-- Exists before the first message so the result is announced. -->
   <p class="result" role="status" aria-live="polite">{{ share.message() }}</p>
   @let state = share.state(); @switch (state?.kind) { @case ('empty') {
-  <p>
-    Aus dem Geteilten konnte kein Link und kein Text übernommen werden. Es wurde
-    nichts angelegt.
-  </p>
+  <p>{{ i18n.t('shell.shareEmptyNothingCreated') }}</p>
   <div class="actions">
     <button
       type="button"
@@ -18,20 +17,22 @@
       data-initial-focus
       (click)="share.dismiss()"
     >
-      Zur App
+      {{ i18n.t('shell.toApp') }}
     </button>
   </div>
   } @case ('saved') {
   <p class="shared">{{ share.text() }}</p>
   <div class="actions">
-    <button type="button" (click)="share.dismiss()">Fertig</button>
+    <button type="button" (click)="share.dismiss()">
+      {{ i18n.t('shell.done') }}
+    </button>
     <button
       type="button"
       class="primary"
       data-initial-focus
       (click)="share.openTarget()"
     >
-      Stream öffnen
+      {{ i18n.t('shell.openStream') }}
     </button>
   </div>
   } @case ('problem') {
@@ -43,13 +44,13 @@
       data-initial-focus
       (click)="share.openTarget()"
     >
-      Im Stream öffnen
+      {{ i18n.t('shell.openInStream') }}
     </button>
   </div>
   } @default {
   <form (submit)="submit($event)">
     <label class="field"
-      >Eintragstext
+      >{{ i18n.t('shell.entryTextLabel') }}
       <textarea
         name="text"
         rows="4"
@@ -62,11 +63,11 @@
     </label>
     @if (share.content()?.truncated) {
     <p class="hint" id="share-truncated">
-      Der geteilte Inhalt war zu lang und wurde auf {{ limit }} Zeichen gekürzt.
+      {{ i18n.t('shell.sharedContentTruncated', { limit }) }}
     </p>
     }
     <fieldset [disabled]="state?.kind === 'saving'">
-      <legend>In welchen Stream?</legend>
+      <legend>{{ i18n.t('shell.whichStreamLegend') }}</legend>
       @for (choice of share.choices(); track choice.streamId) {
       <label class="choice">
         <input
@@ -85,7 +86,7 @@
         <span class="name">{{ choice.label }}</span>
       </label>
       } @empty {
-      <p class="hint">Noch kein Stream vorhanden.</p>
+      <p class="hint">{{ i18n.t('shell.noStreamYet') }}</p>
       }
     </fieldset>
     @if (share.blocker()) {
@@ -97,10 +98,10 @@
         [disabled]="state?.kind === 'saving'"
         (click)="share.dismiss()"
       >
-        Abbrechen
+        {{ i18n.t('common.cancel') }}
       </button>
       <button type="submit" class="primary" [disabled]="!share.canConfirm()">
-        Speichern
+        {{ i18n.t('common.save') }}
       </button>
     </div>
   </form>

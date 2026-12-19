@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,6 +14,7 @@ import { SessionState } from './session-state';
 import { SharingAdmin } from './sharing-admin';
 import { SharingState } from './sharing-state';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 /**
  * ADR-30 §6 „Verwaltung“: sharing of the active stream inside the stream
@@ -24,12 +24,12 @@ import { StreamNav } from './stream-nav';
  */
 @Component({
   selector: 'app-sharing-section',
-  imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sharing-section.css',
   templateUrl: './sharing-section.html',
 })
 export class SharingSection {
+  protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(SharingAdmin);
   private readonly sharing = inject(SharingState);
@@ -73,18 +73,18 @@ export class SharingSection {
   protected async copy(url: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(url);
-      this.copyStatus.set('Link kopiert.');
+      this.copyStatus.set(this.i18n.t('shell.linkCopied'));
     } catch {
-      this.copyStatus.set(
-        'Kopieren nicht möglich. Bitte den Link im Feld markieren und kopieren.',
-      );
+      this.copyStatus.set(this.i18n.t('shell.linkCopyFailed'));
     }
   }
 
   protected async share(url: string): Promise<void> {
     try {
       await navigator.share({
-        title: `Einladung zu ‚${this.stream().name}‘`,
+        title: this.i18n.t('shell.invitationToName', {
+          name: this.stream().name,
+        }),
         url,
       });
     } catch {
@@ -128,5 +128,25 @@ export class SharingSection {
     const left = await this.admin.leave(this.stream().streamId);
     this.confirmingLeave.set(false);
     if (left) this.nav.toList();
+  }
+
+  /** `dd.MM.yyyy` / `dd/MM/yyyy`, locale-aware (#352), without Angular's DatePipe. */
+  protected formatDay(iso: string): string {
+    return new Date(iso).toLocaleDateString(this.i18n.locale(), {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+  }
+
+  /** Same, plus hours/minutes. */
+  protected formatDayTime(iso: string): string {
+    return new Date(iso).toLocaleString(this.i18n.locale(), {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   }
 }

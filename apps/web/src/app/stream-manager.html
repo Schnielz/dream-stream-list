@@ -4,7 +4,7 @@
     <button
       type="button"
       class="close"
-      aria-label="Schließen"
+      aria-label="{{ i18n.t('common.close') }}"
       (click)="close()"
     >
       ×
@@ -12,10 +12,7 @@
   </div>
   <div class="manager-body">
     @if (!session.streamsEditable() && !admin.pending()) {
-    <p class="hint">
-      Verwalten ist gesperrt, solange ein Entwurf, eine Speicherung oder eine
-      Prüfung offen ist. Bitte zuerst abschließen.
-    </p>
+    <p class="hint">{{ i18n.t('streams.manager.lockedHint') }}</p>
     } @if (editsStream() && isOwner()) {
     <!-- #343: a tap on the avatar itself opens the icon dialog (no extra
          „Icon ändern“ button); the pencil badge shows it is tappable. -->
@@ -23,7 +20,7 @@
       <button
         type="button"
         class="icon-edit"
-        aria-label="Icon ändern"
+        [attr.aria-label]="i18n.t('streams.manager.changeIconAria')"
         [disabled]="lockedForChange() || !session.streamsEditable()"
         (click)="openIconDialog(iconDialog)"
       >
@@ -43,7 +40,7 @@
     } @if (editsStream() && isOwner()) {
     <form (submit)="rename($event)">
       <label>
-        Name des aktiven Streams
+        {{ i18n.t('streams.manager.renameLabel') }}
         <input
           name="rename"
           maxlength="80"
@@ -58,19 +55,19 @@
         class="primary"
         [disabled]="lockedForChange() || !renameValue().trim() || renameValue().trim() === current()?.name"
       >
-        Umbenennen
+        {{ i18n.t('streams.rename') }}
       </button>
     </form>
     } @if (!editsStream()) {
     <!-- #293: „Stream bearbeiten“ offers no creating of another stream. -->
     <form (submit)="create($event)">
       <label>
-        Neuer Stream
+        {{ i18n.t('streams.manager.newStreamLabel') }}
         <input
           name="create"
           maxlength="80"
           autocomplete="off"
-          placeholder="Name"
+          [placeholder]="i18n.t('streams.manager.namePlaceholder')"
           [value]="createValue()"
           [disabled]="disabled() || admin.needsRefresh()"
           (input)="input($event.target, 'create')"
@@ -81,26 +78,26 @@
         class="primary"
         [disabled]="disabled() || admin.needsRefresh() || !createValue().trim()"
       >
-        Anlegen
+        {{ i18n.t('streams.create') }}
       </button>
     </form>
     } @if (editsStream() && current(); as stream) { @if (opened()) { @defer (on
     immediate) {
     <app-sharing-section [stream]="stream" />
     } } } @if (editsStream() && isOwner()) { @if (isDefault()) {
-    <p class="hint">Der Standardstream kann nicht gelöscht werden.</p>
+    <p class="hint">{{ i18n.t('streams.manager.cannotDeleteDefault') }}</p>
     } @else if (confirmingDelete()) {
     <div class="confirm" role="alertdialog" aria-labelledby="delete-question">
       <p id="delete-question">
-        Stream „{{ current()?.name }}“ mit {{ session.entries().length }}
-        Einträgen wirklich löschen? Der Stream verschwindet sofort aus der
-        Anwendung. Ein Wiederherstellen ist hier nicht möglich.
+        {{ i18n.t('streams.manager.deleteConfirmQuestion', { name:
+        current()?.name ?? '', count: session.entries().length }) }}
       </p>
       @if (memberNames(); as names) {
       <p data-testid="delete-members">
-        „{{ current()?.name }}“ wird auch für {{ names }} gelöscht. {{
-        memberCount() === 1 ? 'Diese Person verliert' : 'Sie verlieren' }}
-        sofort den Zugriff.
+        {{ memberCount() === 1 ? i18n.t('streams.manager.deleteMembersOne', {
+        name: current()?.name ?? '', names }) :
+        i18n.t('streams.manager.deleteMembersOther', { name: current()?.name ??
+        '', names }) }}
       </p>
       }
       <div class="row">
@@ -110,14 +107,14 @@
           [disabled]="lockedForChange() || !session.ready()"
           (click)="confirmDelete()"
         >
-          Endgültig löschen
+          {{ i18n.t('streams.manager.deleteForever') }}
         </button>
         <button
           type="button"
           [disabled]="admin.pending()"
           (click)="confirmingDelete.set(false)"
         >
-          Abbrechen
+          {{ i18n.t('common.cancel') }}
         </button>
       </div>
     </div>
@@ -128,7 +125,7 @@
       [disabled]="lockedForChange() || !session.ready()"
       (click)="askDelete()"
     >
-      Stream löschen …
+      {{ i18n.t('streams.manager.deleteStreamEllipsis') }}
     </button>
     } } @if (admin.needsRefresh()) {
     <button
@@ -136,7 +133,7 @@
       [disabled]="admin.pending()"
       (click)="admin.refresh()"
     >
-      Streamliste neu laden
+      {{ i18n.t('streams.manager.reloadList') }}
     </button>
     }
     <p class="sr-only" aria-live="polite">{{ admin.message() }}</p>

@@ -7,7 +7,7 @@ import {
   untracked,
 } from '@angular/core';
 import type { StreamIcon } from '@dream-stream/contracts';
-import { SAVED_MESSAGE, SessionState } from './session-state';
+import { SessionState } from './session-state';
 import {
   type SharedContent,
   interpretShare,
@@ -16,6 +16,7 @@ import {
 import { creationOrderLabels, sortedByActivity } from './stream-order';
 import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 /**
  * Web Share Target, phase 1 (#216). Android opens `/share?title&text&url`
@@ -52,6 +53,7 @@ export interface ShareStreamChoice {
 
 @Injectable({ providedIn: 'root' })
 export class ShareHandoff {
+  private readonly i18n = inject(I18n);
   private readonly session = inject(SessionState);
   private readonly nav = inject(StreamNav);
   private readonly streamIconState = inject(StreamIconState);
@@ -90,13 +92,13 @@ export class ShareHandoff {
   readonly blocker = computed(() => {
     const session = this.session;
     if (session.online() && session.outbox.count() > 0)
-      return 'Wartende Änderungen werden zuerst gesendet. Danach kann der Eintrag angelegt werden.';
+      return this.i18n.t('shell.waitingChangesSendFirst');
     if (!session.online() || session.queueMode())
-      return 'Offline: Der Eintrag wird nicht angelegt. Der geteilte Inhalt bleibt erhalten, bis die Verbindung wieder da ist.';
+      return this.i18n.t('shell.offlineEntryNotCreatedKept');
     if (session.offlineSince() || session.offlineUnconfirmed())
-      return 'Anmeldung nicht geprüft: Erst mit dem Server verbinden, dann speichern.';
+      return this.i18n.t('shell.signInNotVerifiedConnectFirst');
     if (!session.canSwitch())
-      return 'Es gibt noch einen ungespeicherten Entwurf. Erst diesen abschließen.';
+      return this.i18n.t('shell.unsavedDraftFinishFirst');
     return '';
   });
   readonly canConfirm = computed(
@@ -250,19 +252,17 @@ export class ShareHandoff {
       generation === this.session.sessionGeneration() &&
       accountId === this.session.account()?.accountId;
     this.state.set({ kind: 'saving' });
-    this.message.set('Speichern …');
+    this.message.set(this.i18n.t('shell.savingEllipsis'));
     try {
       await this.session.select(streamId);
       if (!current()) return;
       if (this.session.selected() !== streamId || !this.session.ready()) {
-        this.fail(
-          'Der Stream konnte nicht geladen werden. Nichts wurde angelegt.',
-        );
+        this.fail(this.i18n.t('shell.streamLoadFailedNothingCreated'));
         return;
       }
       this.session.beginCreate('item');
       if (!this.session.draft()) {
-        this.fail('Es gibt noch einen offenen Vorgang. Nichts wurde angelegt.');
+        this.fail(this.i18n.t('shell.openOperationNothingCreated'));
         return;
       }
       this.session.setDraftText(text);
@@ -273,18 +273,20 @@ export class ShareHandoff {
       if (!current()) return;
       this.settle(streamId, label);
     } catch {
-      if (current())
-        this.fail(
-          'Unerwarteter Fehler. Bitte im Stream prüfen, ob der Eintrag angelegt wurde.',
-        );
+      if (current()) this.fail(this.i18n.t('shell.unexpectedErrorCheckStream'));
     }
   }
 
   private settle(streamId: string, label: string): void {
     const session = this.session;
-    if (session.writeMessage() === SAVED_MESSAGE && !session.draft()) {
+    if (
+      session.writeMessage() === this.i18n.t('shell.savedMessage') &&
+      !session.draft()
+    ) {
       this.state.set({ kind: 'saved', streamId, name: label });
-      this.message.set(`Gespeichert in „${label}“ – vom Server bestätigt.`);
+      this.message.set(
+        this.i18n.t('shell.savedInNameConfirmed', { name: label }),
+      );
       this.content.set(null);
       return;
     }
@@ -292,11 +294,13 @@ export class ShareHandoff {
     this.state.set({ kind: 'problem', streamId });
     if (session.uncertain())
       this.message.set(
-        'Ausgang unklar. Nicht erneut senden: Im Stream das Ergebnis klären; der Text bleibt dort als Entwurf erhalten.',
+        this.i18n.t('shell.outcomeUnclearResolveDraftKeptInStream'),
       );
     else if (session.draft())
       this.message.set(
-        `Nicht gespeichert. ${session.writeMessage()} Der Text bleibt im Stream als Entwurf erhalten.`,
+        this.i18n.t('shell.notSavedTextKeptAsDraft', {
+          error: session.writeMessage(),
+        }),
       );
     // Unclear answer already handed to the queue (ADR-24 §3).
     else this.message.set(session.writeMessage());

@@ -8,6 +8,7 @@ import {
   isValidTimeZone,
   utcToZonedLocal,
   type Due,
+  type Language,
 } from '@dream-stream/contracts';
 
 /**
@@ -67,10 +68,10 @@ export function deviceTimeZone(): string {
  * IANA name with `_` as space plus „-Zeit“ (`Berlin-Zeit`,
  * `New York-Zeit`); `UTC` stays `UTC`.
  */
-export function zoneTimeLabel(zone: string): string {
+export function zoneTimeLabel(zone: string, language: Language = 'de'): string {
   if (zone === 'UTC') return 'UTC';
   const city = zone.slice(zone.lastIndexOf('/') + 1).replaceAll('_', ' ');
-  return `${city}-Zeit`;
+  return language === 'en' ? `${city} time` : `${city}-Zeit`;
 }
 
 /**
@@ -80,6 +81,7 @@ export function zoneTimeLabel(zone: string): string {
 export function dueOriginal(
   due: Due,
   zone: string,
+  language: Language = 'de',
 ): {
   readonly date: string;
   readonly time: string;
@@ -98,21 +100,33 @@ export function dueOriginal(
     date: there.date,
     time: there.time,
     sameDay: there.date === here.date,
-    place: zoneTimeLabel(due.zone),
+    place: zoneTimeLabel(due.zone, language),
   };
 }
 
 /**
- * Full value of a due on this device (`Dienstag, 17.11.2026, 08:30 Uhr`)
- * and, when it was set in another zone, its original wall time there
- * (`…, 14:30 Uhr Berlin-Zeit`), for the editor preview and the details.
+ * Full value of a due on this device (`Dienstag, 17.11.2026, 08:30 Uhr` /
+ * `Tuesday, 17/11/2026, 08:30`) and, when it was set in another zone, its
+ * original wall time there (`…, 14:30 Uhr Berlin-Zeit` / `…, 14:30 Berlin
+ * time`), for the editor preview and the details.
  */
-export function dueResolvedText(due: Due, zone: string): string {
+export function dueResolvedText(
+  due: Due,
+  zone: string,
+  language: Language = 'de',
+): string {
   const { date, time } = dueLocal(due, zone);
-  const here = `${formatDueDateLong(date)}${time ? `, ${time} Uhr` : ''}`;
-  const there = dueOriginal(due, zone);
+  const here = `${formatDueDateLong(date, language)}${
+    time ? (language === 'en' ? `, ${time}` : `, ${time} Uhr`) : ''
+  }`;
+  const there = dueOriginal(due, zone, language);
   if (!there) return here;
-  return `${here}, ${there.sameDay ? '' : `${formatDueDateLong(there.date)}, `}${there.time} Uhr ${there.place}`;
+  const elsewhereDate = there.sameDay
+    ? ''
+    : `${formatDueDateLong(there.date, language)}, `;
+  return language === 'en'
+    ? `${here}, ${elsewhereDate}${there.time} ${there.place}`
+    : `${here}, ${elsewhereDate}${there.time} Uhr ${there.place}`;
 }
 
 /** Wall day and time of a due on this device. */
@@ -144,14 +158,20 @@ export interface DueBadge {
 function dayWords(
   date: string,
   clock: DueClockValue,
+  language: Language = 'de',
 ): { readonly short: string; readonly spoken: string } {
-  if (date === clock.today) return { short: 'Heute', spoken: 'heute' };
+  if (date === clock.today)
+    return language === 'en'
+      ? { short: 'Today', spoken: 'today' }
+      : { short: 'Heute', spoken: 'heute' };
   if (date === addDays(clock.today, 1))
-    return { short: 'Morgen', spoken: 'morgen' };
+    return language === 'en'
+      ? { short: 'Tomorrow', spoken: 'tomorrow' }
+      : { short: 'Morgen', spoken: 'morgen' };
   const otherYear = date.slice(0, 4) !== clock.today.slice(0, 4);
   return {
-    short: formatDueDateShort(date, otherYear),
-    spoken: formatDueDateSpoken(date, otherYear),
+    short: formatDueDateShort(date, otherYear, language),
+    spoken: formatDueDateSpoken(date, otherYear, language),
   };
 }
 
@@ -174,21 +194,37 @@ export function dueBadge(
   checked: boolean,
   clock: DueClockValue,
   zone: string,
+  language: Language = 'de',
 ): DueBadge {
   const { date, time } = dueLocal(due, zone);
-  const words = dayWords(date, clock);
+  const words = dayWords(date, clock, language);
   const overdue = isDueOverdue(due, checked, clock, zone);
   const label = time ? `${words.short} ${time}` : words.short;
-  let spoken = `fällig ${words.spoken}${time ? `, ${time} Uhr` : ''}`;
+  let spoken =
+    language === 'en'
+      ? `due ${words.spoken}${time ? `, ${time}` : ''}`
+      : `fällig ${words.spoken}${time ? `, ${time} Uhr` : ''}`;
   spoken = overdue
-    ? `Überfällig, ${spoken}`
+    ? `${language === 'en' ? 'Overdue' : 'Überfällig'}, ${spoken}`
     : `${spoken[0]!.toUpperCase()}${spoken.slice(1)}`;
   let original: string | null = null;
-  const there = dueOriginal(due, zone);
+  const there = dueOriginal(due, zone, language);
   if (there) {
     const otherYear = there.date.slice(0, 4) !== clock.today.slice(0, 4);
-    original = `${there.sameDay ? '' : `${formatDueDateShort(there.date, otherYear)} `}${there.time} Uhr ${there.place}`;
-    spoken += `, ${there.sameDay ? '' : `${formatDueDateSpoken(there.date, otherYear)}, `}${there.time} Uhr ${there.place}`;
+    const elsewhereDate = there.sameDay
+      ? ''
+      : `${formatDueDateShort(there.date, otherYear, language)} `;
+    const elsewhereSpoken = there.sameDay
+      ? ''
+      : `${formatDueDateSpoken(there.date, otherYear, language)}, `;
+    original =
+      language === 'en'
+        ? `${elsewhereDate}${there.time} ${there.place}`
+        : `${elsewhereDate}${there.time} Uhr ${there.place}`;
+    spoken +=
+      language === 'en'
+        ? `, ${elsewhereSpoken}${there.time} ${there.place}`
+        : `, ${elsewhereSpoken}${there.time} Uhr ${there.place}`;
   }
   return { label, spoken, overdue, timed: time !== null, original };
 }

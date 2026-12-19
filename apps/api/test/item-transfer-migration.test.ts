@@ -105,7 +105,7 @@ const rows = (path: string, sql: string) => {
 
 describe('schema 10 item transfer migration (#273)', () => {
   it('is the next forward-only migration after the reminders', () => {
-    expect(LATEST).toBe(13);
+    expect(LATEST).toBe(14);
     expect(
       DEFAULT_MIGRATIONS.map(({ version, name }) => [version, name]).slice(
         8,
@@ -137,6 +137,7 @@ describe('schema 10 item transfer migration (#273)', () => {
       ...before[TABLES.indexOf('streams')]!,
     ])
       delete stream['precondition'];
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
     const db = new Database(path, { readonly: true });
     try {

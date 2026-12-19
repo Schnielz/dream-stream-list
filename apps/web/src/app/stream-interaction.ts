@@ -1,6 +1,7 @@
 import { formatDate } from '@angular/common';
 import '@angular/common/locales/global/de';
-import type { Entry } from '@dream-stream/contracts';
+import '@angular/common/locales/global/en-GB';
+import type { Entry, Language } from '@dream-stream/contracts';
 import { entryLinks, linkSegments, type EntryLink } from './links';
 
 /** The moved block always retains stream order, not selection-click order. */
@@ -29,6 +30,7 @@ export interface SearchPart {
 export function searchStream(
   entries: Entry[],
   query: string,
+  language: Language = 'de',
 ): {
   rows: {
     entry: Entry;
@@ -73,7 +75,13 @@ export function searchStream(
           entry,
           parts,
           links,
-          dateParts: split(formatDate(entry.createdAt, 'dd.MM.yyyy', 'de')),
+          dateParts: split(
+            formatDate(
+              entry.createdAt,
+              language === 'en' ? 'dd/MM/yyyy' : 'dd.MM.yyyy',
+              language === 'en' ? 'en-GB' : 'de',
+            ),
+          ),
         }
       : { entry, parts, links };
   });

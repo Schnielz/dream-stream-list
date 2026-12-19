@@ -10,6 +10,7 @@ import {
   emojiPickerTab,
 } from './stream-icon-dialog';
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
+import { I18n } from './i18n/i18n';
 
 /** Minimal valid PNG header bytes (100×100), real enough for `prepareImage`. */
 function pngBytes(width: number, height: number): Uint8Array {
@@ -89,6 +90,7 @@ function setup(
     ],
   });
   const session = TestBed.inject(SessionState);
+  TestBed.inject(I18n).setLanguage('de');
   session.account.set({
     accountId: 'a',
     defaultStreamId: 'home',

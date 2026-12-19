@@ -15,7 +15,8 @@ import {
 } from '@angular/core';
 import type { ImageIndexEntry } from '@dream-stream/contracts';
 import { EntryImageStore, imageReadError } from './entry-image-store';
-import { SAVED_MESSAGE, SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
+import { SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
 
 @Component({
@@ -23,7 +24,7 @@ import { StreamNav } from './stream-nav';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<dialog
     #dialog
-    aria-label="Bildansicht"
+    [attr.aria-label]="i18n.t('editor.imageViewerDialog')"
     (cancel)="$event.preventDefault(); $event.stopPropagation(); close()"
     (click)="$event.stopPropagation()"
     (pointerdown)="$event.stopPropagation()"
@@ -34,7 +35,7 @@ import { StreamNav } from './stream-nav';
       <button
         type="button"
         class="close"
-        aria-label="Bildansicht schließen"
+        [attr.aria-label]="i18n.t('editor.imageViewerClose')"
         autofocus
         (click)="close()"
       >
@@ -65,7 +66,9 @@ import { StreamNav } from './stream-nav';
             @if (view?.url) {
               <img [src]="view?.url" [alt]="text()" draggable="false" />
             } @else if (i === position()) {
-              <p role="status">{{ view?.error || 'Bild wird geladen …' }}</p>
+              <p role="status">
+                {{ view?.error || i18n.t('editor.imageLoading') }}
+              </p>
             }
           </div>
         }
@@ -75,34 +78,35 @@ import { StreamNav } from './stream-nav';
         <button
           type="button"
           class="half previous"
-          aria-label="Vorheriges Bild"
+          [attr.aria-label]="i18n.t('editor.imagePrevious')"
           [disabled]="position() === 0"
           (click)="tap(-1)"
         ></button>
         <button
           type="button"
           class="half next"
-          aria-label="Nächstes Bild"
+          [attr.aria-label]="i18n.t('editor.imageNext')"
           [disabled]="position() >= images().length - 1"
           (click)="tap(1)"
         ></button>
       }
     </div>
     <footer>
-      <span class="position" aria-live="polite" aria-atomic="true"
-        >Bild {{ position() + 1 }} von {{ images().length }}</span
-      >
+      <span class="position" aria-live="polite" aria-atomic="true">{{
+        i18n.t('editor.imagePosition', {
+          position: position() + 1,
+          total: images().length,
+        })
+      }}</span>
       @if (error()) {
-        <button type="button" (click)="retry()">Bild erneut laden</button>
+        <button type="button" (click)="retry()">
+          {{ i18n.t('editor.imageReload') }}
+        </button>
       }
     </footer>
     <!-- #293: problems only; a confirmed write needs no message. -->
     <p role="status">
-      {{
-        state.uncertain()
-          ? 'Unklar, ob das gespeichert wurde. Bitte Ansicht schließen und „Ergebnis aufklären“ tippen.'
-          : problem()
-      }}
+      {{ state.uncertain() ? i18n.t('editor.imageUncertainSaved') : problem() }}
     </p>
   </dialog>`,
   styles: `
@@ -231,6 +235,7 @@ import { StreamNav } from './stream-nav';
   `,
 })
 export class ImageViewer {
+  protected readonly i18n = inject(I18n);
   readonly images = input.required<readonly ImageIndexEntry[]>();
   readonly initial = input.required<string>();
   readonly text = input.required<string>();
@@ -242,7 +247,7 @@ export class ImageViewer {
   protected readonly position = signal(0);
   protected readonly problem = computed(() => {
     const message = this.state.writeMessage();
-    return message === SAVED_MESSAGE ? '' : message;
+    return message === this.i18n.t('shell.savedMessage') ? '' : message;
   });
   private readonly image = computed(() => this.images()[this.position()]);
   /** Loaded full images of this open view only (memory, revoked on close). */
@@ -319,7 +324,7 @@ export class ImageViewer {
       if (this.alive)
         this.views.update((views) => ({
           ...views,
-          [imageId]: { error: imageReadError(error) },
+          [imageId]: { error: imageReadError(error, this.i18n.language()) },
         }));
     } finally {
       this.loading.delete(imageId);

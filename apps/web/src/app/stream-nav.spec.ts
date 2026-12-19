@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadApi, type Stream } from './read-api';
 import { SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 const stream = (streamId: string): Stream => ({
   streamId,
@@ -35,6 +36,7 @@ function setup(count = 2) {
   });
   const session = TestBed.inject(SessionState);
   const nav = TestBed.inject(StreamNav);
+  TestBed.inject(I18n).setLanguage('de');
   session.account.set({
     accountId: 'a',
     defaultStreamId: 'one',

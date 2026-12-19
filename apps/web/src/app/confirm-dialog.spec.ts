@@ -1,6 +1,7 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConfirmDialog, ConfirmDialogHost } from './confirm-dialog';
+import { I18n } from './i18n/i18n';
 
 let fixture: ComponentFixture<ConfirmDialogHost>;
 
@@ -17,6 +18,8 @@ beforeEach(() => {
       this.open = false;
     };
   fixture = TestBed.createComponent(ConfirmDialogHost);
+  // #352: these specs assert German texts; the catalog defaults to English.
+  TestBed.inject(I18n).setLanguage('de');
   fixture.autoDetectChanges();
 });
 afterEach(() => {

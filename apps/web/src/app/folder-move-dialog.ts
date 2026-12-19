@@ -11,6 +11,7 @@ import { CONTRACT_LIMITS } from '@dream-stream/contracts';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { FolderStateService } from './folder-state';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 /**
  * ADR-36 §4: „In Ordner verschieben …“ — keyboard/screen-reader path to
@@ -25,6 +26,7 @@ import { SessionState } from './session-state';
   styleUrl: './folder-move-dialog.css',
 })
 export class FolderMoveDialog {
+  protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   protected readonly folderState = inject(FolderStateService);
   private readonly dialogRef =
@@ -45,7 +47,7 @@ export class FolderMoveDialog {
   /** Alphabetical, so the list order does not jump when activity changes. */
   protected readonly folders = computed(() =>
     [...this.folderState.folders()].sort((a, b) =>
-      a.name.localeCompare(b.name, 'de'),
+      a.name.localeCompare(b.name, this.i18n.locale()),
     ),
   );
 
@@ -77,14 +79,12 @@ export class FolderMoveDialog {
       await this.folderState.assign(accountId, this.streamId, folderId);
     } catch {
       this.pending.set(false);
-      this.notice.set('Keine Verbindung. Bitte später erneut versuchen.');
+      this.notice.set(this.i18n.t('streams.noConnection'));
       return;
     }
     this.pending.set(false);
     if (this.folderState.lastMutationUnfulfilled()) {
-      this.notice.set(
-        'Verschieben hat nicht geklappt. Bitte erneut versuchen.',
-      );
+      this.notice.set(this.i18n.t('streams.moveFailed'));
       return;
     }
     this.close();
@@ -119,12 +119,12 @@ export class FolderMoveDialog {
         await this.folderState.assign(accountId, this.streamId, folderId);
     } catch {
       this.pending.set(false);
-      this.notice.set('Keine Verbindung. Bitte später erneut versuchen.');
+      this.notice.set(this.i18n.t('streams.noConnection'));
       return;
     }
     this.pending.set(false);
     if (this.folderState.lastMutationUnfulfilled()) {
-      this.notice.set('Anlegen hat nicht geklappt. Bitte erneut versuchen.');
+      this.notice.set(this.i18n.t('streams.createFailed'));
       return;
     }
     this.creatingNew.set(false);

@@ -17,6 +17,7 @@ import { targetLabel, transferSummary } from './item-transfer-model';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 /**
  * #273 (ADR-34 §6): „Verschieben“ – choose writable target streams (the
@@ -40,11 +41,13 @@ import { StreamNav } from './stream-nav';
       (close)="closed()"
     >
       <header class="transfer-header">
-        <h2 id="transfer-title" #title tabindex="-1">Verschieben</h2>
+        <h2 id="transfer-title" #title tabindex="-1">
+          {{ i18n.t('streams.transfer.title') }}
+        </h2>
         <button
           type="button"
           class="transfer-close"
-          aria-label="Verschieben schließen"
+          [attr.aria-label]="i18n.t('streams.transfer.closeAria')"
           [disabled]="state.running()"
           (click)="close()"
         >
@@ -54,17 +57,24 @@ import { StreamNav } from './stream-nav';
         </button>
       </header>
       <p id="transfer-source" class="transfer-source">
-        {{ countText() }} aus „{{ start()?.sourceName }}“
+        {{
+          i18n.t('streams.transfer.countOf', {
+            count: countText(),
+            name: start()?.sourceName ?? '',
+          })
+        }}
       </p>
       <div class="transfer-body">
         @switch (state.phase()) {
           @case ('choosing') {
             <label class="transfer-filter">
-              <span class="sr-only">Streams nach Namen filtern</span>
+              <span class="sr-only">{{
+                i18n.t('streams.transfer.filterStreamsSr')
+              }}</span>
               <input
                 #filter
                 type="search"
-                placeholder="Stream suchen"
+                [placeholder]="i18n.t('streams.transfer.searchPlaceholder')"
                 autocomplete="off"
                 enterkeyhint="search"
                 aria-controls="transfer-list"
@@ -73,13 +83,17 @@ import { StreamNav } from './stream-nav';
               />
             </label>
             <div class="transfer-count">
-              <span data-testid="transfer-chosen"
-                >{{ state.chosen().size }} ausgewählt</span
-              >
+              <span data-testid="transfer-chosen">{{
+                i18n.t('streams.transfer.chosenCount', {
+                  count: state.chosen().size,
+                })
+              }}</span>
               @if (hiddenChosen() > 0) {
-                <span class="transfer-hidden"
-                  >({{ hiddenChosen() }} ausgeblendet)</span
-                >
+                <span class="transfer-hidden">{{
+                  i18n.t('streams.transfer.hiddenCount', {
+                    count: hiddenChosen(),
+                  })
+                }}</span>
               }
               <button
                 type="button"
@@ -87,13 +101,13 @@ import { StreamNav } from './stream-nav';
                 [disabled]="!state.chosen().size"
                 (click)="state.resetChosen()"
               >
-                Zurücksetzen
+                {{ i18n.t('streams.transfer.reset') }}
               </button>
             </div>
             <ul
               id="transfer-list"
               class="transfer-list"
-              aria-label="Ziel-Streams"
+              [attr.aria-label]="i18n.t('streams.transfer.targetsAria')"
             >
               @for (target of state.shown(); track target.streamId) {
                 <li>
@@ -107,23 +121,28 @@ import { StreamNav } from './stream-nav';
                       label(target.streamId)
                     }}</span>
                     @if (target.streamId === start()?.sourceStreamId) {
-                      <span class="transfer-badge">Quelle</span>
+                      <span class="transfer-badge">{{
+                        i18n.t('streams.transfer.sourceBadge')
+                      }}</span>
                     }
                     @if (target.shared) {
-                      <span class="transfer-badge">geteilt</span>
+                      <span class="transfer-badge">{{
+                        i18n.t('streams.transfer.sharedBadge')
+                      }}</span>
                     }
                   </label>
                 </li>
               } @empty {
                 <li class="transfer-empty">
-                  Kein Stream passt zu „{{ state.query() }}“.
+                  {{
+                    i18n.t('streams.transfer.noMatch', { query: state.query() })
+                  }}
                 </li>
               }
             </ul>
             @if (state.tooLarge()) {
               <p class="transfer-warning" role="alert">
-                Zu viele Einträge oder Ziele für ein Verschieben. Bitte weniger
-                auswählen.
+                {{ i18n.t('streams.transfer.tooMany') }}
               </p>
             }
           }
@@ -144,54 +163,66 @@ import { StreamNav } from './stream-nav';
       <footer class="transfer-actions">
         @switch (state.phase()) {
           @case ('choosing') {
-            <button type="button" (click)="close()">Abbrechen</button>
+            <button type="button" (click)="close()">
+              {{ i18n.t('common.cancel') }}
+            </button>
             <button
               type="button"
               class="transfer-primary"
               [disabled]="!state.chosen().size || state.tooLarge()"
               (click)="state.review()"
             >
-              Weiter
+              {{ i18n.t('streams.transfer.continue') }}
             </button>
           }
           @case ('confirming') {
-            <button type="button" (click)="state.back()">Zurück</button>
+            <button type="button" (click)="state.back()">
+              {{ i18n.t('common.back') }}
+            </button>
             <button
               type="button"
               class="transfer-primary"
               data-testid="transfer-confirm"
               (click)="state.run()"
             >
-              Verschieben
+              {{ i18n.t('streams.transfer.title') }}
             </button>
           }
           @case ('unclear') {
-            <button type="button" (click)="close()">Schließen</button>
+            <button type="button" (click)="close()">
+              {{ i18n.t('common.close') }}
+            </button>
             <button
               type="button"
               class="transfer-primary"
               (click)="state.resolve()"
             >
-              Ausgang klären
+              {{ i18n.t('streams.transfer.resolveAction') }}
             </button>
           }
           @case ('failed') {
             @if (state.stale()) {
-              <button type="button" (click)="close()">Schließen</button>
+              <button type="button" (click)="close()">
+                {{ i18n.t('common.close') }}
+              </button>
               <button type="button" class="transfer-primary" (click)="reload()">
-                Neu laden
+                {{ i18n.t('streams.transfer.reload') }}
               </button>
             } @else {
-              <button type="button" (click)="close()">Schließen</button>
+              <button type="button" (click)="close()">
+                {{ i18n.t('common.close') }}
+              </button>
             }
           }
           @case ('done') {
             <button type="button" class="transfer-primary" (click)="close()">
-              Fertig
+              {{ i18n.t('streams.transfer.done') }}
             </button>
           }
           @default {
-            <button type="button" disabled>Bitte warten …</button>
+            <button type="button" disabled>
+              {{ i18n.t('streams.transfer.pleaseWait') }}
+            </button>
           }
         }
       </footer>
@@ -201,8 +232,10 @@ import { StreamNav } from './stream-nav';
     </dialog>
     @if (!shown() && state.phase() === 'unclear') {
       <div class="transfer-pending" role="status">
-        <span>Verschieben: Ausgang unklar</span>
-        <button type="button" (click)="reopen()">Klären</button>
+        <span>{{ i18n.t('streams.transfer.pendingUnclear') }}</span>
+        <button type="button" (click)="reopen()">
+          {{ i18n.t('streams.transfer.clarify') }}
+        </button>
       </div>
     }
   `,
@@ -411,6 +444,7 @@ import { StreamNav } from './stream-nav';
   `,
 })
 export class ItemTransferDialog {
+  protected readonly i18n = inject(I18n);
   protected readonly state = inject(ItemTransferState);
   private readonly session = inject(SessionState);
   private readonly nav = inject(StreamNav);
@@ -427,9 +461,11 @@ export class ItemTransferDialog {
   protected readonly shown = signal(false);
   protected readonly countText = computed(() => {
     if (this.state.context()?.kind === 'recovery')
-      return 'Früheres Verschieben';
+      return this.i18n.t('streams.transfer.countRecovery');
     const count = this.start()?.entryIds.length ?? 0;
-    return count === 1 ? '1 Eintrag' : `${count} Einträge`;
+    return count === 1
+      ? this.i18n.t('streams.transfer.entryOne')
+      : this.i18n.t('streams.transfer.entryOther', { count });
   });
   protected readonly hiddenChosen = computed(() => {
     const visible = new Set(
@@ -440,22 +476,29 @@ export class ItemTransferDialog {
   protected readonly summary = computed(() => {
     const start = this.start();
     if (!start) return [];
-    return transferSummary({
-      sourceName: start.sourceName,
-      entryCount: start.entryIds.length,
-      targets: this.state.chosenTargets().map((target) => ({
-        name: this.label(target.streamId),
-        source: target.streamId === start.sourceStreamId,
-      })),
-      withDue: start.withDue,
-      withImages: this.state.withImages(),
-    });
+    return transferSummary(
+      {
+        sourceName: start.sourceName,
+        entryCount: start.entryIds.length,
+        targets: this.state.chosenTargets().map((target) => ({
+          name: this.label(target.streamId),
+          source: target.streamId === start.sourceStreamId,
+        })),
+        withDue: start.withDue,
+        withImages: this.state.withImages(),
+      },
+      this.i18n.language(),
+    );
   });
   protected readonly liveText = computed(() => {
     const phase = this.state.phase();
     if (phase === 'choosing')
-      return `${this.state.shown().length} Streams angezeigt, ${this.state.chosen().size} ausgewählt`;
-    if (phase === 'confirming') return 'Bitte bestätigen';
+      return this.i18n.t('streams.transfer.liveShownChosen', {
+        shown: this.state.shown().length,
+        chosen: this.state.chosen().size,
+      });
+    if (phase === 'confirming')
+      return this.i18n.t('streams.transfer.pleaseConfirm');
     return this.state.message();
   });
 
@@ -471,7 +514,7 @@ export class ItemTransferDialog {
   protected label(streamId: string): string {
     const all = this.state.targets();
     const target = all.find((candidate) => candidate.streamId === streamId);
-    return target ? targetLabel(target, all) : streamId;
+    return target ? targetLabel(target, all, this.i18n.language()) : streamId;
   }
 
   private open(): void {

@@ -22,6 +22,11 @@ import {
   readStreamIconsForSession,
 } from './stream-icons.js';
 import {
+  getAccountLanguage,
+  languageForUser,
+  setAccountLanguage,
+} from './preferences.js';
+import {
   beginTransfer,
   cancelTransfer,
   commitTransfer,
@@ -74,6 +79,7 @@ import type {
   StreamEntriesResponse,
   StreamIcon,
   StreamSummary,
+  Language,
 } from '@dream-stream/contracts';
 import {
   ALL_MEMBER_STREAMS,
@@ -810,6 +816,24 @@ const migrationThirteen: Migration = {
       CREATE UNIQUE INDEX stream_icons_image ON stream_icons(image_id) WHERE image_id IS NOT NULL;`);
   },
 };
+/**
+ * #352 schema 14 (ADR-39 §2), additive: the account's own language
+ * preference. Every account (existing and new) starts `NULL`: on the next
+ * start the client resolves the language from the browser (English
+ * fallback) and stores it once; afterwards only the settings change it
+ * (ADR-39 §1,
+ * `apps/api/src/preference-routes.ts`). Production migration (release) only
+ * after Nils' release go (ADR-39 header); this migration itself is
+ * forward-only and safe to ship.
+ */
+const migrationFourteen: Migration = {
+  version: 14,
+  name: 'account-language',
+  apply(database) {
+    database.exec(`
+      ALTER TABLE users ADD COLUMN language TEXT CHECK (language IS NULL OR language IN ('de','en'));`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -824,6 +848,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationEleven,
   migrationTwelve,
   migrationThirteen,
+  migrationFourteen,
 ];
 
 export class Storage {
@@ -1082,6 +1107,20 @@ export class Storage {
     );
   }
 
+  // #352 (ADR-39 §2/§3): account language preference; cookie sessions only.
+
+  getAccountLanguage(sessionHash: string, now: string) {
+    return getAccountLanguage(this.database, sessionHash, now);
+  }
+
+  setAccountLanguage(sessionHash: string, now: string, language: Language) {
+    return setAccountLanguage(this.database, sessionHash, now, language);
+  }
+
+  languageForUser(userId: string) {
+    return languageForUser(this.database, userId);
+  }
+
   putFolderAssignmentForSession(
     sessionHash: string,
     now: string,
@@ -1237,6 +1276,7 @@ export class Storage {
       readDeliveryContent(this.database, delivery, now),
     finish: (delivery: ClaimedDelivery, finish: DeliveryFinish, now: string) =>
       finishDelivery(this.database, delivery, finish, now),
+    languageForUser: (userId: string) => languageForUser(this.database, userId),
     subscriptionOutcome: (
       subscriptionId: string,
       finish: DeliveryFinish,

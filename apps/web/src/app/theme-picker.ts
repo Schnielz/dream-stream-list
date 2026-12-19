@@ -10,6 +10,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { ThemeController, type ThemePreference, type ThemeMode } from './theme';
+import { I18n } from './i18n/i18n';
 
 @Injectable({ providedIn: 'root' })
 export class ThemeState {
@@ -41,8 +42,8 @@ export class ThemeState {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <fieldset>
-      <legend>Darstellung</legend>
-      @for (option of options; track option.value) {
+      <legend>{{ i18n.t('settings.appearance') }}</legend>
+      @for (option of options(); track option.value) {
         <label>
           <input
             #radio
@@ -91,6 +92,7 @@ export class ThemeState {
 })
 export class ThemePicker {
   protected readonly theme = inject(ThemeState);
+  protected readonly i18n = inject(I18n);
   private readonly radios = viewChildren<ElementRef<HTMLInputElement>>('radio');
 
   protected select(preference: ThemePreference): void {
@@ -104,12 +106,15 @@ export class ThemePicker {
     }
   }
 
-  protected readonly options: readonly {
-    value: ThemePreference;
-    label: string;
-  }[] = [
-    { value: 'system', label: 'System' },
-    { value: 'light', label: 'Hell' },
-    { value: 'dark', label: 'Dunkel' },
-  ];
+  /**
+   * #352: a method, not a static field, so the labels follow a language
+   * switch (`i18n.t()` is looked up at render time, not once at startup).
+   */
+  protected options(): readonly { value: ThemePreference; label: string }[] {
+    return [
+      { value: 'system', label: this.i18n.t('settings.appearanceSystem') },
+      { value: 'light', label: this.i18n.t('settings.appearanceLight') },
+      { value: 'dark', label: this.i18n.t('settings.appearanceDark') },
+    ];
+  }
 }

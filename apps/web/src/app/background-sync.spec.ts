@@ -28,12 +28,22 @@ function setup() {
   const streamIcons = vi.fn(() => Promise.resolve({ icons: [] }));
   const streams = vi.fn(() => Promise.resolve({ streams: [] }));
   const sharing = vi.fn(() => Promise.resolve({ streams: [], joined: [] }));
+  // #352: the language-preference load the background sync now triggers.
+  const preferences = vi.fn(() => Promise.resolve({ language: null }));
+  const putPreference = vi.fn(() => Promise.resolve({ language: 'de' }));
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       {
         provide: ReadApi,
-        useValue: { folders, streamIcons, streams, sharing },
+        useValue: {
+          folders,
+          streamIcons,
+          streams,
+          sharing,
+          preferences,
+          putPreference,
+        },
       },
       { provide: OfflineCache, useValue: new TransferCacheDouble() },
     ],

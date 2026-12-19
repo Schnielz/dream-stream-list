@@ -274,9 +274,10 @@ export function registerReminderRoutes(
           error: { code: 'CONFLICT', message: 'Push is not configured.' },
         });
       const sentMs = deps.clock.now().getTime();
+      const language = deps.storage.languageForUser(account.userId) ?? 'en';
       const outcome = await deps.push.send(
         subscription,
-        testNotification(sentMs),
+        testNotification(sentMs, language),
         { ttl: 60, nowMs: sentMs },
       );
       const finish = deliveryFinish(outcome, 3, sentMs, sentMs);

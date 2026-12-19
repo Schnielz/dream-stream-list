@@ -1,10 +1,10 @@
 <dialog #dialog aria-labelledby="stream-icon-title" (close)="close()">
   <div class="dialog-header">
-    <h2 id="stream-icon-title">Icon</h2>
+    <h2 id="stream-icon-title">{{ i18n.t('streams.icon.title') }}</h2>
     <button
       type="button"
       class="close"
-      aria-label="Schließen"
+      [attr.aria-label]="i18n.t('common.close')"
       (click)="close()"
     >
       ×
@@ -23,7 +23,7 @@
         <button
           type="button"
           class="remove"
-          [attr.aria-label]="hasImage() ? 'Bild entfernen' : 'Emoji entfernen'"
+          [attr.aria-label]="hasImage() ? i18n.t('streams.icon.removeImageAria') : i18n.t('streams.icon.removeEmojiAria')"
           [disabled]="disabled()"
           (click)="removePreview()"
         >
@@ -45,7 +45,7 @@
         [disabled]="disabled()"
         (click)="togglePicker()"
       >
-        Emoji wählen
+        {{ i18n.t('streams.icon.pickEmoji') }}
       </button>
       <input
         #photoInput
@@ -61,12 +61,12 @@
         [disabled]="disabled()"
         (click)="closePicker(); photoInput.click()"
       >
-        Foto wählen
+        {{ i18n.t('streams.icon.pickPhoto') }}
       </button>
     </div>
     @if (pickerOpen()) { @if (pickerState() === 'error') {
     <p class="hint" role="status">
-      Die Emoji-Auswahl ist gerade nicht verfügbar.
+      {{ i18n.t('streams.icon.pickerUnavailable') }}
     </p>
     } @else {
     <div
@@ -83,14 +83,18 @@
     </div>
     } }
     <fieldset [disabled]="disabled()">
-      <legend>Farbe</legend>
-      <div class="colors" role="radiogroup" aria-label="Farbe">
+      <legend>{{ i18n.t('streams.icon.colorLegend') }}</legend>
+      <div
+        class="colors"
+        role="radiogroup"
+        [attr.aria-label]="i18n.t('streams.icon.colorLegend')"
+      >
         @for (option of colorOptions; track option.color) {
         <button
           type="button"
           class="swatch"
           [attr.data-color]="option.color"
-          [attr.aria-label]="option.label"
+          [attr.aria-label]="option.label()"
           role="radio"
           [attr.aria-checked]="colorValue() === option.color"
           [class.selected]="colorValue() === option.color"
@@ -110,19 +114,19 @@
         [disabled]="disabled()"
         (click)="remove()"
       >
-        Entfernen
+        {{ i18n.t('streams.icon.remove') }}
       </button>
       }
       <span class="end">
         <button type="button" [disabled]="pending()" (click)="close()">
-          Abbrechen
+          {{ i18n.t('common.cancel') }}
         </button>
         <button
           type="submit"
           class="primary"
           [disabled]="disabled() || unchanged()"
         >
-          Übernehmen
+          {{ i18n.t('streams.icon.apply') }}
         </button>
       </span>
     </div>

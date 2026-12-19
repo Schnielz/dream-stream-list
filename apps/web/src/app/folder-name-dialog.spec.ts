@@ -6,6 +6,7 @@ import { FolderStateService } from './folder-state';
 import { OfflineCache } from './offline-cache';
 import { ReadApi } from './read-api';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 function setup(
   options: {
@@ -28,6 +29,7 @@ function setup(
     ],
   });
   const session = TestBed.inject(SessionState);
+  TestBed.inject(I18n).setLanguage('de');
   session.account.set({
     accountId: 'a',
     defaultStreamId: 'home',

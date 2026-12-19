@@ -1,33 +1,26 @@
 <dialog #dialog aria-labelledby="agent-tokens-title" (close)="close()">
   <div class="manager-header">
-    <h2 id="agent-tokens-title">Agenten-Tokens</h2>
+    <h2 id="agent-tokens-title">{{ i18n.t('shell.agentTokens') }}</h2>
     <button
       type="button"
       class="close"
-      aria-label="Schließen"
+      [attr.aria-label]="i18n.t('common.close')"
       (click)="close()"
     >
       ×
     </button>
   </div>
   <div class="manager-body">
-    <p class="hint">
-      Ein Token erlaubt einem Agenten (z. B. Hermes) den Zugriff auf deine
-      Streams, ohne Passwort. Lege für jeden Agenten einen eigenen Token an.
-    </p>
+    <p class="hint">{{ i18n.t('shell.tokenIntroHint') }}</p>
 
     @if (created(); as fresh) {
     <section class="created" aria-labelledby="created-title">
       <h3 id="created-title" tabindex="-1" data-focus="created">
-        Token für „{{ fresh.name }}“
+        {{ i18n.t('shell.tokenForNamed', { name: fresh.name }) }}
       </h3>
-      <p class="warning">
-        Dieser Token wird nur jetzt angezeigt und lässt sich später nicht erneut
-        abrufen. Kopiere ihn jetzt und hinterlege ihn beim Agenten. Wer ihn
-        kennt, hat Zugriff im Rahmen seiner Rechte.
-      </p>
+      <p class="warning">{{ i18n.t('shell.tokenShownOnceWarning') }}</p>
       <label>
-        Neuer Token
+        {{ i18n.t('shell.newToken') }}
         <input
           #tokenField
           class="token"
@@ -39,21 +32,25 @@
         />
       </label>
       <div class="row">
-        <button type="button" class="primary" (click)="copy()">Kopieren</button>
-        <button type="button" (click)="done()">Fertig</button>
+        <button type="button" class="primary" (click)="copy()">
+          {{ i18n.t('shell.copy') }}
+        </button>
+        <button type="button" (click)="done()">
+          {{ i18n.t('shell.done') }}
+        </button>
       </div>
       <p class="status" role="status">{{ copyStatus() }}</p>
     </section>
     } @if (creating()) {
     <form novalidate (submit)="submit($event)" aria-labelledby="create-title">
-      <h3 id="create-title">Neuer Token</h3>
+      <h3 id="create-title">{{ i18n.t('shell.newToken') }}</h3>
       <label>
-        Name
+        {{ i18n.t('shell.tokenNameLabel') }}
         <input
           name="token-name"
           required
           autocomplete="off"
-          placeholder="z. B. Hermann"
+          [attr.placeholder]="i18n.t('shell.tokenNamePlaceholder')"
           data-focus="token-name"
           [attr.maxlength]="nameMaxLength"
           [attr.aria-invalid]="errors().has('name') ? 'true' : null"
@@ -68,7 +65,7 @@
       <p id="token-name-error" class="field-error">{{ error }}</p>
       }
       <fieldset>
-        <legend>Rechte</legend>
+        <legend>{{ i18n.t('shell.permissionsLegend') }}</legend>
         @for (scope of scopes; track scope) {
         <label class="check">
           <input
@@ -83,8 +80,8 @@
             (change)="toggleScope(scope, $event.target)"
           />
           <span>
-            {{ labels[scope].long }} @if (!creatableScope(scope)) {
-            <span class="muted">(folgt später)</span>
+            {{ labels()[scope].long }} @if (!creatableScope(scope)) {
+            <span class="muted">{{ i18n.t('shell.followsLaterHint') }}</span>
             }
           </span>
         </label>
@@ -92,11 +89,7 @@
         <p id="token-scopes-error" class="field-error">{{ error }}</p>
         } @if (deleteChosen()) {
         <div class="confirm" role="alert">
-          <p>
-            Was dieser Agent löscht, kannst du in der App nicht
-            wiederherstellen. Nur der Agent selbst kann eine Löschung innerhalb
-            von 5 Sekunden rückgängig machen.
-          </p>
+          <p>{{ i18n.t('shell.deleteWarningText') }}</p>
           <label class="check">
             <input
               type="checkbox"
@@ -108,7 +101,7 @@
               [checked]="deleteConfirmed()"
               (change)="confirmDelete($event.target)"
             />
-            <span>Verstanden, der Agent darf löschen</span>
+            <span>{{ i18n.t('shell.deleteUnderstoodCheckbox') }}</span>
           </label>
           @if (errors().get('delete'); as error) {
           <p id="token-delete-error" class="field-error">{{ error }}</p>
@@ -116,20 +109,16 @@
         </div>
         } @if (needsReadHint()) {
         <p id="scope-read-hint" class="hint">
-          Abhaken ohne „Lesen und suchen“: Der Agent sieht keine Texte und muss
-          den Text eines Eintrags genau kennen (z. B. selbst angelegt), sonst
-          lehnt der Server die Änderung ab.
+          {{ i18n.t('shell.readHintText') }}
         </p>
         } @if (editOverwriteWarning()) {
         <p id="scope-edit-warning" class="warning">
-          Bearbeiten ohne „Lesen und suchen“: Der Agent sieht keine Texte. Kennt
-          er den Text eines Eintrags nicht genau, überschreibt er ihn – auch
-          beim Abhaken.
+          {{ i18n.t('shell.editOverwriteWarningText') }}
         </p>
         }
       </fieldset>
       <fieldset>
-        <legend>Streams</legend>
+        <legend>{{ i18n.t('shell.streamsLegend') }}</legend>
         <label class="check">
           <input
             type="radio"
@@ -137,7 +126,7 @@
             [checked]="streamMode() === 'all'"
             (change)="streamMode.set('all')"
           />
-          <span>Alle Streams (auch künftige)</span>
+          <span>{{ i18n.t('shell.allStreamsOption') }}</span>
         </label>
         <label class="check">
           <input
@@ -147,7 +136,7 @@
             [checked]="streamMode() === 'selected'"
             (change)="streamMode.set('selected')"
           />
-          <span>Nur ausgewählte Streams</span>
+          <span>{{ i18n.t('shell.selectedStreamsOption') }}</span>
         </label>
         @if (streamMode() === 'selected') {
         <div class="streams">
@@ -172,9 +161,9 @@
         }
       </fieldset>
       <label>
-        Gültig für
+        {{ i18n.t('shell.validForLabel') }}
         <select (change)="chooseExpiry($event.target)">
-          @for (choice of expiryChoices; track choice.label) {
+          @for (choice of expiryChoices(); track choice.label) {
           <option
             [value]="choice.days ?? 'none'"
             [selected]="choice.days === expiryDays()"
@@ -185,7 +174,7 @@
         </select>
       </label>
       <label>
-        Passwort zur Bestätigung
+        {{ i18n.t('shell.passwordConfirmLabel') }}
         <input
           name="token-password"
           type="password"
@@ -205,14 +194,14 @@
       }
       <div class="row">
         <button type="submit" class="primary" [disabled]="!canSubmit()">
-          Token anlegen
+          {{ i18n.t('shell.createTokenButton') }}
         </button>
         <button
           type="button"
           [disabled]="admin.pending()"
           (click)="cancelCreate()"
         >
-          Abbrechen
+          {{ i18n.t('common.cancel') }}
         </button>
       </div>
     </form>
@@ -224,7 +213,7 @@
       [disabled]="admin.pending() || admin.needsRefresh() || !session.online()"
       (click)="startCreate()"
     >
-      Neuer Token
+      {{ i18n.t('shell.newToken') }}
     </button>
     } @if (admin.needsRefresh()) {
     <button
@@ -232,18 +221,18 @@
       [disabled]="admin.pending()"
       (click)="admin.refresh()"
     >
-      Liste neu laden
+      {{ i18n.t('shell.reloadList') }}
     </button>
     }
 
     <section aria-labelledby="token-list-title">
       <h3 id="token-list-title" tabindex="-1" data-focus="token-list">
-        Aktive Tokens
+        {{ i18n.t('shell.activeTokensHeading') }}
       </h3>
       @if (admin.loaded() && admin.tokens().length === 0) {
-      <p class="hint">Noch keine Tokens.</p>
+      <p class="hint">{{ i18n.t('shell.noTokensYet') }}</p>
       } @else if (!admin.loaded() && admin.pending()) {
-      <p class="hint">Wird geladen …</p>
+      <p class="hint">{{ i18n.t('shell.loadingEllipsis') }}</p>
       }
       <ul class="tokens" aria-labelledby="token-list-title">
         @for (token of admin.tokens(); track token.tokenId) {
@@ -255,25 +244,25 @@
             <strong>{{ token.name }}</strong>
             @if (token.scopes.includes('delete')) {
             <span class="badge danger-badge"
-              ><span aria-hidden="true">⚠ </span>Darf löschen</span
+              ><span aria-hidden="true">⚠ </span>{{
+              i18n.t('shell.mayDeleteBadge') }}</span
             >
             }
           </div>
           <dl>
-            <dt>Rechte</dt>
+            <dt>{{ i18n.t('shell.permissionsLegend') }}</dt>
             <dd>{{ scopeNames(token) }}</dd>
-            <dt>Streams</dt>
+            <dt>{{ i18n.t('shell.streamsLegend') }}</dt>
             <dd>{{ streamNames(token) }}</dd>
-            <dt>Ablauf</dt>
+            <dt>{{ i18n.t('shell.expiryDt') }}</dt>
             <dd>{{ expiry(token) }}</dd>
-            <dt>Nutzung</dt>
+            <dt>{{ i18n.t('shell.usageDt') }}</dt>
             <dd>{{ lastUsed(token) }}</dd>
           </dl>
           @if (confirmingRevoke() === token.tokenId) {
           <div class="confirm" role="group" aria-labelledby="revoke-q">
             <p id="revoke-q">
-              „{{ token.name }}“ widerrufen? Der Agent verliert sofort den
-              Zugriff.
+              {{ i18n.t('shell.revokeConfirmQuestion', { name: token.name }) }}
             </p>
             <div class="row">
               <button
@@ -283,10 +272,10 @@
                 [disabled]="admin.pending()"
                 (click)="revoke(token.tokenId)"
               >
-                Widerrufen
+                {{ i18n.t('shell.revokeButton') }}
               </button>
               <button type="button" (click)="cancelRevoke(token.tokenId)">
-                Abbrechen
+                {{ i18n.t('common.cancel') }}
               </button>
             </div>
           </div>
@@ -294,12 +283,12 @@
           <button
             type="button"
             class="danger"
-            [attr.aria-label]="'„' + token.name + '“ widerrufen'"
+            [attr.aria-label]="i18n.t('shell.revokeAriaLabel', { name: token.name })"
             [attr.data-focus]="'revoke:' + token.tokenId"
             [disabled]="admin.pending()"
             (click)="startRevoke(token.tokenId)"
           >
-            Widerrufen …
+            {{ i18n.t('shell.revokeEllipsisButton') }}
           </button>
           }
         </li>
@@ -309,10 +298,7 @@
 
     @if (confirmingRevokeAll()) {
     <div class="confirm" role="group" aria-labelledby="revoke-all-q">
-      <p id="revoke-all-q">
-        Alle Tokens widerrufen? Alle Agenten verlieren sofort den Zugriff.
-        Benötigte Tokens danach neu anlegen.
-      </p>
+      <p id="revoke-all-q">{{ i18n.t('shell.revokeAllConfirmQuestion') }}</p>
       <div class="row">
         <button
           type="button"
@@ -321,9 +307,11 @@
           [disabled]="admin.pending()"
           (click)="revokeAll()"
         >
-          Alle widerrufen
+          {{ i18n.t('shell.revokeAllButton') }}
         </button>
-        <button type="button" (click)="cancelRevokeAll()">Abbrechen</button>
+        <button type="button" (click)="cancelRevokeAll()">
+          {{ i18n.t('common.cancel') }}
+        </button>
       </div>
     </div>
     } @else {
@@ -334,7 +322,7 @@
       [disabled]="admin.pending()"
       (click)="startRevokeAll()"
     >
-      Alle Tokens widerrufen …
+      {{ i18n.t('shell.revokeAllEllipsisButton') }}
     </button>
     }
     <p class="status" role="status">{{ admin.message() }}</p>

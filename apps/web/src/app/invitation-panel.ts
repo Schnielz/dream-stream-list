@@ -19,14 +19,13 @@ import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 type PanelState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'preview'; readonly preview: InvitationPreviewResponse }
   | { readonly kind: 'error'; readonly text: string; readonly retry: boolean }
   | { readonly kind: 'sending' };
-
-const INVALID = 'Einladung ungültig oder abgelaufen.';
 
 /**
  * ADR-30 §2/§6: an opened invitation link. Shows stream name and inviter
@@ -47,7 +46,7 @@ const INVALID = 'Einladung ungültig oder abgelaufen.';
       (cancel)="$event.preventDefault(); close()"
     >
       <div class="panel" tabindex="-1" #panel>
-        <h2 id="invitation-title">Einladung</h2>
+        <h2 id="invitation-title">{{ i18n.t('shell.invitationTitle') }}</h2>
         <!-- Present before the first text, so every status is announced. -->
         <p class="status" aria-live="polite">{{ status() }}</p>
         @switch (state().kind) {
@@ -55,36 +54,48 @@ const INVALID = 'Einladung ungültig oder abgelaufen.';
             @let preview = previewOf();
             @if (preview?.relation === 'invitee') {
               <p class="question">
-                <strong>{{ preview?.inviterName }}</strong> lädt dich zu
-                <strong>‚{{ preview?.streamName }}‘</strong> ein.
+                {{
+                  i18n.t('shell.invitationInviterInvites', {
+                    inviter: preview.inviterName,
+                    stream: preview.streamName,
+                  })
+                }}
               </p>
               <p class="hint">
-                Nach dem Annehmen kannst du die Einträge lesen und bearbeiten,
-                wie in deinen eigenen Streams.
+                {{ i18n.t('shell.invitationAcceptHint') }}
               </p>
               <div class="actions">
                 <button type="button" class="primary" (click)="accept()">
-                  Annehmen
+                  {{ i18n.t('shell.accept') }}
                 </button>
-                <button type="button" (click)="decline()">Ablehnen</button>
+                <button type="button" (click)="decline()">
+                  {{ i18n.t('shell.decline') }}
+                </button>
               </div>
             } @else if (preview?.relation === 'member') {
               <p class="question">
-                Du bist bereits Mitglied von ‚{{ preview?.streamName }}‘.
+                {{
+                  i18n.t('shell.alreadyMemberOf', {
+                    stream: preview.streamName,
+                  })
+                }}
               </p>
               <div class="actions">
                 <button type="button" class="primary" (click)="accept()">
-                  Zum Stream
+                  {{ i18n.t('shell.goToStream') }}
                 </button>
-                <button type="button" (click)="close()">Schließen</button>
+                <button type="button" (click)="close()">
+                  {{ i18n.t('common.close') }}
+                </button>
               </div>
             } @else {
               <p class="question">
-                Das ist ein Einladungslink zu deinem eigenen Stream – nichts zu
-                tun.
+                {{ i18n.t('shell.invitationOwnStreamHint') }}
               </p>
               <div class="actions">
-                <button type="button" (click)="close()">Schließen</button>
+                <button type="button" (click)="close()">
+                  {{ i18n.t('common.close') }}
+                </button>
               </div>
             }
           }
@@ -92,10 +103,12 @@ const INVALID = 'Einladung ungültig oder abgelaufen.';
             <div class="actions">
               @if (retryable()) {
                 <button type="button" class="primary" (click)="load()">
-                  Erneut versuchen
+                  {{ i18n.t('shell.retry') }}
                 </button>
               }
-              <button type="button" (click)="close()">Schließen</button>
+              <button type="button" (click)="close()">
+                {{ i18n.t('common.close') }}
+              </button>
             </div>
           }
         }
@@ -104,6 +117,7 @@ const INVALID = 'Einladung ungültig oder abgelaufen.';
   `,
 })
 export class InvitationPanel {
+  protected readonly i18n = inject(I18n);
   private readonly api = inject(ReadApi);
   private readonly session = inject(SessionState);
   private readonly sharing = inject(SharingState);
@@ -148,12 +162,12 @@ export class InvitationPanel {
     const token = this.inbox.token();
     if (!token) return;
     if (!isInvitationToken(token)) {
-      this.fail(INVALID, false);
+      this.fail(this.i18n.t('shell.invitationInvalidOrExpired'), false);
       return;
     }
     const generation = this.session.sessionGeneration();
     this.state.set({ kind: 'loading' });
-    this.status.set('Einladung wird geprüft …');
+    this.status.set(this.i18n.t('shell.invitationChecking'));
     try {
       const preview = await this.api.invitation('preview', token);
       if (!this.stillCurrent(generation, token)) return;
@@ -161,7 +175,10 @@ export class InvitationPanel {
       this.state.set({ kind: 'preview', preview });
       this.status.set(
         preview.relation === 'invitee'
-          ? `Einladung von ${preview.inviterName} zu ‚${preview.streamName}‘.`
+          ? this.i18n.t('shell.invitationFromToStream', {
+              inviter: preview.inviterName,
+              stream: preview.streamName,
+            })
           : '',
       );
     } catch (error) {
@@ -174,7 +191,7 @@ export class InvitationPanel {
     if (!token || this.state().kind !== 'preview') return;
     const generation = this.session.sessionGeneration();
     this.state.set({ kind: 'sending' });
-    this.status.set('Einladung wird angenommen …');
+    this.status.set(this.i18n.t('shell.invitationAccepting'));
     try {
       const result = await this.api.invitation('accept', token);
       if (!this.stillCurrent(generation, token)) return;
@@ -186,9 +203,7 @@ export class InvitationPanel {
       void this.sharing.refresh();
       this.finish();
       if (!(await this.nav.open(result.streamId)))
-        this.session.message.set(
-          'Beigetreten. Den Stream nach Abschluss der offenen Änderung öffnen.',
-        );
+        this.session.message.set(this.i18n.t('shell.joinedOpenAfterPending'));
     } catch (error) {
       if (this.stillCurrent(generation, token)) await this.failure(error);
     }
@@ -199,38 +214,36 @@ export class InvitationPanel {
     if (!token || this.state().kind !== 'preview') return;
     const generation = this.session.sessionGeneration();
     this.state.set({ kind: 'sending' });
-    this.status.set('Einladung wird abgelehnt …');
+    this.status.set(this.i18n.t('shell.invitationDeclining'));
     try {
       await this.api.invitation('decline', token);
       if (!this.stillCurrent(generation, token)) return;
       this.finish();
-      this.session.message.set('Einladung abgelehnt.');
+      this.session.message.set(this.i18n.t('shell.invitationDeclined'));
     } catch (error) {
       if (this.stillCurrent(generation, token)) await this.failure(error);
     }
   }
 
   private async failure(error: unknown): Promise<void> {
+    const invalid = this.i18n.t('shell.invitationInvalidOrExpired');
     if (error instanceof ApiFailure) {
       if (error.status === 401) {
         this.session.rejectSession(this.session.sessionGeneration());
         return;
       }
-      if (error.status === 404) return this.fail(INVALID, false);
+      if (error.status === 404) return this.fail(invalid, false);
       if (error.status === 429)
         return this.fail(
-          'Zu viele Versuche. Bitte in einigen Minuten erneut versuchen.',
+          this.i18n.t('shell.tooManyAttemptsRetryMinutes'),
           true,
         );
       if (error.status === 409 && (await error.code()) === 'MEMBER_LIMIT')
-        return this.fail('Der Stream hat bereits 20 Mitglieder.', false);
-      if (error.status < 500) return this.fail(INVALID, false);
+        return this.fail(this.i18n.t('shell.memberLimitReached'), false);
+      if (error.status < 500) return this.fail(invalid, false);
     }
     // Accept and decline are idempotent per link: trying again is safe.
-    this.fail(
-      'Ausgang unklar – keine Verbindung. Bitte erneut versuchen.',
-      true,
-    );
+    this.fail(this.i18n.t('shell.outcomeUnclearNoConnectionRetry'), true);
   }
 
   private fail(text: string, retry: boolean): void {

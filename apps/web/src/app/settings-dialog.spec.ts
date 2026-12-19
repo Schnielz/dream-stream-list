@@ -141,4 +141,41 @@ describe('settings dialog and profile menu (#271)', () => {
       'Abmelden',
     ]);
   });
+
+  it('#352: shows English settings text (appearance, accent, push, close) when the browser language is English', async () => {
+    const languages = Object.getOwnPropertyDescriptor(
+      window.navigator,
+      'languages',
+    );
+    Object.defineProperty(window.navigator, 'languages', {
+      value: ['en-US'],
+      configurable: true,
+    });
+    // A prior test's resolved language is cached on this device; clear it
+    // so App's constructor falls back to the browser language again.
+    window.localStorage.removeItem('dream-stream-language');
+    try {
+      const { host, openPanel, settle } = await shell();
+      const panel = await openPanel();
+      [...panel.querySelectorAll('button')]
+        .find((b) => b.textContent?.trim() === 'Settings')!
+        .click();
+      await settle();
+      const dialog = settingsDialog(host)!;
+      const title = dialog.querySelector<HTMLElement>('#settings-title')!;
+      expect(title.textContent?.trim()).toBe('Settings');
+      const text = dialog.textContent ?? '';
+      expect(text).toContain('Appearance');
+      expect(text).toContain('Accent colour');
+      expect(text).toContain('Notifications on this device');
+      expect(text).toContain('Off.');
+      expect(text).toContain('Enable');
+      expect(
+        dialog.querySelector('button[aria-label="Close settings"]'),
+      ).not.toBeNull();
+    } finally {
+      if (languages)
+        Object.defineProperty(window.navigator, 'languages', languages);
+    }
+  });
 });

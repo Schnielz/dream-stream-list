@@ -102,7 +102,7 @@ describe('schema 7 migration (#125)', () => {
     expect(before[TABLES.indexOf('entries')]).toHaveLength(4);
     for (let attempt = 0; attempt < 2; attempt++) {
       const storage = openStorage({ databasePath: path });
-      expect(storage.schemaVersion).toBe(13);
+      expect(storage.schemaVersion).toBe(14);
       storage.close();
     }
     const after = TABLES.map((table) =>
@@ -142,6 +142,7 @@ describe('schema 7 migration (#125)', () => {
         delete entry[column];
       }
     }
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
 
     const db = new Database(path);

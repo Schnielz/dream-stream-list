@@ -6,6 +6,7 @@ import {
   reminderFireAt,
   utcToZonedLocal,
   type Due,
+  type Language,
   type Remind,
   type RemindBefore,
   type ReminderUnit,
@@ -36,10 +37,24 @@ export const REMINDER_CHOICES: readonly {
   { value: 'hours', label: 'Stunden vorher' },
   { value: 'days', label: 'Tage vorher' },
 ];
+export const REMINDER_CHOICES_EN: readonly {
+  readonly value: ReminderChoice;
+  readonly label: string;
+}[] = [
+  { value: 'none', label: 'None' },
+  { value: 'minutes', label: 'Minutes before' },
+  { value: 'hours', label: 'Hours before' },
+  { value: 'days', label: 'Days before' },
+];
 const UNIT_RANGE: Record<ReminderUnit, string> = {
   minutes: 'Minuten: 0 bis 999 (0 = zur Fälligkeit).',
   hours: 'Stunden: 1 bis 999.',
   days: 'Tage: 1 bis 365.',
+};
+const UNIT_RANGE_EN: Record<ReminderUnit, string> = {
+  minutes: 'Minutes: 0 to 999 (0 = at due time).',
+  hours: 'Hours: 1 to 999.',
+  days: 'Days: 1 to 365.',
 };
 
 export function reminderFieldOf(before?: RemindBefore | null): ReminderField {
@@ -62,20 +77,29 @@ export function reminderFieldWithUnit(
 /** `null` = „Keine“; a string is the message under the field. */
 export function parseReminderField(
   field: Pick<ReminderField, 'valueText' | 'unit'>,
+  language: Language = 'de',
 ): { ok: true; before: RemindBefore | null } | { ok: false; error: string } {
   if (field.unit === 'none') return { ok: true, before: null };
   const text = field.valueText.trim();
+  const range =
+    language === 'en' ? UNIT_RANGE_EN[field.unit] : UNIT_RANGE[field.unit];
   if (!/^\d{1,3}$/u.test(text))
     return {
       ok: false,
-      error: `Erinnerung: eine ganze Zahl eingeben. ${UNIT_RANGE[field.unit]}`,
+      error:
+        language === 'en'
+          ? `Reminder: please enter a whole number. ${range}`
+          : `Erinnerung: eine ganze Zahl eingeben. ${range}`,
     };
   const value = Number(text);
   const bounds = REMINDER_BOUNDS[field.unit];
   if (value < bounds.min || value > bounds.max)
     return {
       ok: false,
-      error: `Erinnerung außerhalb des Bereichs. ${UNIT_RANGE[field.unit]}`,
+      error:
+        language === 'en'
+          ? `Reminder out of range. ${range}`
+          : `Erinnerung außerhalb des Bereichs. ${range}`,
     };
   return { ok: true, before: { value, unit: field.unit } };
 }
@@ -116,20 +140,27 @@ export function reminderPreview(
   zone: string,
   deviceZone: string,
   nowMs: number,
+  language: Language = 'de',
 ): ReminderPreview | null {
   const fireAt = reminderFireAt(due, before, zone);
   if (!fireAt) return null;
-  const shown = formatFireAt(fireAt, deviceZone);
+  const shown = formatFireAt(fireAt, deviceZone, language);
   if (!shown) return null;
-  let text = `Erinnerung ${shown}`;
+  let text = language === 'en' ? `Reminder ${shown}` : `Erinnerung ${shown}`;
   if (!isTimedDue(due) && zone !== deviceZone) {
     const there = utcToZonedLocal(fireAt, zone);
-    if (there) text += ` (${there.time} Uhr ${zone})`;
+    if (there)
+      text +=
+        language === 'en'
+          ? ` (${there.time} ${zone})`
+          : ` (${there.time} Uhr ${zone})`;
   }
   const past = Date.parse(fireAt) <= nowMs;
   if (past)
     text +=
-      ' – liegt in der Vergangenheit, es wird keine Benachrichtigung gesendet.';
+      language === 'en'
+        ? " – that's in the past, no notification will be sent."
+        : ' – liegt in der Vergangenheit, es wird keine Benachrichtigung gesendet.';
   return { text, past };
 }
 
@@ -141,9 +172,15 @@ export function reminderPreview(
 export function reminderBellLabel(
   shared: RemindBefore | undefined,
   personal: RemindBefore | undefined,
+  language: Language = 'de',
 ): string | null {
   if (shared && personal)
-    return `Erinnerungen: für alle ${formatRemindBefore(shared)}, für dich ${formatRemindBefore(personal)}`;
+    return language === 'en'
+      ? `Reminders: for everyone ${formatRemindBefore(shared, 'en')}, for you ${formatRemindBefore(personal, 'en')}`
+      : `Erinnerungen: für alle ${formatRemindBefore(shared)}, für dich ${formatRemindBefore(personal)}`;
   const one = shared ?? personal;
-  return one ? `Erinnerung ${formatRemindBefore(one)}` : null;
+  if (!one) return null;
+  return language === 'en'
+    ? `Reminder ${formatRemindBefore(one, 'en')}`
+    : `Erinnerung ${formatRemindBefore(one)}`;
 }

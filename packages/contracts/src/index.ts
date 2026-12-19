@@ -23,6 +23,7 @@ import {
   STREAM_ICON_COLORS,
   STREAM_ICON_EMOJI_MAX_LENGTH,
 } from './stream-icon.js';
+import { SUPPORTED_LANGUAGES } from './language.js';
 
 export * from './due.js';
 export * from './price.js';
@@ -30,6 +31,7 @@ export * from './due-text.js';
 export * from './reminder.js';
 export * from './push.js';
 export * from './stream-icon.js';
+export * from './language.js';
 
 /**
  * Fastify 5's default AJV validator supports JSON Schema draft-07. Route
@@ -2100,6 +2102,29 @@ export function isStreamIconApiError(
 }
 
 /**
+ * #352 (ADR-39 §1/§3): the account's own language preference, own route
+ * (never on `SessionResponse` or any agent/MCP schema). `GET` answers
+ * `null` for a new account that has not chosen yet; `PUT` is idempotent,
+ * last writer wins, the common `apiErrorSchema` covers 401/400/403.
+ */
+export const languageSchema = Type.Union(
+  SUPPORTED_LANGUAGES.map((language) => Type.Literal(language)),
+);
+export const preferencesResponseSchema = withMetadata(
+  'preferences-response',
+  Type.Object(
+    { language: Type.Union([languageSchema, Type.Null()]) },
+    { additionalProperties: false },
+  ),
+);
+export type PreferencesResponse = Static<typeof preferencesResponseSchema>;
+export const preferencesPutRequestSchema = withMetadata(
+  'preferences-put-request',
+  Type.Object({ language: languageSchema }, { additionalProperties: false }),
+);
+export type PreferencesPutRequest = Static<typeof preferencesPutRequestSchema>;
+
+/**
  * ADR-36 §3: pure, client-side top-level ordering of folders and
  * unassigned streams — activity desc, then `createdAt` desc, then ID
  * (reuses `compareStreamsByActivity`). The server contributes nothing new
@@ -2725,7 +2750,9 @@ export type RouteId =
   | 'folderAssignments.put'
   | 'streamIcons.list'
   | 'streamIcons.put'
-  | 'streamIcons.delete';
+  | 'streamIcons.delete'
+  | 'preferences.get'
+  | 'preferences.put';
 
 export interface RouteContract<Id extends RouteId = RouteId> {
   readonly id: Id;
@@ -3495,6 +3522,24 @@ export const routeContracts = [
     ),
     responseSchema: emptyObjectSchema,
     errorResponseSchema: streamIconApiErrorSchema,
+  },
+  {
+    id: 'preferences.get',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/preferences',
+    requestSchema: withMetadata('preferences-get-request', emptyObjectSchema),
+    responseSchema: preferencesResponseSchema,
+    errorResponseSchema: apiErrorSchema,
+  },
+  {
+    id: 'preferences.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/preferences',
+    requestSchema: preferencesPutRequestSchema,
+    responseSchema: preferencesResponseSchema,
+    errorResponseSchema: apiErrorSchema,
   },
 ] as const satisfies readonly RouteContract[];
 
