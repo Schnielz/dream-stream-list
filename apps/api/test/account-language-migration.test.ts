@@ -10,8 +10,8 @@ import { DEFAULT_MIGRATIONS, openStorage } from '../src/storage/index.js';
 
 /**
  * ADR-39 §2 schema 14 (#352): forward-only, additive migration of a real
- * populated schema-13 SQLite file. Existing accounts keep German; a user
- * inserted after the migration starts `NULL`; `'fr'` is rejected by CHECK.
+ * populated schema-13 SQLite file. Existing accounts and users
+ * inserted after the migration start `NULL` (browser decides); `'fr'` is rejected by CHECK.
  */
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -51,7 +51,7 @@ function schemaThirteenDatabase() {
 }
 
 describe('schema 14 migration (ADR-39 §2)', () => {
-  it('migrates a populated schema-13 file to schema 14, existing users get German', () => {
+  it('migrates a populated schema-13 file to schema 14, existing users start without a language', () => {
     const { path } = schemaThirteenDatabase();
     const storage = openStorage({ databasePath: path });
     expect(storage.schemaVersion).toBe(14);
@@ -62,7 +62,7 @@ describe('schema 14 migration (ADR-39 §2)', () => {
     });
     expect(
       db.prepare('SELECT language FROM users WHERE id = ?').get('owner'),
-    ).toEqual({ language: 'de' });
+    ).toEqual({ language: null });
     expect(db.prepare('SELECT schema_version FROM schema_meta').get()).toEqual({
       schema_version: DEFAULT_MIGRATIONS.length,
     });
@@ -110,6 +110,6 @@ describe('schema 14 migration (ADR-39 §2)', () => {
       headers: { cookie },
     });
     expect(get.statusCode, get.body).toBe(200);
-    expect(get.json<PreferencesResponse>()).toEqual({ language: 'de' });
+    expect(get.json<PreferencesResponse>()).toEqual({ language: null });
   });
 });

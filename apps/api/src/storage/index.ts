@@ -818,9 +818,10 @@ const migrationThirteen: Migration = {
 };
 /**
  * #352 schema 14 (ADR-39 §2), additive: the account's own language
- * preference. Existing accounts only ever used German and keep it
- * (`UPDATE users SET language = 'de'`); new accounts start `NULL` and the
- * client stores its resolved language once on first login (ADR-39 §1,
+ * preference. Every account (existing and new) starts `NULL`: on the next
+ * start the client resolves the language from the browser (English
+ * fallback) and stores it once; afterwards only the settings change it
+ * (ADR-39 §1,
  * `apps/api/src/preference-routes.ts`). Production migration (release) only
  * after Nils' release go (ADR-39 header); this migration itself is
  * forward-only and safe to ship.
@@ -830,8 +831,7 @@ const migrationFourteen: Migration = {
   name: 'account-language',
   apply(database) {
     database.exec(`
-      ALTER TABLE users ADD COLUMN language TEXT CHECK (language IS NULL OR language IN ('de','en'));
-      UPDATE users SET language = 'de';`);
+      ALTER TABLE users ADD COLUMN language TEXT CHECK (language IS NULL OR language IN ('de','en'));`);
   },
 };
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [

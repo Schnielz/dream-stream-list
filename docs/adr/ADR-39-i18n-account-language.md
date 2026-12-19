@@ -21,7 +21,7 @@ Nachgewiesene Grenzen:
 
 - Unterstützt: `de`, `en` (`SUPPORTED_LANGUAGES` in `packages/contracts`). Fallback ist `en`.
 - Wirksame Sprache, in dieser Reihenfolge: gespeicherte Kontosprache → zuletzt auf diesem Gerät genutzte Sprache (`safeStorage`, nur für die Zeit vor Anmeldung/Antwort des Servers und offline) → erste unterstützte Sprache aus `navigator.languages` (Primärsubtag, `de-AT` → `de`) → `en`.
-- Ist die Kontosprache `NULL` (neues Konto), speichert der Client nach dem Laden einmal die ermittelte Sprache (`PUT`). Danach ist die Wahl ausdrücklich und folgt nicht mehr dem Browser.
+- Ist die Kontosprache `NULL` (jedes Konto vor dem ersten Start nach dem Update), speichert der Client nach dem Laden einmal die ermittelte Sprache (`PUT`). Danach ist die Wahl ausdrücklich und folgt nicht mehr dem Browser.
 - Einstellungen: Abschnitt „Sprache“/„Language“ mit „Deutsch“ und „English“ (Sprachnamen immer in ihrer eigenen Sprache), Radiogruppe wie „Darstellung“. Wechsel wirkt sofort ohne Neuladen; `document.documentElement.lang` folgt.
 - Speichern scheitert → gewählte Sprache bleibt lokal wirksam, kurzer Fehlerhinweis in der gewählten Sprache, kein Erfolgshinweis.
 
@@ -29,10 +29,9 @@ Nachgewiesene Grenzen:
 
 ```sql
 ALTER TABLE users ADD COLUMN language TEXT CHECK (language IS NULL OR language IN ('de','en'));
-UPDATE users SET language = 'de';
 ```
 
-Bestehende Konten nutzten bisher nur Deutsch und behalten es. Neue Konten starten mit `NULL`.
+Alle Konten (bestehende und neue) starten mit `NULL`: Beim nächsten Start bestimmt die Browsersprache (Fallback Englisch) die Sprache, der Client speichert sie einmal; danach ändert sie nur die Einstellung (Klarstellung Nils, 19.12.2026).
 
 ### 3. API (Cookie-Session, eigene Route, `SessionResponse` unverändert)
 
@@ -79,7 +78,7 @@ Bestehende Konten nutzten bisher nur Deutsch und behalten es. Neue Konten starte
 
 Noch auszuführen (PR-CI und Review):
 
-- Migrationstest: bestehende Konten `de`, neue `NULL`, ungültiger Wert per CHECK abgelehnt.
+- Migrationstest: bestehende und neue Konten `NULL`, ungültiger Wert per CHECK abgelehnt.
 - API-Tests: `GET`/`PUT` inkl. `401`, `400`, CSRF, Idempotenz, Kontentrennung.
 - Unit: Sprachauflösung (Konto/Gerät/Browser/Fallback), Katalogvollständigkeit, Vertragsformate je Sprache, Push-Payload je Sprache.
 - E2E: Browser `en-US` → englisch; `fr-FR` → englisch; Umschalten in den Einstellungen wirkt sofort und übersteht Neuladen; deutsche Suiten unverändert grün.
