@@ -22,7 +22,7 @@ Use it for groceries, gift ideas, packing lists, the clothes you bought this yea
 > **There is no public instance and no app store version.** Dream Stream List is a self-hosted app: you build it, deploy it and run it **on your own hardware** (a home server, a NAS, a small VPS). See [Run it yourself](#run-it-yourself).
 
 > [!NOTE]
-> The app's interface is currently in **German**. Your content can of course be in any language.
+> The app's interface is available in **English and German**. It follows your browser's language on first use and can be changed any time in Settings.
 
 ## What it can do
 
@@ -102,6 +102,7 @@ Each agent gets its own token, created in the app's settings, with exactly the p
 
 ### And a few more things
 
+- Interface in English or German, following your browser's language (changeable in Settings)
 - Light, dark or system theme with several accent colours
 - A filter to hide ticked-off entries
 - Move entries between streams

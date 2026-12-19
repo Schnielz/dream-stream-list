@@ -7,6 +7,7 @@ import {
   untracked,
 } from '@angular/core';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 /**
  * A mode inside the open stream that the back button closes first (#199):
@@ -71,9 +72,6 @@ interface OpenLayer {
   close: () => void;
 }
 
-const LOCKED_NOTICE =
-  'Zurück erst möglich, wenn Entwurf und Speicherung abgeschlossen sind.';
-
 /** #262: an entry to show after its stream opened (notification tap). */
 export interface EntryHandoff {
   readonly streamId: string;
@@ -99,6 +97,7 @@ export interface SearchHandoff {
  */
 @Injectable({ providedIn: 'root' })
 export class StreamNav {
+  private readonly i18n = inject(I18n);
   private readonly session = inject(SessionState);
   readonly view = signal<'list' | 'stream'>('list');
   readonly notice = signal('');
@@ -232,7 +231,7 @@ export class StreamNav {
       } else {
         // Stay in the stream: restore the history entry the browser just popped.
         this.pushEntry('stream');
-        this.notice.set(LOCKED_NOTICE);
+        this.notice.set(this.i18n.t('streams.nav.lockedNotice'));
       }
     };
     window.addEventListener('popstate', onPop);
@@ -326,11 +325,11 @@ export class StreamNav {
    */
   async openEntry(streamId: string, entryId: string): Promise<boolean> {
     if (!this.session.canSwitch() && this.session.selected() !== streamId) {
-      this.notice.set(LOCKED_NOTICE);
+      this.notice.set(this.i18n.t('streams.nav.lockedNotice'));
       return false;
     }
     if (!this.session.streams().some((s) => s.streamId === streamId)) {
-      this.notice.set('Eintrag nicht mehr verfügbar.');
+      this.notice.set(this.i18n.t('streams.nav.entryGone'));
       return false;
     }
     this.searchHandoff.set(null);
@@ -520,7 +519,7 @@ export class StreamNav {
    */
   toList(): boolean {
     if (!this.session.canSwitch()) {
-      this.notice.set(LOCKED_NOTICE);
+      this.notice.set(this.i18n.t('streams.nav.lockedNotice'));
       return false;
     }
     this.notice.set('');

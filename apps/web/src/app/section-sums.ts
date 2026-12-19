@@ -3,6 +3,7 @@ import {
   formatPrice,
   formatPriceSpoken,
   type Entry,
+  type Language,
   type Price,
 } from '@dream-stream/contracts';
 
@@ -85,9 +86,15 @@ export interface SumView {
 }
 
 /** `sigma` prefixes „Σ “ (selection bar); heading chips show the bare amount. */
-export function formatSum(sums: readonly Price[], sigma = true): SumView {
+export function formatSum(
+  sums: readonly Price[],
+  sigma = true,
+  language: Language = 'de',
+): SumView {
   return {
-    text: `${sigma ? 'Σ ' : ''}${sums.map(formatPrice).join(' · ')}`,
-    spoken: sums.map(formatPriceSpoken).join(' und '),
+    text: `${sigma ? 'Σ ' : ''}${sums.map((price) => formatPrice(price, language)).join(' · ')}`,
+    spoken: sums
+      .map((price) => formatPriceSpoken(price, language))
+      .join(' und '),
   };
 }

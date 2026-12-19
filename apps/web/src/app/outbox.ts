@@ -19,6 +19,7 @@ import {
 } from './offline-cache';
 import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
 import { buildMutation, readFreshPage } from './scoped-writes';
+import { I18n } from './i18n/i18n';
 
 /** Why the sender stopped before the queue was empty. */
 export type OutboxStop =
@@ -84,6 +85,7 @@ const isPending = (current: OutboxItem | undefined) =>
  */
 @Injectable({ providedIn: 'root' })
 export class Outbox {
+  private readonly i18n = inject(I18n);
   private readonly api = inject(ReadApi);
   private readonly cache = inject(OfflineCache);
   private readonly channel =
@@ -419,7 +421,7 @@ export class Outbox {
           await this.rejectStream(
             context,
             item.streamId,
-            'Keine Schreibrechte mehr',
+            this.i18n.t('shell.noWriteAccessAnymore'),
           );
           return 'next';
         }
@@ -456,7 +458,7 @@ export class Outbox {
     streamId: string,
   ): Promise<void> {
     const name = context.streamName?.(streamId);
-    const stream = name ? `‚${name}‘` : 'diesen Stream';
+    const stream = name ? `‚${name}‘` : this.i18n.t('shell.fallbackThisStream');
     const items = await this.cache.outboxList(context.accountId);
     for (const item of items.filter((i) => i.streamId === streamId)) {
       if (item.seq === undefined) continue;
@@ -464,10 +466,15 @@ export class Outbox {
         item.phase === 'inflight'
           ? {
               ...withoutReadd(this.noticeFor(this.toPending(item), '')),
-              reason: `Kein Zugriff mehr auf ${stream} – ob die Änderung angekommen ist, lässt sich nicht mehr prüfen`,
+              reason: this.i18n.t('shell.noAccessUnclearWhetherArrived', {
+                stream,
+              }),
               unclear: true,
             }
-          : this.noticeFor(item, `kein Zugriff mehr auf ${stream}`);
+          : this.noticeFor(
+              item,
+              this.i18n.t('shell.noAccessAnymoreToStream', { stream }),
+            );
       await this.cache.outboxSwap(
         context.accountId,
         item.seq,
@@ -519,13 +526,17 @@ export class Outbox {
           accountId: item.accountId,
           streamId: item.streamId,
           text: item.command.content.text,
-          reason: open ? `${reason} (Ausgang unklar)` : reason,
+          reason: open
+            ? this.i18n.t('shell.reasonOutcomeUnclear', { reason })
+            : reason,
           ...(open ? {} : { command: item.command }),
         }
       : {
           accountId: item.accountId,
           streamId: item.streamId,
-          text: `${item.to ? 'Abhaken' : 'Haken entfernen'}: ${item.text}`,
+          text: item.to
+            ? this.i18n.t('shell.checkOffColonText', { text: item.text })
+            : this.i18n.t('shell.uncheckColonText', { text: item.text }),
           reason,
         };
   }
@@ -624,12 +635,16 @@ export class Outbox {
         const check = item;
         const entry = page.entries.find((e) => e.entryId === check.entryId);
         if (!entry || entry.type !== 'item')
-          return this.reject(context, item, 'Eintrag gibt es nicht mehr');
+          return this.reject(
+            context,
+            item,
+            this.i18n.t('shell.entryNoLongerExists'),
+          );
         if (entry.content.text !== check.text)
           return this.reject(
             context,
             item,
-            'Eintrag wurde inzwischen geändert',
+            this.i18n.t('shell.entryChangedMeanwhile'),
           );
         // Already in the wanted state: done without a write.
         if (entry.content.checked === check.to)
@@ -685,7 +700,7 @@ export class Outbox {
           return this.reject(
             context,
             item,
-            'Nicht übernommen: Inhalt ungültig oder zu groß',
+            this.i18n.t('shell.notAppliedInvalidOrTooLarge'),
             true,
           );
         return this.failure(context, item, error, gone);

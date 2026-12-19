@@ -21,7 +21,7 @@ STORAGE = SCRIPT.parent.parent / 'apps/api/src/storage/index.ts'
 
 def app_schema(db, version=2):
     source = STORAGE.read_text()
-    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen')[:version]:
+    for name in ('One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen')[:version]:
         sql = re.search(r'const migration' + name + r':.*?database.exec\(`(.*?)`\);', source, re.S).group(1)
         db.executescript(sql)
     db.execute('UPDATE schema_meta SET schema_version = ?', (version,))
@@ -324,13 +324,31 @@ class BackupSnapshotTest(unittest.TestCase):
                     [('stream', None, 'blue', '11111111-1111-1111-1111-111111111111')],
                 )
 
+    def test_snapshot_accepts_real_version_fourteen_account_language_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
+            with closing(sqlite3.connect(source)) as db:
+                app_schema(db, version=14)
+                # Schema 14 (ADR-39 §2): account language, NULL until the first start.
+                db.execute("INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 1, 'stream', '2026-01-01', 'en')")
+                db.execute("INSERT INTO users VALUES ('other', 'Other', 'other', 'fixture', 1, 'stream', '2026-01-01', NULL)")
+                db.commit()
+            backup_snapshot.snapshot(source, target)
+            with closing(sqlite3.connect(target)) as copy:
+                self.assertEqual(copy.execute('SELECT schema_version FROM schema_meta').fetchone(), (14,))
+                self.assertEqual(
+                    copy.execute('SELECT id, language FROM users ORDER BY id').fetchall(),
+                    [('other', None), ('owner', 'en')],
+                )
+
     def test_snapshot_rejects_unknown_newer_schema_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             source, target = root / 'source.sqlite', root / 'snapshot.sqlite'
             with closing(sqlite3.connect(source)) as db:
-                app_schema(db, version=13)
-                db.execute('UPDATE schema_meta SET schema_version = 14')
+                app_schema(db, version=14)
+                db.execute('UPDATE schema_meta SET schema_version = 15')
                 db.commit()
             with self.assertRaises(ValueError):
                 backup_snapshot.snapshot(source, target)

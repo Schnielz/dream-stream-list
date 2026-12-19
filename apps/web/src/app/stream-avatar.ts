@@ -2,11 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   effect,
+  inject,
   input,
   signal,
 } from '@angular/core';
 import type { StreamIcon } from '@dream-stream/contracts';
 import { streamAvatarView } from './stream-avatar-view';
+import { I18n } from './i18n/i18n';
 
 /**
  * ADR-38 §4/§5 (#327): the avatar circle shown in the stream list, folder
@@ -32,6 +34,7 @@ import { streamAvatarView } from './stream-avatar-view';
   styleUrl: './stream-avatar.css',
 })
 export class StreamAvatar {
+  private readonly i18n = inject(I18n);
   readonly label = input.required<string>();
   readonly streamId = input.required<string>();
   readonly icon = input<StreamIcon | undefined>(undefined);
@@ -42,7 +45,12 @@ export class StreamAvatar {
   private readonly loadedUrl = signal<string | null>(null);
 
   protected readonly view = () =>
-    streamAvatarView(this.label(), this.icon(), this.streamId());
+    streamAvatarView(
+      this.label(),
+      this.icon(),
+      this.streamId(),
+      this.i18n.locale(),
+    );
 
   /** The image to show, unless it is the one remembered as failed. */
   protected readonly showImageUrl = () => {

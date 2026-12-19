@@ -19,6 +19,7 @@ import {
   readStoredAccent,
   storeAccent,
 } from './accent';
+import { I18n } from './i18n/i18n';
 
 /**
  * Current accent colour of this device (#195). `main.ts` already applied the
@@ -75,7 +76,9 @@ export class AccentState {
       role="radiogroup"
       aria-labelledby="accent-picker-label"
     >
-      <span id="accent-picker-label" class="accent-label">Akzentfarbe</span>
+      <span id="accent-picker-label" class="accent-label">{{
+        i18n.t('settings.accent')
+      }}</span>
       <div class="swatches">
         @for (color of colors; track color.id) {
           <input
@@ -84,8 +87,8 @@ export class AccentState {
             class="swatch"
             [value]="color.id"
             [checked]="accent.current().id === color.id"
-            [attr.aria-label]="color.label"
-            [title]="color.label"
+            [attr.aria-label]="i18n.t(color.nameKey)"
+            [title]="i18n.t(color.nameKey)"
             [style.--swatch]="color.themeColor"
             [style.--swatch-hue]="color.hue"
             (change)="accent.select(color.id)"
@@ -147,5 +150,6 @@ export class AccentState {
 })
 export class AccentPicker {
   protected readonly accent = inject(AccentState);
+  protected readonly i18n = inject(I18n);
   protected readonly colors = ACCENT_COLORS;
 }

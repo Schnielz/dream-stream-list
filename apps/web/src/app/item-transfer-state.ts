@@ -19,6 +19,7 @@ import type { ScopedTokens } from './scoped-writes';
 import { SessionState } from './session-state';
 import { sortedByStreamActivity } from './stream-order';
 import { OfflineCache } from './offline-cache';
+import { I18n } from './i18n/i18n';
 
 /**
  * #273 (ADR-34 §6): state of one „Verschieben“ dialog. Every continuation
@@ -57,6 +58,7 @@ type TransferContext = TransferStart & {
 
 @Injectable({ providedIn: 'root' })
 export class ItemTransferState {
+  private readonly i18n = inject(I18n);
   private readonly session = inject(SessionState);
   private readonly api = inject(ItemTransferApi);
   private readonly cache = inject(OfflineCache);
@@ -70,7 +72,9 @@ export class ItemTransferState {
   readonly stale = signal(false);
   readonly withImages = signal(false);
   /** Filtered list; chosen targets stay chosen while hidden. */
-  readonly shown = computed(() => filterTargets(this.targets(), this.query()));
+  readonly shown = computed(() =>
+    filterTargets(this.targets(), this.query(), this.i18n.language()),
+  );
   /** Chosen targets in list order. */
   readonly chosenTargets = computed(() =>
     this.targets().filter((target) => this.chosen().has(target.streamId)),
@@ -165,8 +169,8 @@ export class ItemTransferState {
       this.phase.set('unclear');
       this.message.set(
         fence.outcome
-          ? 'Serverausgang bestätigt. Lokalen Speicher noch bereinigen: Klären.'
-          : 'Ausgang eines früheren Verschiebens unklar. Bitte klären; nichts wird erneut gesendet.',
+          ? this.i18n.t('streams.transfer.confirmedCleanup')
+          : this.i18n.t('streams.transfer.unclearEarlier'),
       );
     } catch {
       if (
@@ -177,9 +181,7 @@ export class ItemTransferState {
         return;
       // Normal app use remains possible. run() still requires a durable write.
       if (this.phase() === 'unclear')
-        this.message.set(
-          'Wiederherstellungsspeicher nicht erreichbar. Später erneut klären.',
-        );
+        this.message.set(this.i18n.t('streams.transfer.recoveryUnreachable'));
     }
   }
 
@@ -193,9 +195,7 @@ export class ItemTransferState {
     this.reset();
     if (!tokens) {
       this.phase.set('failed');
-      this.message.set(
-        'Verschieben braucht einen frisch geladenen Stream. Bitte neu laden.',
-      );
+      this.message.set(this.i18n.t('streams.transfer.needsFreshLoad'));
       this.stale.set(true);
       return true;
     }
@@ -208,7 +208,7 @@ export class ItemTransferState {
     };
     this.context.set(context);
     this.phase.set('loading');
-    this.message.set('Streams werden geladen …');
+    this.message.set(this.i18n.t('streams.transfer.loadingStreams'));
     try {
       const [answer, images] = await Promise.all([
         this.api.targets(start.sourceStreamId),
@@ -237,7 +237,11 @@ export class ItemTransferState {
       this.message.set('');
     } catch (error) {
       if (!this.alive(context)) return true;
-      this.fail(context, error, 'Streams konnten nicht geladen werden.');
+      this.fail(
+        context,
+        error,
+        this.i18n.t('streams.transfer.loadStreamsFailed'),
+      );
     }
     return true;
   }
@@ -285,7 +289,7 @@ export class ItemTransferState {
     }
     this.operation = { operationId, targetStreamIds: [...this.chosen()] };
     this.phase.set('preparing');
-    this.message.set('Vorbereiten …');
+    this.message.set(this.i18n.t('streams.transfer.preparing'));
     const stored = await this.cache.transferFenceCreate({
       accountId: context.accountId,
       operationId,
@@ -300,9 +304,7 @@ export class ItemTransferState {
       await this.restore();
       if (this.phase() === 'unclear' || !this.alive(context)) return;
       this.phase.set('failed');
-      this.message.set(
-        'Verschieben braucht sicheren lokalen Speicher. Bitte Speicherzugriff prüfen und erneut versuchen.',
-      );
+      this.message.set(this.i18n.t('streams.transfer.needsSecureStorage'));
       return;
     }
     let prepared;
@@ -314,7 +316,7 @@ export class ItemTransferState {
       await this.sealFailure(
         context,
         error,
-        'Vorbereitung unterbrochen. Nichts verschoben.',
+        this.i18n.t('streams.transfer.prepareInterrupted'),
       );
       return;
     }
@@ -326,7 +328,7 @@ export class ItemTransferState {
       return;
     }
     this.phase.set('committing');
-    this.message.set('Verschieben läuft …');
+    this.message.set(this.i18n.t('streams.transfer.running'));
     try {
       const result = await this.api.commit(
         context.sourceStreamId,
@@ -341,13 +343,15 @@ export class ItemTransferState {
       if (!this.alive(context, operationId)) return;
       this.locked = false;
       if (this.definitive(error)) {
-        await this.sealFailure(context, error, 'Nicht verschoben.');
+        await this.sealFailure(
+          context,
+          error,
+          this.i18n.t('streams.transfer.notMoved'),
+        );
         return;
       }
       this.phase.set('unclear');
-      this.message.set(
-        'Ausgang unklar: Die Antwort kam nicht an. Nichts wird automatisch wiederholt.',
-      );
+      this.message.set(this.i18n.t('streams.transfer.unclearNoAnswer'));
     }
   }
 
@@ -358,7 +362,7 @@ export class ItemTransferState {
     if (!context || !operation || this.phase() !== 'unclear' || this.locked)
       return;
     this.locked = true;
-    this.message.set('Ausgang wird geklärt …');
+    this.message.set(this.i18n.t('streams.transfer.resolving'));
     try {
       if (operation.outcome) {
         await this.terminal(context, operation.outcome);
@@ -382,8 +386,8 @@ export class ItemTransferState {
       }
       this.message.set(
         error instanceof ApiFailure && error.status === 403
-          ? 'Ausgang unklar: Kein Zugriff mehr auf den Quell-Stream.'
-          : 'Ausgang weiter unklar. Später erneut klären.',
+          ? this.i18n.t('streams.transfer.unclearNoAccess')
+          : this.i18n.t('streams.transfer.stillUnclear'),
       );
     }
   }
@@ -414,9 +418,7 @@ export class ItemTransferState {
       )
     )
       return false;
-    this.message.set(
-      'Offene Bildauswahl oder Bildvorgänge in Quelle oder Ziel zuerst abschließen oder klären.',
-    );
+    this.message.set(this.i18n.t('streams.transfer.imagesBlock'));
     return true;
   }
 
@@ -480,7 +482,9 @@ export class ItemTransferState {
     this.phase.set('failed');
     if (error instanceof ApiFailure) {
       if (error.status === 401) {
-        this.message.set('Sitzung abgelaufen. Nichts verschoben.');
+        this.message.set(
+          this.i18n.t('streams.transfer.sessionExpiredNotMoved'),
+        );
         this.session.rejectSession(context.generation);
         return;
       }
@@ -488,35 +492,29 @@ export class ItemTransferState {
         void error.code().then((code) => {
           if (!this.alive(context) || code !== 'QUOTA_EXCEEDED') return;
           this.stale.set(false);
-          this.message.set(
-            'Dein Bildkontingent reicht für die Bildkopien nicht. Nichts verschoben.',
-          );
+          this.message.set(this.i18n.t('streams.transfer.quotaExceeded'));
         });
         this.stale.set(true);
-        this.message.set(
-          'Inzwischen geändert. Nichts verschoben. Bitte neu laden und erneut bestätigen.',
-        );
+        this.message.set(this.i18n.t('streams.transfer.staleChanged'));
         return;
       }
       if (error.status === 403) {
-        this.message.set(
-          'Kein Schreibzugriff mehr auf Quelle oder Ziel. Nichts verschoben.',
-        );
+        this.message.set(this.i18n.t('streams.transfer.noWriteAccess'));
         return;
       }
       if (error.status === 413) {
-        this.message.set(
-          'Zu viele Einträge oder Ziele für ein Verschieben. Nichts verschoben.',
-        );
+        this.message.set(this.i18n.t('streams.transfer.tooManyNotMoved'));
         return;
       }
       if (error.status === 503) {
-        this.message.set('Bildspeicher nicht erreichbar. Nichts verschoben.');
+        this.message.set(this.i18n.t('streams.transfer.imageStoreUnreachable'));
         return;
       }
     }
     if (error instanceof UnreadableAnswer)
-      this.message.set(`${fallback} (Antwort unlesbar)`);
+      this.message.set(
+        this.i18n.t('streams.transfer.unreadableSuffix', { fallback }),
+      );
     else this.message.set(fallback);
   }
 
@@ -543,9 +541,7 @@ export class ItemTransferState {
         this.fail(context, error, fallback);
     } catch {
       if (!this.alive(context, operation.operationId)) return;
-      this.message.set(
-        'Ausgang weiter unklar: Abbruch nicht bestätigt. Später erneut klären.',
-      );
+      this.message.set(this.i18n.t('streams.transfer.abortNotConfirmed'));
       if (error instanceof ApiFailure && error.status === 401)
         this.session.rejectSession(context.generation);
     } finally {
@@ -578,9 +574,7 @@ export class ItemTransferState {
     if (!this.alive(context, operation.operationId)) return;
     if (!cleaned) {
       this.phase.set('unclear');
-      this.message.set(
-        'Serverausgang bestätigt. Lokaler Speicher konnte nicht bereinigt werden. Bitte erneut klären.',
-      );
+      this.message.set(this.i18n.t('streams.transfer.confirmedNotCleaned'));
       return;
     }
     if (outcome === 'cancelled') {
@@ -592,12 +586,12 @@ export class ItemTransferState {
     await this.session.pollStreams().catch(() => undefined);
     if (!this.alive(context, operation.operationId)) return;
     this.phase.set('done');
-    this.message.set('Verschoben – vom Server bestätigt.');
+    this.message.set(this.i18n.t('streams.transfer.movedConfirmed'));
   }
 
   private cancelled(): void {
     this.phase.set('failed');
-    this.message.set('Abgebrochen. Nichts verschoben.');
+    this.message.set(this.i18n.t('streams.transfer.cancelledNotMoved'));
   }
 
   /**

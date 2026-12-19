@@ -1,6 +1,7 @@
 import { safeStorage } from './safe-storage';
 import { ConfirmDialog } from './confirm-dialog';
 import { ImageOperations } from './image-operations';
+import { I18n } from './i18n/i18n';
 import {
   DestroyRef,
   Injectable,
@@ -92,15 +93,17 @@ export function isUnreachable(error: unknown): boolean {
 type DraftCommand = Extract<OnlineCommand, { kind: 'create' | 'edit' }>;
 type CreateDraft = Extract<DraftCommand, { kind: 'create' }>;
 
-/** Clear German messages for the price field of the inline editor (#202). */
-const PRICE_ERRORS: Record<MoneyParseError | 'currency', string> = {
-  empty: 'Bitte einen Betrag eingeben.',
-  format: 'Der Preis ist ungültig. Bitte so eingeben: 12,99',
-  decimals: 'Der Preis hat zu viele Nachkommastellen (höchstens zwei).',
-  negative: 'Der Preis darf nicht negativ sein.',
-  range: 'Der Preis ist zu groß (höchstens 999.999,99).',
-  currency: 'Die Währung im Preisfeld passt nicht zur Auswahl.',
-};
+/** Clear English/German messages for the price field of the inline editor (#202). */
+function priceErrors(i18n: I18n): Record<MoneyParseError | 'currency', string> {
+  return {
+    empty: i18n.t('shell.priceEmptyError'),
+    format: i18n.t('shell.priceFormatError'),
+    decimals: i18n.t('shell.priceDecimalsError'),
+    negative: i18n.t('shell.priceNegativeError'),
+    range: i18n.t('shell.priceRangeError'),
+    currency: i18n.t('shell.priceCurrencyError'),
+  };
+}
 
 /**
  * What the price field of the inline editor currently holds. The draft only
@@ -119,19 +122,24 @@ const EMPTY_PRICE_FIELD: PriceField = {
   error: null,
 };
 
-/** Clear German messages for the due fields of the inline editor (#125). */
-const DUE_DATE_ERRORS: Record<DueInputError, string> = {
-  format: 'Das Datum ist ungültig. Bitte so eingeben: 17.11.2026 oder 1711',
-  invalid: 'Dieses Datum gibt es nicht.',
-  range: 'Das Datum muss zwischen 2000 und 2099 liegen.',
-};
-const DUE_TIME_ERRORS: Record<DueInputError, string> = {
-  format: 'Die Uhrzeit ist ungültig. Bitte so eingeben: 14:30 oder 1430',
-  invalid: 'Diese Uhrzeit gibt es nicht (00:00 bis 23:59).',
-  range: 'Die Uhrzeit liegt außerhalb des erlaubten Bereichs.',
-};
-const DUE_TIME_WITHOUT_DATE =
-  'Bitte auch ein Datum eingeben – eine Uhrzeit allein wird nicht gespeichert.';
+/** Clear English/German messages for the due fields of the inline editor (#125). */
+function dueDateErrors(i18n: I18n): Record<DueInputError, string> {
+  return {
+    format: i18n.t('shell.dueDateFormatError'),
+    invalid: i18n.t('shell.dueDateInvalidError'),
+    range: i18n.t('shell.dueDateRangeError'),
+  };
+}
+function dueTimeErrors(i18n: I18n): Record<DueInputError, string> {
+  return {
+    format: i18n.t('shell.dueTimeFormatError'),
+    invalid: i18n.t('shell.dueTimeInvalidError'),
+    range: i18n.t('shell.dueTimeRangeError'),
+  };
+}
+function dueTimeWithoutDate(i18n: I18n): string {
+  return i18n.t('shell.dueTimeWithoutDateError');
+}
 
 /**
  * What the due fields of the inline editor hold (#125, ADR-32 §6). Like the
@@ -190,6 +198,7 @@ export class SessionState {
     this.locked.set(value);
   }
   private readonly api = inject(ReadApi);
+  private readonly i18n = inject(I18n);
   readonly imageOperations = inject(ImageOperations);
   private readonly confirmDialog = inject(ConfirmDialog);
   private readonly cache = inject(OfflineCache);
@@ -205,11 +214,13 @@ export class SessionState {
     ) {
       this.displayedTicket = null;
       await this.invalidateTransferStreams([this.selected()], false);
-      this.message.set('Streamstand geändert. Bitte neu laden.');
+      this.message.set(this.i18n.t('shell.streamStateChangedReload'));
     }
   }
   private epoch = safeStorage.getItem('dream-stream-session-change');
   constructor() {
+    if (safeStorage.getItem(this.lockKey) !== null)
+      this.message.set(this.i18n.t('shell.sessionUnconfirmedLocked'));
     this.imageOperations.bind({
       capture: (stream) => {
         const account = this.account();
@@ -311,9 +322,7 @@ export class SessionState {
     this.locked.set(
       this.memoryOnlyLock || safeStorage.getItem(this.lockKey) !== null,
     );
-    this.message.set(
-      'Sitzung in einem anderen Tab geändert. Bitte erneut anmelden.',
-    );
+    this.message.set(this.i18n.t('shell.sessionChangedOtherTab'));
   }
   private announce(): void {
     const epoch = crypto.randomUUID();
@@ -397,11 +406,7 @@ export class SessionState {
   readonly restoring = signal(false);
   /** Reconnecting after an offline start: the open view is kept. */
   readonly reconnecting = signal(false);
-  readonly message = signal(
-    safeStorage.getItem(this.lockKey) !== null
-      ? 'Sitzung nicht bestätigt. Lokal gesperrt; bitte Abmeldung erneut versuchen.'
-      : '',
-  );
+  readonly message = signal('');
   readonly locked = signal(safeStorage.getItem(this.lockKey) !== null);
 
   readonly draft = signal<DraftCommand | null>(null);
@@ -477,9 +482,7 @@ export class SessionState {
         entryIds,
       })
     ) {
-      this.writeMessage.set(
-        'An diesem Eintrag werden noch Bilder gespeichert. Bitte warten oder die offenen Bilder zuerst klären.',
-      );
+      this.writeMessage.set(this.i18n.t('shell.imagesStillSavingWait'));
       return;
     }
     if (!this.canBeginAction() || !entryIds.length) return;
@@ -628,7 +631,8 @@ export class SessionState {
     };
     if (text.trim() === '') return set(selected, null, null);
     const parsed = parseMoneyInput(text);
-    if (!parsed.ok) return set(selected, PRICE_ERRORS[parsed.error], undefined);
+    if (!parsed.ok)
+      return set(selected, priceErrors(this.i18n)[parsed.error], undefined);
     // A currency typed with the amount (`12,99 $`) is taken over visibly.
     const currency = parsed.currency ?? selected;
     set(currency, null, { amountMinor: parsed.amountMinor, currency });
@@ -685,25 +689,35 @@ export class SessionState {
     if (dateEmpty)
       return timeEmpty
         ? set(null, null, null)
-        : set({ field: 'date', text: DUE_TIME_WITHOUT_DATE }, null, undefined);
+        : set(
+            { field: 'date', text: dueTimeWithoutDate(this.i18n) },
+            null,
+            undefined,
+          );
     const date = parseDueDateInput(dateText, clockAt(this.dueNow()).today);
     if (!date.ok)
       return set(
         {
           field: 'date',
-          text: DUE_DATE_ERRORS[date.error === 'empty' ? 'format' : date.error],
+          text: dueDateErrors(this.i18n)[
+            date.error === 'empty' ? 'format' : date.error
+          ],
         },
         null,
         undefined,
       );
     if (timeEmpty)
-      return set(null, formatDueDateLong(date.date), { date: date.date });
+      return set(null, formatDueDateLong(date.date, this.i18n.language()), {
+        date: date.date,
+      });
     const time = parseDueTimeInput(timeText);
     if (!time.ok)
       return set(
         {
           field: 'time',
-          text: DUE_TIME_ERRORS[time.error === 'empty' ? 'format' : time.error],
+          text: dueTimeErrors(this.i18n)[
+            time.error === 'empty' ? 'format' : time.error
+          ],
         },
         null,
         undefined,
@@ -712,22 +726,32 @@ export class SessionState {
     // themselves) keep the stored due as it is – same instant, same zone.
     const kept = this.dueBaseline;
     if (kept && kept.date === date.date && kept.time === time.time)
-      return set(null, dueResolvedText(kept.due, deviceTimeZone()), kept.due);
+      return set(
+        null,
+        dueResolvedText(kept.due, deviceTimeZone(), this.i18n.language()),
+        kept.due,
+      );
     // A typed time means the wall time of this device's zone (E1 = B).
     const zone = deviceTimeZone();
     const at = zonedLocalToUtc(date.date, time.time, zone);
     const local = at ? utcToZonedLocal(at, zone) : null;
     if (!at || !local)
       return set(
-        { field: 'date', text: DUE_DATE_ERRORS.range },
+        { field: 'date', text: dueDateErrors(this.i18n).range },
         null,
         undefined,
       );
-    const shift = local.time !== time.time ? ' (Zeitumstellung)' : '';
-    set(null, `${formatDueDateLong(local.date)}, ${local.time} Uhr${shift}`, {
-      at,
-      zone,
-    });
+    const shift =
+      local.time !== time.time ? this.i18n.t('editor.dueTimeShift') : '';
+    set(
+      null,
+      `${formatDueDateLong(local.date, this.i18n.language())}${
+        this.i18n.language() === 'en'
+          ? `, ${local.time}`
+          : `, ${local.time} Uhr`
+      }${shift}`,
+      { at, zone },
+    );
   }
   private setDraftDue(due: Due | null): void {
     const draft = this.draft();
@@ -736,9 +760,7 @@ export class SessionState {
     // #262: without a due the shared reminder goes with it, visibly.
     if (!due && this.remindField().unit !== 'none') {
       this.remindField.set(EMPTY_REMINDER_FIELD);
-      this.remindNotice.set(
-        'Gemeinsame Erinnerung entfernt (keine Fälligkeit).',
-      );
+      this.remindNotice.set(this.i18n.t('shell.sharedReminderRemoved'));
     }
     const extras = itemExtrasOf({
       ...draft.content,
@@ -829,9 +851,7 @@ export class SessionState {
     )
       return false;
     if (!navigator.onLine) {
-      this.writeMessage.set(
-        'Offline: nicht gesendet. Entwurf bleibt erhalten.',
-      );
+      this.writeMessage.set(this.i18n.t('shell.offlineNotSentDraftKept'));
       return false;
     }
     return true;
@@ -862,7 +882,7 @@ export class SessionState {
       timeText: time ?? '',
       error: null,
       errorField: null,
-      resolved: dueResolvedText(due, zone),
+      resolved: dueResolvedText(due, zone, this.i18n.language()),
     });
   }
   private resetPriceField(entry?: Entry): void {
@@ -1057,12 +1077,12 @@ export class SessionState {
     }
     if (this.composerImagesPending()) {
       const next = {
-        send: '„Uploads senden“',
-        check: '„Uploads prüfen“',
-        resend: '„Erneut senden“',
+        send: this.i18n.t('shell.uploadsSendQuoted'),
+        check: this.i18n.t('shell.uploadsCheckQuoted'),
+        resend: this.i18n.t('shell.resendQuoted'),
       }[this.composerImagesNext()];
       this.writeMessage.set(
-        `Bilder noch nicht bestätigt. Erst ${next}; Entwurf bleibt erhalten.`,
+        this.i18n.t('shell.imagesNotConfirmedYet', { next }),
       );
       return;
     }
@@ -1084,7 +1104,9 @@ export class SessionState {
         this.remindField().error);
     if (fieldError) {
       // Nothing is dropped silently: the editor stays open with its message.
-      this.writeMessage.set(`Nicht gespeichert. ${fieldError}`);
+      this.writeMessage.set(
+        `${this.i18n.t('shell.notSavedFieldError', { error: fieldError })}`,
+      );
       return;
     }
     if (draft.kind === 'create' && draft.type === 'heading') {
@@ -1151,9 +1173,7 @@ export class SessionState {
       if (!this.current(generation)) return;
       if (ok) void this.flushOutbox();
       else
-        this.writeMessage.set(
-          'Haken konnte nicht auf dem Gerät gespeichert werden.',
-        );
+        this.writeMessage.set(this.i18n.t('shell.checkmarkNotSavedOnDevice'));
       return;
     }
     this.toggling = { entryId: entry.entryId, to: !entry.content.checked };
@@ -1181,9 +1201,7 @@ export class SessionState {
   }
   private async write(command: OnlineCommand): Promise<void> {
     if (this.imageOperations.conflicts(this.selected(), command)) {
-      this.writeMessage.set(
-        'An diesem Eintrag werden noch Bilder gespeichert. Bitte warten oder die offenen Bilder zuerst klären.',
-      );
+      this.writeMessage.set(this.i18n.t('shell.imagesStillSavingWait'));
       return;
     }
     if (this.imagesOpen()) return;
@@ -1201,9 +1219,7 @@ export class SessionState {
     )
       return;
     if (!navigator.onLine) {
-      this.writeMessage.set(
-        'Offline: nicht gesendet. Entwurf bleibt erhalten.',
-      );
+      this.writeMessage.set(this.i18n.t('shell.offlineNotSentDraftKept'));
       return;
     }
     const generation = this.generation;
@@ -1222,7 +1238,7 @@ export class SessionState {
     this.retryAvailable.set(false);
     this.saving.set(true);
     this.resetUndo();
-    this.writeMessage.set('Speicherung ausstehend …');
+    this.writeMessage.set(this.i18n.t('shell.savePending'));
     try {
       const result = await this.api.mutate(stream, input);
       if (!this.current(generation)) return;
@@ -1246,7 +1262,7 @@ export class SessionState {
           await this.loadEntries(stream);
           if (this.current(generation))
             this.writeMessage.set(
-              'Nicht mehr möglich: Stream wurde inzwischen geändert',
+              this.i18n.t('shell.undoNotPossibleStreamChanged'),
             );
           return;
         }
@@ -1260,16 +1276,14 @@ export class SessionState {
         );
         this.writeMessage.set(
           this.retryAvailable()
-            ? 'Änderung abgelehnt: Der Stream wurde inzwischen geändert. Dein Ziel ist unverändert – „Erneut speichern“ sendet deinen Entwurf bewusst noch einmal.'
-            : 'Änderung abgelehnt. Aktuellen Stand und erhaltenen Entwurf prüfen; kein automatischer Merge.',
+            ? this.i18n.t('shell.changeRejectedRetryPossible')
+            : this.i18n.t('shell.changeRejectedCheckDraft'),
         );
       } else if (await this.queueUnclear(command, input, stream, generation)) {
         // Resolved later by the queue (ADR-24 §3); the stream stays usable.
       } else {
         this.uncertain.set(input);
-        this.writeMessage.set(
-          'Ausgang unklar. Nicht erneut senden; Ergebnis aufklären. Entwurf bleibt erhalten.',
-        );
+        this.writeMessage.set(this.i18n.t('shell.outcomeUnclearDraftKept'));
       }
     } finally {
       if (this.current(generation)) this.saving.set(false);
@@ -1318,8 +1332,8 @@ export class SessionState {
     if (this.current(generation))
       this.writeMessage.set(
         result.outcome === 'applied'
-          ? SAVED_MESSAGE
-          : 'Sicher nicht ausgeführt. Entwurf prüfen und bewusst erneut speichern.',
+          ? this.i18n.t('shell.savedMessage')
+          : this.i18n.t('shell.definitelyNotExecuted'),
       );
   }
   /**
@@ -1355,9 +1369,7 @@ export class SessionState {
     }
     if (!stored || !this.current(generation)) return false;
     this.draft.set(null);
-    this.writeMessage.set(
-      'Verbindung unterbrochen – die Änderung wartet und wird automatisch geklärt.',
-    );
+    this.writeMessage.set(this.i18n.t('shell.connectionInterruptedQueued'));
     void this.flushOutbox();
     return true;
   }
@@ -1368,7 +1380,7 @@ export class SessionState {
     const stream = this.selected();
     this.writeSeq++;
     this.saving.set(true);
-    this.writeMessage.set('Ergebnisaufklärung ausstehend …');
+    this.writeMessage.set(this.i18n.t('shell.outcomeClarificationPending'));
     try {
       const result = await this.api.resolveMutation(stream, input.operationId);
       if (!this.current(generation)) return;
@@ -1376,7 +1388,7 @@ export class SessionState {
     } catch {
       if (this.current(generation))
         this.writeMessage.set(
-          'Ausgang unklar. Aufklärung fehlgeschlagen; weiterhin gesperrt.',
+          this.i18n.t('shell.outcomeUnclearClarificationFailed'),
         );
     } finally {
       if (this.current(generation)) this.saving.set(false);
@@ -1394,7 +1406,7 @@ export class SessionState {
   async writeImages(command: ImageCommand): Promise<boolean> {
     return this.writeImagesInternal(command, {
       keepDraft: false,
-      progressMessage: 'Bilder werden gespeichert …',
+      progressMessage: this.i18n.t('shell.imagesSaving'),
     });
   }
   /**
@@ -1502,15 +1514,11 @@ export class SessionState {
         this.needsReview.set(true);
         await this.loadEntries(stream);
         if (this.current(generation))
-          this.writeMessage.set(
-            'Bilder nicht gespeichert. Aktuellen Stand prüfen; Dateien bleiben erhalten.',
-          );
+          this.writeMessage.set(this.i18n.t('shell.imagesNotSavedCheckState'));
       } else {
         if (options.keepDraft) this.draft.set(null);
         this.uncertain.set(input);
-        this.writeMessage.set(
-          'Ausgang unklar. Nicht erneut senden; Ergebnis aufklären. Dateien bleiben erhalten.',
-        );
+        this.writeMessage.set(this.i18n.t('shell.outcomeUnclearFilesKept'));
       }
       return false;
     } finally {
@@ -1547,8 +1555,8 @@ export class SessionState {
       };
     this.message.set(
       waiting || this.stashedDraft
-        ? 'Sitzung abgelaufen. Bitte neu anmelden – Entwurf und wartende Änderungen bleiben erhalten.'
-        : 'Sitzung abgelaufen. Bitte erneut anmelden.',
+        ? this.i18n.t('shell.sessionExpiredDraftKept')
+        : this.i18n.t('shell.sessionExpiredSignInAgain'),
     );
   }
   /** Puts a stashed new entry back once its stream is shown again. */
@@ -1727,17 +1735,16 @@ export class SessionState {
   /** Asks before another account's unsent changes are dropped (ADR-24 §4). */
   private confirmDiscardForeign(count: number): Promise<boolean> {
     return this.confirmDialog.confirm({
-      message: `Auf diesem Gerät warten ${count} Änderungen eines anderen Kontos. Verwerfen und fortfahren?`,
-      confirmLabel: 'Verwerfen',
+      message: this.i18n.t('shell.discardForeignChanges', { count }),
+      confirmLabel: this.i18n.t('shell.discard'),
       danger: true,
     });
   }
   /** Asks before open image selection/operations are dropped on logout. */
   private confirmDiscardRetainedImages(): Promise<boolean> {
     return this.confirmDialog.confirm({
-      message:
-        'Offene Bildauswahl und Bildvorgänge beim Abmelden verwerfen? Unklare Vorgänge können bereits gespeichert sein.',
-      confirmLabel: 'Abmelden',
+      message: this.i18n.t('shell.discardOpenImagesOnSignOut'),
+      confirmLabel: this.i18n.t('shell.signOut'),
       danger: true,
     });
   }
@@ -1813,9 +1820,7 @@ export class SessionState {
     const stored = await this.outbox.enqueueCreate(this.selected(), command);
     if (!this.current(generation)) return;
     if (!stored) {
-      this.writeMessage.set(
-        'Konnte nicht auf dem Gerät gespeichert werden. Entwurf bleibt erhalten.',
-      );
+      this.writeMessage.set(this.i18n.t('shell.notSavedOnDeviceDraftKept'));
       return;
     }
     this.draft.set(null);
@@ -1855,7 +1860,7 @@ export class SessionState {
         )
       )
         this.writeMessage.set(
-          'Ein Stream ist nicht mehr zugänglich. Dort noch nicht gespeicherte Bilder wurden verworfen.',
+          this.i18n.t('shell.streamNoLongerAccessibleImagesDiscarded'),
         );
       void this.cache.saveStreams(account.accountId, streams, ticket);
       // ADR-30 §7: forget cached entries of streams no longer listed.
@@ -1967,7 +1972,7 @@ export class SessionState {
       return;
     const generation = this.generation;
     this.restoring.set(true);
-    this.message.set('Sitzung wird geprüft …');
+    this.message.set(this.i18n.t('shell.sessionChecking'));
     try {
       if (
         navigator.onLine === false &&
@@ -2019,7 +2024,7 @@ export class SessionState {
       ) {
         return;
       } else if (account) {
-        this.message.set('Streams konnten nicht geladen werden.');
+        this.message.set(this.i18n.t('shell.streamsLoadFailed'));
       } else if (
         isUnreachable(error) &&
         (await this.showCachedAccount(generation))
@@ -2027,9 +2032,7 @@ export class SessionState {
         return;
       } else {
         this.persistLock(true);
-        this.message.set(
-          'Sitzung nicht bestätigt. Lokal gesperrt; bitte Abmeldung erneut versuchen.',
-        );
+        this.message.set(this.i18n.t('shell.sessionUnconfirmedLocked'));
       }
     } finally {
       if (generation === this.generation) this.restoring.set(false);
@@ -2044,20 +2047,20 @@ export class SessionState {
     this.message.set('');
     const stopWarning = this.startAuthWarning(
       generation,
-      'Registrierung dauert länger. Der Ausgang ist unbekannt; das Konto kann bereits bestehen.',
+      this.i18n.t('shell.registrationTakingLonger'),
     );
     try {
       await this.api.register(credentials);
       if (!this.current(generation)) return;
       stopWarning();
-      this.message.set('Registrierung erfolgreich. Bitte anmelden.');
+      this.message.set(this.i18n.t('shell.registrationSuccess'));
     } catch (error) {
       if (!this.current(generation)) return;
       stopWarning();
       this.message.set(
         error instanceof ApiFailure && error.status === 409
-          ? 'Benutzername bereits vergeben.'
-          : 'Registrierung fehlgeschlagen oder Ausgang unklar.',
+          ? this.i18n.t('shell.usernameTaken')
+          : this.i18n.t('shell.registrationFailedOrUnclear'),
       );
     } finally {
       stopWarning();
@@ -2075,7 +2078,7 @@ export class SessionState {
     this.message.set('');
     const stopWarning = this.startAuthWarning(
       generation,
-      'Anmeldung dauert länger. Der Ausgang ist noch unbekannt.',
+      this.i18n.t('shell.signInTakingLonger'),
     );
     try {
       const account = await this.cookieRequest(generation, () =>
@@ -2120,13 +2123,11 @@ export class SessionState {
         this.persistLock(false);
         this.announce();
         this.busy.set(false);
-        this.message.set('Anmeldung fehlgeschlagen oder Sitzung abgelaufen.');
+        this.message.set(this.i18n.t('shell.signInFailedOrSessionExpired'));
       } else if (!this.account()) {
         this.locked.set(true);
-        this.message.set(
-          'Anmeldung nicht bestätigt; Sitzung möglicherweise aktiv. Bitte Abmeldung erneut versuchen.',
-        );
-      } else this.message.set('Streams konnten nicht geladen werden.');
+        this.message.set(this.i18n.t('shell.signInUnconfirmedPossiblyActive'));
+      } else this.message.set(this.i18n.t('shell.streamsLoadFailed'));
     } finally {
       stopWarning();
       if (generation === this.generation) this.busy.set(false);
@@ -2301,7 +2302,7 @@ export class SessionState {
       this.generatedImageCaption = null;
     }
     this.selected.set(id);
-    this.message.set('Einträge werden geladen …');
+    this.message.set(this.i18n.t('shell.entriesLoading'));
     const account = this.account();
     const ticket = await this.cache.captureTicket(account!.accountId, id);
     try {
@@ -2365,7 +2366,7 @@ export class SessionState {
       )
         return;
       if (!this.current(generation) || selection !== this.selection) return;
-      this.message.set('Einträge konnten nicht geladen werden.');
+      this.message.set(this.i18n.t('shell.entriesLoadFailed'));
     }
   }
   // ADR-30 §5: others' changes appear without reload. Polling lives in
@@ -2572,7 +2573,8 @@ export class SessionState {
     generation: number,
   ): Promise<void> {
     if (this.saving() || this.uncertain()) return;
-    const name = this.knownNames.get(id) ?? 'diesen Stream';
+    const name =
+      this.knownNames.get(id) ?? this.i18n.t('shell.fallbackThisStream');
     const draft = this.draft();
     const text = draft?.content.text.trim() ? draft.content.text : null;
     this.lostAccess.set({ streamName: name, draftText: text });
@@ -2632,9 +2634,7 @@ export class SessionState {
     }
     if (this.saving() || this.uncertain()) {
       this.busy.set(false);
-      this.writeMessage.set(
-        'Abmeldung erst nach Abschluss und gegebenenfalls Aufklärung der Speicherung möglich.',
-      );
+      this.writeMessage.set(this.i18n.t('shell.signOutOnlyAfterSaveSettled'));
       return;
     }
     this.clear();
@@ -2645,10 +2645,10 @@ export class SessionState {
     this.announce();
     const generation = this.generation;
     this.busy.set(true);
-    this.message.set('Abmeldung ausstehend …');
+    this.message.set(this.i18n.t('shell.signOutPending'));
     const stopWarning = this.startAuthWarning(
       generation,
-      'Abmeldung dauert länger. Der Ausgang ist noch unbekannt.',
+      this.i18n.t('shell.signOutTakingLonger'),
     );
     try {
       if (beforeServer) await beforeServer().catch(() => undefined);
@@ -2664,9 +2664,7 @@ export class SessionState {
     } catch {
       if (!this.current(generation)) return;
       stopWarning();
-      this.message.set(
-        'Abmeldung nicht bestätigt. Lokal gesperrt; bitte erneut versuchen.',
-      );
+      this.message.set(this.i18n.t('shell.signOutUnconfirmedLocked'));
     } finally {
       stopWarning();
       if (generation === this.generation) this.busy.set(false);

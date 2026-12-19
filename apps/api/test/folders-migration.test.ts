@@ -67,7 +67,7 @@ describe('schema 11 migration (ADR-36)', () => {
       rows(path, `SELECT * FROM ${table} ORDER BY rowid`),
     );
     const storage = openStorage({ databasePath: path });
-    expect(storage.schemaVersion).toBe(13);
+    expect(storage.schemaVersion).toBe(14);
     expect(storage.countRows('folders')).toBe(0);
     expect(storage.countRows('folder_assignments')).toBe(0);
     storage.close();
@@ -76,6 +76,7 @@ describe('schema 11 migration (ADR-36)', () => {
     );
     for (const stream of [...after[1]!, ...before[1]!])
       delete stream['precondition'];
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
     const db = new Database(path);
     cleanups.push(() => {

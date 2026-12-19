@@ -9,6 +9,7 @@ import { SessionState } from './session-state';
 import { SHARE_STORAGE_KEY, ShareHandoff } from './share-handoff';
 import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 const page: StreamEntriesResponse = {
   precondition: 'p1',
@@ -76,6 +77,7 @@ function setup(
   const session = TestBed.inject(SessionState);
   const share = TestBed.inject(ShareHandoff);
   const nav = TestBed.inject(StreamNav);
+  TestBed.inject(I18n).setLanguage('de');
   if (options.loggedIn !== false) session.account.set(account('a'));
   session.streams.set(
     [stream('one', 'Einkauf'), stream('two', 'Arbeit')].slice(

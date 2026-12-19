@@ -137,6 +137,7 @@ describe('schema 6 migration (ADR-30)', () => {
         delete entry[column];
       }
     }
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
     const db = new Database(path);
     cleanups.push(() => {
@@ -151,7 +152,7 @@ describe('schema 6 migration (ADR-30)', () => {
     expect(() =>
       db
         .prepare(
-          "INSERT INTO users VALUES ('second', 'Second', 'second', 'h', 1, NULL, '2026-01-01')",
+          "INSERT INTO users VALUES ('second', 'Second', 'second', 'h', 1, NULL, '2026-01-01', 'de')",
         )
         .run(),
     ).not.toThrow();
@@ -268,7 +269,7 @@ describe('schema 6 migration (ADR-30)', () => {
         if (db.open) db.close();
       });
       db.prepare(
-        "INSERT INTO users VALUES ('ben', 'Ben', 'ben', 'h', 1, NULL, '2026-01-01')",
+        "INSERT INTO users VALUES ('ben', 'Ben', 'ben', 'h', 1, NULL, '2026-01-01', 'de')",
       ).run();
       return db;
     };

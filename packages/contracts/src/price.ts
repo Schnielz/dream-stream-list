@@ -4,6 +4,7 @@
  * (cents) plus an ISO code – never a floating-point number. No DOM, no I/O;
  * the web app and tests import these exactly as the server does.
  */
+import type { Language } from './language.js';
 
 /** The only place that lists supported currencies; extend here. */
 export const PRICE_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF'] as const;
@@ -66,14 +67,16 @@ const formatters = new Map<string, Intl.NumberFormat>();
 function formatterFor(
   currency: PriceCurrency,
   display: 'symbol' | 'name',
+  language: Language,
 ): Intl.NumberFormat {
-  const key = `${currency}/${display}`;
+  const key = `${currency}/${display}/${language}`;
   let formatter = formatters.get(key);
   if (!formatter) {
-    formatter = new Intl.NumberFormat('de-DE', {
+    const symbolDisplay = language === 'en' ? 'narrowSymbol' : 'symbol';
+    formatter = new Intl.NumberFormat(language === 'en' ? 'en-US' : 'de-DE', {
       style: 'currency',
       currency,
-      currencyDisplay: display,
+      currencyDisplay: display === 'symbol' ? symbolDisplay : display,
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
@@ -88,25 +91,32 @@ function formatDecimal(formatter: Intl.NumberFormat, decimal: string): string {
   );
 }
 
-/** Visible chip text, de-DE: `12,99 €`, `1.299,00 $` (non-breaking space). */
-export function formatPrice(price: Price): string {
+/** Visible chip text: de-DE `12,99 €` (nbsp); en-GB `€12.99`/`CHF 12.99`. */
+export function formatPrice(price: Price, language: Language = 'de'): string {
   return formatDecimal(
-    formatterFor(price.currency, 'symbol'),
+    formatterFor(price.currency, 'symbol', language),
     decimalString(price.amountMinor),
   );
 }
 
-/** Spoken form for screen readers: `12,99 Euro`. */
-export function formatPriceSpoken(price: Price): string {
+/** Spoken form for screen readers: `12,99 Euro` / en-GB `12.99 euros`. */
+export function formatPriceSpoken(
+  price: Price,
+  language: Language = 'de',
+): string {
   return formatDecimal(
-    formatterFor(price.currency, 'name'),
+    formatterFor(price.currency, 'name', language),
     decimalString(price.amountMinor),
   );
 }
 
-/** Plain editable amount without grouping or currency: `12,99`. */
-export function formatPriceInputAmount(price: Price): string {
-  return decimalString(price.amountMinor).replace('.', ',');
+/** Plain editable amount, no grouping/currency: de `12,99`, en `12.99`. */
+export function formatPriceInputAmount(
+  price: Price,
+  language: Language = 'de',
+): string {
+  const decimal = decimalString(price.amountMinor);
+  return language === 'en' ? decimal : decimal.replace('.', ',');
 }
 
 // --- Parsing the explicit price field ------------------------------------

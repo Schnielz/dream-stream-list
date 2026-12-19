@@ -9,6 +9,7 @@
  * days use integer arithmetic, instants are built with `Date.UTC` from parts,
  * and zone offsets come from `Intl.DateTimeFormat`.
  */
+import type { Language } from './language.js';
 
 export const DUE_YEAR_MIN = 2000;
 export const DUE_YEAR_MAX = 2099;
@@ -469,7 +470,7 @@ export function parseDueTimeInput(raw: string): DueTimeParseResult {
   return { ok: true, time: `${pad(hour)}:${pad(minute)}` };
 }
 
-// --- Display (de-DE, built from parts) -----------------------------------
+// --- Display (de-DE default, en-GB when `language` is 'en') --------------
 
 export const WEEKDAYS_SHORT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 export const WEEKDAYS_LONG = [
@@ -496,28 +497,90 @@ export const MONTHS_LONG = [
   'Dezember',
 ];
 
-/** `17.11.2026` – the editor field's prefill (always with year). */
-export function formatDueDateInput(date: string): string {
+/** #352 / ADR-39 §5: English weekday/month names (en-GB conventions). */
+export const WEEKDAYS_SHORT_EN = [
+  'Sun',
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+];
+export const WEEKDAYS_LONG_EN = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+export const MONTHS_LONG_EN = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/** `17.11.2026` (de) / `17/11/2026` (en, en-GB day/month/year order). */
+export function formatDueDateInput(
+  date: string,
+  language: Language = 'de',
+): string {
   const parts = splitDate(date);
   if (!parts) return '';
-  return `${pad(parts.day)}.${pad(parts.month)}.${pad(parts.year, 4)}`;
+  return language === 'en'
+    ? `${pad(parts.day)}/${pad(parts.month)}/${pad(parts.year, 4)}`
+    : `${pad(parts.day)}.${pad(parts.month)}.${pad(parts.year, 4)}`;
 }
 
-/** `Mittwoch, 17.11.2027` – resolved value shown under the field. */
-export function formatDueDateLong(date: string): string {
+/** `Mittwoch, 17.11.2027` / `Friday, 20 November 2027`. */
+export function formatDueDateLong(
+  date: string,
+  language: Language = 'de',
+): string {
+  if (language === 'en') {
+    const parts = splitDate(date);
+    if (!parts) return '';
+    return `${WEEKDAYS_LONG_EN[weekdayOf(date)]}, ${parts.day} ${MONTHS_LONG_EN[parts.month - 1]} ${parts.year}`;
+  }
   return `${WEEKDAYS_LONG[weekdayOf(date)]}, ${formatDueDateInput(date)}`;
 }
 
-/** `Dienstag, 17. November` (+ ` 2027` when `withYear`) for screen readers. */
-export function formatDueDateSpoken(date: string, withYear: boolean): string {
+/**
+ * `Dienstag, 17. November` (+ ` 2027` when `withYear`) / `Tuesday, 17
+ * November` (+ ` 2027`) for screen readers.
+ */
+export function formatDueDateSpoken(
+  date: string,
+  withYear: boolean,
+  language: Language = 'de',
+): string {
   const parts = splitDate(date);
   if (!parts) return '';
+  if (language === 'en')
+    return `${WEEKDAYS_LONG_EN[weekdayOf(date)]}, ${parts.day} ${MONTHS_LONG_EN[parts.month - 1]}${withYear ? ` ${parts.year}` : ''}`;
   return `${WEEKDAYS_LONG[weekdayOf(date)]}, ${parts.day}. ${MONTHS_LONG[parts.month - 1]}${withYear ? ` ${parts.year}` : ''}`;
 }
 
-/** `Di 17.11.` (+ year when `withYear`). */
-export function formatDueDateShort(date: string, withYear: boolean): string {
+/** `Di 17.11.` (+ year) / `Fri 20 Nov` (+ year, no trailing dot). */
+export function formatDueDateShort(
+  date: string,
+  withYear: boolean,
+  language: Language = 'de',
+): string {
   const parts = splitDate(date);
   if (!parts) return '';
+  if (language === 'en')
+    return `${WEEKDAYS_SHORT_EN[weekdayOf(date)]} ${parts.day} ${MONTHS_LONG_EN[parts.month - 1]!.slice(0, 3)}${withYear ? ` ${parts.year}` : ''}`;
   return `${WEEKDAYS_SHORT[weekdayOf(date)]} ${pad(parts.day)}.${pad(parts.month)}.${withYear ? parts.year : ''}`;
 }

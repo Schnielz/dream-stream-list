@@ -10,6 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
+import { I18n } from './i18n/i18n';
 import type { SumView } from './section-sums';
 
 export interface SectionRowBox {
@@ -70,7 +71,11 @@ interface FloatingSection {
       >
         <span class="sticky-title">{{ section.entry.content.text }}</span>
         <time>{{
-          section.entry.createdAt | date: 'dd.MM.yyyy' : '' : 'de'
+          section.entry.createdAt
+            | date
+              : (i18n.locale() === 'de-DE' ? 'dd.MM.yyyy' : 'dd/MM/yyyy')
+              : ''
+              : (i18n.locale() === 'de-DE' ? 'de' : 'en-GB')
         }}</time>
         @if (sums().get(section.entry.entryId); as sum) {
           <span class="sticky-sum">{{ sum.text }}</span>
@@ -81,6 +86,7 @@ interface FloatingSection {
   styleUrl: './sticky-section-heading.css',
 })
 export class StickySectionHeading {
+  protected readonly i18n = inject(I18n);
   readonly viewport = input.required<HTMLElement>();
   readonly entries = input.required<readonly Entry[]>();
   readonly sums = input.required<ReadonlyMap<string, SumView>>();

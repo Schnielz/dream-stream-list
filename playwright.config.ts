@@ -23,6 +23,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
     browserName: 'chromium',
+    // #352 (ADR-39 §5): German default so existing suites stay unchanged.
+    locale: 'de-DE',
     // The production build registers a service worker (ADR-24). Requests it
     // forwards would bypass page.route mocks; only the offline spec allows it.
     serviceWorkers: 'block',

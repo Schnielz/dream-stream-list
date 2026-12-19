@@ -1,9 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  inject,
   input,
   output,
 } from '@angular/core';
+import { I18n } from './i18n/i18n';
 import type { SelectedImage } from './image-upload';
 
 /**
@@ -22,7 +24,10 @@ import type { SelectedImage } from './image-upload';
           class="thumb"
           [disabled]="disabled()"
           [attr.aria-label]="
-            'Bild ' + (i + 1) + ' von ' + files().length + ' – Auswahl öffnen'
+            i18n.t('editor.imageOfTotalOpenPicker', {
+              index: i + 1,
+              total: files().length,
+            })
           "
           (click)="opened.emit()"
         >
@@ -31,7 +36,7 @@ import type { SelectedImage } from './image-upload';
         <button
           type="button"
           class="remove"
-          aria-label="Bild entfernen"
+          [attr.aria-label]="i18n.t('editor.imageRemove')"
           [disabled]="disabled()"
           (click)="removed.emit(file.id)"
         >
@@ -98,8 +103,9 @@ import type { SelectedImage } from './image-upload';
   `,
 })
 export class ImageDraftStrip {
+  protected readonly i18n = inject(I18n);
   readonly files = input.required<readonly SelectedImage[]>();
-  readonly label = input('Ausgewählte Bilder');
+  readonly label = input(this.i18n.t('editor.imagesSelected'));
   readonly disabled = input(false);
   readonly opened = output<void>();
   readonly removed = output<string>();

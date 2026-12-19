@@ -5,6 +5,7 @@ import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { StreamAdmin } from './stream-admin';
+import { I18n } from './i18n/i18n';
 
 /** A link shown once after creation; never stored or shown again. */
 export interface CreatedLink {
@@ -21,6 +22,7 @@ export interface CreatedLink {
  */
 @Injectable({ providedIn: 'root' })
 export class SharingAdmin {
+  private readonly i18n = inject(I18n);
   private readonly api = inject(ReadApi);
   private readonly session = inject(SessionState);
   private readonly sharing = inject(SharingState);
@@ -94,13 +96,13 @@ export class SharingAdmin {
     const code = await error.code();
     this.admin.message.set(
       code === 'INVITATION_LIMIT'
-        ? 'Höchstens 20 offene Links je Stream. Bitte zuerst einen zurückziehen.'
+        ? this.i18n.t('shell.invitationLimitReached')
         : code === 'MEMBER_LIMIT'
-          ? 'Der Stream hat bereits 20 Mitglieder.'
+          ? this.i18n.t('shell.memberLimitReached')
           : error.status === 429
-            ? 'Zu viele Links in kurzer Zeit. Bitte später erneut versuchen.'
+            ? this.i18n.t('shell.tooManyLinksRetryLater')
             : error.status === 403
-              ? 'Nicht erlaubt: nur der Eigentümer verwaltet das Teilen.'
+              ? this.i18n.t('shell.ownerOnlyManagesSharing')
               : fallback,
     );
   }
@@ -109,7 +111,7 @@ export class SharingAdmin {
     const generation = this.begin();
     if (generation === null) return;
     this.created.set(null);
-    this.admin.message.set('Einladungslink wird erstellt …');
+    this.admin.message.set(this.i18n.t('shell.creatingInvitationLink'));
     try {
       const response = await this.api.createInvitation(streamId);
       if (!this.current(generation)) return;
@@ -117,7 +119,7 @@ export class SharingAdmin {
       if (!this.sections) {
         // Closed meanwhile: the plaintext is not kept for a later opening.
         this.admin.message.set(
-          'Einladungslink erstellt, aber nicht mehr angezeigt. Bei Bedarf unter „Offene Links“ zurückziehen.',
+          this.i18n.t('shell.invitationLinkCreatedButHidden'),
         );
         return;
       }
@@ -126,15 +128,15 @@ export class SharingAdmin {
         url: `${location.origin}${INVITATION_PATH}#${response.token}`,
         expiresAt: response.invitation.expiresAt,
       });
-      this.admin.message.set('Einladungslink erstellt.');
+      this.admin.message.set(this.i18n.t('shell.invitationLinkCreated'));
     } catch (error) {
       if (!this.current(generation)) return;
       if (error instanceof ApiFailure && error.status < 500)
-        await this.message(error, 'Link wurde nicht erstellt.');
+        await this.message(error, this.i18n.t('shell.linkNotCreated'));
       else
         // A lost answer leaves at most an unknown open link (ADR-30 §8).
         this.admin.message.set(
-          'Ausgang unklar – offene Links prüfen und einen unbekannten Link zurückziehen.',
+          this.i18n.t('shell.outcomeUnclearCheckOpenLinks'),
         );
     } finally {
       if (this.current(generation)) {
@@ -150,12 +152,12 @@ export class SharingAdmin {
     try {
       await this.api.revokeInvitation(streamId, invitationId);
       if (this.current(generation))
-        this.admin.message.set('Link zurückgezogen.');
+        this.admin.message.set(this.i18n.t('shell.linkWithdrawn'));
     } catch (error) {
       if (this.current(generation))
         await this.message(
           error,
-          'Ausgang unklar. Die Liste der offenen Links zeigt den Stand.',
+          this.i18n.t('shell.outcomeUnclearOpenLinksShowState'),
         );
     } finally {
       if (this.current(generation)) {
@@ -177,15 +179,15 @@ export class SharingAdmin {
       if (!this.current(generation)) return false;
       this.admin.message.set(
         revokeOpenInvitations
-          ? `${username} entfernt, offene Links zurückgezogen.`
-          : `${username} entfernt.`,
+          ? this.i18n.t('shell.memberRemovedLinksWithdrawn', { name: username })
+          : this.i18n.t('shell.memberRemoved', { name: username }),
       );
       return true;
     } catch (error) {
       if (this.current(generation))
         await this.message(
           error,
-          'Ausgang unklar. Die Mitgliederliste zeigt den Stand.',
+          this.i18n.t('shell.outcomeUnclearMemberListShowsState'),
         );
       return false;
     } finally {
@@ -199,9 +201,7 @@ export class SharingAdmin {
   /** Leaves a joined stream and goes to the standard stream. */
   async leave(streamId: string): Promise<boolean> {
     if (this.session.imageOperations.hasForStream(streamId)) {
-      this.admin.message.set(
-        'In diesem Stream sind noch Bildvorgänge oder lokale Bildauswahlen offen. Bitte zuerst klären oder bewusst verwerfen.',
-      );
+      this.admin.message.set(this.i18n.t('shell.imageOperationsOpenInStream'));
       return false;
     }
     const generation = this.begin();
@@ -216,13 +216,13 @@ export class SharingAdmin {
       );
       this.pending.set(false);
       await this.session.select(account.defaultStreamId);
-      this.admin.message.set('Stream verlassen.');
+      this.admin.message.set(this.i18n.t('shell.leftStream'));
       return true;
     } catch (error) {
       if (this.current(generation))
         await this.message(
           error,
-          'Ausgang unklar. Die Streamliste zeigt den Stand.',
+          this.i18n.t('shell.outcomeUnclearStreamListShowsState'),
         );
       return false;
     } finally {

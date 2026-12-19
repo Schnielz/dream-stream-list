@@ -13,6 +13,7 @@ import {
   type OnInit,
 } from '@angular/core';
 import { EntryImageStore } from './entry-image-store';
+import { I18n } from './i18n/i18n';
 import { ImageUploadBatch } from './image-upload';
 import { prepareImage } from './image-resize';
 import { SessionState } from './session-state';
@@ -25,7 +26,7 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
   template: `
     <dialog
       #dialog
-      aria-label="Bildauswahl"
+      [attr.aria-label]="i18n.t('editor.imagePickerDialog')"
       aria-labelledby="image-picker-title"
       (cancel)="cancel($event)"
       (pointerdown)="$event.stopPropagation()"
@@ -33,11 +34,11 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
       (keydown)="$event.stopPropagation()"
     >
       <header>
-        <h2 id="image-picker-title">Bilder auswählen</h2>
+        <h2 id="image-picker-title">{{ i18n.t('editor.imagePickerTitle') }}</h2>
         <button
           type="button"
           class="icon"
-          aria-label="Bildauswahl schließen"
+          [attr.aria-label]="i18n.t('editor.imagePickerClose')"
           [disabled]="preparing()"
           (click)="close()"
         >
@@ -48,7 +49,12 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
       </header>
       <div class="body">
         <p class="count">
-          {{ files().length }} / {{ available() }} Bilder ausgewählt
+          {{
+            i18n.t('editor.imagesSelectedCount', {
+              count: files().length,
+              available: available(),
+            })
+          }}
         </p>
         <div class="sources">
           <input
@@ -70,7 +76,7 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
               <circle cx="9" cy="10" r="1.8" />
               <path d="m4 17 5-5 4 4 2.5-2.5L20 17" />
             </svg>
-            Galerie
+            {{ i18n.t('editor.gallery') }}
           </button>
           <input
             #camera
@@ -92,18 +98,21 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
               />
               <circle cx="12" cy="12.5" r="3.5" />
             </svg>
-            Foto aufnehmen
+            {{ i18n.t('editor.takePhoto') }}
           </button>
         </div>
         <div class="previews">
           @for (file of files(); track file.id) {
             <figure>
-              <img [src]="file.preview" alt="Bildvorschau" />
+              <img
+                [src]="file.preview"
+                [alt]="i18n.t('editor.imagePreviewAlt')"
+              />
               <!-- #293: round red „−“ on the preview's top-right corner. -->
               <button
                 type="button"
                 class="remove"
-                aria-label="Bild entfernen"
+                [attr.aria-label]="i18n.t('editor.imageRemove')"
                 [disabled]="disabled()"
                 (click)="remove(file.id)"
               >
@@ -123,7 +132,11 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
           [disabled]="disabled() || !files().length"
           (click)="confirm()"
         >
-          {{ entryId() ? 'Speichern' : 'Übernehmen' }}
+          {{
+            entryId()
+              ? i18n.t('editor.confirmSave')
+              : i18n.t('editor.confirmApply')
+          }}
         </button>
       </footer>
     </dialog>
@@ -131,6 +144,7 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
   styleUrls: ['./image-picker.css', './image-remove.css'],
 })
 export class ImagePicker implements OnInit {
+  protected readonly i18n = inject(I18n);
   readonly entryId = input('');
   readonly closed = output<void>();
   protected readonly state = inject(SessionState);
@@ -174,7 +188,9 @@ export class ImagePicker implements OnInit {
       );
     } catch (error) {
       this.message.set(
-        error instanceof Error ? error.message : 'Bildauswahl nicht verfügbar.',
+        error instanceof Error
+          ? error.message
+          : this.i18n.t('editor.imagePickerUnavailable'),
       );
     }
     this.state.imagesOpen.set(true);
@@ -212,9 +228,7 @@ export class ImagePicker implements OnInit {
     const batch = this.batch();
     if (!batch) return;
     if (files.length + batch.files().length > this.available()) {
-      this.message.set(
-        'Höchstens vier Bilder je Eintrag. Bitte weniger auswählen.',
-      );
+      this.message.set(this.i18n.t('editor.maxFourImagesPickFewer'));
       return;
     }
     if (!this.entryId() && !this.state.draft()) {
@@ -223,10 +237,10 @@ export class ImagePicker implements OnInit {
       this.state.beginImageCaption();
     }
     this.preparing.set(true);
-    this.message.set('Bilder werden vorbereitet …');
+    this.message.set(this.i18n.t('editor.imagesPreparing'));
     try {
       for (const file of files) {
-        const blob = await prepareImage(file);
+        const blob = await prepareImage(file, this.i18n.language());
         if (!this.current()) return;
         if (!this.state.imageOperations.addPrepared(batch, blob)) {
           this.message.set(this.state.imageOperations.notice());
@@ -240,7 +254,7 @@ export class ImagePicker implements OnInit {
         this.message.set(
           error instanceof Error
             ? error.message
-            : 'Bild konnte nicht vorbereitet werden.',
+            : this.i18n.t('editor.imagePrepareFailed'),
         );
     } finally {
       if (this.current()) {
@@ -269,7 +283,7 @@ export class ImagePicker implements OnInit {
     ) {
       this.message.set(
         this.state.imageOperations.notice() ||
-          'An diesem Eintrag sind noch Bilder offen. Bitte zuerst speichern oder verwerfen.',
+          this.i18n.t('editor.imagesStillOpen'),
       );
       return;
     }
@@ -284,9 +298,7 @@ export class ImagePicker implements OnInit {
   protected close(byBack = false): void {
     if (!this.alive) return;
     if (this.preparing()) {
-      this.message.set(
-        'Bilder werden noch vorbereitet. Die Auswahl bleibt erhalten.',
-      );
+      this.message.set(this.i18n.t('editor.imagesStillPreparing'));
       if (byBack) this.nav.openLayer('picker', () => this.close(true));
       return;
     }

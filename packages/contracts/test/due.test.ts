@@ -409,6 +409,23 @@ describe('display and helpers', () => {
     );
   });
 
+  it('formats from parts in English (ADR-39 §5, en-GB order, #352)', () => {
+    expect(formatDueDateInput('2026-11-17', 'en')).toBe('17/11/2026');
+    expect(formatDueDateShort('2026-11-20', false, 'en')).toBe('Fri 20 Nov');
+    expect(formatDueDateShort('2027-11-20', true, 'en')).toBe(
+      'Sat 20 Nov 2027',
+    );
+    expect(formatDueDateLong('2027-11-20', 'en')).toBe(
+      'Saturday, 20 November 2027',
+    );
+    expect(formatDueDateSpoken('2026-11-20', false, 'en')).toBe(
+      'Friday, 20 November',
+    );
+    expect(formatDueDateSpoken('2027-11-20', true, 'en')).toBe(
+      'Saturday, 20 November 2027',
+    );
+  });
+
   it('compares dues by value and copies item extras', () => {
     const timed = { at: '2026-11-17T13:30:00Z', zone: 'Europe/Berlin' };
     expect(duesEqual(undefined, null)).toBe(true);

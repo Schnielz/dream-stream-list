@@ -78,6 +78,7 @@ import {
   StreamIconInvalidError,
 } from './stream-icon-routes.js';
 import { StreamIconNotFoundError } from './storage/stream-icons.js';
+import { registerPreferenceRoutes } from './preference-routes.js';
 import {
   PushEndpointNotAllowedError,
   registerReminderRoutes,
@@ -919,6 +920,10 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
   });
   registerStreamIconRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
+  registerPreferenceRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
   });
