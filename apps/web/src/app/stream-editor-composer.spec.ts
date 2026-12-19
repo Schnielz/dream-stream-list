@@ -1,4 +1,5 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { I18n } from './i18n/i18n';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ReadApi } from './read-api';
 import { SessionState } from './session-state';
@@ -40,6 +41,7 @@ async function setup() {
     sessionExpiresAt: '2999-01-01',
   });
   await state.select('s');
+  TestBed.inject(I18n).setLanguage('de');
   fixture = TestBed.createComponent(StreamEditor);
   fixture.autoDetectChanges();
   await settle();

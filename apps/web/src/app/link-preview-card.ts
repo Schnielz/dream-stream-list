@@ -6,6 +6,7 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { I18n } from './i18n/i18n';
 import { LinkPreviews } from './link-previews';
 import type { EntryLink } from './links';
 
@@ -30,11 +31,10 @@ import type { EntryLink } from './links';
         rel="noopener noreferrer"
         referrerpolicy="no-referrer"
         [attr.aria-label]="
-          'Link öffnen: ' +
-          (preview.title ?? link().host) +
-          ' (' +
-          link().href +
-          ')'
+          i18n.t('editor.openLink', {
+            title: preview.title ?? link().host,
+            href: link().href,
+          })
         "
         [title]="link().href"
       >
@@ -63,7 +63,9 @@ import type { EntryLink } from './links';
         </span>
       </a>
     } @else if (current.status === 'loading' && showLoading()) {
-      <span class="preview-loading" role="status">Vorschau wird geladen …</span>
+      <span class="preview-loading" role="status">{{
+        i18n.t('editor.linkPreviewLoading')
+      }}</span>
     } @else {
       <a
         class="entry-link"
@@ -71,7 +73,9 @@ import type { EntryLink } from './links';
         target="_blank"
         rel="noopener noreferrer"
         referrerpolicy="no-referrer"
-        [attr.aria-label]="'Link öffnen: ' + link().href"
+        [attr.aria-label]="
+          i18n.t('editor.openLinkPlain', { href: link().href })
+        "
         [title]="link().href"
         >{{ link().host
         }}<span class="entry-link-arrow" aria-hidden="true">↗</span></a
@@ -172,6 +176,7 @@ import type { EntryLink } from './links';
   `,
 })
 export class LinkPreviewCard {
+  protected readonly i18n = inject(I18n);
   private readonly previews = inject(LinkPreviews);
   readonly link = input.required<EntryLink>();
   /** Without a description (headings). */

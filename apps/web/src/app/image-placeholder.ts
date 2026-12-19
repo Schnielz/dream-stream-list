@@ -6,6 +6,7 @@ import {
   input,
 } from '@angular/core';
 import { ConfirmDialog } from './confirm-dialog';
+import { I18n } from './i18n/i18n';
 import {
   ImageOperations,
   type ConfirmedImages,
@@ -51,7 +52,7 @@ import { SessionState } from './session-state';
       <p class="problem" role="status">{{ op.status() }}</p>
       @if (op.reviewText(); as review) {
         <details open>
-          <summary>Aktueller Eintrag – vor erneutem Speichern prüfen</summary>
+          <summary>{{ i18n.t('editor.reviewBeforeResave') }}</summary>
           <p class="text">{{ review }}</p>
         </details>
       }
@@ -62,7 +63,7 @@ import { SessionState } from './session-state';
             [disabled]="!state.online()"
             (click)="owner.recover(op, 'resolve')"
           >
-            Ergebnis aufklären
+            {{ i18n.t('editor.clarifyResult') }}
           </button>
         } @else if (hasPhase(op, 'unclear')) {
           <button
@@ -70,7 +71,7 @@ import { SessionState } from './session-state';
             [disabled]="!state.online()"
             (click)="owner.recover(op, 'check')"
           >
-            Uploads prüfen
+            {{ i18n.t('editor.checkUploads') }}
           </button>
         } @else if (hasPhase(op, 'missing')) {
           <button
@@ -78,7 +79,7 @@ import { SessionState } from './session-state';
             [disabled]="!state.online()"
             (click)="owner.recover(op, 'resend')"
           >
-            Erneut senden
+            {{ i18n.t('editor.resend') }}
           </button>
         } @else {
           <button
@@ -86,10 +87,12 @@ import { SessionState } from './session-state';
             [disabled]="!state.online()"
             (click)="owner.recover(op, 'send')"
           >
-            Erneut speichern
+            {{ i18n.t('editor.resave') }}
           </button>
         }
-        <button type="button" (click)="discard(op)">Verwerfen</button>
+        <button type="button" (click)="discard(op)">
+          {{ i18n.t('editor.discard') }}
+        </button>
       </div>
     }
   `,
@@ -191,6 +194,7 @@ import { SessionState } from './session-state';
   `,
 })
 export class ImagePlaceholder {
+  protected readonly i18n = inject(I18n);
   readonly op = input<ImageOperation | null>(null);
   readonly confirmed = input<ConfirmedImages | null>(null);
   protected readonly owner = inject(ImageOperations);
@@ -233,8 +237,8 @@ export class ImagePlaceholder {
       ? kind !== 'createWithImages'
       : !!this.confirmed()?.entryId;
     return attach
-      ? 'Bilder werden angehängt'
-      : 'Eintrag mit Bildern wird gespeichert';
+      ? this.i18n.t('editor.imagesAttaching')
+      : this.i18n.t('editor.entryWithImagesSaving');
   });
   protected hasPhase(op: ImageOperation, phase: string): boolean {
     return op.batch.files().some((file) => file.phase === phase);
@@ -242,9 +246,8 @@ export class ImagePlaceholder {
   protected async discard(op: ImageOperation): Promise<void> {
     if (
       await this.confirmDialog.confirm({
-        message:
-          'Diese Bilder verwerfen? Falls das Speichern unklar war, kann der Eintrag schon gespeichert sein.',
-        confirmLabel: 'Verwerfen',
+        message: this.i18n.t('editor.discardImagesConfirm'),
+        confirmLabel: this.i18n.t('editor.discard'),
         danger: true,
       })
     )

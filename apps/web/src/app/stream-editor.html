@@ -7,7 +7,7 @@
       type="button"
       class="search-toggle"
       #searchToggle
-      [attr.aria-label]="searchOpen() ? 'Suche schließen' : 'Suche öffnen'"
+      [attr.aria-label]="searchOpen() ? i18n.t('editor.searchClose') : i18n.t('editor.searchOpen')"
       [attr.aria-expanded]="searchOpen()"
       (click)="toggleSearch()"
     >
@@ -30,22 +30,22 @@
       type="checkbox"
       [checked]="filter().showChecked"
       (change)="setShowChecked($event)"
-    />Abgehakte anzeigen</label
+    />{{ i18n.t('editor.showChecked') }}</label
   >
   @if (filterSuspended()) {
   <span class="filter-hint" data-testid="filter-hint"
-    >Filter für diesen Treffer ausgesetzt</span
+    >{{ i18n.t('editor.filterSuspendedHint') }}</span
   >
   }
 </div>
 @if (searchOpen()) {
 <div class="search-bar">
   <label
-    >Einträge und Überschriften suchen
+    >{{ i18n.t('editor.searchEntriesHeadings') }}
     <input
       #searchInput
       type="search"
-      placeholder="Einträge und Überschriften suchen"
+      [placeholder]="i18n.t('editor.searchEntriesHeadings')"
       autocomplete="off"
       [value]="query()"
       (input)="search($event)"
@@ -58,8 +58,8 @@
   <button
     type="button"
     class="hit-nav"
-    aria-label="Vorheriger Treffer"
-    title="Vorheriger Treffer"
+    [attr.aria-label]="i18n.t('editor.previousMatch')"
+    [title]="i18n.t('editor.previousMatch')"
     [disabled]="!results().hits.length"
     (click)="navigateHit(-1)"
   >
@@ -69,8 +69,8 @@
     #nextHit
     type="button"
     class="hit-nav"
-    aria-label="Nächster Treffer"
-    title="Nächster Treffer"
+    [attr.aria-label]="i18n.t('editor.nextMatch')"
+    [title]="i18n.t('editor.nextMatch')"
     [disabled]="!results().hits.length"
     (click)="navigateHit(1)"
   >
@@ -91,27 +91,29 @@
 @if (!editOpen()) {
 <ng-container [ngTemplateOutlet]="writeNotices" />
 } @if (state.lostAccess(); as lost) {
-<section class="notice" aria-label="Kein Zugriff mehr">
-  <h3>Kein Zugriff mehr auf ‚{{ lost.streamName }}‘</h3>
+<section class="notice" [attr.aria-label]="i18n.t('editor.noAccess')">
+  <h3>{{ i18n.t('editor.noAccessToStream', { name: lost.streamName }) }}</h3>
   @if (lost.draftText !== null) {
-  <p>Dein Entwurf wurde nicht gespeichert. Hier kannst du ihn kopieren.</p>
+  <p>{{ i18n.t('editor.draftNotSaved') }}</p>
   <label
-    >Entwurfstext
+    >{{ i18n.t('editor.draftTextLabel') }}
     <textarea readonly [value]="lost.draftText"></textarea>
   </label>
   }
-  <button type="button" (click)="state.dismissLostAccess()">Verwerfen</button>
+  <button type="button" (click)="state.dismissLostAccess()">
+    {{ i18n.t('editor.discard') }}
+  </button>
 </section>
 } @if (state.actionDraft(); as action) { @if (!state.saving()) {
 <!-- Hidden while the reorder/delete is being saved, so a normal drop does
      not flash it (Nils, 11.11.2026); shown when it stays unconfirmed
      (failed, unclear, offline) so it can be saved or discarded. -->
-<section class="notice" aria-label="Unbestätigte Aktion">
+<section class="notice" [attr.aria-label]="i18n.t('editor.unconfirmedAction')">
   <h3>
-    {{ action.kind === 'reorder' ? 'Gewünschte Reihenfolge (unbestätigt)' : 'Zum
-    Löschen vorgemerkt (unbestätigt)' }}
+    {{ action.kind === 'reorder' ? i18n.t('editor.desiredOrderUnconfirmed') :
+    i18n.t('editor.markedForDeleteUnconfirmed') }}
   </h3>
-  <p>Die Liste darunter zeigt ausschließlich den bestätigten Stand.</p>
+  <p>{{ i18n.t('editor.listShowsConfirmedOnly') }}</p>
   @for (entry of state.actionPreview(); track entry.entryId) {
   <p class="entry-text">{{ entry.content.text }}</p>
   }
@@ -120,28 +122,32 @@
     [disabled]="state.saving() || !!state.uncertain() || state.needsReview() || !state.ready()"
     (click)="state.saveAction()"
   >
-    Aktion speichern
+    {{ i18n.t('editor.saveAction') }}
   </button>
   <button
     type="button"
     [disabled]="state.saving() || !!state.uncertain()"
     (click)="state.discardAction()"
   >
-    Aktion verwerfen
+    {{ i18n.t('editor.discardAction') }}
   </button>
 </section>
 } } @if (selecting()) {
 <!-- #187: icon next to a short visible label (Mock V3); the accessible
      names stay "Auswahl beenden" / "Auswahl löschen". #199: order is count,
      Bearbeiten, Details, Löschen, Beenden (DOM order = tab order). -->
-<div class="selection-bar" aria-label="Auswahl">
+<div class="selection-bar" [attr.aria-label]="i18n.t('editor.selection')">
   <div class="selection-info">
-    <strong>{{ selection().size }} ausgewählt</strong>
+    <strong
+      >{{ i18n.t('editor.selectedCount', { count: selection().size }) }}</strong
+    >
     <!-- #240: the live region stays in the DOM, so its first text is announced. -->
     <span class="selection-sum" role="status" data-testid="selection-sum"
       >@if (selectionSumView(); as sum) {<span aria-hidden="true"
         >{{ sum.text }}</span
-      ><span class="sr-only">Summe der Auswahl {{ sum.spoken }}</span>}</span
+      ><span class="sr-only"
+        >{{ i18n.t('editor.selectionSumSpoken', { sum: sum.spoken }) }}</span
+      >}</span
     >
   </div>
   <!-- #195: on touch the row menu is hidden; edit and details live here,
@@ -149,75 +155,72 @@
   <button
     type="button"
     class="selection-action selection-edit"
-    aria-label="Auswahl bearbeiten"
+    [attr.aria-label]="i18n.t('editor.editSelection')"
     [disabled]="!canEditSelected()"
     (click)="editSelected()"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg
-    >Bearbeiten
+    >{{ i18n.t('editor.edit') }}
   </button>
   <button
     type="button"
     class="selection-action selection-details"
-    aria-label="Details zur Auswahl anzeigen"
+    [attr.aria-label]="i18n.t('editor.showSelectionDetails')"
     [disabled]="!selectedEntry()"
     (click)="detailsSelected($event)"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 11v5M12 8h.01" /></svg
-    >Details
+    >{{ i18n.t('editor.details') }}
   </button>
   <!-- #273: „Verschieben“ in other streams (ADR-34); logic in item-transfer-*. -->
   <button
     #transferButton
     type="button"
     class="selection-action selection-move"
-    aria-label="Auswahl verschieben"
+    [attr.aria-label]="i18n.t('editor.moveSelection')"
     [attr.aria-describedby]="transferBlock() ? 'transfer-block' : null"
     [disabled]="!selection().size || !!transferBlock()"
     (click)="openTransfer()"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 12h13M13 7l5 5-5 5M20 5v14" /></svg
-    >Verschieben
+    >{{ i18n.t('editor.move') }}
   </button>
   <button
     type="button"
     class="selection-action selection-delete"
-    aria-label="Auswahl löschen"
+    [attr.aria-label]="i18n.t('editor.deleteSelection')"
     [disabled]="blocked() || !selection().size"
     (click)="deleteSelected()"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg
-    >Löschen
+    >{{ i18n.t('editor.delete') }}
   </button>
   <button
     type="button"
     class="selection-action selection-exit"
-    aria-label="Auswahl beenden"
+    [attr.aria-label]="i18n.t('editor.exitSelection')"
     (click)="exitSelection()"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M6 6l12 12M18 6L6 18" /></svg
-    >Beenden
+    >{{ i18n.t('editor.exit') }}
   </button>
 </div>
 @if (transferBlock(); as reason) {
 <p id="transfer-block" class="selection-hint" role="status">{{ reason }}</p>
 } }
-<p class="sr-only" id="drag-help">
-  Am Griff ziehen oder mit Pfeil auf/ab verschieben. Entf löscht die verschobene
-  Auswahl. Lange auf Text drücken startet die Auswahl.
-</p>
+<p class="sr-only" id="drag-help">{{ i18n.t('editor.dragHelp') }}</p>
 <div
   #scroll
   class="stream-scroll"
   (scroll)="onScroll()"
   tabindex="0"
-  aria-label="Stream-Scrollbereich"
+  [attr.aria-label]="i18n.t('editor.streamScrollArea')"
 >
   @if (imageStore.notice()) {
   <p role="status">{{ imageStore.notice() }}</p>
@@ -229,12 +232,15 @@
   />
   @if (state.entries().length === 0 && !state.message() &&
   !imagePlaceholders().length) {
-  <p>Keine Einträge.</p>
+  <p>{{ i18n.t('editor.noEntries') }}</p>
   }
   <!-- #195: items are bubbles (mockups/list-bubbles-v2.html), headings
        centred chips. ⋮ and the handle show on hover/focus (desktop); on touch
        the handle shows in selection mode. -->
-  <ul aria-label="Bestätigte Einträge" [class.selecting]="selecting()">
+  <ul
+    [attr.aria-label]="i18n.t('editor.confirmedEntries')"
+    [class.selecting]="selecting()"
+  >
     @for (row of results().rows; track row.entry.entryId) {
     <li
       (animate.leave)="leaveRow($event, row.entry.entryId)"

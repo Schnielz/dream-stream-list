@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import type { Language } from '@dream-stream/contracts';
 
 export type UploadPhase =
   'ready' | 'uploaded' | 'unclear' | 'missing' | 'rejected';
@@ -68,18 +69,21 @@ export class ImageUploadBatch {
     );
   }
   /** Explicit „Uploads senden“: new and rejected files, never unclear ones. */
-  async send(): Promise<void> {
-    await this.upload(['ready', 'rejected']);
+  async send(language: Language = 'de'): Promise<void> {
+    await this.upload(['ready', 'rejected'], language);
   }
   /**
    * Explicit „Erneut senden“ after a GET 404: same imageId, so a late
    * original upload and this one meet the idempotent server PUT (same
    * uploader, stream and SHA-256) instead of creating a second image.
    */
-  async resend(): Promise<void> {
-    await this.upload(['missing']);
+  async resend(language: Language = 'de'): Promise<void> {
+    await this.upload(['missing'], language);
   }
-  private async upload(phases: readonly UploadPhase[]): Promise<void> {
+  private async upload(
+    phases: readonly UploadPhase[],
+    language: Language = 'de',
+  ): Promise<void> {
     if (this.busy() || !navigator.onLine) return;
     const generation = this.generation;
     this.busy.set(true);
@@ -101,17 +105,21 @@ export class ImageUploadBatch {
           throw error;
         }
       }
-      this.message.set(this.summary());
+      this.message.set(this.summary(language));
     } finally {
       if (generation === this.generation) this.busy.set(false);
     }
   }
-  private summary(): string {
+  private summary(language: Language): string {
     const files = this.files();
     if (files.some((file) => file.phase === 'unclear'))
-      return 'Unklar, ob die Bilder angekommen sind. Bitte „Uploads prüfen“ tippen.';
+      return language === 'en'
+        ? 'Not sure the images arrived. Please tap "Check uploads".'
+        : 'Unklar, ob die Bilder angekommen sind. Bitte „Uploads prüfen“ tippen.';
     if (files.some((file) => file.phase === 'missing'))
-      return 'Ein Bild ist nicht angekommen. Bitte „Erneut senden“ tippen.';
+      return language === 'en'
+        ? 'An image didn\'t arrive. Please tap "Resend".'
+        : 'Ein Bild ist nicht angekommen. Bitte „Erneut senden“ tippen.';
     // #293: a successful upload needs no message.
     return '';
   }
@@ -120,7 +128,7 @@ export class ImageUploadBatch {
    * landed (yet) – offered for an explicit same-ID resend, never replayed
    * automatically. Other failures keep it unclear.
    */
-  async check(): Promise<void> {
+  async check(language: Language = 'de'): Promise<void> {
     if (this.busy() || !navigator.onLine) return;
     const generation = this.generation;
     this.busy.set(true);
@@ -138,7 +146,7 @@ export class ImageUploadBatch {
         if (generation !== this.generation) return;
         this.phase(file.id, 'uploaded');
       }
-      this.message.set(this.summary());
+      this.message.set(this.summary(language));
     } finally {
       if (generation === this.generation) this.busy.set(false);
     }

@@ -1,4 +1,4 @@
-import { IMAGE_LIMITS } from '@dream-stream/contracts';
+import { IMAGE_LIMITS, type Language } from '@dream-stream/contracts';
 
 const MAX_PIXELS = 24_000_000;
 /** JPEG SOF markers usually follow EXIF/ICC within the first few 100 KB. */
@@ -70,9 +70,17 @@ export function headerDimensions(bytes: Uint8Array): ImageDimensions | null {
 }
 
 /** Lazy client-side load shedding; the server still validates and re-encodes. */
-export async function prepareImage(file: File): Promise<Blob> {
+export async function prepareImage(
+  file: File,
+  language: Language = 'de',
+): Promise<Blob> {
+  const en = language === 'en';
   if (file.size === 0 || file.size > 25 * 1024 * 1024)
-    throw new Error('Bitte eine Bilddatei bis 25 MB auswählen.');
+    throw new Error(
+      en
+        ? 'Please choose an image file up to 25 MB.'
+        : 'Bitte eine Bilddatei bis 25 MB auswählen.',
+    );
   const header = new Uint8Array(
     await file.slice(0, HEADER_BYTES).arrayBuffer(),
   );
@@ -85,23 +93,37 @@ export async function prepareImage(file: File): Promise<Blob> {
     String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
     String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
   if (!jpeg && !png && !webp)
-    throw new Error('Dieses Dateiformat wird nicht unterstützt.');
+    throw new Error(
+      en
+        ? 'This file format is not supported.'
+        : 'Dieses Dateiformat wird nicht unterstützt.',
+    );
   // Refuse oversized images before the full decode (memory on phones);
   // a header that cannot be read falls back to the check after decoding.
   const size = headerDimensions(header);
   if (size && size.width * size.height > MAX_PIXELS)
-    throw new Error('Das Bild ist zu groß (höchstens 24 Megapixel).');
+    throw new Error(
+      en
+        ? 'The image is too large (24 megapixels at most).'
+        : 'Das Bild ist zu groß (höchstens 24 Megapixel).',
+    );
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
     throw new Error(
-      'Das Bild kann nicht gelesen werden. Bitte eine andere Datei wählen.',
+      en
+        ? "This image can't be read. Please choose a different file."
+        : 'Das Bild kann nicht gelesen werden. Bitte eine andere Datei wählen.',
     );
   }
   try {
     if (bitmap.width * bitmap.height > MAX_PIXELS)
-      throw new Error('Das Bild ist zu groß (höchstens 24 Megapixel).');
+      throw new Error(
+        en
+          ? 'The image is too large (24 megapixels at most).'
+          : 'Das Bild ist zu groß (höchstens 24 Megapixel).',
+      );
     const factor = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * factor));
@@ -109,7 +131,9 @@ export async function prepareImage(file: File): Promise<Blob> {
     const context = canvas.getContext('2d');
     if (!context)
       throw new Error(
-        'Bildverarbeitung ist in diesem Browser nicht verfügbar.',
+        en
+          ? "This browser can't process images."
+          : 'Bildverarbeitung ist in diesem Browser nicht verfügbar.',
       );
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((resolve) =>
@@ -118,7 +142,9 @@ export async function prepareImage(file: File): Promise<Blob> {
     canvas.width = canvas.height = 0;
     if (!blob || blob.size > IMAGE_LIMITS.maxUploadBytes)
       throw new Error(
-        'Das verkleinerte Bild überschreitet 10 MB. Bitte ein kleineres Bild wählen.',
+        en
+          ? 'The resized image exceeds 10 MB. Please choose a smaller image.'
+          : 'Das verkleinerte Bild überschreitet 10 MB. Bitte ein kleineres Bild wählen.',
       );
     return blob;
   } finally {

@@ -1,5 +1,6 @@
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { I18n } from './i18n/i18n';
 import {
   zonedLocalToUtc,
   type AuthResponse,
@@ -78,6 +79,7 @@ async function setup(entries: Entry[]): Promise<HTMLElement> {
   state = TestBed.inject(SessionState);
   state.account.set(account);
   await state.select('s');
+  TestBed.inject(I18n).setLanguage('de');
   fixture = TestBed.createComponent(StreamEditor);
   fixture.autoDetectChanges();
   await settle();
@@ -486,6 +488,7 @@ describe('due clock and offline cache', () => {
     state = TestBed.inject(SessionState);
     await state.restore();
     expect(state.offlineUnconfirmed()).toBe(true);
+    TestBed.inject(I18n).setLanguage('de');
     fixture = TestBed.createComponent(StreamEditor);
     fixture.autoDetectChanges();
     await settle();

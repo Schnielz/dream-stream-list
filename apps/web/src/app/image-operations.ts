@@ -12,6 +12,7 @@ import {
   type ImageMutationRequest,
   type OnlineCommand,
 } from '@dream-stream/contracts';
+import { I18n } from './i18n/i18n';
 import { ImageUploadBatch } from './image-upload';
 import { ApiFailure, ReadApi } from './read-api';
 import { readFreshPage, type ScopedTokens } from './scoped-writes';
@@ -153,6 +154,7 @@ const rejected = (error: unknown) =>
 @Injectable({ providedIn: 'root' })
 export class ImageOperations {
   private readonly api = inject(ReadApi);
+  private readonly i18n = inject(I18n);
   private context: ImageOperationContext | null = null;
   private readonly staged = new Map<string, StagedImages>();
   private uploadTail: Promise<void> = Promise.resolve();
@@ -179,7 +181,7 @@ export class ImageOperations {
   /** Engineering memory budget, not a new per-entry product limit. Never evicts. */
   addPrepared(batch: ImageUploadBatch, blob: Blob): boolean {
     if (batch.files().length >= 4) {
-      this.notice.set('Höchstens vier Bilder je Eintrag.');
+      this.notice.set(this.i18n.t('editor.maxFourImagesPerEntry'));
       return false;
     }
     const batches = [...this.staged.values()]
@@ -189,9 +191,7 @@ export class ImageOperations {
       .flatMap((b) => b.files())
       .reduce((sum, f) => sum + f.blob.size, 0);
     if (bytes + blob.size > 128 * 1024 * 1024) {
-      this.notice.set(
-        'Gerade sind zu viele Bilder offen. Bitte zuerst offene Bilder speichern oder verwerfen, dann diese Datei noch einmal auswählen.',
-      );
+      this.notice.set(this.i18n.t('editor.tooManyOpenImages'));
       return false;
     }
     if (!batches.includes(batch)) return false;
@@ -261,8 +261,7 @@ export class ImageOperations {
     if (existing && this.context?.current(existing.scope))
       return existing.batch;
     const scope = this.context?.capture(stream);
-    if (!scope)
-      throw new Error('Bildauswahl benötigt eine bestätigte Sitzung.');
+    if (!scope) throw new Error(this.i18n.t('editor.imagePickerNeedsSession'));
     const batch = new ImageUploadBatch({
       put: (id, blob) => this.put(scope, id, blob),
       check: async (id) => {
@@ -340,9 +339,7 @@ export class ImageOperations {
     )
       return false;
     if (this.operations().length >= 16) {
-      this.notice.set(
-        '16 Bildvorgänge sind noch offen. Bitte zuerst einen Vorgang klären oder bewusst verwerfen. Deine Auswahl bleibt erhalten.',
-      );
+      this.notice.set(this.i18n.t('editor.tooManyOpenOperations'));
       return false;
     }
     const snapshot = structuredClone(command);
@@ -365,7 +362,7 @@ export class ImageOperations {
       scope: structuredClone(staged.scope),
       command: snapshot,
       batch: staged.batch,
-      status: signal('Bilder werden übertragen …'),
+      status: signal(this.i18n.t('editor.imagesTransferring')),
       busy: signal(false),
       uncertain: signal(null),
       remaining: staged.batch.files().map((f) => f.id),
@@ -393,28 +390,22 @@ export class ImageOperations {
   }
   private assertCurrent(scope: ImageScope): void {
     if (!this.context?.current(scope))
-      throw new Error(
-        'Du bist abgemeldet oder hast keinen Zugriff mehr auf diesen Stream. Die Bilder bleiben hier, bis du sie verwirfst.',
-      );
+      throw new Error(this.i18n.t('editor.sessionLostImagesKept'));
   }
   private live(op: ImageOperation): boolean {
     if (!this.operations().includes(op)) return false;
     if (this.context?.current(op.scope)) return true;
-    op.status.set(
-      'Du bist abgemeldet oder hast keinen Zugriff mehr auf diesen Stream. Die Bilder bleiben hier, bis du sie verwirfst.',
-    );
+    op.status.set(this.i18n.t('editor.sessionLostImagesKept'));
     return false;
   }
   private async run(op: ImageOperation): Promise<void> {
     if (op.busy() || !this.live(op) || op.uncertain()) return;
     op.busy.set(true);
     try {
-      await op.batch.send();
+      await op.batch.send(this.i18n.language());
       if (!this.live(op)) return;
       if (op.batch.files().some((f) => f.phase !== 'uploaded')) {
-        op.status.set(
-          'Nicht alle Bilder sind angekommen. Bitte erneut versuchen.',
-        );
+        op.status.set(this.i18n.t('editor.notAllImagesArrived'));
         return;
       }
       while (op.remaining.length) {
@@ -423,12 +414,10 @@ export class ImageOperations {
           !fresh?.scoped ||
           fresh.page.entries.some((e) => e.streamId !== op.scope.stream)
         )
-          throw new Error('Der Stream konnte gerade nicht geladen werden.');
+          throw new Error(this.i18n.t('editor.streamLoadFailed'));
         this.assertCurrent(op.scope);
         if (fresh.scoped.epoch !== op.scope.tokens.epoch)
-          throw new Error(
-            'Der Stream wurde inzwischen zurückgesetzt. Bitte die Bilder verwerfen und neu auswählen.',
-          );
+          throw new Error(this.i18n.t('editor.streamResetReselect'));
         let input: ImageMutationRequest;
         if (op.command.kind === 'createWithImages')
           input = {
@@ -441,7 +430,7 @@ export class ImageOperations {
           };
         else {
           const token = fresh.scoped.entryPreconditions[op.command.entryId];
-          if (!token) throw new Error('Diesen Eintrag gibt es nicht mehr.');
+          if (!token) throw new Error(this.i18n.t('editor.entryGone'));
           if (
             op.remaining.length === op.batch.files().length &&
             token !== op.expectedEntryToken
@@ -452,11 +441,9 @@ export class ImageOperations {
                 (e) =>
                   op.command.kind !== 'createWithImages' &&
                   e.entryId === op.command.entryId,
-              )?.content.text ?? 'Eintrag nicht verfügbar',
+              )?.content.text ?? this.i18n.t('editor.entryUnavailable'),
             );
-            throw new Error(
-              'Der Eintrag wurde inzwischen geändert. Bitte prüfen und dann „Erneut speichern“ tippen.',
-            );
+            throw new Error(this.i18n.t('editor.entryChangedRecheck'));
           }
           input = {
             operationId: op.nextId,
@@ -472,7 +459,7 @@ export class ImageOperations {
             },
           };
         }
-        op.status.set('Eintrag wird gespeichert …');
+        op.status.set(this.i18n.t('editor.entrySaving'));
         this.assertCurrent(op.scope);
         // Identity is recorded before dispatch; an unknown result is never retried.
         op.uncertain.set(input);
@@ -491,7 +478,7 @@ export class ImageOperations {
       }
       op.status.set(
         op.uncertain()
-          ? 'Unklar, ob die Bilder gespeichert wurden. Bitte „Ergebnis aufklären“ tippen.'
+          ? this.i18n.t('editor.imagesUncertainSaved')
           : this.failureMessage(error, op),
       );
     } finally {
@@ -500,17 +487,16 @@ export class ImageOperations {
   }
   private failureMessage(error: unknown, op: ImageOperation): string {
     if (op.batch.files().some((f) => f.phase === 'unclear'))
-      return 'Unklar, ob die Bilder angekommen sind. Bitte „Uploads prüfen“ tippen.';
+      return this.i18n.t('editor.imagesUncertainArrived');
     // #293: everyday words; the format list is not shown up front.
     const messages: Record<number, string> = {
-      409: 'Die Bilder konnten nicht gespeichert werden. Vielleicht ist dein Speicherplatz voll. Bitte erneut speichern.',
-      413: 'Das Bild ist zu groß.',
-      415: 'Dieses Dateiformat wird nicht unterstützt.',
-      422: 'Das Bild kann nicht verwendet werden. Bitte ein anderes wählen.',
-      429: 'Gerade zu viele Bilder auf einmal. Bitte später erneut speichern.',
+      409: this.i18n.t('editor.imagesSaveFailedStorage'),
+      413: this.i18n.t('editor.imageTooLarge'),
+      415: this.i18n.t('editor.imageFormatUnsupported'),
+      422: this.i18n.t('editor.imageUnusable'),
+      429: this.i18n.t('editor.tooManyImagesAtOnce'),
     };
-    const fallback =
-      'Die Bilder wurden nicht gespeichert. Bitte erneut speichern.';
+    const fallback = this.i18n.t('editor.imagesSaveFailed');
     if (error instanceof ApiFailure) return messages[error.status] ?? fallback;
     return error instanceof Error ? error.message : fallback;
   }
@@ -521,15 +507,11 @@ export class ImageOperations {
       !isOnlineResult(result) ||
       result.operationId !== input.operationId
     )
-      throw new Error(
-        'Unklar, ob die Bilder gespeichert wurden. Bitte „Ergebnis aufklären“ tippen.',
-      );
+      throw new Error(this.i18n.t('editor.imagesUncertainSaved'));
     op.uncertain.set(null);
     op.nextId = crypto.randomUUID();
     if (result.outcome !== 'applied') {
-      op.status.set(
-        'Die Bilder wurden nicht gespeichert. Bitte prüfen und erneut speichern.',
-      );
+      op.status.set(this.i18n.t('editor.imagesSaveFailedRecheck'));
       return false;
     }
     if (input.command.kind === 'createWithImages') op.remaining.splice(0);
@@ -566,17 +548,15 @@ export class ImageOperations {
           else resume = true;
         }
       } else {
-        if (action === 'check') await op.batch.check();
-        else await op.batch.resend();
+        if (action === 'check') await op.batch.check(this.i18n.language());
+        else await op.batch.resend(this.i18n.language());
         if (!this.live(op)) return;
         op.status.set(op.batch.message());
         resume = op.batch.files().every((f) => f.phase === 'uploaded');
       }
     } catch (error) {
       if (this.live(op)) {
-        op.status.set(
-          'Das hat gerade nicht geklappt. Bitte später erneut versuchen.',
-        );
+        op.status.set(this.i18n.t('editor.actionFailedRetryLater'));
         if (error instanceof ApiFailure && error.status === 401)
           this.context?.expired(op.scope.generation);
       }
