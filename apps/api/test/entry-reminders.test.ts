@@ -625,6 +625,55 @@ function fakeRelay(
 }
 
 describe('push devices (ADR-33 §5)', () => {
+  it("#358: lists only this session's own registered endpoints, empty when none, 401 without session", async () => {
+    const f = setup();
+    const anna = await f.member('anna');
+    const ben = await f.member('ben');
+    const list = (member: Member) =>
+      f.app.inject({
+        method: 'GET',
+        url: '/v1/account/push-subscriptions',
+        headers: { cookie: member.cookie },
+      });
+    // No subscriptions yet: empty list, not 404.
+    const empty = await list(anna);
+    expect(empty.statusCode, empty.body).toBe(200);
+    expect(empty.json()).toEqual({ endpoints: [] });
+    // Without a session at all.
+    expect(
+      (
+        await f.app.inject({
+          method: 'GET',
+          url: '/v1/account/push-subscriptions',
+        })
+      ).statusCode,
+    ).toBe(401);
+    const keys = browserKeys();
+    await f.app.inject({
+      method: 'PUT',
+      url: '/v1/account/push-subscriptions',
+      headers: anna.headers,
+      payload: { endpoint: ENDPOINT, keys, zone: BERLIN },
+    });
+    await f.app.inject({
+      method: 'PUT',
+      url: '/v1/account/push-subscriptions',
+      headers: ben.headers,
+      payload: {
+        endpoint: `${ENDPOINT}-ben`,
+        keys: browserKeys(),
+        zone: BERLIN,
+      },
+    });
+    const annaList = await list(anna);
+    expect(annaList.statusCode, annaList.body).toBe(200);
+    // Never another account's endpoint (session-scoped, not user-wide).
+    expect(annaList.json()).toEqual({ endpoints: [ENDPOINT] });
+    expect((await list(ben)).json()).toEqual({
+      endpoints: [`${ENDPOINT}-ben`],
+    });
+  });
+
   it('reports availability and the VAPID key only with a relay', async () => {
     const without = setup();
     const anna = await without.member('anna');

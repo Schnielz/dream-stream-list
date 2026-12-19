@@ -381,6 +381,29 @@ export function removePushSubscription(
   }).immediate();
 }
 
+/**
+ * #358 (ADR-33 §5): endpoints of THIS session's own registered devices
+ * (never another session's, even of the same account) so a device can
+ * detect that its endpoint was evicted (410/404) and re-subscribe. Session
+ * scope follows `sessionAccount`'s own session row, like every other
+ * device read; an empty result is normal, not an error.
+ */
+export function sessionPushSubscriptionEndpoints(
+  db: DatabaseConnection,
+  sessionHash: string,
+  now: string,
+): string[] {
+  return db.transaction(() => {
+    const account = sessionAccount(db, sessionHash, now);
+    const rows = db
+      .prepare(
+        'SELECT endpoint FROM push_subscriptions WHERE session_id = ? AND user_id = ?',
+      )
+      .all(account.sessionId, account.userId) as { endpoint: string }[];
+    return rows.map((row) => row.endpoint);
+  })();
+}
+
 export interface StoredSubscription {
   readonly id: string;
   readonly userId: string;
