@@ -4,6 +4,7 @@ import type { StreamEntriesResponse } from '@dream-stream/contracts';
 import { ApiFailure, ReadApi, type Stream } from './read-api';
 import { SessionState } from './session-state';
 import { StreamAdmin } from './stream-admin';
+import { I18n } from './i18n/i18n';
 
 const page = (precondition: string): StreamEntriesResponse => ({
   precondition,
@@ -33,6 +34,7 @@ async function setup(api: Partial<ReadApi>) {
     providers: [{ provide: ReadApi, useValue: { entries, ...api } }],
   });
   const session = TestBed.inject(SessionState);
+  TestBed.inject(I18n).setLanguage('de');
   session.account.set({
     accountId: 'a',
     defaultStreamId: 'home',

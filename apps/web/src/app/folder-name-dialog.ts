@@ -12,6 +12,7 @@ import { CONTRACT_LIMITS } from '@dream-stream/contracts';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { FolderStateService } from './folder-state';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 /**
  * ADR-36 §4: naming dialog shared by „+ Neuer Ordner“ (create) and a
@@ -26,6 +27,7 @@ import { SessionState } from './session-state';
   styleUrl: './folder-name-dialog.css',
 })
 export class FolderNameDialog {
+  protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   private readonly folderState = inject(FolderStateService);
   private readonly dialogRef =
@@ -45,10 +47,14 @@ export class FolderNameDialog {
   protected readonly renaming = computed(() => this.editingId() !== null);
 
   protected readonly title = computed(() =>
-    this.editingId() ? 'Ordner umbenennen' : 'Neuer Ordner',
+    this.editingId()
+      ? this.i18n.t('streams.folderName.renameTitle')
+      : this.i18n.t('streams.folderName.createTitle'),
   );
   protected readonly submitLabel = computed(() =>
-    this.editingId() ? 'Umbenennen' : 'Anlegen',
+    this.editingId()
+      ? this.i18n.t('streams.rename')
+      : this.i18n.t('streams.create'),
   );
   protected readonly disabled = computed(
     () => this.pending() || !this.session.streamsEditable(),
@@ -100,15 +106,15 @@ export class FolderNameDialog {
       await this.folderState.putFolder(accountId, folderId, name);
     } catch {
       this.pending.set(false);
-      this.notice.set('Keine Verbindung. Bitte später erneut versuchen.');
+      this.notice.set(this.i18n.t('streams.noConnection'));
       return;
     }
     this.pending.set(false);
     if (this.folderState.lastMutationUnfulfilled()) {
       this.notice.set(
         editingId
-          ? 'Umbenennen hat nicht geklappt. Bitte erneut versuchen.'
-          : 'Anlegen hat nicht geklappt. Bitte erneut versuchen.',
+          ? this.i18n.t('streams.folderName.renameFailed')
+          : this.i18n.t('streams.createFailed'),
       );
       return;
     }

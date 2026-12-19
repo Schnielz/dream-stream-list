@@ -13,6 +13,7 @@ import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 import { StreamList } from './stream-list';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 const stream = (
   streamId: string,
@@ -94,6 +95,7 @@ function setup(options: {
     ],
   });
   const session = TestBed.inject(SessionState);
+  TestBed.inject(I18n).setLanguage('de');
   session.account.set({
     accountId: 'a',
     defaultStreamId: 'home',

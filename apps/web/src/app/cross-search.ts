@@ -9,6 +9,7 @@ import { OfflineCache } from './offline-cache';
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState, isUnreachable } from './session-state';
 import { matchesQuery } from './search-snippet';
+import { I18n } from './i18n/i18n';
 
 /** Outcome of one overview content search (#179, ADR-27). */
 export type CrossSearchResult =
@@ -87,6 +88,7 @@ export function streamLabel(name: string | undefined, index: number): string {
  */
 @Injectable({ providedIn: 'root' })
 export class CrossSearch {
+  private readonly i18n = inject(I18n);
   private readonly api = inject(ReadApi);
   private readonly cache = inject(OfflineCache);
   readonly changes = this.cache.changes;
@@ -107,10 +109,13 @@ export class CrossSearch {
         if (!(await this.cache.ticketValid(ticket, true)))
           return {
             kind: 'failed',
-            message: 'Streamstand geändert. Bitte erneut suchen.',
+            message: this.i18n.t('streams.search.changedRetry'),
           };
         if (!isSearchResponse(response))
-          return { kind: 'failed', message: 'Suche fehlgeschlagen.' };
+          return {
+            kind: 'failed',
+            message: this.i18n.t('streams.search.failed'),
+          };
         return {
           kind: 'online',
           hits: response.hits,
@@ -122,11 +127,14 @@ export class CrossSearch {
           this.session.rejectSession(generation);
           return {
             kind: 'failed',
-            message: 'Sitzung abgelaufen – bitte neu anmelden.',
+            message: this.i18n.t('streams.search.sessionExpired'),
           };
         }
         if (!isUnreachable(error))
-          return { kind: 'failed', message: 'Suche fehlgeschlagen.' };
+          return {
+            kind: 'failed',
+            message: this.i18n.t('streams.search.failed'),
+          };
       }
     }
     const result = await this.searchCache(query);

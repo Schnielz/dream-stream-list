@@ -15,6 +15,7 @@ import {
   STREAM_ICON_COLORS,
   defaultStreamIconColor,
   normalizeStreamIconEmoji,
+  type Language,
   type StreamIcon,
   type StreamIconColor,
 } from '@dream-stream/contracts';
@@ -24,21 +25,26 @@ import { SessionState } from './session-state';
 import { StreamAvatar } from './stream-avatar';
 import { StreamIconState } from './stream-icon-state';
 import { ThemeState } from './theme-picker';
+import { I18n } from './i18n/i18n';
+import type { MessageKey } from './i18n/catalog';
 
-/** German label for each palette swatch's `aria-label` (ADR-38 §4). */
-const COLOR_LABELS: Record<StreamIconColor, string> = {
-  gray: 'Grau',
-  red: 'Rot',
-  orange: 'Orange',
-  yellow: 'Gelb',
-  green: 'Grün',
-  teal: 'Türkis',
-  blue: 'Blau',
-  purple: 'Lila',
+/** Message key for each palette swatch's `aria-label` (ADR-38 §4). */
+const COLOR_LABEL_KEYS: Record<StreamIconColor, MessageKey> = {
+  gray: 'streams.icon.colorGray',
+  red: 'streams.icon.colorRed',
+  orange: 'streams.icon.colorOrange',
+  yellow: 'streams.icon.colorYellow',
+  green: 'streams.icon.colorGreen',
+  teal: 'streams.icon.colorTeal',
+  blue: 'streams.icon.colorBlue',
+  purple: 'streams.icon.colorPurple',
 };
 
-/** Self-hosted German CLDR data for the picker (ADR-38 §5, #327). */
-const EMOJI_DATA_SOURCE = '/emoji/de/data.json';
+/** Self-hosted CLDR data for the picker (ADR-38 §5, #327; ADR-39 §4). */
+const EMOJI_DATA_SOURCE: Record<Language, string> = {
+  de: '/emoji/de/data.json',
+  en: '/emoji/en/data.json',
+};
 
 /**
  * #333: one picker cell is `--emoji-size` (1.375rem = 22 px) plus 2 ×
@@ -72,7 +78,7 @@ export function emojiPickerTab(
 
 interface ColorOption {
   readonly color: StreamIconColor;
-  readonly label: string;
+  readonly label: () => string;
 }
 
 /**
@@ -107,6 +113,7 @@ function loadPickerModule(): Promise<typeof import('emoji-picker-element')> {
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class StreamIconDialog {
+  protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   protected readonly theme = inject(ThemeState);
   protected readonly streamIconState = inject(StreamIconState);
@@ -118,7 +125,10 @@ export class StreamIconDialog {
     viewChild<ElementRef<HTMLButtonElement>>('emojiButton');
 
   protected readonly colorOptions: readonly ColorOption[] =
-    STREAM_ICON_COLORS.map((color) => ({ color, label: COLOR_LABELS[color] }));
+    STREAM_ICON_COLORS.map((color) => ({
+      color,
+      label: () => this.i18n.t(COLOR_LABEL_KEYS[color]),
+    }));
 
   protected readonly streamId = signal('');
   protected readonly streamName = signal('');
@@ -243,33 +253,47 @@ export class StreamIconDialog {
   }
 
   /**
-   * ADR-38 §5: imports the picker module once (module-level promise, own
-   * lazy chunk) and preflights the self-hosted data file; on either
-   * failure (offline before first use) the picker area shows a short
-   * German message and colour editing keeps working. The element is
-   * already in the DOM (template), so once `customElements.define` runs
-   * the browser upgrades it in place; properties are then set directly.
+   * ADR-38 §5 (ADR-39 §4): imports the picker module once (module-level
+   * promise, own lazy chunk) and preflights the self-hosted data file for
+   * the current display language; on either failure (offline before first
+   * use) the picker area shows a short message and colour editing keeps
+   * working. The element is already in the DOM (template), so once
+   * `customElements.define` runs the browser upgrades it in place;
+   * properties are then set directly.
    */
   private loadPicker(): void {
     const sequence = ++this.openSequence;
+    const language = this.i18n.language();
     this.pickerState.set('loading');
     void (async () => {
       try {
         const emojiPickerElement = await loadPickerModule();
         // #327 review: a 404 or an HTML fallback counts as unavailable. GET
         // (not HEAD): only GET is answered by the service worker offline.
-        const response = await fetch(EMOJI_DATA_SOURCE);
+        const dataSource = EMOJI_DATA_SOURCE[language];
+        const response = await fetch(dataSource);
         if (
           !response.ok ||
           !(response.headers.get('content-type') ?? '').includes('json')
         )
           throw new Error('emoji data unavailable');
-        const i18n = (await import('emoji-picker-element/i18n/de.js')).default;
+        const i18n = (
+          await (language === 'de'
+            ? import('emoji-picker-element/i18n/de.js')
+            : import('emoji-picker-element/i18n/en.js'))
+        ).default;
         if (sequence !== this.openSequence) return;
         this.pickerState.set('ready');
-        afterNextRender(() => this.configurePicker(emojiPickerElement, i18n), {
-          injector: this.injector,
-        });
+        afterNextRender(
+          () =>
+            this.configurePicker(
+              emojiPickerElement,
+              i18n,
+              language,
+              dataSource,
+            ),
+          { injector: this.injector },
+        );
       } catch {
         if (sequence !== this.openSequence) return;
         this.pickerState.set('error');
@@ -280,6 +304,8 @@ export class StreamIconDialog {
   private configurePicker(
     emojiPickerElement: typeof import('emoji-picker-element'),
     i18n: unknown,
+    language: Language,
+    dataSource: string,
   ): void {
     const el = this.pickerRef()?.nativeElement;
     if (!el) return;
@@ -287,8 +313,8 @@ export class StreamIconDialog {
     // ensures `customElements.define('emoji-picker', …)` already ran.
     void emojiPickerElement.Picker;
     Object.assign(el, {
-      locale: 'de',
-      dataSource: EMOJI_DATA_SOURCE,
+      locale: language,
+      dataSource,
       i18n,
     });
     this.fitPickerColumns(el);
@@ -361,7 +387,7 @@ export class StreamIconDialog {
       this.notice.set(
         error instanceof Error
           ? error.message
-          : 'Bild konnte nicht vorbereitet werden.',
+          : this.i18n.t('streams.icon.prepareFailed'),
       );
     }
   }
@@ -481,15 +507,13 @@ export class StreamIconDialog {
       | 'unsupportedFormat'
       | 'quota',
   ): string {
-    if (reason === 'forbidden')
-      return 'Nur der Eigentümer kann das Icon ändern.';
-    // ADR-38 §7: everyday German, reusing the existing entry-image wording
+    if (reason === 'forbidden') return this.i18n.t('streams.icon.forbidden');
+    // ADR-38 §7: everyday wording, reusing the existing entry-image wording
     // (apps/web/src/app/image-operations.ts).
-    if (reason === 'tooLarge') return 'Das Bild ist zu groß.';
+    if (reason === 'tooLarge') return this.i18n.t('streams.icon.tooLarge');
     if (reason === 'unsupportedFormat')
-      return 'Dieses Dateiformat wird nicht unterstützt.';
-    if (reason === 'quota')
-      return 'Die Bilder konnten nicht gespeichert werden. Vielleicht ist dein Speicherplatz voll. Bitte erneut speichern.';
-    return 'Das hat nicht geklappt. Bitte später erneut versuchen.';
+      return this.i18n.t('streams.icon.unsupportedFormat');
+    if (reason === 'quota') return this.i18n.t('streams.icon.quota');
+    return this.i18n.t('streams.icon.genericFailed');
   }
 }

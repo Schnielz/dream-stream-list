@@ -4,7 +4,7 @@
     <button
       type="button"
       class="close"
-      aria-label="Schließen"
+      [attr.aria-label]="i18n.t('common.close')"
       (click)="close()"
     >
       ×
@@ -12,7 +12,7 @@
   </div>
   <form (submit)="submit($event)">
     <label>
-      Name
+      {{ i18n.t('streams.folderName.nameLabel') }}
       <input
         name="folder-name"
         [attr.maxlength]="nameMaxLength"
@@ -37,10 +37,10 @@
     [disabled]="!session.streamsEditable()"
     (click)="requestDelete()"
   >
-    Ordner löschen
+    {{ i18n.t('streams.folderName.deleteFolder') }}
   </button>
   } @if (!session.streamsEditable() && !pending()) {
-  <p class="hint">Das geht nur online, solange nichts anderes offen ist.</p>
+  <p class="hint">{{ i18n.t('streams.onlineOnlyHint') }}</p>
   } @if (notice()) {
   <p class="hint notice" role="status">{{ notice() }}</p>
   }

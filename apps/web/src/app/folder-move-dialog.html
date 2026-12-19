@@ -1,14 +1,14 @@
 <dialog
   #dialog
-  [attr.aria-label]="'In Ordner verschieben: ' + streamName()"
+  [attr.aria-label]="i18n.t('streams.folderMove.dialogAria', { name: streamName() })"
   (close)="close()"
 >
   <div class="dialog-header">
-    <h2>In Ordner verschieben</h2>
+    <h2>{{ i18n.t('streams.folderMove.title') }}</h2>
     <button
       type="button"
       class="close"
-      aria-label="Schließen"
+      [attr.aria-label]="i18n.t('common.close')"
       (click)="close()"
     >
       ×
@@ -21,7 +21,7 @@
         <button
           type="button"
           class="no-folder"
-          [attr.aria-label]="'Ohne Ordner' + (currentFolderId() === null ? ' (aktuell ausgewählt)' : '')"
+          [attr.aria-label]="currentFolderId() === null ? i18n.t('streams.folderMove.noFolderAriaSelected') : i18n.t('streams.folderMove.noFolder')"
           [attr.aria-current]="currentFolderId() === null ? 'true' : null"
           [disabled]="disabled()"
           (click)="choose(null)"
@@ -32,7 +32,7 @@
             />
             <path d="M4 20 20 4" />
           </svg>
-          Ohne Ordner
+          {{ i18n.t('streams.folderMove.noFolder') }}
         </button>
       </li>
       <li class="separator" role="separator"></li>
@@ -56,12 +56,12 @@
       [disabled]="disabled()"
       (click)="startNew()"
     >
-      Neuer Ordner …
+      {{ i18n.t('streams.folderMove.newFolderEllipsis') }}
     </button>
     } @else {
     <form (submit)="createAndAssign($event)">
       <label>
-        Name des neuen Ordners
+        {{ i18n.t('streams.folderMove.newFolderNameLabel') }}
         <input
           name="new-folder-name"
           [attr.maxlength]="nameMaxLength"
@@ -77,15 +77,15 @@
           class="primary"
           [disabled]="disabled() || !newName().trim()"
         >
-          Anlegen und verschieben
+          {{ i18n.t('streams.folderMove.createAndMove') }}
         </button>
         <button type="button" [disabled]="pending()" (click)="cancelNew()">
-          Abbrechen
+          {{ i18n.t('common.cancel') }}
         </button>
       </div>
     </form>
     } @if (!session.streamsEditable() && !pending()) {
-    <p class="hint">Das geht nur online, solange nichts anderes offen ist.</p>
+    <p class="hint">{{ i18n.t('streams.onlineOnlyHint') }}</p>
     } @if (notice()) {
     <p class="hint notice" role="status">{{ notice() }}</p>
     }

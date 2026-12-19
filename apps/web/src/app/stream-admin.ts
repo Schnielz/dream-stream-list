@@ -7,6 +7,7 @@ import {
 } from '@dream-stream/contracts';
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 /**
  * Create, rename and delete streams. Stream list and selection stay in
@@ -15,6 +16,7 @@ import { SessionState } from './session-state';
  */
 @Injectable({ providedIn: 'root' })
 export class StreamAdmin {
+  private readonly i18n = inject(I18n);
   private readonly api = inject(ReadApi);
   private readonly session = inject(SessionState);
   readonly pending = signal(false);
@@ -53,12 +55,14 @@ export class StreamAdmin {
   }
   private failure(error: unknown, action: string): void {
     if (error instanceof ApiFailure && error.status === 401) {
-      this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
+      this.message.set(this.i18n.t('streams.admin.sessionExpired'));
     } else if (
       error instanceof ApiFailure &&
       [400, 403].includes(error.status)
     ) {
-      this.message.set(`${action} nicht möglich oder nicht erlaubt.`);
+      this.message.set(
+        this.i18n.t('streams.admin.actionNotAllowed', { action }),
+      );
     }
   }
   private isDefinite(error: unknown): boolean {
@@ -71,30 +75,28 @@ export class StreamAdmin {
   async create(rawName: string): Promise<boolean> {
     const name = rawName.trim();
     if (!isValidStreamName(name)) {
-      this.message.set('Name: 1–80 Zeichen, einzeilig, ohne Sonderzeichen.');
+      this.message.set(this.i18n.t('streams.admin.nameInvalid'));
       return false;
     }
     const identity = this.begin();
     if (!identity) return false;
-    this.message.set('Stream wird angelegt …');
+    this.message.set(this.i18n.t('streams.admin.creating'));
     try {
       const response = await this.api.createStream(name);
       if (this.identity() !== identity) return false;
       if (!isStreamCreateResponse(response)) throw new Error('Unidentified');
       this.session.updateStreams((list) => [...list, response.stream]);
       await this.session.select(response.stream.streamId);
-      this.message.set('Stream angelegt.');
+      this.message.set(this.i18n.t('streams.admin.created'));
       return true;
     } catch (error) {
       if (this.identity() !== identity) return false;
       if (this.isDefinite(error)) {
-        this.message.set('Stream wurde nicht angelegt.');
-        this.failure(error, 'Anlegen');
+        this.message.set(this.i18n.t('streams.admin.notCreated'));
+        this.failure(error, this.i18n.t('streams.admin.actionCreate'));
       } else {
         this.needsRefresh.set(true);
-        this.message.set(
-          'Ausgang unklar. Nicht erneut senden; Streamliste neu laden und prüfen.',
-        );
+        this.message.set(this.i18n.t('streams.admin.createUnclear'));
       }
       return false;
     } finally {
@@ -105,12 +107,12 @@ export class StreamAdmin {
   async rename(streamId: string, rawName: string): Promise<boolean> {
     const name = rawName.trim();
     if (!isValidStreamName(name)) {
-      this.message.set('Name: 1–80 Zeichen, einzeilig, ohne Sonderzeichen.');
+      this.message.set(this.i18n.t('streams.admin.nameInvalid'));
       return false;
     }
     const identity = this.begin();
     if (!identity) return false;
-    this.message.set('Stream wird umbenannt …');
+    this.message.set(this.i18n.t('streams.admin.renaming'));
     try {
       const response = await this.api.renameStream(streamId, name);
       if (this.identity() !== identity) return false;
@@ -118,17 +120,15 @@ export class StreamAdmin {
       this.session.updateStreams((list) =>
         list.map((s) => (s.streamId === streamId ? response.stream : s)),
       );
-      this.message.set('Umbenannt.');
+      this.message.set(this.i18n.t('streams.admin.renamed'));
       return true;
     } catch (error) {
       if (this.identity() !== identity) return false;
-      this.failure(error, 'Umbenennen');
+      this.failure(error, this.i18n.t('streams.admin.actionRename'));
       if (!this.isDefinite(error))
-        this.message.set(
-          'Ausgang unklar. Umbenennen ist wiederholbar; Liste neu laden und prüfen.',
-        );
-      else if (this.message() === 'Stream wird umbenannt …')
-        this.message.set('Nicht umbenannt.');
+        this.message.set(this.i18n.t('streams.admin.renameUnclear'));
+      else if (this.message() === this.i18n.t('streams.admin.renaming'))
+        this.message.set(this.i18n.t('streams.admin.notRenamed'));
       return false;
     } finally {
       this.end();
@@ -142,9 +142,7 @@ export class StreamAdmin {
   async deleteSelected(confirmedPrecondition: string): Promise<boolean> {
     const streamId = this.session.selected();
     if (this.session.imageOperations.hasForStream(streamId)) {
-      this.message.set(
-        'In diesem Stream sind noch Bildvorgänge oder lokale Bildauswahlen offen. Bitte zuerst klären oder bewusst verwerfen.',
-      );
+      this.message.set(this.i18n.t('streams.admin.imageOpsOpen'));
       return false;
     }
     const account = this.session.account();
@@ -152,18 +150,16 @@ export class StreamAdmin {
     if (!account || !streamId || streamId === account.defaultStreamId)
       return false;
     if (!precondition) {
-      this.message.set('Stand noch nicht geladen. Bitte kurz warten.');
+      this.message.set(this.i18n.t('streams.admin.notLoadedYet'));
       return false;
     }
     if (precondition !== confirmedPrecondition) {
-      this.message.set(
-        'Der Stand wurde seit der Bestätigung neu geladen. Bitte erneut bestätigen.',
-      );
+      this.message.set(this.i18n.t('streams.admin.reloadedSinceConfirm'));
       return false;
     }
     const identity = this.begin();
     if (!identity) return false;
-    this.message.set('Stream wird gelöscht …');
+    this.message.set(this.i18n.t('streams.admin.deleting'));
     try {
       const response = await this.api.deleteStream(streamId, precondition);
       if (this.identity() !== identity) return false;
@@ -173,28 +169,22 @@ export class StreamAdmin {
         list.filter((s) => s.streamId !== streamId),
       );
       await this.session.select(account.defaultStreamId);
-      this.message.set('Stream gelöscht.');
+      this.message.set(this.i18n.t('streams.admin.deleted'));
       return true;
     } catch (error) {
       if (this.identity() !== identity) return false;
       if (error instanceof ApiFailure && error.status === 409) {
-        this.message.set(
-          'Der Stream hat sich geändert. Aktueller Stand geladen; bitte erneut bestätigen.',
-        );
+        this.message.set(this.i18n.t('streams.admin.changedReloaded'));
         await this.session.reloadEntries();
       } else if (error instanceof ApiFailure && error.status === 403) {
-        this.message.set(
-          'Löschen nicht erlaubt oder Stream existiert nicht mehr. Liste wird neu geladen.',
-        );
+        this.message.set(this.i18n.t('streams.admin.deleteNotAllowedReload'));
         await this.reload(identity);
       } else if (this.isDefinite(error)) {
-        this.message.set('Stream wurde nicht gelöscht.');
-        this.failure(error, 'Löschen');
+        this.message.set(this.i18n.t('streams.admin.notDeleted'));
+        this.failure(error, this.i18n.t('streams.admin.actionDelete'));
       } else {
         this.needsRefresh.set(true);
-        this.message.set(
-          'Ausgang unklar. Streamliste neu laden und prüfen, ob der Stream noch existiert.',
-        );
+        this.message.set(this.i18n.t('streams.admin.deleteUnclear'));
       }
       return false;
     } finally {
@@ -225,10 +215,10 @@ export class StreamAdmin {
       const selected = this.session.selected();
       if (account && !result.streams.some((s) => s.streamId === selected))
         await this.session.select(account.defaultStreamId);
-      this.message.set('Streamliste aktualisiert.');
+      this.message.set(this.i18n.t('streams.admin.listRefreshed'));
     } catch {
       if (this.identity() === identity)
-        this.message.set('Streamliste konnte nicht geladen werden.');
+        this.message.set(this.i18n.t('streams.admin.listLoadFailed'));
     }
   }
 }
