@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -25,7 +24,6 @@ import { I18n } from './i18n/i18n';
  */
 @Component({
   selector: 'app-sharing-section',
-  imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sharing-section.css',
   templateUrl: './sharing-section.html',
@@ -130,5 +128,25 @@ export class SharingSection {
     const left = await this.admin.leave(this.stream().streamId);
     this.confirmingLeave.set(false);
     if (left) this.nav.toList();
+  }
+
+  /** `dd.MM.yyyy` / `MM/dd/yyyy`, locale-aware (#352), without Angular's DatePipe. */
+  protected formatDay(iso: string): string {
+    return new Date(iso).toLocaleDateString(this.i18n.locale(), {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+  }
+
+  /** Same, plus hours/minutes. */
+  protected formatDayTime(iso: string): string {
+    return new Date(iso).toLocaleString(this.i18n.locale(), {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   }
 }

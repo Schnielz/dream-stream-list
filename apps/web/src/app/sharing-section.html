@@ -17,8 +17,8 @@
       {{ i18n.t('shell.invitationLinkWarning') }}
     </p>
     <label id="link-label"
-      >{{ i18n.t('shell.invitationLinkValidUntil', { date: (created.expiresAt |
-      date: 'dd.MM.yyyy' : undefined : i18n.locale()) ?? '' }) }}
+      >{{ i18n.t('shell.invitationLinkValidUntil', { date:
+      formatDay(created.expiresAt) }) }}
       <input
         readonly
         aria-describedby="link-warning"
@@ -47,10 +47,9 @@
     @for (open of shared()?.openInvitations ?? []; track open.invitationId) {
     <li>
       <span
-        >{{ i18n.t('shell.linkCreatedExpires', { created: (open.createdAt |
-        date: 'dd.MM.yyyy, HH:mm' : undefined : i18n.locale()) ?? '', expires:
-        (open.expiresAt | date: 'dd.MM.yyyy' : undefined : i18n.locale()) ?? ''
-        }) }}</span
+        >{{ i18n.t('shell.linkCreatedExpires', { created:
+        formatDayTime(open.createdAt), expires: formatDay(open.expiresAt) })
+        }}</span
       >
       <button
         type="button"

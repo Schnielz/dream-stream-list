@@ -4,6 +4,7 @@ import { ReadApi } from './read-api';
 import { SessionState } from './session-state';
 import { ShareHandoff } from './share-handoff';
 import { ShareView } from './share-view';
+import { I18n } from './i18n/i18n';
 
 function mount(search: string, streams = 2) {
   history.replaceState(null, '', `/share${search}`);
@@ -26,6 +27,7 @@ function mount(search: string, streams = 2) {
   });
   const session = TestBed.inject(SessionState);
   const share = TestBed.inject(ShareHandoff);
+  TestBed.inject(I18n).setLanguage('de');
   session.account.set({
     accountId: 'a',
     defaultStreamId: 'one',
