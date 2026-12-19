@@ -93,9 +93,6 @@ async function mock(page: Page): Promise<void> {
       },
     });
   });
-  await page.route('**/v1/**', (route) =>
-    route.fulfill({ status: 404, json: {} }),
-  );
 }
 
 const row = (page: Page, id: string) =>
