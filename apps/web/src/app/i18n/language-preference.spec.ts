@@ -61,8 +61,27 @@ describe('#352 LanguagePreferenceService (ADR-39 §1/§3)', () => {
     const { service, i18n } = setup({ preferences });
     i18n.setLanguage('en');
     service.setAccount('a1');
-    await expect(service.load('a1')).resolves.toBeUndefined();
+    await expect(service.load('a1')).resolves.toBe(false);
     expect(i18n.language()).toBe('en');
+  });
+
+  it('loadOnce() reads once per account and retries after a failed read', async () => {
+    const preferences = vi
+      .fn()
+      .mockRejectedValueOnce(new NetworkFailure(new Error()))
+      .mockResolvedValue({ language: 'de' });
+    const { service, i18n } = setup({ preferences });
+    i18n.setLanguage('en');
+    service.setAccount('a1');
+    await service.loadOnce('a1');
+    expect(i18n.language()).toBe('en');
+    await service.loadOnce('a1');
+    expect(i18n.language()).toBe('de');
+    await service.loadOnce('a1');
+    expect(preferences).toHaveBeenCalledTimes(2);
+    service.setAccount('a2');
+    await service.loadOnce('a2');
+    expect(preferences).toHaveBeenCalledTimes(3);
   });
 
   it('select() applies immediately, then persists', async () => {

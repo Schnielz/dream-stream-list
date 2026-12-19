@@ -109,10 +109,10 @@ export class BackgroundSync {
         claimedAccountId = claimed;
         void this.folderState.loadFromCache(claimed);
         void this.streamIconState.loadFromCache(claimed);
-        // #352 (ADR-39 §1): loaded once per confirmed account, not on
-        // every refresh — other devices' changes apply at next login.
-        void this.languagePreference.load(claimed);
         if (!this.session.offlineUnconfirmed()) {
+          // #352 (ADR-39 §1): read once per confirmed account, not on every
+          // refresh — other devices' changes apply at the next start.
+          void this.languagePreference.loadOnce(claimed);
           void this.sharing.refresh();
           this.lastSharing = Date.now();
           void this.folderState.refresh(claimed);
@@ -188,6 +188,9 @@ export class BackgroundSync {
         this.lastStreamIcons = Date.now();
         await this.streamIconState.refresh(accountId);
       }
+      // An offline start skipped the language read; catch up once online.
+      if (accountId && claimed)
+        await this.languagePreference.loadOnce(accountId);
     } catch (error) {
       failed = true;
       if (error instanceof ApiFailure && error.status === 401)

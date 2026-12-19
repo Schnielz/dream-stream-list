@@ -154,7 +154,7 @@ test.describe('(d) switching in settings and reloading', () => {
     await putDeutsch;
     expect(puts.at(-1)).toEqual({ language: 'de' });
     await closeSettings(page);
-    await page.reload();
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     const reopened = await openSettings(page);
     await expect(

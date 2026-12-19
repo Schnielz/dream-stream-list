@@ -67,6 +67,8 @@ async function mockServer(page: Page, scoped: boolean) {
     if (path === '/v1/sharing') return route.fulfill({ json: { streams: [] } });
     if (path === '/v1/stream-icons')
       return route.fulfill({ json: { icons: [] } });
+    if (path === '/v1/preferences')
+      return route.fulfill({ json: { language: 'de' } });
     if (path === '/v1/folders')
       return route.fulfill({
         json: { revision: '0', folders: [], assignments: [] },

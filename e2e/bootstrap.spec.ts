@@ -31,6 +31,10 @@ test('boots the production shell and the browser-safe contracts export', async (
   await page.route('**/v1/stream-icons', (route) =>
     route.fulfill({ json: { icons: [] } }),
   );
+  // #352 (ADR-39 §3): the signed-in app reads the account language once.
+  await page.route('**/v1/preferences', (route) =>
+    route.fulfill({ json: { language: 'de' } }),
+  );
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
