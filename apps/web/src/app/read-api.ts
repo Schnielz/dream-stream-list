@@ -514,6 +514,12 @@ export class ReadApi {
       signal: AbortSignal.timeout(10000),
     });
   }
+  /** #358 (ADR-33 §5): endpoints of this session's own registered devices. */
+  pushSubscriptions(): Promise<unknown> {
+    return this.request('/v1/account/push-subscriptions', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
   /** The endpoint (a capability URL) only ever travels in a body. */
   registerPushDevice(body: PushSubscriptionRequest): Promise<unknown> {
     return this.csrfRequest('PUT', '/v1/account/push-subscriptions', body);

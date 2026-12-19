@@ -189,6 +189,22 @@ export function registerReminderRoutes(
     },
   );
 
+  // #358 (ADR-33 §5): this session's own registered endpoints, so the
+  // device can recognise a 410/404-evicted endpoint and re-subscribe.
+  const pushList = route('push.list');
+  app.get(
+    pushList.path,
+    { schema: { response: { 200: pushList.responseSchema, ...errors } } },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const endpoints = deps.storage.pushSubscriptionEndpointsForSession(
+        sessionHash(request),
+        now(),
+      );
+      return reply.send({ endpoints });
+    },
+  );
+
   const subscribeLimiter = new MinuteLimiter(10, deps.clock);
   const subscribe = route('push.subscribe');
   app.put<{ Body: PushSubscriptionRequest }>(
