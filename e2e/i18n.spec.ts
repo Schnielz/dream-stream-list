@@ -154,6 +154,11 @@ test.describe('(d) switching in settings and reloading', () => {
     await putDeutsch;
     expect(puts.at(-1)).toEqual({ language: 'de' });
     await closeSettings(page);
+    // A pending background read can make the app ask before unloading
+    // (`beforeunload`, session-state.ts); Playwright would dismiss that
+    // prompt and the reload would never happen. Accept it: this test is
+    // about the stored language, not about unsaved work.
+    page.on('dialog', (prompt) => void prompt.accept());
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     const reopened = await openSettings(page);
