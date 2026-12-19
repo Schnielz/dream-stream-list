@@ -56,8 +56,8 @@ type PanelState =
               <p class="question">
                 {{
                   i18n.t('shell.invitationInviterInvites', {
-                    inviter: preview?.inviterName ?? '',
-                    stream: preview?.streamName ?? '',
+                    inviter: preview.inviterName,
+                    stream: preview.streamName,
                   })
                 }}
               </p>
@@ -76,7 +76,7 @@ type PanelState =
               <p class="question">
                 {{
                   i18n.t('shell.alreadyMemberOf', {
-                    stream: preview?.streamName ?? '',
+                    stream: preview.streamName,
                   })
                 }}
               </p>
