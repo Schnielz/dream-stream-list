@@ -1214,7 +1214,7 @@
                   [attr.aria-label]="i18n.t('editor.remindForEveryone') + i18n.t('editor.remindUnitSuffix')"
                   (change)="remindUnit('shared', $event)"
                 >
-                  @for (choice of reminderChoices; track choice.value) {
+                  @for (choice of reminderChoices(); track choice.value) {
                   <option
                     [value]="choice.value"
                     [selected]="choice.value === state.remindField().unit"
@@ -1272,7 +1272,7 @@
                   [attr.aria-label]="(sharedStream() ? i18n.t('editor.remindOnlyMe') : i18n.t('editor.reminderLegend')) + i18n.t('editor.remindUnitSuffix')"
                   (change)="remindUnit('personal', $event)"
                 >
-                  @for (choice of reminderChoices; track choice.value) {
+                  @for (choice of reminderChoices(); track choice.value) {
                   <option
                     [value]="choice.value"
                     [selected]="choice.value === reminders.field().unit"
