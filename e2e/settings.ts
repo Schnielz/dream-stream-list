@@ -2,15 +2,15 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * #271: appearance, accent colour and the device's notifications live in
- * the „Einstellungen“ dialog of the profile menu. Opens it; returns the
- * dialog.
+ * the account's settings dialog, opened from the profile menu. Stable,
+ * language-independent selectors (#352): the account/open-settings buttons
+ * keep working regardless of the active language.
  */
 export async function openSettings(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
-  await page
-    .locator('#account-panel')
-    .getByRole('button', { name: 'Einstellungen', exact: true })
-    .click();
+  await page.locator('.profile .account').click();
+  // First button in the panel (Settings / Agent tokens / Sign out, in that
+  // order) — language-independent, see `app.html`.
+  await page.locator('#account-panel button').first().click();
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog).toBeVisible();
   return dialog;
