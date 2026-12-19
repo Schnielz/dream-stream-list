@@ -149,10 +149,9 @@
           <span class="name-block"
             ><span class="name">{{ row.folder.name }}</span
             ><span class="folder-count"
-              >{{ row.totalCount }} {{ row.totalCount === 1 ?
-              i18n.t('streams.list.folderCountOne', { count: row.totalCount }) :
-              i18n.t('streams.list.folderCountOther', { count: row.totalCount })
-              }}</span
+              >{{ row.totalCount === 1 ? i18n.t('streams.list.folderCountOne', {
+              count: row.totalCount }) : i18n.t('streams.list.folderCountOther',
+              { count: row.totalCount }) }}</span
             ></span
           >
         </button>

@@ -12,6 +12,7 @@ import {
   type SharedStream,
 } from '@dream-stream/contracts';
 import { ApiFailure, ReadApi, type Stream } from './read-api';
+import { I18n } from './i18n/i18n';
 import { SessionState } from './session-state';
 
 /**
@@ -24,6 +25,7 @@ import { SessionState } from './session-state';
 export class SharingState {
   private readonly api = inject(ReadApi);
   private readonly session = inject(SessionState);
+  private readonly i18n = inject(I18n);
   readonly streams = signal<readonly SharedStream[]>([]);
   /** Membership start of joined streams (agent token list, ADR-30 §7). */
   readonly joined = signal<readonly JoinedStream[]>([]);
@@ -73,10 +75,13 @@ export class SharingState {
   label(stream: Pick<Stream, 'streamId' | 'role'>): string {
     const shared = this.sharing(stream.streamId);
     if (!shared) return '';
-    if (stream.role !== 'owner') return `geteilt von ${shared.ownerName}`;
+    if (stream.role !== 'owner')
+      return this.i18n.t('streams.sharedByOwner', { name: shared.ownerName });
     const count = shared.members.length;
     if (!count) return '';
-    return `mit ${count} ${count === 1 ? 'Person' : 'Personen'} geteilt`;
+    return count === 1
+      ? this.i18n.t('streams.sharedWithOne')
+      : this.i18n.t('streams.sharedWithOther', { count });
   }
 
   /** Reads the overview; failures keep the last known state. */

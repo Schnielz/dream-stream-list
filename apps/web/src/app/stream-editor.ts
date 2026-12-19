@@ -373,7 +373,10 @@ export class StreamEditor {
           ...sectionSums(this.state.entries(), (entry) =>
             this.checkedOf(entry),
           ),
-        ].map(([headingId, sums]) => [headingId, formatSum(sums, false)]),
+        ].map(([headingId, sums]) => [
+          headingId,
+          formatSum(sums, false, this.i18n.language()),
+        ]),
       ),
   );
   protected sectionSumView(headingId: string): SumView | undefined {
@@ -382,7 +385,7 @@ export class StreamEditor {
   /** #240: sum of the selected items (independent of the checked state). */
   protected readonly selectionSumView = computed((): SumView | null => {
     const sums = selectionSum(this.state.entries(), this.selection());
-    return sums.length > 0 ? formatSum(sums) : null;
+    return sums.length > 0 ? formatSum(sums, true, this.i18n.language()) : null;
   });
   protected readonly results = computed(() =>
     searchStream(this.visibleEntries(), this.query(), this.i18n.language()),

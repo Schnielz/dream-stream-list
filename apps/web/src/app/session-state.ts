@@ -707,7 +707,9 @@ export class SessionState {
         undefined,
       );
     if (timeEmpty)
-      return set(null, formatDueDateLong(date.date), { date: date.date });
+      return set(null, formatDueDateLong(date.date, this.i18n.language()), {
+        date: date.date,
+      });
     const time = parseDueTimeInput(timeText);
     if (!time.ok)
       return set(
@@ -724,7 +726,11 @@ export class SessionState {
     // themselves) keep the stored due as it is – same instant, same zone.
     const kept = this.dueBaseline;
     if (kept && kept.date === date.date && kept.time === time.time)
-      return set(null, dueResolvedText(kept.due, deviceTimeZone()), kept.due);
+      return set(
+        null,
+        dueResolvedText(kept.due, deviceTimeZone(), this.i18n.language()),
+        kept.due,
+      );
     // A typed time means the wall time of this device's zone (E1 = B).
     const zone = deviceTimeZone();
     const at = zonedLocalToUtc(date.date, time.time, zone);
@@ -735,11 +741,17 @@ export class SessionState {
         null,
         undefined,
       );
-    const shift = local.time !== time.time ? ' (Zeitumstellung)' : '';
-    set(null, `${formatDueDateLong(local.date)}, ${local.time} Uhr${shift}`, {
-      at,
-      zone,
-    });
+    const shift =
+      local.time !== time.time ? this.i18n.t('editor.dueTimeShift') : '';
+    set(
+      null,
+      `${formatDueDateLong(local.date, this.i18n.language())}${
+        this.i18n.language() === 'en'
+          ? `, ${local.time}`
+          : `, ${local.time} Uhr`
+      }${shift}`,
+      { at, zone },
+    );
   }
   private setDraftDue(due: Due | null): void {
     const draft = this.draft();
@@ -870,7 +882,7 @@ export class SessionState {
       timeText: time ?? '',
       error: null,
       errorField: null,
-      resolved: dueResolvedText(due, zone),
+      resolved: dueResolvedText(due, zone, this.i18n.language()),
     });
   }
   private resetPriceField(entry?: Entry): void {

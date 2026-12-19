@@ -56,6 +56,9 @@ export const streams = defineMessages(
     'streams.rename': 'Umbenennen',
     'streams.create': 'Anlegen',
     'streams.and': 'und',
+    'streams.sharedByOwner': 'geteilt von {name}',
+    'streams.sharedWithOne': 'mit 1 Person geteilt',
+    'streams.sharedWithOther': 'mit {count} Personen geteilt',
 
     // --- cross-search ------------------------------------------------------
     'streams.search.changedRetry': 'Streamstand geändert. Bitte erneut suchen.',
@@ -324,6 +327,9 @@ export const streams = defineMessages(
     'streams.rename': 'Rename',
     'streams.create': 'Create',
     'streams.and': 'and',
+    'streams.sharedByOwner': 'Shared by {name}',
+    'streams.sharedWithOne': 'Shared with 1 person',
+    'streams.sharedWithOther': 'Shared with {count} people',
 
     // --- cross-search ------------------------------------------------------
     'streams.search.changedRetry': 'Streams changed. Please search again.',

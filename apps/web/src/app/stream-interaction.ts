@@ -78,7 +78,7 @@ export function searchStream(
           dateParts: split(
             formatDate(
               entry.createdAt,
-              'dd.MM.yyyy',
+              language === 'en' ? 'MM/dd/yyyy' : 'dd.MM.yyyy',
               language === 'en' ? 'en-GB' : 'de',
             ),
           ),
