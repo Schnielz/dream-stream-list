@@ -1,8 +1,8 @@
-import { common } from './messages/common';
-import { settings } from './messages/settings';
-import { shell } from './messages/shell';
-import { streams } from './messages/streams';
-import { editor } from './messages/editor';
+import { common } from './messages/common.js';
+import { settings } from './messages/settings.js';
+import { shell } from './messages/shell.js';
+import { streams } from './messages/streams.js';
+import { editor } from './messages/editor.js';
 
 /**
  * #352 (ADR-39 §4): merges every area catalog into one `de` and one `en`

@@ -1,4 +1,4 @@
-import { defineMessages } from '../messages';
+import { defineMessages } from '../messages.js';
 
 /**
  * #352: shared words used across several areas. German stays byte-identical

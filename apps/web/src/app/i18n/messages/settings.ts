@@ -1,4 +1,4 @@
-import { defineMessages } from '../messages';
+import { defineMessages } from '../messages.js';
 
 /**
  * #352 (ADR-39 §1/§4): settings dialog chrome, the existing pickers and the

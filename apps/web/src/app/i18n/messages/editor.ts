@@ -1,4 +1,4 @@
-import { defineMessages } from '../messages';
+import { defineMessages } from '../messages.js';
 
 /**
  * #352 (ADR-39 §4): entry editor texts (composer, entry rows, edit dialog,

@@ -1,4 +1,4 @@
-import { defineMessages } from '../messages';
+import { defineMessages } from '../messages.js';
 
 /**
  * #352 (ADR-39 §4, leaf B): stream overview, folders, icons and item

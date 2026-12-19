@@ -1,4 +1,4 @@
-import { defineMessages } from '../messages';
+import { defineMessages } from '../messages.js';
 
 /** #352: shell chrome (nav, header); filled in leaf A. */
 export const shell = defineMessages(
