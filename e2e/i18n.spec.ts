@@ -161,7 +161,7 @@ test.describe('(d) switching in settings and reloading', () => {
     // `page.reload()` here raced the dialog's `history.back()` and could
     // hang (#352 CI).
     const other = await browser.newContext({
-      baseURL,
+      ...(baseURL ? { baseURL } : {}),
       locale: 'en-US',
       serviceWorkers: 'block',
     });
