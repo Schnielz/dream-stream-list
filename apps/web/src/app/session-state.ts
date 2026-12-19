@@ -694,7 +694,11 @@ export class SessionState {
             null,
             undefined,
           );
-    const date = parseDueDateInput(dateText, clockAt(this.dueNow()).today);
+    const date = parseDueDateInput(
+      dateText,
+      clockAt(this.dueNow()).today,
+      this.i18n.language(),
+    );
     if (!date.ok)
       return set(
         {
@@ -710,7 +714,7 @@ export class SessionState {
       return set(null, formatDueDateLong(date.date, this.i18n.language()), {
         date: date.date,
       });
-    const time = parseDueTimeInput(timeText);
+    const time = parseDueTimeInput(timeText, this.i18n.language());
     if (!time.ok)
       return set(
         {
@@ -878,7 +882,7 @@ export class SessionState {
     const { date, time } = dueLocal(due, zone);
     this.dueBaseline = { date, time, due };
     this.dueField.set({
-      dateText: formatDueDateInput(date),
+      dateText: formatDueDateInput(date, this.i18n.language()),
       timeText: time ?? '',
       error: null,
       errorField: null,

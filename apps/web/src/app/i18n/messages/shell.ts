@@ -456,11 +456,11 @@ export const shell = defineMessages(
     'shell.priceCurrencyError':
       "The currency in the price field doesn't match the selection.",
     'shell.dueDateFormatError':
-      "That date isn't valid. Try something like: 11/17/2026 or 1117",
+      "That date isn't valid. Try something like: 20/11/2026 or 2011",
     'shell.dueDateInvalidError': "That date doesn't exist.",
     'shell.dueDateRangeError': 'The date must be between 2000 and 2099.',
     'shell.dueTimeFormatError':
-      "That time isn't valid. Try something like: 14:30 or 1430",
+      "That time isn't valid. Try something like: 14:30, 1430 or 3pm",
     'shell.dueTimeInvalidError': "That time doesn't exist (00:00 to 23:59).",
     'shell.dueTimeRangeError': 'The time is outside the allowed range.',
     'shell.dueTimeWithoutDateError':

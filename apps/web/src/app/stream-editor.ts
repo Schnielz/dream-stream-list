@@ -2247,10 +2247,11 @@ export class StreamEditor {
       const parsed = parseDueDateInput(
         field.dateText,
         this.dueClock.clock().today,
+        this.i18n.language(),
       );
       picker.value = parsed.ok ? parsed.date : '';
     } else {
-      const parsed = parseDueTimeInput(field.timeText);
+      const parsed = parseDueTimeInput(field.timeText, this.i18n.language());
       if (parsed.ok) picker.value = parsed.time;
       else if (field.timeText.trim() === '') {
         // Date-only views do not tick hourly; refresh before seeding.
@@ -2279,12 +2280,14 @@ export class StreamEditor {
         this.state.clearDue();
         this.dueNotice.set(this.i18n.t('editor.dueRemovedNotice'));
       } else if (isValidDueDate(value))
-        this.state.setDueDateText(formatDueDateInput(value));
+        this.state.setDueDateText(
+          formatDueDateInput(value, this.i18n.language()),
+        );
     } else if (value === '') {
       this.state.setDueTimeText('');
       this.dueNotice.set(this.i18n.t('editor.timeRemovedNotice'));
     } else {
-      const parsed = parseDueTimeInput(value.slice(0, 5));
+      const parsed = parseDueTimeInput(value.slice(0, 5), this.i18n.language());
       if (parsed.ok) this.state.setDueTimeText(parsed.time);
     }
     this.focusDueField(kind);
