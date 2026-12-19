@@ -168,7 +168,7 @@ describe('due editor', () => {
       host.querySelector<HTMLInputElement>(
         `[data-testid="due-picker-${kind}"]`,
       )!;
-    const button = (label: string) =>
+    const button = (label: string): HTMLButtonElement =>
       host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
     return { host, field, picker, button };
   }
@@ -472,7 +472,9 @@ describe('due editor – English field input (#353)', () => {
       field(id).dispatchEvent(new Event('input'));
       await settle();
     };
-    return { host, field, picker, type };
+    const button = (label: string): HTMLButtonElement =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    return { host, field, picker, button, type };
   }
 
   it('parses a britisch day/month date (20/11/2026 = 20 November)', async () => {
@@ -504,13 +506,17 @@ describe('due editor – English field input (#353)', () => {
       host.querySelector('[data-testid="due-resolved"]')?.textContent?.trim(),
     ).toContain('15:00');
     expect(state.draft()?.content).toMatchObject({
-      due: { zone: expect.any(String) },
+      due: { zone: expect.any(String) as string },
     });
   });
 
   it('prefills the britisch date in the native picker and shows the EN placeholder', async () => {
-    const { field, picker } = await editingEn({ date: '2026-11-20' });
+    const { field, picker, button } = await editingEn({ date: '2026-11-20' });
     expect(field('due-date-input').value).toBe('20/11/2026');
+    const showPicker = vi.fn();
+    Object.defineProperty(picker('date'), 'showPicker', { value: showPicker });
+    button('Pick date in calendar').click();
+    expect(showPicker).toHaveBeenCalledOnce();
     expect(picker('date').value).toBe('2026-11-20');
     expect(field('due-date-input').placeholder).toBe('e.g. 20/11/2026');
   });
