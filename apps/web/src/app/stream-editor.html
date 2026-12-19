@@ -295,7 +295,7 @@
           <time
             class="created-date"
             [attr.datetime]="row.entry.createdAt"
-            [attr.aria-label]="'Angelegt am ' + (row.entry.createdAt | date:'dd.MM.yyyy':'':'de')"
+            [attr.aria-label]="i18n.t('editor.createdOn') + ' ' + (row.entry.createdAt | date:'dd.MM.yyyy':'':(i18n.locale() === 'de-DE' ? 'de' : 'en-GB'))"
             >@for (part of row.dateParts; track $index) { @if (part.hit >= 0)
             {<mark [class.active-match]="part.hit === activeHit()"
               >{{ part.text }}</mark
@@ -305,7 +305,8 @@
           <span class="section-sum" data-testid="section-sum"
             ><span aria-hidden="true">{{ sum.text }}</span
             ><span class="sr-only"
-              >Summe offener Beträge {{ sum.spoken }}</span
+              >{{ i18n.t('editor.sumOfOpenAmounts', { sum: sum.spoken })
+              }}</span
             ></span
           >
           } } @else {
@@ -333,7 +334,7 @@
             >} }
           </button>
           @if (isPending(row.entry.entryId)) {
-          <span class="pending-tag">wartet</span>
+          <span class="pending-tag">{{ i18n.t('editor.pendingTag') }}</span>
           } } @if (row.links.length > (row.entry.type === 'heading' ? 0 : 1)) {
           <span class="entry-links">
             @for (link of row.entry.type === 'item' ? row.links.slice(1) :
@@ -344,7 +345,7 @@
               target="_blank"
               rel="noopener noreferrer"
               referrerpolicy="no-referrer"
-              [attr.aria-label]="'Link öffnen: ' + link.href"
+              [attr.aria-label]="i18n.t('editor.openLinkPlain', { href: link.href })"
               [title]="link.href"
               >{{ link.host }}<span class="entry-link-arrow" aria-hidden="true"
                 >↗</span
@@ -364,7 +365,7 @@
               [class.overdue]="badge.overdue"
               [disabled]="blocked() || isPending(row.entry.entryId)"
               [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
-              [attr.aria-label]="badge.spoken + (reminderBell(row.entry) ? ', ' + reminderBell(row.entry) : '') + (selecting() ? '' : ' – Fälligkeit bearbeiten')"
+              [attr.aria-label]="badge.spoken + (reminderBell(row.entry) ? ', ' + reminderBell(row.entry) : '') + (selecting() ? '' : i18n.t('editor.dueEditSuffix'))"
               (click)="chipTap($event, row.entry, 'due')"
             >
               @if (badge.overdue) {<svg
@@ -407,11 +408,14 @@
               data-testid="price-chip"
               [disabled]="blocked() || isPending(row.entry.entryId)"
               [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
-              [attr.aria-label]="'Preis ' + formatPriceSpoken(price) + (selecting() ? '' : ' – Preis bearbeiten')"
+              [attr.aria-label]="i18n.t('editor.pricePrefix') + formatPriceSpoken(price) + (selecting() ? '' : i18n.t('editor.priceEditSuffix'))"
               (click)="chipTap($event, row.entry, 'price')"
             >
               <span aria-hidden="true">{{ formatPrice(price) }}</span
-              ><span class="sr-only">Preis {{ formatPriceSpoken(price) }}</span>
+              ><span class="sr-only"
+                >{{ i18n.t('editor.pricePrefix') + formatPriceSpoken(price)
+                }}</span
+              >
             </button>
             }
           </p>
@@ -429,7 +433,8 @@
             class="creator-name"
             aria-hidden="true"
             [id]="'creator-' + row.entry.entryId"
-            ><span class="sr-only">von </span>{{ name }}</span
+            ><span class="sr-only">{{ i18n.t('editor.byPrefix') }}</span>{{ name
+            }}</span
           >
           } @if (ownName(row.entry); as name) {
           <!-- #237: own name bottom right in shared streams; decorative, own
@@ -442,7 +447,7 @@
           type="button"
           class="select-toggle"
           [disabled]="blocked()"
-          [attr.aria-label]="row.entry.content.text + ' auswählen'"
+          [attr.aria-label]="i18n.t('editor.selectEntry', { text: row.entry.content.text })"
           [attr.aria-pressed]="selection().has(row.entry.entryId)"
           (click)="selectEntry(row.entry.entryId)"
         >
@@ -473,7 +478,7 @@
             type="button"
             class="menu-trigger"
             data-edit
-            [attr.aria-label]="'Menü für ' + row.entry.content.text"
+            [attr.aria-label]="i18n.t('editor.menuForEntry', { text: row.entry.content.text })"
             [attr.aria-expanded]="menuId() === row.entry.entryId"
             (click)="toggleMenu(row.entry.entryId, $event)"
           >
@@ -483,7 +488,7 @@
             class="drag-handle"
             type="button"
             [disabled]="blocked() || isPending(row.entry.entryId)"
-            [attr.aria-label]="row.entry.content.text + ' verschieben'"
+            [attr.aria-label]="i18n.t('editor.moveEntry', { text: row.entry.content.text })"
             aria-describedby="drag-help"
             (pointerdown)="startDrag($event, row.entry.entryId)"
             (keydown)="keyboardMove($event, row.entry.entryId)"
@@ -500,7 +505,7 @@
       <div
         class="entry-actions"
         role="group"
-        aria-label="Eintragsaktionen"
+        [attr.aria-label]="i18n.t('editor.entryActionsGroup')"
         [style.left.px]="menuPosition().left"
         [style.top.px]="menuPosition().top"
       >
@@ -509,17 +514,17 @@
           [disabled]="blocked() || isPending(row.entry.entryId)"
           (click)="closeMenu(false); beginEdit(row.entry, '[data-edit]')"
         >
-          Bearbeiten
+          {{ i18n.t('editor.edit') }}
         </button>
         <button type="button" (click)="openDetails(row.entry, $event)">
-          Details anzeigen
+          {{ i18n.t('editor.showDetails') }}
         </button>
         <button
           type="button"
           [disabled]="blocked() || isPending(row.entry.entryId)"
           (click)="closeMenu(true); selectEntry(row.entry.entryId)"
         >
-          Auswählen
+          {{ i18n.t('editor.selectAction') }}
         </button>
         <button
           class="danger"
@@ -527,7 +532,7 @@
           [disabled]="blocked() || isPending(row.entry.entryId)"
           (click)="closeMenu(true); state.deleteEntry(row.entry)"
         >
-          Löschen
+          {{ i18n.t('editor.delete') }}
         </button>
       </div>
       }
@@ -535,7 +540,7 @@
     }
   </ul>
   @if (visibleWaitingCreates().length) {
-  <ul class="waiting-list" aria-label="Wartende Einträge">
+  <ul class="waiting-list" [attr.aria-label]="i18n.t('editor.waitingEntries')">
     @for (row of visibleWaitingCreates(); track row.item.seq) {
     <li
       (animate.leave)="leaveQueued($event, queuedKey(row))"
@@ -558,8 +563,9 @@
             >{{ row.item.command.content.text }}</span
           >
           <span class="pending-tag"
-            >{{ row.sent ? 'gesendet' : row.item.phase === 'inflight' ? 'wird
-            geklärt' : 'wartet' }}</span
+            >{{ row.sent ? i18n.t('editor.sentTag') : row.item.phase ===
+            'inflight' ? i18n.t('editor.checkingTag') :
+            i18n.t('editor.pendingTag') }}</span
           >
           @if (priceOf(row.item.command) || dueOf(row.item.command)) {
           <p class="price-row">
@@ -596,7 +602,8 @@
             <span class="price-chip" data-testid="price-chip"
               ><span aria-hidden="true">{{ formatPrice(price) }}</span
               ><span class="sr-only"
-                >Preis {{ formatPriceSpoken(price) }}</span
+                >{{ i18n.t('editor.pricePrefix') + formatPriceSpoken(price)
+                }}</span
               ></span
             >
             }
@@ -621,7 +628,7 @@
         <button
           type="button"
           class="discard-waiting"
-          [attr.aria-label]="row.item.command.content.text + ' verwerfen'"
+          [attr.aria-label]="i18n.t('editor.discardEntry', { text: row.item.command.content.text })"
           (click)="state.outbox.discard(row.item)"
         >
           ×
@@ -634,7 +641,10 @@
   </ul>
   } @if (imagePlaceholders().length) {
   <!-- #286 AC6: where the new entry will appear, until it is displayed. -->
-  <ul class="image-placeholders" aria-label="Einträge mit Bildern in Arbeit">
+  <ul
+    class="image-placeholders"
+    [attr.aria-label]="i18n.t('editor.imagesInProgress')"
+  >
     @for (item of imagePlaceholders(); track item.id) {
     <li class="pending" [attr.data-image-placeholder]="item.id">
       <div class="entry-line bubble">
@@ -650,33 +660,39 @@
   }
 </div>
 @if (streamNotices().length) {
-<section class="notice rejected" aria-label="Nicht übernommen">
-  <h3>Nicht übernommen</h3>
+<section
+  class="notice rejected"
+  [attr.aria-label]="i18n.t('editor.notTakenOver')"
+>
+  <h3>{{ i18n.t('editor.notTakenOver') }}</h3>
   <ul>
     @for (notice of streamNotices(); track notice.id) {
     <li>
       <span>{{ notice.text }} – {{ notice.reason }}</span>
       @if (notice.command) {
       <button type="button" (click)="state.outbox.readdNotice(notice)">
-        Erneut hinzufügen
+        {{ i18n.t('editor.readdEntry') }}
       </button>
       }
       <button type="button" (click)="state.outbox.dismissNotice(notice)">
-        Verwerfen
+        {{ i18n.t('editor.discard') }}
       </button>
     </li>
     }
   </ul>
 </section>
 } @if (unclearNotices().length) {
-<section class="notice rejected" aria-label="Ausgang unklar">
-  <h3>Ausgang unklar</h3>
+<section
+  class="notice rejected"
+  [attr.aria-label]="i18n.t('editor.outcomeUnclearSection')"
+>
+  <h3>{{ i18n.t('editor.outcomeUnclearSection') }}</h3>
   <ul>
     @for (notice of unclearNotices(); track notice.id) {
     <li>
       <span>{{ notice.text }} – {{ notice.reason }}</span>
       <button type="button" (click)="state.outbox.dismissNotice(notice)">
-        Verwerfen
+        {{ i18n.t('editor.discard') }}
       </button>
     </li>
     }
@@ -693,47 +709,40 @@
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
   </svg>
   <span
-    >Papierkorb – {{ dragging().size }} {{ dragging().size === 1 ? 'Eintrag' :
-    'Einträge' }} löschen</span
+    >{{ dragging().size === 1 ? i18n.t('editor.trashDeleteOne', { count:
+    dragging().size }) : i18n.t('editor.trashDeleteOther', { count:
+    dragging().size }) }}</span
   >
 </div>
 } @if (orphanedDraft(); as draft) {
 <section
   class="notice"
-  aria-label="Entwurf für gelöschten Eintrag"
+  [attr.aria-label]="i18n.t('editor.orphanDraftTitle')"
   data-orphan-notice
   tabindex="-1"
 >
-  <h3>Entwurf für gelöschten Eintrag</h3>
-  <p>
-    Der bearbeitete Eintrag wurde gelöscht. Dein Entwurf bleibt zum Lesen und
-    Kopieren erhalten, wird aber nicht gespeichert oder automatisch neu
-    angelegt. Verwirf den Entwurf, um wieder neue Einträge anzulegen. Nur ein
-    ausdrücklich neu angelegter Eintrag kann diesen Inhalt erneut speichern.
-  </p>
+  <h3>{{ i18n.t('editor.orphanDraftTitle') }}</h3>
+  <p>{{ i18n.t('editor.orphanDraftBody') }}</p>
   <label
-    >Entwurfstext
+    >{{ i18n.t('editor.draftTextLabel') }}
     <textarea readonly [value]="draft.content.text"></textarea>
   </label>
   @if (draft.type === 'item') {
   <label
-    ><input
-      type="checkbox"
-      disabled
-      [checked]="draft.content.checked"
-    />Erledigt im Entwurf</label
+    ><input type="checkbox" disabled [checked]="draft.content.checked" />{{
+    i18n.t('editor.doneInDraft') }}</label
   >
   @if (draft.content.price; as price) {
-  <p>Preis im Entwurf: {{ formatPrice(price) }}</p>
+  <p>{{ i18n.t('editor.priceInDraft', { price: formatPrice(price) }) }}</p>
   } } @else {
-  <p>Visuelle Überschrift, einzeilig und ohne Hierarchie.</p>
+  <p>{{ i18n.t('editor.visualHeadingHint') }}</p>
   }
   <button
     type="button"
     [disabled]="state.saving() || !!state.uncertain()"
     (click)="state.discardDraft()"
   >
-    Entwurf verwerfen
+    {{ i18n.t('editor.discardDraftButton') }}
   </button>
 </section>
 }
@@ -742,8 +751,8 @@
   <button
     class="jump-bottom"
     type="button"
-    aria-label="Zum neuesten Eintrag"
-    title="Zum neuesten Eintrag"
+    [attr.aria-label]="i18n.t('editor.jumpToLatest')"
+    [title]="i18n.t('editor.jumpToLatest')"
     (click)="bottom()"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -754,8 +763,8 @@
   <div class="composer-input">
     <textarea
       #editor
-      [attr.aria-label]="composerType() === 'heading' ? 'Neue Überschrift' : 'Neuer Eintrag'"
-      [placeholder]="composerType() === 'heading' ? 'Wie heißt die Überschrift?' : 'Was kommt als Nächstes?'"
+      [attr.aria-label]="composerType() === 'heading' ? i18n.t('editor.newHeadingAria') : i18n.t('editor.newEntryAria')"
+      [placeholder]="composerType() === 'heading' ? i18n.t('editor.headingPlaceholder') : i18n.t('editor.entryPlaceholder')"
       rows="1"
       [disabled]="composerDisabled()"
       [attr.aria-busy]="composerBusy() ? 'true' : null"
@@ -771,8 +780,8 @@
     <button
       type="button"
       class="composer-clear"
-      aria-label="Eingabe löschen"
-      title="Eingabe löschen"
+      [attr.aria-label]="i18n.t('editor.clearInput')"
+      [title]="i18n.t('editor.clearInput')"
       (mousedown)="$event.preventDefault()"
       [disabled]="state.saving() || !!state.uncertain()"
       (click)="clearComposer()"
@@ -786,7 +795,7 @@
       type="button"
       class="composer-add"
       (mousedown)="$event.preventDefault()"
-      [attr.aria-label]="composerType() === 'heading' ? 'Überschrift hinzufügen' : 'Eintrag hinzufügen'"
+      [attr.aria-label]="composerType() === 'heading' ? i18n.t('editor.addHeading') : i18n.t('editor.addEntry')"
       [disabled]="!shownDraft() || state.saving() || !!state.uncertain() || state.needsReview() || !composerReady() || !shownDraft()?.content?.text?.trim() || (composerType() === 'heading' && (shownDraft()?.content?.text?.length ?? 0) > 200)"
       (click)="state.saveDraft()"
     >
@@ -797,7 +806,7 @@
   <!-- #286 AC1: the unposted entry's images; tap reopens, × removes. -->
   <app-image-draft-strip
     class="composer-images"
-    label="Bilder für den neuen Eintrag"
+    [label]="i18n.t('editor.imagesForNewEntry')"
     [files]="selection.files()"
     [disabled]="state.saving() || !!state.uncertain() || state.imagesOpen()"
     (opened)="composerImagesOpen.set(true)"
@@ -819,8 +828,8 @@
       [disabled]="shownDraft() ? state.saving() || !!state.uncertain() || state.needsReview() : composerBlocked()"
       (click)="toggleComposerMode()"
     >
-      {{ composerType() === 'heading' ? 'Zurück zum Listeneintrag' :
-      'Überschrift hinzufügen' }}
+      {{ composerType() === 'heading' ? i18n.t('editor.backToListEntry') :
+      i18n.t('editor.addHeading') }}
     </button>
     @if (composerType() === 'item') {
     <button
@@ -831,11 +840,12 @@
       [attr.aria-expanded]="composerImagesOpen()"
       (click)="composerImagesOpen.set(true)"
     >
-      Bilder auswählen
+      {{ i18n.t('editor.imagePickerTitle') }}
     </button>
     }
     <span class="input-hint"
-      ><kbd>Enter</kbd> hinzufügen · <kbd>⇧ Enter</kbd> neue Zeile</span
+      ><kbd>Enter</kbd> {{ i18n.t('editor.hintAdd') }} · <kbd>⇧ Enter</kbd> {{
+      i18n.t('editor.hintNewLine') }}</span
     >
   </div>
   <!-- #272 review: @defer (when) loads once and stays; the @if lets the
@@ -844,7 +854,7 @@
   composerImagesOpen()) {
   <app-image-picker (closed)="closeComposerImages()" />
   } @error {
-  <p>Bildauswahl konnte nicht geladen werden. Bitte App aktualisieren.</p>
+  <p>{{ i18n.t('editor.imagePickerLoadFailed') }}</p>
   } } }
 </section>
 <!-- #271: the editor is a modal dialog (showModal: native focus trap, the
@@ -870,8 +880,8 @@
   >
     <header class="edit-header">
       <h2 id="edit-title" #editTitle tabindex="-1" autofocus>
-        {{ draft.type === 'heading' ? 'Überschrift bearbeiten' : 'Eintrag
-        bearbeiten' }}
+        {{ draft.type === 'heading' ? i18n.t('editor.editHeadingTitle') :
+        i18n.t('editor.editEntryTitle') }}
       </h2>
     </header>
     <div class="edit-body">
@@ -901,7 +911,7 @@
       <!-- #329 review: only the label TEXT is visually hidden; hiding the
            whole label (it wraps the textarea) hid the text field too. -->
       <label class="edit-text"
-        ><span class="sr-only">Text bearbeiten</span>
+        ><span class="sr-only">{{ i18n.t('editor.editTextLabel') }}</span>
         <textarea
           #editText
           required
@@ -919,7 +929,7 @@
           [disabled]="state.saving() || !!state.uncertain()"
           [checked]="draft.content.checked"
           (change)="checked($event)"
-        />Erledigt</label
+        />{{ i18n.t('editor.doneCheckbox') }}</label
       >
       <!-- #329: compact collapsed rows (icon, label, value); tapping a row
            header expands only that row, several may be open at once. The
@@ -937,7 +947,9 @@
             <path d="M2 2h5.5L14 8.5 8.5 14 2 7.5V2Z" />
             <circle cx="5" cy="5" r="1.1" />
           </svg>
-          <span class="edit-row-label">Preis</span>
+          <span class="edit-row-label"
+            >{{ i18n.t('editor.priceRowLabel') }}</span
+          >
           @if (priceRowSummary(draft.content); as summary) {
           <span class="edit-row-value">{{ summary }}</span>
           }
@@ -959,14 +971,14 @@
           <!-- #202: the only place that sets or changes a price (AC 13). -->
           <div class="edit-price">
             <label class="edit-price-amount"
-              >Preis
+              >{{ i18n.t('editor.priceRowLabel') }}
               <input
                 #priceInput
                 type="text"
                 inputmode="decimal"
                 autocomplete="off"
                 enterkeyhint="done"
-                placeholder="z. B. 12,99"
+                [placeholder]="i18n.t('editor.priceAmountPlaceholder')"
                 aria-describedby="price-error"
                 [attr.aria-invalid]="state.priceField().error ? 'true' : null"
                 [disabled]="state.saving() || !!state.uncertain()"
@@ -975,7 +987,7 @@
                 (keydown)="priceKey($event)"
             /></label>
             <label class="edit-price-currency"
-              >Währung
+              >{{ i18n.t('editor.currencyLabel') }}
               <select
                 [disabled]="state.saving() || !!state.uncertain()"
                 (change)="priceCurrency($event)"
@@ -1008,7 +1020,9 @@
             <rect x="2" y="3" width="12" height="11" rx="2" />
             <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" />
           </svg>
-          <span class="edit-row-label">Termin</span>
+          <span class="edit-row-label"
+            >{{ i18n.t('editor.termRowLabel') }}</span
+          >
           @if (dueRowSummary(draft.content); as summary) {
           <span class="edit-row-value">{{ summary }}</span>
           }
@@ -1030,7 +1044,9 @@
           <!-- #125: due date – type it, or pick it with the phone's own picker. -->
           <div class="edit-due">
             <div>
-              <label for="due-date-input">Fällig am</label>
+              <label for="due-date-input"
+                >{{ i18n.t('editor.dueOnLabel') }}</label
+              >
               <div class="due-input-row">
                 <input
                   #dueDateInput
@@ -1039,7 +1055,7 @@
                   inputmode="tel"
                   autocomplete="off"
                   enterkeyhint="done"
-                  placeholder="z. B. 17.11.2026"
+                  [placeholder]="i18n.t('editor.dueDatePlaceholder')"
                   aria-describedby="due-resolved due-error"
                   maxlength="12"
                   [attr.aria-invalid]="state.dueField().errorField === 'date' ? 'true' : null"
@@ -1053,8 +1069,8 @@
                 <button
                   type="button"
                   class="due-clear"
-                  aria-label="Fälligkeit entfernen"
-                  title="Fälligkeit entfernen"
+                  [attr.aria-label]="i18n.t('editor.removeDueAria')"
+                  [title]="i18n.t('editor.removeDueAria')"
                   (mousedown)="$event.preventDefault()"
                   [disabled]="state.saving() || !!state.uncertain()"
                   (click)="removeDue()"
@@ -1067,7 +1083,7 @@
                 <button
                   type="button"
                   class="due-picker-button"
-                  aria-label="Datum im Kalender wählen"
+                  [attr.aria-label]="i18n.t('editor.pickDateCalendar')"
                   [disabled]="state.saving() || !!state.uncertain()"
                   (click)="openDuePicker('date')"
                 >
@@ -1092,7 +1108,9 @@
               </div>
             </div>
             <div>
-              <label for="due-time-input">Uhrzeit (optional)</label>
+              <label for="due-time-input"
+                >{{ i18n.t('editor.timeOptionalLabel') }}</label
+              >
               <div class="due-input-row">
                 <input
                   #dueTimeInput
@@ -1101,7 +1119,7 @@
                   inputmode="text"
                   autocomplete="off"
                   enterkeyhint="done"
-                  placeholder="z. B. 14:30"
+                  [placeholder]="i18n.t('editor.dueTimePlaceholder')"
                   maxlength="9"
                   aria-describedby="due-resolved due-error"
                   [attr.aria-invalid]="state.dueField().errorField === 'time' ? 'true' : null"
@@ -1113,7 +1131,7 @@
                 <button
                   type="button"
                   class="due-picker-button"
-                  aria-label="Uhrzeit wählen"
+                  [attr.aria-label]="i18n.t('editor.pickTime')"
                   [disabled]="state.saving() || !!state.uncertain()"
                   (click)="openDuePicker('time')"
                 >
@@ -1155,21 +1173,21 @@
             data-testid="edit-remind"
             [disabled]="!draft.content.due || state.saving() || !!state.uncertain() || reminders.saving()"
           >
-            <legend>Erinnerung</legend>
+            <legend>{{ i18n.t('editor.reminderLegend') }}</legend>
             @if (!showSharedRemind(draft.entryId) && !reminders.supported()) {
             <!-- #271: no row can be offered (personal reminders unavailable in
                  a private stream): say so instead of an empty section. -->
             <p class="edit-hint" data-testid="remind-unavailable">
-              Erinnerungen sind gerade nicht verfügbar.
+              {{ i18n.t('editor.remindUnavailable') }}
             </p>
             } @else if (!draft.content.due) {
             <p class="edit-hint" data-testid="remind-needs-due">
-              Erst eine Fälligkeit setzen.
+              {{ i18n.t('editor.remindNeedsDue') }}
             </p>
             } @if (showSharedRemind(draft.entryId)) {
             <div class="remind-row" data-testid="remind-shared">
               <span class="remind-label" id="remind-shared-label"
-                >Für alle Mitglieder</span
+                >{{ i18n.t('editor.remindForEveryone') }}</span
               >
               <div class="remind-inputs">
                 @if (state.remindField().unit !== 'none') {
@@ -1188,15 +1206,15 @@
                   (keydown)="priceKey($event)"
                 />
                 <span id="remind-shared-value-label" class="sr-only"
-                  >Anzahl</span
+                  >{{ i18n.t('editor.countLabel') }}</span
                 >
                 }
                 <select
                   id="remind-shared-unit"
-                  aria-label="Für alle Mitglieder: Einheit"
+                  [attr.aria-label]="i18n.t('editor.remindForEveryone') + i18n.t('editor.remindUnitSuffix')"
                   (change)="remindUnit('shared', $event)"
                 >
-                  @for (choice of reminderChoices; track choice.value) {
+                  @for (choice of reminderChoices(); track choice.value) {
                   <option
                     [value]="choice.value"
                     [selected]="choice.value === state.remindField().unit"
@@ -1226,7 +1244,8 @@
             } @if (reminders.supported()) {
             <div class="remind-row" data-testid="remind-personal">
               <span class="remind-label" id="remind-personal-label"
-                >{{ sharedStream() ? 'Nur für mich' : 'Erinnerung' }}</span
+                >{{ sharedStream() ? i18n.t('editor.remindOnlyMe') :
+                i18n.t('editor.reminderLegend') }}</span
               >
               <div class="remind-inputs">
                 @if (reminders.field().unit !== 'none') {
@@ -1245,15 +1264,15 @@
                   (keydown)="priceKey($event)"
                 />
                 <span id="remind-personal-value-label" class="sr-only"
-                  >Anzahl</span
+                  >{{ i18n.t('editor.countLabel') }}</span
                 >
                 }
                 <select
                   id="remind-personal-unit"
-                  [attr.aria-label]="(sharedStream() ? 'Nur für mich' : 'Erinnerung') + ': Einheit'"
+                  [attr.aria-label]="(sharedStream() ? i18n.t('editor.remindOnlyMe') : i18n.t('editor.reminderLegend')) + i18n.t('editor.remindUnitSuffix')"
                   (change)="remindUnit('personal', $event)"
                 >
-                  @for (choice of reminderChoices; track choice.value) {
+                  @for (choice of reminderChoices(); track choice.value) {
                   <option
                     [value]="choice.value"
                     [selected]="choice.value === reminders.field().unit"
@@ -1283,16 +1302,15 @@
             } @if (draft.content.due && remindAnySet() && push.status() !== 'on'
             && push.status() !== 'hidden') {
             <p class="edit-hint remind-device" data-testid="remind-device-off">
-              Auf diesem Gerät sind Benachrichtigungen aus (Kontomenü,
-              Einstellungen: „Benachrichtigungen auf diesem Gerät“). @if
-              (push.status() === 'off') {
+              {{ i18n.t('editor.remindDeviceOff') }} @if (push.status() ===
+              'off') {
               <button
                 type="button"
                 class="remind-enable"
                 [disabled]="push.busy()"
                 (click)="push.enable()"
               >
-                Hier einschalten
+                {{ i18n.t('editor.enableHere') }}
               </button>
               }
             </p>
@@ -1314,7 +1332,9 @@
             <circle cx="5.5" cy="6.5" r="1.3" />
             <path d="m2 11.5 3.5-3.5 2.5 2.5 2-2 3.5 3.5" />
           </svg>
-          <span class="edit-row-label">Bilder</span>
+          <span class="edit-row-label"
+            >{{ i18n.t('editor.imagesRowLabel') }}</span
+          >
           @if (editImagesSummary(draft.entryId); as summary) {
           <span class="edit-row-value">{{ summary }}</span>
           }
@@ -1349,12 +1369,14 @@
                 (view?.url) {
                 <img [src]="view?.url" [alt]="draft.content.text" />
                 } @else {
-                <span>{{ view?.error || 'Vorschau wird geladen …' }}</span>
+                <span
+                  >{{ view?.error || i18n.t('editor.previewLoading') }}</span
+                >
                 }
                 <button
                   type="button"
                   class="remove"
-                  aria-label="Bild entfernen"
+                  [attr.aria-label]="i18n.t('editor.imageRemove')"
                   [disabled]="!editImagesReady()"
                   (click)="removeEditImage(draft.entryId, image.imageId)"
                 >
@@ -1366,9 +1388,7 @@
               }
             </ul>
             } @if (editImagesChanged()) {
-            <p class="edit-hint">
-              Erst speichern oder abbrechen, dann Bilder bearbeiten.
-            </p>
+            <p class="edit-hint">{{ i18n.t('editor.imagesSaveFirst') }}</p>
             }
             <button
               type="button"
@@ -1376,15 +1396,13 @@
               [disabled]="!editImagesReady() || editImageCount(draft.entryId) >= 4"
               (click)="openImagesFromEdit()"
             >
-              Bild hinzufügen
+              {{ i18n.t('editor.addImage') }}
             </button>
           </div>
         </div>
       </div>
       } @else {
-      <p class="edit-hint">
-        Visuelle Überschrift, einzeilig und ohne Hierarchie.
-      </p>
+      <p class="edit-hint">{{ i18n.t('editor.visualHeadingHint') }}</p>
       }
     </div>
     <div class="edit-actions">
@@ -1393,14 +1411,14 @@
         [disabled]="state.saving() || !!state.uncertain() || reminders.saving()"
         (click)="cancelEdit()"
       >
-        Abbrechen
+        {{ i18n.t('editor.cancel') }}
       </button>
       <button
         type="submit"
         class="primary"
         [disabled]="state.saving() || !!state.uncertain() || reminders.saving() || state.needsReview() || !state.ready() || !draft.content.text.trim()"
       >
-        Speichern
+        {{ i18n.t('editor.confirmSave') }}
       </button>
     </div>
   </form>
@@ -1409,24 +1427,17 @@
 <ng-template #writeNotices let-inDialog>
   @if (state.uncertain()) { @if (!inDialog || !dialogSaysUnclear()) {
   <!-- #271 N3: in the dialog its alert may already say it (once). -->
-  <p class="notice">
-    Ausgang unklar. Weitere Änderungen bleiben bis zur Ergebnisaufklärung
-    gesperrt.
-  </p>
+  <p class="notice">{{ i18n.t('editor.outcomeUnclearLocked') }}</p>
   }
   <button
     type="button"
     [disabled]="state.saving()"
     (click)="state.resolveMutation()"
   >
-    Ergebnis aufklären
+    {{ i18n.t('editor.clarifyResult') }}
   </button>
   } @if (state.needsReview() && !state.uncertain()) {
-  <p class="notice">
-    Die Änderung wurde nicht übernommen. Vergleiche den aktuellen Eintrag und
-    die bestätigte Reihenfolge mit deinem Entwurf. Keine automatische
-    Zusammenführung.
-  </p>
+  <p class="notice">{{ i18n.t('editor.changeNotApplied') }}</p>
   @if (state.retryAvailable()) {
   <button
     type="button"
@@ -1434,7 +1445,7 @@
     [disabled]="state.saving() || !state.ready()"
     (click)="state.retrySave()"
   >
-    Erneut speichern
+    {{ i18n.t('editor.resave') }}
   </button>
   }
   <button
@@ -1442,7 +1453,7 @@
     [disabled]="state.saving() || !state.ready()"
     (click)="state.reviewDraft()"
   >
-    Aktuellen Stand geprüft – Entwurf erneut bearbeiten
+    {{ i18n.t('editor.reviewCurrentState') }}
   </button>
   }
 </ng-template>
@@ -1453,13 +1464,13 @@
 >
   <header class="details-header">
     <h2 id="details-title">
-      {{ details()?.type === 'heading' ? 'Überschrift – Details' :
-      'Eintragsdetails' }}
+      {{ details()?.type === 'heading' ? i18n.t('editor.headingDetailsTitle') :
+      i18n.t('editor.entryDetailsTitle') }}
     </h2>
     <button
       type="button"
       class="details-close"
-      aria-label="Details schließen"
+      [attr.aria-label]="i18n.t('editor.closeDetails')"
       (click)="closeDetails()"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1472,33 +1483,35 @@
     <p class="details-text">{{ entry.content.text }}</p>
     <dl>
       <div>
-        <dt>Angelegt am</dt>
+        <dt>{{ i18n.t('editor.createdOn') }}</dt>
         <dd>
           <time [attr.datetime]="entry.createdAt"
-            >{{ entry.createdAt | date:'d. MMMM y, HH:mm':'':'de' }}</time
+            >{{ entry.createdAt | date:'d. MMMM y, HH:mm':'':(i18n.locale() ===
+            'de-DE' ? 'de' : 'en-GB') }}</time
           >
         </dd>
       </div>
       <div>
-        <dt>Status</dt>
+        <dt>{{ i18n.t('editor.statusDt') }}</dt>
         <dd>
-          {{ entry.type === 'heading' ? 'Überschrift' : entry.content.checked ?
-          'Abgehakt' : 'Offen' }}
+          {{ entry.type === 'heading' ? i18n.t('editor.headingWord') :
+          entry.content.checked ? i18n.t('editor.checkedStatus') :
+          i18n.t('editor.openStatus') }}
         </dd>
       </div>
       @if (priceOf(entry); as price) {
       <div>
-        <dt>Preis</dt>
+        <dt>{{ i18n.t('editor.priceRowLabel') }}</dt>
         <dd>{{ formatPrice(price) }}</dd>
       </div>
       } @if (dueDetails(entry); as due) {
       <div>
-        <dt>Fällig</dt>
+        <dt>{{ i18n.t('editor.dueDt') }}</dt>
         <dd data-testid="due-details">{{ due }}</dd>
       </div>
       } @if (addedBy(entry); as name) {
       <div>
-        <dt>Hinzugefügt von</dt>
+        <dt>{{ i18n.t('editor.addedByDt') }}</dt>
         <dd>{{ name }}</dd>
       </div>
       }
@@ -1509,7 +1522,7 @@
       [disabled]="blocked()"
       (click)="editDetails()"
     >
-      Bearbeiten
+      {{ i18n.t('editor.edit') }}
     </button>
   </div>
   }

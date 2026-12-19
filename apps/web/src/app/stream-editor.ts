@@ -19,8 +19,8 @@ import {
 import {
   PRICE_CURRENCIES,
   formatDueDateInput,
-  formatPrice,
-  formatPriceSpoken,
+  formatPrice as formatPriceFn,
+  formatPriceSpoken as formatPriceSpokenFn,
   formatRemindBefore,
   isPriceCurrency,
   isValidDueDate,
@@ -39,6 +39,7 @@ import { freeAreaTap } from './edit-tap';
 import { I18n } from './i18n/i18n';
 import {
   REMINDER_CHOICES,
+  REMINDER_CHOICES_EN,
   parseReminderField,
   reminderBellLabel,
   reminderPreview,
@@ -267,7 +268,9 @@ export class StreamEditor {
   /** #262: own personal reminders and the editor's „Nur für mich“ row. */
   protected readonly reminders = inject(Reminders);
   protected readonly push = inject(PushDevice);
-  protected readonly reminderChoices = REMINDER_CHOICES;
+  protected readonly reminderChoices = computed(() =>
+    this.i18n.language() === 'en' ? REMINDER_CHOICES_EN : REMINDER_CHOICES,
+  );
   readonly jumpBlocked = input(false);
   protected readonly savedMessage = SAVED_MESSAGE;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -383,7 +386,7 @@ export class StreamEditor {
     return sums.length > 0 ? formatSum(sums) : null;
   });
   protected readonly results = computed(() =>
-    searchStream(this.visibleEntries(), this.query()),
+    searchStream(this.visibleEntries(), this.query(), this.i18n.language()),
   );
   protected readonly activeHit = computed(() =>
     Math.min(this.hit(), Math.max(0, this.results().hits.length - 1)),
@@ -622,7 +625,9 @@ export class StreamEditor {
   protected editImagesSummary(entryId: string): string | null {
     const count = this.editImageCount(entryId);
     if (!count) return null;
-    return count === 1 ? '1 Bild' : `${count} Bilder`;
+    return count === 1
+      ? this.i18n.t('editor.imageCountOne')
+      : this.i18n.t('editor.imageCountOther', { count });
   }
   /** #321 part B 5c: the entry's saved images, same ordering as the row. */
   protected editImagesList(entryId: string): readonly ImageIndexEntry[] {
@@ -690,8 +695,8 @@ export class StreamEditor {
     try {
       const draftBefore = this.state.draft();
       const ok = await this.confirmDialog.confirm({
-        message: 'Bild löschen?',
-        confirmLabel: 'Löschen',
+        message: this.i18n.t('editor.deleteImageConfirm'),
+        confirmLabel: this.i18n.t('editor.delete'),
         danger: true,
       });
       if (!ok) return;
@@ -1344,7 +1349,7 @@ export class StreamEditor {
       untracked(() => {
         if (count === externalChanges) return;
         externalChanges = count;
-        this.announce('Änderungen von anderen geladen.');
+        this.announce(this.i18n.t('editor.externalChangesAnnounce'));
       });
     });
     // #199: selection and search are history layers; back closes them
@@ -1569,14 +1574,18 @@ export class StreamEditor {
             if (checkedHere.length)
               this.announce(
                 checkedHere.length === 1
-                  ? 'Eintrag abgehakt und ausgeblendet'
-                  : `${checkedHere.length} Einträge abgehakt und ausgeblendet`,
+                  ? this.i18n.t('editor.entryHiddenCheckedOne')
+                  : this.i18n.t('editor.entriesHiddenCheckedOther', {
+                      count: checkedHere.length,
+                    }),
               );
             else if (owner)
               this.announce(
                 hidden.length === 1
-                  ? 'Eintrag ausgeblendet'
-                  : `${hidden.length} Einträge ausgeblendet`,
+                  ? this.i18n.t('editor.entryHiddenOne')
+                  : this.i18n.t('editor.entriesHiddenOther', {
+                      count: hidden.length,
+                    }),
               );
           }
           previousVisible = ids;
@@ -1689,7 +1698,7 @@ export class StreamEditor {
   private showEntry(entryId: string): void {
     const entry = this.state.entries().find((e) => e.entryId === entryId);
     if (!entry) {
-      this.announce('Eintrag nicht mehr verfügbar');
+      this.announce(this.i18n.t('editor.entryNoLongerAvailable'));
       return;
     }
     if (!isEntryVisible(entry, this.filters.filter(), this.visibility(entry)))
@@ -1717,7 +1726,7 @@ export class StreamEditor {
     ) {
       // A hidden hit is shown by suspending the filter for this visit (#184).
       this.filterSuspended.set(true);
-      this.announce('Filter für diesen Treffer ausgesetzt');
+      this.announce(this.i18n.t('editor.filterSuspendedHint'));
     }
     this.searchOpen.set(true);
     this.query.set(query);
@@ -1911,8 +1920,8 @@ export class StreamEditor {
       (this.state.composerImageIds().length ||
         this.state.composerImagesPending()) &&
       !(await this.confirmDialog.confirm({
-        message: 'Entwurf und Bildauswahl verwerfen?',
-        confirmLabel: 'Verwerfen',
+        message: this.i18n.t('editor.discardDraftImagesConfirm'),
+        confirmLabel: this.i18n.t('editor.discard'),
         danger: true,
       }))
     )
@@ -1989,8 +1998,12 @@ export class StreamEditor {
   }
   // #202: price chip and the editor's price field; #271: a chip tap edits.
   protected readonly priceCurrencies = PRICE_CURRENCIES;
-  protected readonly formatPrice = formatPrice;
-  protected readonly formatPriceSpoken = formatPriceSpoken;
+  protected formatPrice(price: Price): string {
+    return formatPriceFn(price, this.i18n.language());
+  }
+  protected formatPriceSpoken(price: Price): string {
+    return formatPriceSpokenFn(price, this.i18n.language());
+  }
   private readonly priceInputField =
     viewChild<ElementRef<HTMLInputElement>>('priceInput');
   protected priceOf(
@@ -2000,7 +2013,7 @@ export class StreamEditor {
   }
   /** #329: the price row's collapsed summary, same formatter as the chip. */
   protected priceRowSummary(content: { price?: Price }): string | null {
-    return content.price ? formatPrice(content.price) : null;
+    return content.price ? this.formatPrice(content.price) : null;
   }
   /**
    * #232: username of the account that added a foreign item (mirrored
@@ -2069,6 +2082,7 @@ export class StreamEditor {
       entry.content.checked,
       this.dueClock.clock(),
       this.dueZone(),
+      this.i18n.language(),
     );
   }
   /**
@@ -2082,15 +2096,17 @@ export class StreamEditor {
     remind?: Remind;
   }): string | null {
     if (!content.due) return null;
+    const language = this.i18n.language();
     const badge = dueBadge(
       content.due,
       content.checked,
       this.dueClock.clock(),
       this.dueZone(),
+      language,
     );
     const before = content.remind?.before;
     return before
-      ? `${badge.label} · Erinnerung ${formatRemindBefore(before)}`
+      ? `${badge.label} · ${this.i18n.t('editor.reminderLegend')} ${formatRemindBefore(before, language)}`
       : badge.label;
   }
   /** Reserve text for badge (+ price) at the end of the entry text. */
@@ -2106,7 +2122,7 @@ export class StreamEditor {
     const due = this.dueOf(entry);
     const badge = this.dueBadgeOf(entry);
     if (!due || !badge) return null;
-    return `${dueResolvedText(due, this.dueZone())}${badge.overdue ? ' – überfällig' : ''}`;
+    return `${dueResolvedText(due, this.dueZone(), this.i18n.language())}${badge.overdue ? this.i18n.t('editor.dueOverdueSuffix') : ''}`;
   }
   /**
    * #262 (ADR-33 §7): bell on the due chip when the shared or the own
@@ -2119,7 +2135,11 @@ export class StreamEditor {
     if (entry.type !== 'item' || !entry.content.due) return null;
     const personal =
       'entryId' in entry ? this.reminders.of(entry.entryId) : undefined;
-    return reminderBellLabel(entry.content.remind?.before, personal);
+    return reminderBellLabel(
+      entry.content.remind?.before,
+      personal,
+      this.i18n.language(),
+    );
   }
   /** The shared row: always in shared streams, else only when one exists. */
   protected showSharedRemind(entryId: string): boolean {
@@ -2137,7 +2157,8 @@ export class StreamEditor {
     zone: string | undefined,
   ): string | null {
     if (!due) return null;
-    const parsed = parseReminderField(field);
+    const language = this.i18n.language();
+    const parsed = parseReminderField(field, language);
     if (!parsed.ok || !parsed.before) return null;
     return this.previewText(due, parsed.before, zone ?? this.dueZone());
   }
@@ -2149,6 +2170,7 @@ export class StreamEditor {
         zone,
         this.dueZone(),
         this.dueClock.clock().nowMinute,
+        this.i18n.language(),
       )?.text ?? null
     );
   }
@@ -2159,7 +2181,10 @@ export class StreamEditor {
   }
   protected personalRemindZone(entryId: string): string | undefined {
     const stored = this.reminders.mine().get(entryId);
-    const parsed = parseReminderField(this.reminders.field());
+    const parsed = parseReminderField(
+      this.reminders.field(),
+      this.i18n.language(),
+    );
     return parsed.ok &&
       parsed.before &&
       stored &&
@@ -2197,7 +2222,7 @@ export class StreamEditor {
   }
   protected removeDue(): void {
     this.state.clearDue();
-    this.dueNotice.set('Datum entfernt.');
+    this.dueNotice.set(this.i18n.t('editor.dueRemovedNotice'));
     this.dueDateField()?.nativeElement.focus({ preventScroll: true });
   }
   /** Keeps the focused field above the on-screen keyboard. */
@@ -2250,12 +2275,12 @@ export class StreamEditor {
     if (kind === 'date') {
       if (value === '') {
         this.state.clearDue();
-        this.dueNotice.set('Datum entfernt.');
+        this.dueNotice.set(this.i18n.t('editor.dueRemovedNotice'));
       } else if (isValidDueDate(value))
         this.state.setDueDateText(formatDueDateInput(value));
     } else if (value === '') {
       this.state.setDueTimeText('');
-      this.dueNotice.set('Uhrzeit entfernt.');
+      this.dueNotice.set(this.i18n.t('editor.timeRemovedNotice'));
     } else {
       const parsed = parseDueTimeInput(value.slice(0, 5));
       if (parsed.ok) this.state.setDueTimeText(parsed.time);
@@ -2280,7 +2305,7 @@ export class StreamEditor {
     entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
   ): string | null {
     const price = this.priceOf(entry);
-    return price ? formatPrice(price) : null;
+    return price ? this.formatPrice(price) : null;
   }
   protected priceText(event: Event): void {
     if (event.target instanceof HTMLInputElement)
@@ -2471,7 +2496,7 @@ export class StreamEditor {
       this.suppressClick = true;
       this.selecting.set(true);
       this.selection.set(new Set([...this.selection(), id]));
-      this.announcement.set('Auswahl gestartet');
+      this.announcement.set(this.i18n.t('editor.selectionStartedAnnounce'));
     }, 500);
   }
   protected movePress(event: PointerEvent): void {
@@ -2511,7 +2536,7 @@ export class StreamEditor {
         picked.entryIds,
       )
     )
-      return 'Offene Bildvorgänge zuerst abschließen oder klären.';
+      return this.i18n.t('editor.openImageOperationsFirst');
     const outbox = this.state.outbox;
     return transferBlockReason({
       selectedCount: this.selection().size,
