@@ -295,7 +295,7 @@
           <time
             class="created-date"
             [attr.datetime]="row.entry.createdAt"
-            [attr.aria-label]="i18n.t('editor.createdOn') + ' ' + (row.entry.createdAt | date:(i18n.locale() === 'de-DE' ? 'dd.MM.yyyy' : 'MM/dd/yyyy'):'':(i18n.locale() === 'de-DE' ? 'de' : 'en-GB'))"
+            [attr.aria-label]="i18n.t('editor.createdOn') + ' ' + (row.entry.createdAt | date:(i18n.locale() === 'de-DE' ? 'dd.MM.yyyy' : 'dd/MM/yyyy'):'':(i18n.locale() === 'de-DE' ? 'de' : 'en-GB'))"
             >@for (part of row.dateParts; track $index) { @if (part.hit >= 0)
             {<mark [class.active-match]="part.hit === activeHit()"
               >{{ part.text }}</mark

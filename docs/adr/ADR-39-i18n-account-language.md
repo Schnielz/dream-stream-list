@@ -73,6 +73,9 @@ Alle Konten (bestehende und neue) starten mit `NULL`: Beim nächsten Start besti
 - Jeder neue UI-Text braucht Einträge in beiden Katalogen (Typprüfung erzwingt Englisch).
 - Schema 14: Rollback der App auf Schema 13 erfordert Restore; Backup-Checkout auf dem Pi nach dem Release aktualisieren.
 - Keine MCP-/Agent-Änderung, `dsl-mcp-runtime` muss nicht neu gebaut werden.
+- Beide Kataloge liegen im Startpaket (synchrones `t()`, Umschalten ohne Nachladen): Initial-Bundle ≈ 1,01 MB roh / ≈ 224 kB übertragen. Harte Budgetgrenze in `apps/web/angular.json` von 1 MB auf 1,05 MB angehoben. Nachladen des inaktiven Katalogs ist eine spätere Option, falls weitere Sprachen dazukommen.
+- Datumsfelder im Bearbeitungsdialog bleiben im deutschen Eingabeformat (`22.03.2027`), weil die Erkennung nur deutsche Formate versteht ([#353](https://github.com/Schnielz/dream-stream-list/issues/353)). Angezeigte Daten folgen der Sprache (Englisch: `dd/MM/yyyy`, en-GB).
+- Backup-Prüfung (`scripts/backup_snapshot.py`) akzeptiert Schema 14 und vergleicht es mit Migration 14; der Checkout auf dem Pi muss mit dem Release aktualisiert werden.
 
 ## Verifikation
 

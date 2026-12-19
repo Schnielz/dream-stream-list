@@ -73,7 +73,7 @@ interface FloatingSection {
         <time>{{
           section.entry.createdAt
             | date
-              : (i18n.locale() === 'de-DE' ? 'dd.MM.yyyy' : 'MM/dd/yyyy')
+              : (i18n.locale() === 'de-DE' ? 'dd.MM.yyyy' : 'dd/MM/yyyy')
               : ''
               : (i18n.locale() === 'de-DE' ? 'de' : 'en-GB')
         }}</time>

@@ -130,7 +130,7 @@ export class SharingSection {
     if (left) this.nav.toList();
   }
 
-  /** `dd.MM.yyyy` / `MM/dd/yyyy`, locale-aware (#352), without Angular's DatePipe. */
+  /** `dd.MM.yyyy` / `dd/MM/yyyy`, locale-aware (#352), without Angular's DatePipe. */
   protected formatDay(iso: string): string {
     return new Date(iso).toLocaleDateString(this.i18n.locale(), {
       day: '2-digit',
