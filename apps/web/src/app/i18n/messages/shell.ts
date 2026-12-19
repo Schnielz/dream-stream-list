@@ -256,6 +256,136 @@ export const shell = defineMessages(
     'shell.scopeCheckShort': 'Abhaken',
     'shell.scopeEditLong': 'Text bearbeiten und verschieben',
     'shell.scopeEditShort': 'Bearbeiten',
+    'shell.sharingTitle': 'Teilen',
+    'shell.sharingHint':
+      'Mitglieder können die Einträge lesen und bearbeiten wie du. Mitglieder können auch ihre Agenten-Tokens für diesen Stream nutzen.',
+    'shell.createInvitationLink': 'Einladungslink erstellen',
+    'shell.invitationLinkWarning':
+      'Nur direkt an die Person senden. Wer den Link hat, kann beitreten. Er wird nicht erneut angezeigt.',
+    'shell.invitationLinkValidUntil': 'Einladungslink (gültig bis {date})',
+    'shell.copyLink': 'Link kopieren',
+    'shell.shareButton': 'Teilen',
+    'shell.hideLink': 'Ausblenden',
+    'shell.openLinksHeading': 'Offene Links',
+    'shell.linkCreatedExpires': 'Erstellt {created}, läuft ab am {expires}',
+    'shell.withdrawLink': 'Zurückziehen',
+    'shell.noOpenLinks': 'Keine offenen Links.',
+    'shell.membersHeading': 'Mitglieder',
+    'shell.removeMemberQuestion':
+      '{member} entfernen? Der Zugriff endet sofort, auch für Agenten.',
+    'shell.withdrawOpenLinksCheckbox': 'Offene Links zurückziehen',
+    'shell.removeButton': 'Entfernen',
+    'shell.removeMemberAriaLabel': '{member} entfernen',
+    'shell.noMembersYet': 'Noch niemand ist beigetreten.',
+    'shell.sharedTitle': 'Geteilt',
+    'shell.ownerLabel': 'Eigentümer:',
+    'shell.leaveStreamQuestion':
+      '‚{name}‘ verlassen? Du verlierst sofort den Zugriff, auch deine Agenten-Tokens. Zurück nur mit einem neuen Einladungslink.',
+    'shell.leaveButton': 'Verlassen',
+    'shell.leaveStreamEllipsis': 'Stream verlassen …',
+    'shell.linkCopied': 'Link kopiert.',
+    'shell.linkCopyFailed':
+      'Kopieren nicht möglich. Bitte den Link im Feld markieren und kopieren.',
+    'shell.invitationToName': 'Einladung zu ‚{name}‘',
+    'shell.invitationTitle': 'Einladung',
+    'shell.invitationInviterInvites': '{inviter} lädt dich zu ‚{stream}‘ ein.',
+    'shell.invitationAcceptHint':
+      'Nach dem Annehmen kannst du die Einträge lesen und bearbeiten, wie in deinen eigenen Streams.',
+    'shell.accept': 'Annehmen',
+    'shell.decline': 'Ablehnen',
+    'shell.alreadyMemberOf': 'Du bist bereits Mitglied von ‚{stream}‘.',
+    'shell.goToStream': 'Zum Stream',
+    'shell.invitationOwnStreamHint':
+      'Das ist ein Einladungslink zu deinem eigenen Stream – nichts zu tun.',
+    'shell.retry': 'Erneut versuchen',
+    'shell.invitationInvalidOrExpired': 'Einladung ungültig oder abgelaufen.',
+    'shell.invitationChecking': 'Einladung wird geprüft …',
+    'shell.invitationFromToStream': 'Einladung von {inviter} zu ‚{stream}‘.',
+    'shell.invitationAccepting': 'Einladung wird angenommen …',
+    'shell.joinedOpenAfterPending':
+      'Beigetreten. Den Stream nach Abschluss der offenen Änderung öffnen.',
+    'shell.invitationDeclining': 'Einladung wird abgelehnt …',
+    'shell.invitationDeclined': 'Einladung abgelehnt.',
+    'shell.tooManyAttemptsRetryMinutes':
+      'Zu viele Versuche. Bitte in einigen Minuten erneut versuchen.',
+    'shell.memberLimitReached': 'Der Stream hat bereits 20 Mitglieder.',
+    'shell.outcomeUnclearNoConnectionRetry':
+      'Ausgang unklar – keine Verbindung. Bitte erneut versuchen.',
+    'shell.invitationLimitReached':
+      'Höchstens 20 offene Links je Stream. Bitte zuerst einen zurückziehen.',
+    'shell.tooManyLinksRetryLater':
+      'Zu viele Links in kurzer Zeit. Bitte später erneut versuchen.',
+    'shell.ownerOnlyManagesSharing':
+      'Nicht erlaubt: nur der Eigentümer verwaltet das Teilen.',
+    'shell.creatingInvitationLink': 'Einladungslink wird erstellt …',
+    'shell.invitationLinkCreatedButHidden':
+      'Einladungslink erstellt, aber nicht mehr angezeigt. Bei Bedarf unter „Offene Links“ zurückziehen.',
+    'shell.invitationLinkCreated': 'Einladungslink erstellt.',
+    'shell.linkNotCreated': 'Link wurde nicht erstellt.',
+    'shell.outcomeUnclearCheckOpenLinks':
+      'Ausgang unklar – offene Links prüfen und einen unbekannten Link zurückziehen.',
+    'shell.linkWithdrawn': 'Link zurückgezogen.',
+    'shell.outcomeUnclearOpenLinksShowState':
+      'Ausgang unklar. Die Liste der offenen Links zeigt den Stand.',
+    'shell.memberRemovedLinksWithdrawn':
+      '{name} entfernt, offene Links zurückgezogen.',
+    'shell.memberRemoved': '{name} entfernt.',
+    'shell.outcomeUnclearMemberListShowsState':
+      'Ausgang unklar. Die Mitgliederliste zeigt den Stand.',
+    'shell.imageOperationsOpenInStream':
+      'In diesem Stream sind noch Bildvorgänge oder lokale Bildauswahlen offen. Bitte zuerst klären oder bewusst verwerfen.',
+    'shell.leftStream': 'Stream verlassen.',
+    'shell.outcomeUnclearStreamListShowsState':
+      'Ausgang unklar. Die Streamliste zeigt den Stand.',
+    'shell.waitingChangesSendFirst':
+      'Wartende Änderungen werden zuerst gesendet. Danach kann der Eintrag angelegt werden.',
+    'shell.offlineEntryNotCreatedKept':
+      'Offline: Der Eintrag wird nicht angelegt. Der geteilte Inhalt bleibt erhalten, bis die Verbindung wieder da ist.',
+    'shell.signInNotVerifiedConnectFirst':
+      'Anmeldung nicht geprüft: Erst mit dem Server verbinden, dann speichern.',
+    'shell.unsavedDraftFinishFirst':
+      'Es gibt noch einen ungespeicherten Entwurf. Erst diesen abschließen.',
+    'shell.savingEllipsis': 'Speichern …',
+    'shell.streamLoadFailedNothingCreated':
+      'Der Stream konnte nicht geladen werden. Nichts wurde angelegt.',
+    'shell.openOperationNothingCreated':
+      'Es gibt noch einen offenen Vorgang. Nichts wurde angelegt.',
+    'shell.unexpectedErrorCheckStream':
+      'Unerwarteter Fehler. Bitte im Stream prüfen, ob der Eintrag angelegt wurde.',
+    'shell.savedInNameConfirmed':
+      'Gespeichert in „{name}“ – vom Server bestätigt.',
+    'shell.outcomeUnclearResolveDraftKeptInStream':
+      'Ausgang unklar. Nicht erneut senden: Im Stream das Ergebnis klären; der Text bleibt dort als Entwurf erhalten.',
+    'shell.notSavedTextKeptAsDraft':
+      'Nicht gespeichert. {error} Der Text bleibt im Stream als Entwurf erhalten.',
+    'shell.sharedContentTitle': 'Geteilter Inhalt',
+    'shell.shareEmptyNothingCreated':
+      'Aus dem Geteilten konnte kein Link und kein Text übernommen werden. Es wurde nichts angelegt.',
+    'shell.toApp': 'Zur App',
+    'shell.openStream': 'Stream öffnen',
+    'shell.openInStream': 'Im Stream öffnen',
+    'shell.entryTextLabel': 'Eintragstext',
+    'shell.sharedContentTruncated':
+      'Der geteilte Inhalt war zu lang und wurde auf {limit} Zeichen gekürzt.',
+    'shell.whichStreamLegend': 'In welchen Stream?',
+    'shell.noStreamYet': 'Noch kein Stream vorhanden.',
+    'shell.noWriteAccessAnymore': 'Keine Schreibrechte mehr',
+    'shell.entryNoLongerExists': 'Eintrag gibt es nicht mehr',
+    'shell.entryChangedMeanwhile': 'Eintrag wurde inzwischen geändert',
+    'shell.notAppliedInvalidOrTooLarge':
+      'Nicht übernommen: Inhalt ungültig oder zu groß',
+    'shell.noAccessUnclearWhetherArrived':
+      'Kein Zugriff mehr auf {stream} – ob die Änderung angekommen ist, lässt sich nicht mehr prüfen',
+    'shell.noAccessAnymoreToStream': 'kein Zugriff mehr auf {stream}',
+    'shell.reasonOutcomeUnclear': '{reason} (Ausgang unklar)',
+    'shell.checkOffColonText': 'Abhaken: {text}',
+    'shell.uncheckColonText': 'Haken entfernen: {text}',
+    'shell.personalReminderNotSavedRetry':
+      'Persönliche Erinnerung nicht gespeichert – erneut versuchen.',
+    'shell.reminderNeedsDueDate':
+      'Nicht gespeichert. Eine Erinnerung braucht eine Fälligkeit.',
+    'shell.savedShort': 'Gespeichert.',
+    'shell.savedMessage': 'Gespeichert – vom Server bestätigt.',
   },
   {
     'shell.source': 'Source:',
@@ -502,5 +632,134 @@ export const shell = defineMessages(
     'shell.scopeCheckShort': 'Check off',
     'shell.scopeEditLong': 'Edit and move text',
     'shell.scopeEditShort': 'Edit',
+    'shell.sharingTitle': 'Sharing',
+    'shell.sharingHint':
+      'Members can read and edit the entries just like you. Members can also use their agent tokens for this stream.',
+    'shell.createInvitationLink': 'Create invitation link',
+    'shell.invitationLinkWarning':
+      "Only send it directly to the person. Whoever has the link can join. It won't be shown again.",
+    'shell.invitationLinkValidUntil': 'Invitation link (valid until {date})',
+    'shell.copyLink': 'Copy link',
+    'shell.shareButton': 'Share',
+    'shell.hideLink': 'Hide',
+    'shell.openLinksHeading': 'Open links',
+    'shell.linkCreatedExpires': 'Created {created}, expires on {expires}',
+    'shell.withdrawLink': 'Withdraw',
+    'shell.noOpenLinks': 'No open links.',
+    'shell.membersHeading': 'Members',
+    'shell.removeMemberQuestion':
+      'Remove {member}? Access ends immediately, including for agents.',
+    'shell.withdrawOpenLinksCheckbox': 'Withdraw open links',
+    'shell.removeButton': 'Remove',
+    'shell.removeMemberAriaLabel': 'Remove {member}',
+    'shell.noMembersYet': 'Nobody has joined yet.',
+    'shell.sharedTitle': 'Shared',
+    'shell.ownerLabel': 'Owner:',
+    'shell.leaveStreamQuestion':
+      'Leave "{name}"? You will lose access immediately, including your agent tokens. You can only come back with a new invitation link.',
+    'shell.leaveButton': 'Leave',
+    'shell.leaveStreamEllipsis': 'Leave stream …',
+    'shell.linkCopied': 'Link copied.',
+    'shell.linkCopyFailed':
+      "Couldn't copy. Please select the link in the field and copy it.",
+    'shell.invitationToName': 'Invitation to "{name}"',
+    'shell.invitationTitle': 'Invitation',
+    'shell.invitationInviterInvites': '{inviter} invites you to "{stream}".',
+    'shell.invitationAcceptHint':
+      'After accepting, you can read and edit the entries just like in your own streams.',
+    'shell.accept': 'Accept',
+    'shell.decline': 'Decline',
+    'shell.alreadyMemberOf': 'You are already a member of "{stream}".',
+    'shell.goToStream': 'Go to stream',
+    'shell.invitationOwnStreamHint':
+      'This is an invitation link to your own stream – nothing to do.',
+    'shell.retry': 'Try again',
+    'shell.invitationInvalidOrExpired': 'Invitation invalid or expired.',
+    'shell.invitationChecking': 'Checking invitation …',
+    'shell.invitationFromToStream': 'Invitation from {inviter} to "{stream}".',
+    'shell.invitationAccepting': 'Accepting invitation …',
+    'shell.joinedOpenAfterPending':
+      'Joined. Open the stream once the pending change is finished.',
+    'shell.invitationDeclining': 'Declining invitation …',
+    'shell.invitationDeclined': 'Invitation declined.',
+    'shell.tooManyAttemptsRetryMinutes':
+      'Too many attempts. Please try again in a few minutes.',
+    'shell.memberLimitReached': 'The stream already has 20 members.',
+    'shell.outcomeUnclearNoConnectionRetry':
+      'Outcome unclear – no connection. Please try again.',
+    'shell.invitationLimitReached':
+      'At most 20 open links per stream. Please withdraw one first.',
+    'shell.tooManyLinksRetryLater':
+      'Too many links in a short time. Please try again later.',
+    'shell.ownerOnlyManagesSharing':
+      'Not allowed: only the owner manages sharing.',
+    'shell.creatingInvitationLink': 'Creating invitation link …',
+    'shell.invitationLinkCreatedButHidden':
+      'Invitation link created, but no longer shown. Withdraw it under "Open links" if needed.',
+    'shell.invitationLinkCreated': 'Invitation link created.',
+    'shell.linkNotCreated': "The link wasn't created.",
+    'shell.outcomeUnclearCheckOpenLinks':
+      'Outcome unclear – check the open links and withdraw any unknown link.',
+    'shell.linkWithdrawn': 'Link withdrawn.',
+    'shell.outcomeUnclearOpenLinksShowState':
+      'Outcome unclear. The list of open links shows the current state.',
+    'shell.memberRemovedLinksWithdrawn':
+      '{name} removed, open links withdrawn.',
+    'shell.memberRemoved': '{name} removed.',
+    'shell.outcomeUnclearMemberListShowsState':
+      'Outcome unclear. The member list shows the current state.',
+    'shell.imageOperationsOpenInStream':
+      'This stream still has open image operations or local image selections. Please resolve or deliberately discard them first.',
+    'shell.leftStream': 'Left the stream.',
+    'shell.outcomeUnclearStreamListShowsState':
+      'Outcome unclear. The stream list shows the current state.',
+    'shell.waitingChangesSendFirst':
+      'Waiting changes are sent first. After that, the entry can be created.',
+    'shell.offlineEntryNotCreatedKept':
+      'Offline: the entry will not be created. The shared content is kept until the connection is back.',
+    'shell.signInNotVerifiedConnectFirst':
+      'Sign-in not verified: connect with the server first, then save.',
+    'shell.unsavedDraftFinishFirst':
+      "There's still an unsaved draft. Finish that first.",
+    'shell.savingEllipsis': 'Saving …',
+    'shell.streamLoadFailedNothingCreated':
+      "The stream couldn't be loaded. Nothing was created.",
+    'shell.openOperationNothingCreated':
+      "There's still an operation in progress. Nothing was created.",
+    'shell.unexpectedErrorCheckStream':
+      'Unexpected error. Please check in the stream whether the entry was created.',
+    'shell.savedInNameConfirmed':
+      'Saved in "{name}" – confirmed by the server.',
+    'shell.outcomeUnclearResolveDraftKeptInStream':
+      'Outcome unclear. Do not send again: resolve the result in the stream; the text stays there as a draft.',
+    'shell.notSavedTextKeptAsDraft':
+      'Not saved. {error} The text stays in the stream as a draft.',
+    'shell.sharedContentTitle': 'Shared content',
+    'shell.shareEmptyNothingCreated':
+      'No link or text could be taken from what was shared. Nothing was created.',
+    'shell.toApp': 'Go to the app',
+    'shell.openStream': 'Open stream',
+    'shell.openInStream': 'Open in stream',
+    'shell.entryTextLabel': 'Entry text',
+    'shell.sharedContentTruncated':
+      'The shared content was too long and was shortened to {limit} characters.',
+    'shell.whichStreamLegend': 'Which stream?',
+    'shell.noStreamYet': 'No stream yet.',
+    'shell.noWriteAccessAnymore': 'No write access anymore',
+    'shell.entryNoLongerExists': 'Entry no longer exists',
+    'shell.entryChangedMeanwhile': 'Entry was changed meanwhile',
+    'shell.notAppliedInvalidOrTooLarge':
+      'Not applied: content invalid or too large',
+    'shell.noAccessUnclearWhetherArrived':
+      'No access anymore to {stream} – whether the change arrived can no longer be checked',
+    'shell.noAccessAnymoreToStream': 'no access anymore to {stream}',
+    'shell.reasonOutcomeUnclear': '{reason} (outcome unclear)',
+    'shell.checkOffColonText': 'Check off: {text}',
+    'shell.uncheckColonText': 'Remove checkmark: {text}',
+    'shell.personalReminderNotSavedRetry':
+      'Personal reminder not saved – try again.',
+    'shell.reminderNeedsDueDate': 'Not saved. A reminder needs a due date.',
+    'shell.savedShort': 'Saved.',
+    'shell.savedMessage': 'Saved – confirmed by the server.',
   },
 );

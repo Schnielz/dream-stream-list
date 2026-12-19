@@ -15,6 +15,7 @@ import { SessionState } from './session-state';
 import { SharingAdmin } from './sharing-admin';
 import { SharingState } from './sharing-state';
 import { StreamNav } from './stream-nav';
+import { I18n } from './i18n/i18n';
 
 /**
  * ADR-30 §6 „Verwaltung“: sharing of the active stream inside the stream
@@ -30,6 +31,7 @@ import { StreamNav } from './stream-nav';
   templateUrl: './sharing-section.html',
 })
 export class SharingSection {
+  protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   protected readonly admin = inject(SharingAdmin);
   private readonly sharing = inject(SharingState);
@@ -73,18 +75,18 @@ export class SharingSection {
   protected async copy(url: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(url);
-      this.copyStatus.set('Link kopiert.');
+      this.copyStatus.set(this.i18n.t('shell.linkCopied'));
     } catch {
-      this.copyStatus.set(
-        'Kopieren nicht möglich. Bitte den Link im Feld markieren und kopieren.',
-      );
+      this.copyStatus.set(this.i18n.t('shell.linkCopyFailed'));
     }
   }
 
   protected async share(url: string): Promise<void> {
     try {
       await navigator.share({
-        title: `Einladung zu ‚${this.stream().name}‘`,
+        title: this.i18n.t('shell.invitationToName', {
+          name: this.stream().name,
+        }),
         url,
       });
     } catch {

@@ -1,10 +1,7 @@
 <section class="sharing" aria-labelledby="sharing-title">
   @if (isOwner()) {
-  <h3 id="sharing-title">Teilen</h3>
-  <p class="hint">
-    Mitglieder können die Einträge lesen und bearbeiten wie du. Mitglieder
-    können auch ihre Agenten-Tokens für diesen Stream nutzen.
-  </p>
+  <h3 id="sharing-title">{{ i18n.t('shell.sharingTitle') }}</h3>
+  <p class="hint">{{ i18n.t('shell.sharingHint') }}</p>
   <button
     #createButton
     type="button"
@@ -12,16 +9,16 @@
     [disabled]="locked()"
     (click)="createLink()"
   >
-    Einladungslink erstellen
+    {{ i18n.t('shell.createInvitationLink') }}
   </button>
   @if (link(); as created) {
   <div class="created" role="group" aria-labelledby="link-label">
     <p class="warning" id="link-warning">
-      Nur direkt an die Person senden. Wer den Link hat, kann beitreten. Er wird
-      nicht erneut angezeigt.
+      {{ i18n.t('shell.invitationLinkWarning') }}
     </p>
     <label id="link-label"
-      >Einladungslink (gültig bis {{ created.expiresAt | date: 'dd.MM.yyyy' }})
+      >{{ i18n.t('shell.invitationLinkValidUntil', { date: created.expiresAt |
+      date: 'dd.MM.yyyy' : undefined : i18n.locale() }) }}
       <input
         readonly
         aria-describedby="link-warning"
@@ -29,38 +26,45 @@
         (focus)="$any($event.target).select()"
     /></label>
     <div class="row">
-      <button type="button" (click)="copy(created.url)">Link kopieren</button>
+      <button type="button" (click)="copy(created.url)">
+        {{ i18n.t('shell.copyLink') }}
+      </button>
       @if (canShare) {
-      <button type="button" (click)="share(created.url)">Teilen</button>
+      <button type="button" (click)="share(created.url)">
+        {{ i18n.t('shell.shareButton') }}
+      </button>
       }
-      <button type="button" (click)="admin.forgetLink()">Ausblenden</button>
+      <button type="button" (click)="admin.forgetLink()">
+        {{ i18n.t('shell.hideLink') }}
+      </button>
     </div>
   </div>
   }
   <p class="status" aria-live="polite">{{ copyStatus() }}</p>
-  <h4>Offene Links</h4>
+  <h4>{{ i18n.t('shell.openLinksHeading') }}</h4>
   @if (shared()?.openInvitations?.length) {
   <ul>
     @for (open of shared()?.openInvitations ?? []; track open.invitationId) {
     <li>
       <span
-        >Erstellt {{ open.createdAt | date: 'dd.MM.yyyy, HH:mm' }}, läuft ab am
-        {{ open.expiresAt | date: 'dd.MM.yyyy' }}</span
+        >{{ i18n.t('shell.linkCreatedExpires', { created: open.createdAt | date:
+        'dd.MM.yyyy, HH:mm' : undefined : i18n.locale(), expires: open.expiresAt
+        | date: 'dd.MM.yyyy' : undefined : i18n.locale() }) }}</span
       >
       <button
         type="button"
         [disabled]="locked()"
         (click)="admin.revoke(stream().streamId, open.invitationId)"
       >
-        Zurückziehen
+        {{ i18n.t('shell.withdrawLink') }}
       </button>
     </li>
     }
   </ul>
   } @else {
-  <p class="hint">Keine offenen Links.</p>
+  <p class="hint">{{ i18n.t('shell.noOpenLinks') }}</p>
   }
-  <h4>Mitglieder</h4>
+  <h4>{{ i18n.t('shell.membersHeading') }}</h4>
   @if (shared()?.members?.length) {
   <ul>
     @for (member of shared()?.members ?? []; track member) {
@@ -68,14 +72,14 @@
       @if (removing() === member) {
       <div class="confirm" role="alertdialog" aria-labelledby="remove-question">
         <p id="remove-question">
-          {{ member }} entfernen? Der Zugriff endet sofort, auch für Agenten.
+          {{ i18n.t('shell.removeMemberQuestion', { member }) }}
         </p>
         <label class="check"
           ><input
             type="checkbox"
             [checked]="revokeOpen()"
             (change)="setRevokeOpen($event)"
-          />Offene Links zurückziehen</label
+          />{{ i18n.t('shell.withdrawOpenLinksCheckbox') }}</label
         >
         <div class="row">
           <button
@@ -84,9 +88,11 @@
             [disabled]="locked()"
             (click)="confirmRemove()"
           >
-            Entfernen
+            {{ i18n.t('shell.removeButton') }}
           </button>
-          <button type="button" (click)="cancelRemove()">Abbrechen</button>
+          <button type="button" (click)="cancelRemove()">
+            {{ i18n.t('common.cancel') }}
+          </button>
         </div>
       </div>
       } @else {
@@ -94,22 +100,25 @@
       <button
         type="button"
         [disabled]="locked()"
-        [attr.aria-label]="member + ' entfernen'"
+        [attr.aria-label]="i18n.t('shell.removeMemberAriaLabel', { member })"
         (click)="askRemove(member)"
       >
-        Entfernen
+        {{ i18n.t('shell.removeButton') }}
       </button>
       }
     </li>
     }
   </ul>
   } @else {
-  <p class="hint">Noch niemand ist beigetreten.</p>
+  <p class="hint">{{ i18n.t('shell.noMembersYet') }}</p>
   } } @else {
-  <h3 id="sharing-title">Geteilt</h3>
-  <p>Eigentümer: <strong>{{ shared()?.ownerName ?? '…' }}</strong></p>
+  <h3 id="sharing-title">{{ i18n.t('shell.sharedTitle') }}</h3>
+  <p>
+    {{ i18n.t('shell.ownerLabel') }}
+    <strong>{{ shared()?.ownerName ?? '…' }}</strong>
+  </p>
   @if (shared()?.members?.length) {
-  <h4>Mitglieder</h4>
+  <h4>{{ i18n.t('shell.membersHeading') }}</h4>
   <ul>
     @for (member of shared()?.members ?? []; track member) {
     <li><span class="member">{{ member }}</span></li>
@@ -118,8 +127,7 @@
   } @if (confirmingLeave()) {
   <div class="confirm" role="alertdialog" aria-labelledby="leave-question">
     <p id="leave-question">
-      ‚{{ stream().name }}‘ verlassen? Du verlierst sofort den Zugriff, auch
-      deine Agenten-Tokens. Zurück nur mit einem neuen Einladungslink.
+      {{ i18n.t('shell.leaveStreamQuestion', { name: stream().name }) }}
     </p>
     <div class="row">
       <button
@@ -128,9 +136,11 @@
         [disabled]="locked()"
         (click)="confirmLeave()"
       >
-        Verlassen
+        {{ i18n.t('shell.leaveButton') }}
       </button>
-      <button type="button" (click)="cancelLeave()">Abbrechen</button>
+      <button type="button" (click)="cancelLeave()">
+        {{ i18n.t('common.cancel') }}
+      </button>
     </div>
   </div>
   } @else {
@@ -141,7 +151,7 @@
     [disabled]="locked()"
     (click)="confirmingLeave.set(true)"
   >
-    Stream verlassen …
+    {{ i18n.t('shell.leaveStreamEllipsis') }}
   </button>
   } }
 </section>
