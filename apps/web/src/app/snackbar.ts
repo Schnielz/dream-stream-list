@@ -11,7 +11,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { SAVED_MESSAGE, SessionState } from './session-state';
+import { SessionState } from './session-state';
 import { StreamAdmin } from './stream-admin';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
@@ -237,7 +237,7 @@ export class Snackbar {
           announced: false,
         };
       const write = session.writeMessage();
-      if (write && write !== SAVED_MESSAGE)
+      if (write && write !== this.i18n.t('shell.savedMessage'))
         return this.plain('write', write, true);
       const notice = this.nav.notice();
       if (notice) return this.plain('nav', notice, false);

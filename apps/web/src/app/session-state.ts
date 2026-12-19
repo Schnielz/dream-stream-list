@@ -1320,7 +1320,7 @@ export class SessionState {
     if (this.current(generation))
       this.writeMessage.set(
         result.outcome === 'applied'
-          ? SAVED_MESSAGE
+          ? this.i18n.t('shell.savedMessage')
           : this.i18n.t('shell.definitelyNotExecuted'),
       );
   }

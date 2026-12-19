@@ -12,6 +12,7 @@ import {
 import { ShareHandoff } from './share-handoff';
 import { SHARE_TEXT_LIMIT } from './share-target';
 import { StreamAvatar } from './stream-avatar';
+import { I18n } from './i18n/i18n';
 
 /**
  * Share confirmation (#216): pick the stream, check or edit the text,
@@ -26,6 +27,7 @@ import { StreamAvatar } from './stream-avatar';
   styleUrl: './share-view.css',
 })
 export class ShareView {
+  protected readonly i18n = inject(I18n);
   protected readonly share = inject(ShareHandoff);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
