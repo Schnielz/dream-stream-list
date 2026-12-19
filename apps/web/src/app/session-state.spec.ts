@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure, ReadApi } from './read-api';
 import { blockLocalStorage } from './blocked-storage.testing';
+import { I18n } from './i18n/i18n';
 import { SessionState } from './session-state';
 
 const auth = {
@@ -15,6 +16,8 @@ function setup(api: Partial<ReadApi>) {
   TestBed.configureTestingModule({
     providers: [{ provide: ReadApi, useValue: api }],
   });
+  // #352: these specs assert German texts; the catalog defaults to English.
+  TestBed.inject(I18n).setLanguage('de');
   return TestBed.inject(SessionState);
 }
 describe('session lifecycle', () => {

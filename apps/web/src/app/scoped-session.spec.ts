@@ -11,6 +11,7 @@ import { OfflineCache } from './offline-cache';
 import { ApiFailure, ReadApi, type Stream } from './read-api';
 import { type MutationRequest, isScopedRequest } from './scoped-writes';
 import { SAVED_MESSAGE, SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 /**
  * ADR-30 §4 Phase 2 (#223) in the app: writes carry the narrow
@@ -183,6 +184,8 @@ async function setup(server = new Server()) {
     ],
   });
   const session = TestBed.inject(SessionState);
+  // #352: these specs assert German texts; the catalog defaults to English.
+  TestBed.inject(I18n).setLanguage('de');
   session.account.set({
     accountId: 'a',
     defaultStreamId: 'shared',

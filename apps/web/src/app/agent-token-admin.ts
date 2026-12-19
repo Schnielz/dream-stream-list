@@ -10,6 +10,7 @@ import {
 } from '@dream-stream/contracts';
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 /** What the create form submits; the password is never kept. */
 export type AgentTokenDraft = AgentTokenCreateRequest;
@@ -23,6 +24,7 @@ export type AgentTokenDraft = AgentTokenCreateRequest;
 export class AgentTokenAdmin {
   private readonly api = inject(ReadApi);
   private readonly session = inject(SessionState);
+  private readonly i18n = inject(I18n);
   readonly tokens = signal<readonly AgentTokenSummary[]>([]);
   readonly loaded = signal(false);
   readonly pending = signal(false);
@@ -62,27 +64,23 @@ export class AgentTokenAdmin {
     if (!(error instanceof ApiFailure)) return false;
     switch (error.status) {
       case 401:
-        this.message.set('Sitzung abgelaufen. Bitte erneut anmelden.');
+        this.message.set(this.i18n.t('shell.sessionExpiredSignInAgain'));
         this.session.rejectSession(generation);
         return true;
       case 400:
-        this.message.set('Eingaben ungültig. Bitte prüfen.');
+        this.message.set(this.i18n.t('shell.invalidInputCheck'));
         return true;
       case 403:
-        this.message.set(
-          'Passwort falsch oder ausgewählter Stream nicht mehr verfügbar.',
-        );
+        this.message.set(this.i18n.t('shell.wrongPasswordOrStreamGone'));
         return true;
       case 409:
-        this.message.set(
-          'Höchstens 10 aktive Tokens. Bitte zuerst einen widerrufen.',
-        );
+        this.message.set(this.i18n.t('shell.tokenLimitReached'));
         return true;
       case 413:
-        this.message.set('Anfrage zu groß.');
+        this.message.set(this.i18n.t('shell.requestTooLarge'));
         return true;
       case 429:
-        this.message.set('Zu viele Versuche. Bitte später erneut versuchen.');
+        this.message.set(this.i18n.t('shell.tooManyAttempts'));
         return true;
       default:
         return false;
@@ -110,7 +108,7 @@ export class AgentTokenAdmin {
     } catch (error) {
       if (this.identity() !== identity) return;
       if (!(error instanceof ApiFailure && error.status === 401))
-        this.message.set('Tokens konnten nicht geladen werden.');
+        this.message.set(this.i18n.t('shell.tokensLoadFailed'));
       else this.rejected(error, generation);
     }
   }
@@ -122,29 +120,31 @@ export class AgentTokenAdmin {
    */
   async create(draft: AgentTokenDraft): Promise<string | null> {
     if (!isValidStreamName(draft.name)) {
-      this.message.set('Name: 1–80 Zeichen, einzeilig, ohne Sonderzeichen.');
+      this.message.set(this.i18n.t('shell.tokenNameHint'));
       return null;
     }
     this.syncSession();
     if (this.needsRefresh()) return null;
     const started = this.begin();
     if (!started) return null;
-    this.message.set('Token wird angelegt …');
+    this.message.set(this.i18n.t('shell.tokenCreating'));
     try {
       const response = await this.api.createAgentToken(draft);
       if (this.identity() !== started.identity) return null;
       if (!isAgentTokenCreateResponse(response))
         throw new Error('Unidentified');
       this.tokens.update((list) => [...list, response.agentToken]);
-      this.message.set(`Token „${response.agentToken.name}“ angelegt.`);
+      this.message.set(
+        this.i18n.t('shell.tokenCreatedNamed', {
+          name: response.agentToken.name,
+        }),
+      );
       return response.token;
     } catch (error) {
       if (this.identity() !== started.identity) return null;
       if (!this.rejected(error, started.generation)) {
         this.needsRefresh.set(true);
-        this.message.set(
-          'Ausgang unklar. Nicht erneut senden; Liste neu laden und prüfen. Einen unbekannten Token dort widerrufen.',
-        );
+        this.message.set(this.i18n.t('shell.tokenCreateUnclearRefresh'));
       }
       return null;
     } finally {
@@ -162,17 +162,15 @@ export class AgentTokenAdmin {
       if (!isAgentTokenRevokeResponse(response) || response.tokenId !== tokenId)
         throw new Error('Unidentified');
       this.tokens.update((list) => list.filter((t) => t.tokenId !== tokenId));
-      this.message.set('Token widerrufen.');
+      this.message.set(this.i18n.t('shell.tokenRevoked'));
       return true;
     } catch (error) {
       if (this.identity() !== started.identity) return false;
       if (error instanceof ApiFailure && error.status === 403) {
-        this.message.set('Token nicht gefunden. Liste wird neu geladen.');
+        this.message.set(this.i18n.t('shell.tokenNotFoundReloading'));
         await this.reload(started.identity, started.generation);
       } else if (!this.rejected(error, started.generation))
-        this.message.set(
-          'Ausgang unklar. Widerrufen kann gefahrlos wiederholt werden.',
-        );
+        this.message.set(this.i18n.t('shell.tokenRevokeUnclear'));
       return false;
     } finally {
       this.pending.set(false);
@@ -191,16 +189,16 @@ export class AgentTokenAdmin {
       this.tokens.set([]);
       this.message.set(
         response.revokedCount === 1
-          ? '1 Token widerrufen.'
-          : `${response.revokedCount} Tokens widerrufen.`,
+          ? this.i18n.t('shell.tokenRevokedOne')
+          : this.i18n.t('shell.tokensRevokedOther', {
+              count: response.revokedCount,
+            }),
       );
       return true;
     } catch (error) {
       if (this.identity() !== started.identity) return false;
       if (!this.rejected(error, started.generation))
-        this.message.set(
-          'Ausgang unklar. „Alle Tokens widerrufen“ kann gefahrlos wiederholt werden.',
-        );
+        this.message.set(this.i18n.t('shell.tokensRevokeAllUnclear'));
       return false;
     } finally {
       this.pending.set(false);

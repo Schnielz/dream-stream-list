@@ -2,6 +2,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAVED_MESSAGE, SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 import {
   PROGRESS_DELAY_MS,
   PROGRESS_MIN_MS,
@@ -49,6 +50,8 @@ describe('Snackbar progress messages (#187)', () => {
       ],
     });
     fixture = TestBed.createComponent(Snackbar);
+    // #352: these specs assert German texts; the catalog defaults to English.
+    TestBed.inject(I18n).setLanguage('de');
     fixture.detectChanges();
   });
 
@@ -149,6 +152,8 @@ describe('Snackbar undo message (#199)', () => {
       ],
     });
     fixture = TestBed.createComponent(Snackbar);
+    // #352: these specs assert German texts; the catalog defaults to English.
+    TestBed.inject(I18n).setLanguage('de');
     fixture.detectChanges();
   });
   afterEach(() => fixture.destroy());
@@ -198,6 +203,8 @@ describe('Snackbar × keeps focus off <body> (#199)', () => {
 
   function create(scope: 'app' | 'dialog', container?: HTMLElement) {
     fixture = TestBed.createComponent(Snackbar);
+    // #352: these specs assert German texts; the catalog defaults to English.
+    TestBed.inject(I18n).setLanguage('de');
     fixture.componentRef.setInput('scope', scope);
     if (container) container.append(fixture.nativeElement as HTMLElement);
     fixture.detectChanges();
