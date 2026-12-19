@@ -593,6 +593,13 @@ export const contractExamples = {
     invalidRequest: { publicKey: 'x' },
     validResponse: { available: true, publicKey: 'B'.repeat(87) },
   },
+  'push.list': {
+    validRequest: {},
+    invalidRequest: { endpoints: [] },
+    validResponse: {
+      endpoints: ['https://fcm.googleapis.com/fcm/send/example-token'],
+    },
+  },
   'push.subscribe': {
     validRequest: {
       endpoint: 'https://fcm.googleapis.com/fcm/send/example-token',
