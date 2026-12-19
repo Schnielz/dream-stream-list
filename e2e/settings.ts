@@ -7,10 +7,17 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * keep working regardless of the active language.
  */
 export async function openSettings(page: Page): Promise<Locator> {
-  await page.locator('.profile .account').click();
   // First button in the panel (Settings / Agent tokens / Sign out, in that
-  // order) — language-independent, see `app.html`.
-  await page.locator('#account-panel button').first().click();
+  // order) — language-independent, see `app.html`. A click right after the
+  // first render can land before the profile button reacts; retry until
+  // the panel is open.
+  const settings = page.locator('#account-panel button').first();
+  await expect(async () => {
+    if (!(await settings.isVisible()))
+      await page.locator('.profile .account').click();
+    await expect(settings).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  await settings.click();
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog).toBeVisible();
   return dialog;

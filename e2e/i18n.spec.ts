@@ -131,6 +131,8 @@ test.describe('(d) switching in settings and reloading', () => {
 
   test('switches immediately without reload, persists, and survives a reload', async ({
     page,
+    browser,
+    baseURL,
   }) => {
     const { puts } = await mock(page, { initialLanguage: null });
     await page.goto('/');
@@ -154,17 +156,30 @@ test.describe('(d) switching in settings and reloading', () => {
     await putDeutsch;
     expect(puts.at(-1)).toEqual({ language: 'de' });
     await closeSettings(page);
-    // A pending background read can make the app ask before unloading
-    // (`beforeunload`, session-state.ts); Playwright would dismiss that
-    // prompt and the reload would never happen. Accept it: this test is
-    // about the stored language, not about unsaved work.
-    page.on('dialog', (prompt) => void prompt.accept());
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    const reopened = await openSettings(page);
-    await expect(
-      reopened.getByRole('heading', { name: 'Einstellungen' }),
-    ).toBeVisible();
+    // A fresh load elsewhere (new context: no device cache, English
+    // browser) gets German from the stored account language alone. A
+    // `page.reload()` here raced the dialog's `history.back()` and could
+    // hang (#352 CI).
+    const other = await browser.newContext({
+      baseURL,
+      locale: 'en-US',
+      serviceWorkers: 'block',
+    });
+    try {
+      const second = await other.newPage();
+      const { puts: secondPuts } = await mock(second, {
+        initialLanguage: puts.at(-1)?.language as 'de',
+      });
+      await second.goto('/');
+      await expect(second.locator('html')).toHaveAttribute('lang', 'de');
+      const reopened = await openSettings(second);
+      await expect(
+        reopened.getByRole('heading', { name: 'Einstellungen' }),
+      ).toBeVisible();
+      expect(secondPuts).toEqual([]);
+    } finally {
+      await other.close();
+    }
   });
 });
 
