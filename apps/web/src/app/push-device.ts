@@ -9,6 +9,7 @@ import {
 import { SwPush } from '@angular/service-worker';
 import {
   isPushConfigResponse,
+  isPushListResponse,
   isPushSubscriptionResponse,
   isPushTestResponse,
 } from '@dream-stream/contracts';
@@ -174,6 +175,30 @@ export class PushDevice {
     // Rotated VAPID key: the old subscription is worthless (ADR-33 §6).
     const key = base64Url(subscription.options.applicationServerKey);
     if (key !== null && key !== config.publicKey) {
+      await worker.unsubscribe().catch(() => undefined);
+      if (!this.current(identity)) return;
+      await this.subscribeAndRegister(identity, generation);
+      return;
+    }
+    // #358: a 410/404-evicted endpoint never reports itself back to this
+    // device, so the server's own list is the only way to notice it died.
+    // On any failure other than 401 the old renewal (register) still runs:
+    // the recovery read must never break it.
+    let known = true;
+    try {
+      const list = await this.api.pushSubscriptions();
+      if (!this.current(identity)) return;
+      if (isPushListResponse(list)) {
+        known = list.endpoints.includes(subscription.endpoint);
+      }
+    } catch (error) {
+      if (!this.current(identity)) return;
+      if (error instanceof ApiFailure && error.status === 401) {
+        this.session.rejectSession(generation);
+        return;
+      }
+    }
+    if (!known) {
       await worker.unsubscribe().catch(() => undefined);
       if (!this.current(identity)) return;
       await this.subscribeAndRegister(identity, generation);
