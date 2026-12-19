@@ -23,13 +23,11 @@ import {
   type ReminderField,
 } from './reminder-field';
 import { SessionState } from './session-state';
+import { I18n } from './i18n/i18n';
 
 type Mine = Omit<PersonalReminder, 'entryId'>;
 /** `undefined` = unchanged, `null` = remove, else the new reminder. */
 type PersonalChange = Mine | null | undefined;
-
-const NOT_SAVED =
-  'Persönliche Erinnerung nicht gespeichert – erneut versuchen.';
 
 /**
  * #262 (ADR-33 §3, §7): the account's own reminders of the open stream and
@@ -39,6 +37,7 @@ const NOT_SAVED =
  */
 @Injectable({ providedIn: 'root' })
 export class Reminders {
+  private readonly i18n = inject(I18n);
   private readonly api = inject(ReadApi);
   private readonly session = inject(SessionState);
   /** Own reminders of `streamId` by entry. */
@@ -212,13 +211,13 @@ export class Reminders {
     const change = this.pendingChange(entryId);
     if (change && 'error' in change) {
       this.fieldNotice.set('');
-      this.session.writeMessage.set(`Nicht gespeichert. ${change.error}`);
+      this.session.writeMessage.set(
+        this.i18n.t('shell.notSavedFieldError', { error: change.error }),
+      );
       return;
     }
     if (change !== undefined && change !== null && !draft.content.due) {
-      this.session.writeMessage.set(
-        'Nicht gespeichert. Eine Erinnerung braucht eine Fälligkeit.',
-      );
+      this.session.writeMessage.set(this.i18n.t('shell.reminderNeedsDueDate'));
       return;
     }
     const generation = this.session.sessionGeneration();
@@ -229,7 +228,7 @@ export class Reminders {
       if (!this.session.canSendNow()) return;
       if (await this.sendPersonal(stream, entryId, change, generation)) {
         this.session.discardDraft();
-        this.session.writeMessage.set('Gespeichert.');
+        this.session.writeMessage.set(this.i18n.t('shell.savedShort'));
       }
       return;
     }
@@ -255,7 +254,9 @@ export class Reminders {
     if (!saved) return;
     this.reopen = { entryId, field };
     this.session.beginEdit(saved);
-    this.session.writeMessage.set(NOT_SAVED);
+    this.session.writeMessage.set(
+      this.i18n.t('shell.personalReminderNotSavedRetry'),
+    );
   }
 
   private async sendPersonal(
@@ -291,7 +292,9 @@ export class Reminders {
         this.session.rejectSession(generation);
         return false;
       }
-      this.session.writeMessage.set(NOT_SAVED);
+      this.session.writeMessage.set(
+        this.i18n.t('shell.personalReminderNotSavedRetry'),
+      );
       return false;
     } finally {
       this.saving.set(false);
