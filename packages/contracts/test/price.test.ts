@@ -111,7 +111,6 @@ describe('detectPrice – whole amounts with a currency behind (#211)', () => {
     'Kaffee 5',
     '2026',
     'Treffen 2026',
-    'Kaffee € 5',
     'Kaffee EUR 5',
     'Kaffee 5 Euro',
     'Kaffee 5 €uro',
@@ -151,17 +150,65 @@ describe('detectPrice – whole amounts with a currency behind (#211)', () => {
   });
 });
 
+describe('detectPrice – English/britisch forms (#353)', () => {
+  const cases: readonly [string, string, number, PriceCurrency][] = [
+    // Dot-decimal amount + trailing currency code (already worked before
+    // #353, kept here to document it alongside the new forms).
+    ['Milch 12.50 EUR', 'Milch', 1250, 'EUR'],
+    ['Milch 5 GBP', 'Milch', 500, 'GBP'],
+    ['Milch 12.50 USD', 'Milch', 1250, 'USD'],
+    ['Sofa 1,299.00 EUR', 'Sofa', 129_900, 'EUR'],
+    // #353: a currency SYMBOL directly before the amount, with or without
+    // a gap, now also makes it a candidate (previously only a trailing
+    // currency did).
+    ['Milch €12.50', 'Milch', 1250, 'EUR'],
+    ['Milch € 12.50', 'Milch', 1250, 'EUR'],
+    ['Kaffee $5', 'Kaffee', 500, 'USD'],
+    ['Tee £3.50', 'Tee', 350, 'GBP'],
+    ['Kaffee € 5', 'Kaffee', 500, 'EUR'],
+    // Comma-decimal amounts work the same way (currency position is
+    // independent of the decimal separator).
+    ['Milch € 12,99', 'Milch', 1299, 'EUR'],
+    ['Milch €12,99', 'Milch', 1299, 'EUR'],
+    ['Milch $ 1,99', 'Milch', 199, 'USD'],
+  ];
+  it.each(cases)('%j → %j %i %s', (input, text, amountMinor, currency) => {
+    expect(detectPrice(input)).toEqual({
+      text,
+      price: { amountMinor, currency },
+    });
+  });
+
+  it.each([
+    // A letter directly before the symbol is no price start, like the
+    // existing word-boundary rules for a trailing currency.
+    'A€12.50',
+    'Chauffeur€12.50',
+    // A currency CODE before the amount stays unsupported (too easily a
+    // plain word, unlike a symbol): `EUR 12,99`/`USD 5` stay in the text.
+    'Milch EUR 12,99',
+    'Milch USD 5',
+    // Both a leading AND a trailing currency: ambiguous, ADR-39 Nachtrag
+    // leaves this undecided rather than guessing which one is meant.
+    'Milch € 12,99 €',
+  ])('keeps %j untouched', (input) => {
+    expect(detectPrice(input)).toBeNull();
+  });
+
+  it('never returns blank text for a symbol-before amount alone', () => {
+    for (const input of ['€12.50', '$5', '£3.50', '€ 12.50'])
+      expect(detectPrice(input)).toBeNull();
+  });
+});
+
 describe('detectPrice – not recognised (AC 6, 7)', () => {
   const none: readonly string[] = [
     // neither whole nor exactly two decimals (#211: whole amounts count)
     'Milch 12,5 €',
     'Milch 12,999 €',
     'Milch 12, €',
-    // currency before
-    'Milch € 12,99',
-    'Milch €12,99',
+    // currency before a code stays unsupported (#353: only symbols count)
     'Milch EUR 12,99',
-    'Milch $ 1,99',
     // dates and versions
     'Treffen 13.11.2026 €',
     '13.11.2026',
