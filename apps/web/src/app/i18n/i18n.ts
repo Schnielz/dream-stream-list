@@ -9,6 +9,7 @@ import {
 import { isLanguage, type Language } from '@dream-stream/contracts';
 import { safeStorage } from '../safe-storage';
 import { de, en, type MessageKey } from './catalog';
+import { resolveLanguage } from './resolve-language';
 
 /** Device cache key: the last effective language on this device. */
 export const DEVICE_LANGUAGE_KEY = 'dream-stream-language';
@@ -35,7 +36,18 @@ function interpolate(
 @Injectable({ providedIn: 'root' })
 export class I18n {
   private readonly document = inject(DOCUMENT);
-  private readonly languageSignal = signal<Language>('en');
+  /**
+   * Starts with the pre-login resolution (device cache, then browser, then
+   * English) so every consumer – also one created before `App` – sees the
+   * right language from the first render; the account value follows.
+   */
+  private readonly languageSignal = signal<Language>(
+    resolveLanguage({
+      account: null,
+      device: readDeviceLanguage(),
+      browser: globalThis.navigator?.languages ?? [],
+    }),
+  );
   readonly language: Signal<Language> = this.languageSignal.asReadonly();
 
   constructor() {

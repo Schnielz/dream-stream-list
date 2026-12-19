@@ -158,7 +158,7 @@ describe('settings dialog and profile menu (#271)', () => {
       const { host, openPanel, settle } = await shell();
       const panel = await openPanel();
       [...panel.querySelectorAll('button')]
-        .find((b) => b.textContent?.trim() === 'Einstellungen')!
+        .find((b) => b.textContent?.trim() === 'Settings')!
         .click();
       await settle();
       const dialog = settingsDialog(host)!;

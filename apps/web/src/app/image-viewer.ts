@@ -16,7 +16,7 @@ import {
 import type { ImageIndexEntry } from '@dream-stream/contracts';
 import { EntryImageStore, imageReadError } from './entry-image-store';
 import { I18n } from './i18n/i18n';
-import { SAVED_MESSAGE, SessionState } from './session-state';
+import { SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
 
 @Component({
@@ -247,7 +247,7 @@ export class ImageViewer {
   protected readonly position = signal(0);
   protected readonly problem = computed(() => {
     const message = this.state.writeMessage();
-    return message === SAVED_MESSAGE ? '' : message;
+    return message === this.i18n.t('shell.savedMessage') ? '' : message;
   });
   private readonly image = computed(() => this.images()[this.position()]);
   /** Loaded full images of this open view only (memory, revoked on close). */

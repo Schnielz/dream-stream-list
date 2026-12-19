@@ -56,7 +56,7 @@ import {
   type DueBadge,
 } from './due-display';
 import type { OutboxItem } from './offline-cache';
-import { SAVED_MESSAGE, SessionState } from './session-state';
+import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { ConfirmDialog } from './confirm-dialog';
@@ -272,7 +272,6 @@ export class StreamEditor {
     this.i18n.language() === 'en' ? REMINDER_CHOICES_EN : REMINDER_CHOICES,
   );
   readonly jumpBlocked = input(false);
-  protected readonly savedMessage = SAVED_MESSAGE;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** ADR-25: without a confirmed connection only the link chips show. */
   protected readonly previewsOffline = computed(
@@ -459,8 +458,8 @@ export class StreamEditor {
     const message = this.state.writeMessage();
     return this.editOpen() &&
       message !== this.staleWrite() &&
-      message !== SAVED_MESSAGE &&
-      message !== 'Gespeichert.'
+      message !== this.i18n.t('shell.savedMessage') &&
+      message !== this.i18n.t('shell.savedShort')
       ? message
       : '';
   });
@@ -473,7 +472,7 @@ export class StreamEditor {
    * then keeps only the action, so the outcome is not said twice.
    */
   protected readonly dialogSaysUnclear = computed(() =>
-    this.dialogWrite().startsWith('Ausgang unklar'),
+    this.dialogWrite().startsWith(this.i18n.t('editor.outcomeUnclearSection')),
   );
   /**
    * #271 N1: a save starts in the dialog. The message from before the
@@ -2538,19 +2537,23 @@ export class StreamEditor {
     )
       return this.i18n.t('editor.openImageOperationsFirst');
     const outbox = this.state.outbox;
-    return transferBlockReason({
-      selectedCount: this.selection().size,
-      hasHeading: picked.hasHeading,
-      online:
-        this.state.online() &&
-        !this.state.offlineSince() &&
-        !this.state.offlineUnconfirmed(),
-      editorBusy: this.blocked(),
-      queued: outbox.items().length > 0 || outbox.sentAwaitingRead().length > 0,
-      undoActive: !!this.state.undo(),
-      dragging: this.dragging().size > 0,
-      transferOpen: this.transfer.unsettled(),
-    });
+    return transferBlockReason(
+      {
+        selectedCount: this.selection().size,
+        hasHeading: picked.hasHeading,
+        online:
+          this.state.online() &&
+          !this.state.offlineSince() &&
+          !this.state.offlineUnconfirmed(),
+        editorBusy: this.blocked(),
+        queued:
+          outbox.items().length > 0 || outbox.sentAwaitingRead().length > 0,
+        undoActive: !!this.state.undo(),
+        dragging: this.dragging().size > 0,
+        transferOpen: this.transfer.unsettled(),
+      },
+      this.i18n.language(),
+    );
   });
   protected openTransfer(): void {
     if (this.transferBlock()) return;
