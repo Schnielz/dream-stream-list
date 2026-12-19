@@ -137,8 +137,7 @@ describe('schema 10 item transfer migration (#273)', () => {
       ...before[TABLES.indexOf('streams')]!,
     ])
       delete stream['precondition'];
-    for (const user of after[TABLES.indexOf('users')]!)
-      delete user['language'];
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
     const db = new Database(path, { readonly: true });
     try {

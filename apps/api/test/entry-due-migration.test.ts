@@ -142,8 +142,7 @@ describe('schema 7 migration (#125)', () => {
         delete entry[column];
       }
     }
-    for (const user of after[TABLES.indexOf('users')]!)
-      delete user['language'];
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
 
     const db = new Database(path);

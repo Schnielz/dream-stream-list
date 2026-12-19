@@ -76,8 +76,7 @@ describe('schema 11 migration (ADR-36)', () => {
     );
     for (const stream of [...after[1]!, ...before[1]!])
       delete stream['precondition'];
-    for (const user of after[TABLES.indexOf('users')]!)
-      delete user['language'];
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
     const db = new Database(path);
     cleanups.push(() => {

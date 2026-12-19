@@ -187,8 +187,7 @@ describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
       ]);
       for (const column of NEW_COLUMNS) delete entry[column];
     }
-    for (const user of after[TABLES.indexOf('users')]!)
-      delete user['language'];
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
     for (const table of [
       'personal_reminders',
@@ -241,8 +240,7 @@ describe('schema 9 migration (#262, after ADR-31 schema 8)', () => {
       ]);
       for (const column of NEW_COLUMNS) delete entry[column];
     }
-    for (const user of after[TABLES.indexOf('users')]!)
-      delete user['language'];
+    for (const user of after[TABLES.indexOf('users')]!) delete user['language'];
     expect(after).toEqual(before);
     const db = new Database(path, { readonly: true });
     try {
