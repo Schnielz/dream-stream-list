@@ -393,6 +393,76 @@ describe('parsing what a person types', () => {
   ])('time %j → %s', (raw, error) => {
     expect(parseDueTimeInput(raw)).toEqual({ ok: false, error });
   });
+
+  // #353 / ADR-39 §5 Nachtrag: English date/time field input, britisch.
+  describe('English field input (#353)', () => {
+    it.each([
+      ['20/11', '2026-11-20', false],
+      ['20/11/2026', '2026-11-20', true],
+      ['20.11', '2026-11-20', false],
+      ['20.11.2026', '2026-11-20', true],
+      ['2026-11-20', '2026-11-20', true],
+    ])('date %s → %s', (raw, date, explicitYear) => {
+      expect(parseDueDateInput(raw, today, 'en')).toEqual({
+        ok: true,
+        date,
+        explicitYear,
+      });
+    });
+
+    it('never swaps day/month, unlike the free-text detection', () => {
+      // Month 20 does not exist – britisch field input is always day-first.
+      expect(parseDueDateInput('11/20', today, 'en')).toEqual({
+        ok: false,
+        error: 'invalid',
+      });
+    });
+
+    it.each(['20,11,2026', '20-11-2026'])(
+      'rejects the German separators %j',
+      (raw) => {
+        expect(parseDueDateInput(raw, today, 'en')).toEqual({
+          ok: false,
+          error: 'format',
+        });
+      },
+    );
+
+    it.each([
+      ['3pm', '15:00'],
+      ['3 pm', '15:00'],
+      ['3:30pm', '15:30'],
+      ['3:30 pm', '15:30'],
+      ['at 3:30 pm', '15:30'],
+      ['noon', '12:00'],
+      ['NOON', '12:00'],
+      ['midnight', '00:00'],
+      ['12am', '00:00'],
+      ['12pm', '12:00'],
+      ['9am', '09:00'],
+      ['15:00', '15:00'],
+      ['14 Uhr', '14:00'],
+    ])('time %s → %s', (raw, time) => {
+      expect(parseDueTimeInput(raw, 'en')).toEqual({ ok: true, time });
+    });
+
+    it.each([
+      ['13pm', 'invalid'],
+      ['0am', 'invalid'],
+      ['3:60pm', 'invalid'],
+      ['abc', 'format'],
+    ])('time %j → %s', (raw, error) => {
+      expect(parseDueTimeInput(raw, 'en')).toEqual({ ok: false, error });
+    });
+
+    it('keeps German field parsing unchanged (default language)', () => {
+      expect(parseDueDateInput('17.11.2026', today)).toMatchObject({
+        ok: true,
+        date: '2026-11-17',
+      });
+      expect(parseDueTimeInput('14:30')).toEqual({ ok: true, time: '14:30' });
+    });
+  });
 });
 
 describe('display and helpers', () => {

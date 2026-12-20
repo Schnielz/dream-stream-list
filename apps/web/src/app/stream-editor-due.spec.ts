@@ -168,7 +168,7 @@ describe('due editor', () => {
       host.querySelector<HTMLInputElement>(
         `[data-testid="due-picker-${kind}"]`,
       )!;
-    const button = (label: string) =>
+    const button = (label: string): HTMLButtonElement =>
       host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
     return { host, field, picker, button };
   }
@@ -419,6 +419,106 @@ describe('due editor', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('due editor – English field input (#353)', () => {
+  async function editingEn(due?: Due) {
+    const entry = item('e1', 'Dentist', due);
+    const page = () => ({
+      precondition: 'p1',
+      revision: '1',
+      orderRevision: '1',
+      entries: [structuredClone(entry)],
+      order: ['e1'],
+    });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ReadApi,
+          useValue: {
+            entries: vi.fn(() => Promise.resolve(page())),
+            linkPreview: vi.fn(() => new Promise(() => undefined)),
+          },
+        },
+        { provide: OfflineCache, useValue: new FakeCache() },
+        { provide: DUE_NOW, useValue: () => now },
+      ],
+    });
+    state = TestBed.inject(SessionState);
+    state.account.set(account);
+    await state.select('s');
+    TestBed.inject(I18n).setLanguage('en');
+    fixture = TestBed.createComponent(StreamEditor);
+    fixture.autoDetectChanges();
+    await settle();
+    const host = fixture.nativeElement as HTMLElement;
+    state.beginEdit(state.entries()[0]!);
+    await settle();
+    const termin = host.querySelector<HTMLButtonElement>(
+      'button.edit-row[aria-controls="edit-row-due-body"]',
+    )!;
+    if (termin.getAttribute('aria-expanded') === 'false') termin.click();
+    await settle();
+    const field = (id: string) =>
+      host.querySelector<HTMLInputElement>(`#${id}`)!;
+    const picker = (kind: 'date' | 'time') =>
+      host.querySelector<HTMLInputElement>(
+        `[data-testid="due-picker-${kind}"]`,
+      )!;
+    const type = async (id: string, value: string) => {
+      field(id).value = value;
+      field(id).dispatchEvent(new Event('input'));
+      await settle();
+    };
+    const button = (label: string): HTMLButtonElement =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    return { host, field, picker, button, type };
+  }
+
+  it('parses a britisch day/month date (20/11/2026 = 20 November)', async () => {
+    const { host, type } = await editingEn();
+    await type('due-date-input', '20/11/2026');
+    expect(
+      host.querySelector('[data-testid="due-resolved"]')?.textContent?.trim(),
+    ).toBe('Friday, 20 November 2026');
+    expect(state.draft()?.content).toMatchObject({
+      due: { date: '2026-11-20' },
+    });
+  });
+
+  it('rejects the US month/day order (11/20 has no month 20)', async () => {
+    const { field, type } = await editingEn();
+    await type('due-date-input', '11/20');
+    expect(field('due-date-input').getAttribute('aria-invalid')).toBe('true');
+    expect(state.draft()?.content).toEqual({
+      text: 'Dentist',
+      checked: false,
+    });
+  });
+
+  it('accepts a 12-hour time (3pm)', async () => {
+    const { host, type } = await editingEn();
+    await type('due-date-input', '20/11/2026');
+    await type('due-time-input', '3pm');
+    expect(
+      host.querySelector('[data-testid="due-resolved"]')?.textContent?.trim(),
+    ).toContain('15:00');
+    expect(state.draft()?.content).toMatchObject({
+      due: { zone: expect.any(String) as string },
+    });
+  });
+
+  it('prefills the britisch date in the native picker and shows the EN placeholder', async () => {
+    const { field, picker, button } = await editingEn({ date: '2026-11-20' });
+    expect(field('due-date-input').value).toBe('20/11/2026');
+    const showPicker = vi.fn();
+    Object.defineProperty(picker('date'), 'showPicker', { value: showPicker });
+    button('Pick date in calendar').click();
+    expect(showPicker).toHaveBeenCalledOnce();
+    expect(picker('date').value).toBe('2026-11-20');
+    expect(field('due-date-input').placeholder).toBe('e.g. 20/11/2026');
   });
 });
 

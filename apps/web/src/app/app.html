@@ -28,7 +28,7 @@
     </button>
   </p>
   }
-  <section [attr.aria-label]="i18n.t('shell.account')">
+  <section class="account-section" [attr.aria-label]="i18n.t('shell.account')">
     @if (!session.account() && !session.locked() && !session.restoring()) { @if
     (share.visible()) {
     <p class="share-waiting">{{ i18n.t('shell.sharedContentWaiting') }}</p>
@@ -84,7 +84,10 @@
     }
   </section>
   @if (session.account() && !diagnosticMode) {
-  <section [attr.aria-label]="i18n.t('shell.streamsAndEntries')">
+  <section
+    class="streams-section"
+    [attr.aria-label]="i18n.t('shell.streamsAndEntries')"
+  >
     @if (offlineLabel()) {
     <p class="offline-banner" role="status">
       <span>{{ offlineLabel() }}</span>

@@ -377,7 +377,12 @@ export type DueTimeParseResult =
   | { readonly ok: true; readonly time: string }
   | { readonly ok: false; readonly error: DueInputError | 'empty' };
 
-const SEPARATED_DATE = /^(\d{1,2})[.,/-](\d{1,2})(?:[.,/-](\d{2}|\d{4})?)?$/u;
+const SEPARATED_DATE_DE =
+  /^(\d{1,2})[.,/-](\d{1,2})(?:[.,/-](\d{2}|\d{4})?)?$/u;
+// #353 / ADR-39 §5 Nachtrag: English field input is britisch (day first,
+// never swapped) and only accepts `/` and `.` as separators (no `,`/`-`,
+// which read as decimal/thousands marks in English).
+const SEPARATED_DATE_EN = /^(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|\d{4})?)?$/u;
 const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/u;
 
 function dateResult(ymd: Ymd, explicitYear: boolean): DueDateParseResult {
@@ -413,11 +418,17 @@ function nextOccurrence(
  * `17.11.2026`, `17.11.26`, `17.11.` / `17.11` (next occurrence from
  * `today`), separators `.`, `,`, `/`, `-`; digits only `1711` (DDMM),
  * `171126` (DDMMYY), `17112026` (DDMMYYYY); ISO `2026-11-17`. Two-digit
- * years are 20YY.
+ * years are 20YY. Day/month order is always day-first, both languages
+ * (`language: 'en'` is britisch, ADR-39 §5 Nachtrag #353): the only
+ * difference is that English only accepts `/` and `.` as separators
+ * (`,`/`-` stay rejected, `11/20` is a format error since month 20 does
+ * not exist – never swapped, unlike the free-text detection in
+ * `due-text.ts`).
  */
 export function parseDueDateInput(
   raw: string,
   today: string,
+  language: Language = 'de',
 ): DueDateParseResult {
   const text = raw.trim();
   if (text === '') return { ok: false, error: 'empty' };
@@ -430,7 +441,9 @@ export function parseDueDateInput(
   let day: number;
   let month: number;
   let year: string | undefined;
-  const separated = SEPARATED_DATE.exec(text);
+  const separated = (
+    language === 'en' ? SEPARATED_DATE_EN : SEPARATED_DATE_DE
+  ).exec(text);
   if (separated) {
     day = Number(separated[1]);
     month = Number(separated[2]);
@@ -448,12 +461,38 @@ export function parseDueDateInput(
 /**
  * `14:30`, `14.30`, `14,30`, `1430`, `14` (14:00), `9` (09:00), `930`
  * (09:30), `9:30`, `9.30`; an optional trailing `Uhr` is ignored.
+ * `language: 'en'` (#353) additionally accepts `3pm`, `3 pm`, `3:30pm`,
+ * `3:30 pm`, a leading `at ` connector (`at 3:30 pm`), `noon` (12:00) and
+ * `midnight` (00:00); `12am` = 00:00, `12pm` = 12:00 (standard 12-hour
+ * clock quirk). Plain 24-hour input (`15:00`) still works in English.
  */
-export function parseDueTimeInput(raw: string): DueTimeParseResult {
-  const text = raw
+export function parseDueTimeInput(
+  raw: string,
+  language: Language = 'de',
+): DueTimeParseResult {
+  let text = raw
     .trim()
     .replace(/\s*uhr$/iu, '')
     .trim();
+  if (language === 'en') {
+    text = text.replace(/^at\s+/iu, '').trim();
+    const lower = text.toLowerCase();
+    if (lower === 'noon') return { ok: true, time: '12:00' };
+    if (lower === 'midnight') return { ok: true, time: '00:00' };
+    const ampm = /^(\d{1,2})(?:[:.](\d{2}))?[^\S\r\n]*([ap])\.?m\.?$/iu.exec(
+      text,
+    );
+    if (ampm) {
+      const minute = ampm[2] === undefined ? 0 : Number(ampm[2]);
+      const rawHour = Number(ampm[1]);
+      if (rawHour < 1 || rawHour > 12 || minute > 59)
+        return { ok: false, error: 'invalid' };
+      const isPm = ampm[3]!.toLowerCase() === 'p';
+      const hour =
+        rawHour === 12 ? (isPm ? 12 : 0) : isPm ? rawHour + 12 : rawHour;
+      return { ok: true, time: `${pad(hour)}:${pad(minute)}` };
+    }
+  }
   if (text === '') return { ok: false, error: 'empty' };
   let hour: number;
   let minute: number;

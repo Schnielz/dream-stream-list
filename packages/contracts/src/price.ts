@@ -339,6 +339,27 @@ function endsCleanly(text: string, end: number): boolean {
   return !isWordChar(next) && next !== '/';
 }
 
+/**
+ * #353: a currency SYMBOL (never a code: `EUR 12,99` stays unsupported,
+ * too easily confused with ordinary words) directly before the amount,
+ * with or without one gap (`€12.50`, `€ 12.50`). No letter/digit right
+ * before the symbol (`A€12.50`). Used only when no currency follows the
+ * amount – when one does, that stays authoritative (`€12.50 EUR`).
+ */
+function readCurrencyBefore(
+  text: string,
+  start: number,
+): { readonly currency: PriceCurrency; readonly start: number } | null {
+  let index = start;
+  const gap = characterBefore(text, index);
+  if (gap !== undefined && isGap(gap)) index -= 1;
+  const symbolIndex = index - 1;
+  const symbol = characterAt(text, symbolIndex);
+  if (symbol === undefined || !SYMBOL_CURRENCY[symbol]) return null;
+  if (isWordChar(characterBefore(text, symbolIndex))) return null;
+  return { currency: SYMBOL_CURRENCY[symbol], start: symbolIndex };
+}
+
 /** A currency symbol or code written before the amount (`€ 12,99`). */
 function currencyPrecedes(
   text: string,
@@ -416,14 +437,27 @@ function findCandidates(text: string): Candidate[] {
     const number = parseDetectedNumber(token);
     if (!number) continue;
     const currency = readCurrencyAfter(text, end);
-    if (!currency || currencyPrecedes(text, start, candidates.at(-1)?.end ?? 0))
+    if (currency) {
+      if (currencyPrecedes(text, start, candidates.at(-1)?.end ?? 0)) continue;
+      candidates.push({
+        start,
+        end: currency.end,
+        whole: number.whole,
+        cents: number.cents,
+        currency: currency.currency,
+      });
       continue;
+    }
+    // #353: no trailing currency – a leading symbol still makes it a
+    // candidate (`€12.50`, `€ 12.50`).
+    const leadingCurrency = readCurrencyBefore(text, start);
+    if (!leadingCurrency) continue;
     candidates.push({
-      start,
-      end: currency.end,
+      start: leadingCurrency.start,
+      end,
       whole: number.whole,
       cents: number.cents,
-      currency: currency.currency,
+      currency: leadingCurrency.currency,
     });
   }
   return candidates;
@@ -465,10 +499,14 @@ function trimEdges(text: string): string {
 }
 
 /**
- * #202 AC 5–8: exactly one amount with two decimals and a currency behind it
- * is lifted out of the text; #211: a whole amount (`5 €`) counts as well.
- * Several amounts, an amount that would leave no text, or a value out of
- * range keep everything in the text (`null`).
+ * #202 AC 5–8: exactly one amount with two decimals and a currency behind
+ * it is lifted out of the text; #211: a whole amount (`5 €`) counts as
+ * well; #353: a currency SYMBOL (never a code) directly before the amount
+ * also counts, when none follows it (`€12.50`, `€ 12.50`, `$5`, `£3.50`) –
+ * detection is language-independent, `12.50 EUR` (dot decimal + code) was
+ * already supported before #353. Several amounts, an amount that would
+ * leave no text, or a value out of range keep everything in the text
+ * (`null`).
  * Runs in linear time (hand-written scanner, no backtracking regex).
  */
 export function detectPrice(text: string): PriceDetection | null {
