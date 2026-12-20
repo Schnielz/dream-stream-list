@@ -302,5 +302,5 @@ jobs:
       # commit (skips superseded runs) and deploys via the forced SSH command.
       - name: Deploy to homeserver
         env:
-+          DSL_DEPLOY_TARGET: ${{ secrets.DSL_DEPLOY_TARGET }}
+          DSL_DEPLOY_TARGET: ${{ secrets.DSL_DEPLOY_TARGET }}
         run: bash "$GITHUB_WORKSPACE/scripts/homeserver-release.sh" deploy
