@@ -173,13 +173,13 @@ main {
    the label is translated (#352), so a text selector silently stopped
    matching in English and the list lost `min-height: 0` – it grew to its
    content and could no longer be scrolled. */
-main > section.streams {
+main > section.streams-section {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
-main > section.account p:empty {
+main > section.account-section p:empty {
   display: none;
 }
 

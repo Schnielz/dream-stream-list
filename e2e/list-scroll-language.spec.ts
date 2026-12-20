@@ -61,7 +61,7 @@ for (const language of ['de', 'en'] as const) {
     await mock(page, language);
     await page.goto('/');
 
-    const section = page.locator('main > section.streams');
+    const section = page.locator('main > section.streams-section');
     await expect(section).toHaveCount(1);
     await expect(section).toHaveCSS('display', 'flex');
 
