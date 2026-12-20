@@ -140,7 +140,10 @@ class WorkflowPublicationTests(unittest.TestCase):
         deploy = publish.split('name: Deploy to homeserver', 1)[1]
         self.assertIn('run: bash "$GITHUB_WORKSPACE/scripts/homeserver-release.sh" deploy', deploy)
         # #346: the deploy host comes from a masked secret, never from the repository.
-        self.assertIn('DSL_DEPLOY_TARGET: ${{ secrets.DSL_DEPLOY_TARGET }}', deploy)
+        # The entry must be a real YAML mapping entry under env:, not a stray
+        # prefixed line (a leading '+' made the whole workflow file invalid).
+        self.assertIn('        env:\n          DSL_DEPLOY_TARGET: ${{ secrets.DSL_DEPLOY_TARGET }}\n', deploy)
+        self.assertNotRegex(self.workflow, r'(?m)^\+')
         self.assertNotRegex(self.workflow, r'\b(192\.168|10\.\d+|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+')
         # Deployment only through the script's forced SSH command.
         self.assertNotRegex(self.workflow, r'\bssh\b')
