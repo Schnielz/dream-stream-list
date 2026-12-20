@@ -169,13 +169,17 @@ main {
   height: auto;
 }
 
-main > section[aria-label='Streams und Einträge'] {
+/* The shell sections are addressed by class, not by their `aria-label`:
+   the label is translated (#352), so a text selector silently stopped
+   matching in English and the list lost `min-height: 0` – it grew to its
+   content and could no longer be scrolled. */
+main > section.streams {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
-main > section[aria-label='Konto'] p:empty {
+main > section.account p:empty {
   display: none;
 }
 
