@@ -360,3 +360,56 @@ test('a waiting (queued) entry carries the detected due and shows only the chip'
   expect(after.visibility).toBe('hidden');
   await shot(page, 'due-waiting-390');
 });
+
+// #353: English entry text is understood in the composer whatever the UI
+// language is; these run in an English browser locale.
+test.describe('English entry text in the composer (#353)', () => {
+  test.use({ locale: 'en-GB' });
+
+  for (const [input, due] of [
+    [
+      'Dentist tomorrow 3pm',
+      { at: '2026-11-18T14:00:00Z', zone: 'Europe/Berlin' },
+    ],
+    ['Dentist on Friday', { date: '2026-11-20' }],
+    ['Dentist 20/11/2026', { date: '2026-11-20' }],
+    [
+      'Dentist at 3:30 pm',
+      { at: '2026-11-17T14:30:00Z', zone: 'Europe/Berlin' },
+    ],
+  ] as const) {
+    test(`typing "${input}" lifts the due out of the text`, async ({
+      page,
+    }) => {
+      const { posts } = await setup(page, 390, [item('plain', 'Ohne Datum')]);
+      await page.goto('/');
+      await expect(row(page, 'plain')).toBeVisible();
+      const composer = page.getByRole('region', { name: 'Composer' });
+      await composer.locator('textarea').fill(input);
+      await composer.locator('.composer-add').click();
+      await expect(page.getByTestId('write-status')).toContainText('Saved');
+      expect(
+        posts.find((post) => post.command.kind === 'create')?.command.content,
+      ).toEqual({ text: 'Dentist', checked: false, due });
+    });
+  }
+
+  test('typing "Milk €12.50" lifts the price out of the text', async ({
+    page,
+  }) => {
+    const { posts } = await setup(page, 390, [item('plain', 'Ohne Datum')]);
+    await page.goto('/');
+    await expect(row(page, 'plain')).toBeVisible();
+    const composer = page.getByRole('region', { name: 'Composer' });
+    await composer.locator('textarea').fill('Milk €12.50');
+    await composer.locator('.composer-add').click();
+    await expect(page.getByTestId('write-status')).toContainText('Saved');
+    expect(
+      posts.find((post) => post.command.kind === 'create')?.command.content,
+    ).toEqual({
+      text: 'Milk',
+      checked: false,
+      price: { amountMinor: 1250, currency: 'EUR' },
+    });
+  });
+});
