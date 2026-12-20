@@ -1787,6 +1787,24 @@ const pushEndpointSchema = Type.String({
   maxLength: PUSH_ENDPOINT_MAX_LENGTH,
   pattern: '^https://',
 });
+/**
+ * #358 (ADR-33 §5): the endpoints of push subscriptions registered in THIS
+ * session, so a device can recognise an endpoint FCM/Mozilla/etc. evicted
+ * with 404/410 and re-subscribe on its own. Session-scoped like every other
+ * device read here, never account-wide: devices belong to the session that
+ * created them (logout deletes them).
+ */
+export const pushListResponseSchema = withMetadata(
+  'push-list-response',
+  Type.Object(
+    { endpoints: Type.Array(pushEndpointSchema) },
+    { additionalProperties: false },
+  ),
+);
+export type PushListResponse = Static<typeof pushListResponseSchema>;
+export function isPushListResponse(value: unknown): value is PushListResponse {
+  return Value.Check(pushListResponseSchema, value);
+}
 export const pushSubscriptionRequestSchema = withMetadata(
   'push-subscription-request',
   Type.Object(
@@ -2730,6 +2748,7 @@ export type RouteId =
   | 'agent.personalReminderPut'
   | 'agent.personalReminderDelete'
   | 'push.config'
+  | 'push.list'
   | 'push.subscribe'
   | 'push.unsubscribe'
   | 'push.test'
@@ -3275,6 +3294,15 @@ export const routeContracts = [
     path: '/v1/push/config',
     requestSchema: withMetadata('push-config-request', emptyObjectSchema),
     responseSchema: pushConfigResponseSchema,
+    errorResponseSchema: reminderApiErrorSchema,
+  },
+  {
+    id: 'push.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/account/push-subscriptions',
+    requestSchema: withMetadata('push-list-request', emptyObjectSchema),
+    responseSchema: pushListResponseSchema,
     errorResponseSchema: reminderApiErrorSchema,
   },
   {

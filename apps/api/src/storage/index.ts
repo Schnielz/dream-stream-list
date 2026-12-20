@@ -59,6 +59,7 @@ import {
   readVapidKeys,
   removePushSubscription,
   sessionAccount,
+  sessionPushSubscriptionEndpoints,
   storeVapidKeys,
   upsertPushSubscription,
   type ClaimedDelivery,
@@ -1249,6 +1250,14 @@ export class Storage {
     endpoint: string,
   ) {
     return ownPushSubscription(this.database, sessionHash, now, endpoint);
+  }
+
+  /** #358 (ADR-33 §5): this session's own registered endpoints, for recovery. */
+  pushSubscriptionEndpointsForSession(
+    sessionHash: string,
+    now: string,
+  ): string[] {
+    return sessionPushSubscriptionEndpoints(this.database, sessionHash, now);
   }
 
   /** The account behind a valid session (with its session row ID). */
