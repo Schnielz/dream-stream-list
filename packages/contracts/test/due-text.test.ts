@@ -230,10 +230,9 @@ describe('extractDue – not recognised (AC 1, 2)', () => {
     'von Montag bis Freitag',
     '14 Uhr oder 15 Uhr',
     'Schicht 14:00-22:00',
-    // English/ISO stay text.
-    'Meeting tomorrow',
+    // English/ISO stay text (English free text is recognised below, #353;
+    // ISO dates stay out of scope for both languages).
     'Meeting 2026-11-17',
-    'Meeting 11/17',
     // A due alone would leave no text: everything stays (#292: also a
     // bare time; an entry needs text, and the chip would only repeat it).
     'morgen',
@@ -241,6 +240,81 @@ describe('extractDue – not recognised (AC 1, 2)', () => {
     '15 Uhr',
     '3:15 Uhr',
     'um 15 Uhr',
+  ])('%j', (input) => {
+    expect(extractDue(input, NOW, BERLIN)).toBeNull();
+  });
+});
+
+describe('extractDue – English forms (#353)', () => {
+  it.each<[string, string, Due]>([
+    // Relative days, case-insensitive.
+    ['Dentist today', 'Dentist', date('2026-11-17')],
+    ['Dentist TODAY', 'Dentist', date('2026-11-17')],
+    ['Dentist tomorrow', 'Dentist', date('2026-11-18')],
+    ['Dentist overmorrow', 'Dentist', date('2026-11-19')],
+    ['Dentist the day after tomorrow', 'Dentist', date('2026-11-19')],
+    ['Call tonight', 'Call', date('2026-11-17')],
+    // Weekdays: next occurrence from tomorrow, connectors, short forms.
+    ['Dentist on Friday', 'Dentist', date('2026-11-20')],
+    ['Dentist by Friday', 'Dentist', date('2026-11-20')],
+    ['Cake on Sat.', 'Cake', date('2026-11-21')],
+    ['Cake backing Sat', 'Cake backing', date('2026-11-21')],
+    // `next Friday` = the week after next (8–14 days ahead).
+    ['Dentist next Friday', 'Dentist', date('2026-11-27')],
+    ['Dentist NEXT Friday', 'Dentist', date('2026-11-27')],
+    // Month name + day, either order, with and without year.
+    ['Dentist 20 Nov', 'Dentist', date('2026-11-20')],
+    ['Dentist Nov 20', 'Dentist', date('2026-11-20')],
+    ['Dentist 20 November 2026', 'Dentist', date('2026-11-20')],
+    ['Dentist Nov 20 2026', 'Dentist', date('2026-11-20')],
+    ['Dentist 20 Nov. 2026', 'Dentist', date('2026-11-20')],
+    // Numeric slash dates: day first, swapped only when needed (#353).
+    ['Dentist 20/11', 'Dentist', date('2026-11-20')],
+    ['Dentist 20/11/26', 'Dentist', date('2026-11-20')],
+    ['Dentist 20/11/2026', 'Dentist', date('2026-11-20')],
+    ['Dentist 11/20', 'Dentist', date('2026-11-20')],
+    ['Meeting 11/17', 'Meeting', date('2026-11-17')],
+    // Ambiguity decision #353: `05/06` → 5 June (britisch, day first).
+    ['Party 05/06', 'Party', date('2027-06-05')],
+    // 12-hour times.
+    ['Call 3pm', 'Call', at('2026-11-17T14:00:00Z')],
+    ['Call 3 pm', 'Call', at('2026-11-17T14:00:00Z')],
+    ['Call 3:30pm', 'Call', at('2026-11-17T14:30:00Z')],
+    ['Call at 3:30 pm', 'Call', at('2026-11-17T14:30:00Z')],
+    ['Call by 3pm', 'Call', at('2026-11-17T14:00:00Z')],
+    // Ambiguity decision #353: a bare noon/midnight follows the existing
+    // "time alone: today, or tomorrow when already past" rule.
+    ['Call at noon', 'Call', at('2026-11-17T11:00:00Z')],
+    ['Call at midnight', 'Call', at('2026-11-17T23:00:00Z')],
+    ['Call at 12am', 'Call', at('2026-11-17T23:00:00Z')],
+    ['Call at 12pm', 'Call', at('2026-11-17T11:00:00Z')],
+    // Mixed German/English and date+time combinations.
+    ['Dentist tomorrow at 3pm', 'Dentist', at('2026-11-18T14:00:00Z')],
+    ['dentist on Friday 3pm', 'dentist', at('2026-11-20T14:00:00Z')],
+    ['Zahnarzt on Friday 14 Uhr', 'Zahnarzt', at('2026-11-20T13:00:00Z')],
+  ])('%j → %j', (input, text, due) => {
+    expect(extractDue(input, NOW, BERLIN)).toMatchObject({ text, due });
+  });
+
+  it.each([
+    // `X morning/afternoon/evening/night`: no clear time, like German.
+    'Dentist tomorrow morning',
+    'Dentist tomorrow afternoon',
+    'Dentist tomorrow evening',
+    'Dentist tomorrow night',
+    // `at`/`on`/`by` are also plain English words: only act as connectors
+    // directly before a recognised date/time span, never alone.
+    'Stop by the shop',
+    'Look at this',
+    'Depends on it',
+    // Prose starting with `the` that is not the overmorrow phrase.
+    'Feed the dog',
+    'the cat sleeps',
+    // Only a date/time would leave no text (#292).
+    'tomorrow',
+    'next Friday',
+    '3pm',
+    'noon',
   ])('%j', (input) => {
     expect(extractDue(input, NOW, BERLIN)).toBeNull();
   });
