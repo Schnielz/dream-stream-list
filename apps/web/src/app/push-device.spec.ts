@@ -106,6 +106,7 @@ beforeEach(() => {
     pushConfig: vi.fn(() =>
       Promise.resolve({ available: true, publicKey: KEY }),
     ),
+    pushSubscriptions: vi.fn(() => Promise.resolve({ endpoints: [ENDPOINT] })),
     registerPushDevice: vi.fn(() => Promise.resolve({ registered: true })),
     removePushDevice: vi.fn(() => Promise.resolve()),
     testPushDevice: vi.fn(() => Promise.resolve({ outcome: 'accepted' })),
@@ -146,6 +147,69 @@ describe('PushDevice', () => {
     expect(push.status()).toBe('on');
   });
 
+  it('#358: an unlisted (dead) endpoint re-subscribes instead of renewing it', async () => {
+    permission = 'granted';
+    sw.subscription.next(subscriptionFor());
+    api['pushSubscriptions']!.mockResolvedValue({ endpoints: [] });
+    const { push, state } = setup();
+    state.account.set(account);
+    await flush();
+    expect(api['pushSubscriptions']).toHaveBeenCalledOnce();
+    expect(sw.unsubscribe).toHaveBeenCalledOnce();
+    expect(sw.requestSubscription).toHaveBeenCalledOnce();
+    expect(api['registerPushDevice']).toHaveBeenCalledWith({
+      endpoint: `${ENDPOINT}-0`,
+      keys: { p256dh: 'P'.repeat(87), auth: 'A'.repeat(22) },
+      zone: expect.any(String) as string,
+    });
+    expect(push.status()).toBe('on');
+  });
+
+  it('#358: a 500 on the list falls back to the old renewal (register)', async () => {
+    permission = 'granted';
+    sw.subscription.next(subscriptionFor());
+    api['pushSubscriptions']!.mockRejectedValue(new ApiFailure(500));
+    const { push, state } = setup();
+    state.account.set(account);
+    await flush();
+    expect(sw.unsubscribe).not.toHaveBeenCalled();
+    expect(sw.requestSubscription).not.toHaveBeenCalled();
+    expect(api['registerPushDevice']).toHaveBeenCalledWith({
+      endpoint: ENDPOINT,
+      keys: { p256dh: 'P'.repeat(87), auth: 'A'.repeat(22) },
+      zone: expect.any(String) as string,
+    });
+    expect(push.status()).toBe('on');
+  });
+
+  it('#358: 401 on the list ends the session like every other read', async () => {
+    permission = 'granted';
+    sw.subscription.next(subscriptionFor());
+    api['pushSubscriptions']!.mockRejectedValue(new ApiFailure(401));
+    const { state } = setup();
+    state.account.set(account);
+    await flush();
+    expect(state.account()).toBeNull();
+  });
+
+  it('#358: never lists without a browser subscription (off, no GET)', async () => {
+    const { push, state } = setup();
+    state.account.set(account);
+    await flush();
+    expect(push.status()).toBe('off');
+    expect(api['pushSubscriptions']).not.toHaveBeenCalled();
+  });
+
+  it('#358: never lists when permission is denied (no GET)', async () => {
+    permission = 'denied';
+    sw.subscription.next(subscriptionFor());
+    const { push, state } = setup();
+    state.account.set(account);
+    await flush();
+    expect(push.status()).toBe('denied');
+    expect(api['pushSubscriptions']).not.toHaveBeenCalled();
+  });
+
   it('a changed server key unsubscribes and subscribes again', async () => {
     permission = 'granted';
     sw.subscription.next(subscriptionFor(ENDPOINT, 'BAUF'.repeat(21) + 'BAU'));
@@ -155,6 +219,8 @@ describe('PushDevice', () => {
     expect(sw.unsubscribe).toHaveBeenCalledOnce();
     expect(sw.requestSubscription).toHaveBeenCalledOnce();
     expect(push.status()).toBe('on');
+    // #358: the VAPID-rotation branch already re-subscribes; no extra GET.
+    expect(api['pushSubscriptions']).not.toHaveBeenCalled();
   });
 
   it('409 conflict: unsubscribe and subscribe once more', async () => {

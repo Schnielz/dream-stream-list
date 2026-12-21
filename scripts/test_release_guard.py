@@ -139,6 +139,12 @@ class WorkflowPublicationTests(unittest.TestCase):
         self.assertEqual(order, sorted(order))
         deploy = publish.split('name: Deploy to homeserver', 1)[1]
         self.assertIn('run: bash "$GITHUB_WORKSPACE/scripts/homeserver-release.sh" deploy', deploy)
+        # #346: the deploy host comes from a masked secret, never from the repository.
+        # The entry must be a real YAML mapping entry under env:, not a stray
+        # prefixed line (a leading '+' made the whole workflow file invalid).
+        self.assertIn('        env:\n          DSL_DEPLOY_TARGET: ${{ secrets.DSL_DEPLOY_TARGET }}\n', deploy)
+        self.assertNotRegex(self.workflow, r'(?m)^\+')
+        self.assertNotRegex(self.workflow, r'\b(192\.168|10\.\d+|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+')
         # Deployment only through the script's forced SSH command.
         self.assertNotRegex(self.workflow, r'\bssh\b')
         self.assertNotIn('homelab-apply', self.workflow)
@@ -147,7 +153,7 @@ class WorkflowPublicationTests(unittest.TestCase):
 SHA = 'a' * 40
 NEWER = 'b' * 40
 SSH_ARGS = ['-i', '/deployer/id_ed25519', '-o', 'IdentitiesOnly=yes', '-o', 'UserKnownHostsFile=/deployer/known_hosts',
-            '-o', 'StrictHostKeyChecking=yes', '-o', 'BatchMode=yes', 'deployer@192.168.178.85']
+            '-o', 'StrictHostKeyChecking=yes', '-o', 'BatchMode=yes', 'deployer@deploy-host.invalid']
 STUBS = {
     # Fails `imagetools inspect` for every image named in $MISSING.
     'docker': 'for m in $MISSING; do [[ "${@: -1}" == "$m:"* ]] && exit 1; done; exit 0',
@@ -159,7 +165,8 @@ STUBS = {
 class HomeserverReleaseTests(unittest.TestCase):
     """ADR-35 deploy path with stubbed git, docker and ssh (no network)."""
 
-    def run_script(self, mode, ref='refs/heads/main', sha=SHA, head=SHA, missing=(), git_fails=False, ssh_status=0):
+    def run_script(self, mode, ref='refs/heads/main', sha=SHA, head=SHA, missing=(), git_fails=False, ssh_status=0,
+                   target='deployer@deploy-host.invalid'):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             log = root / 'calls'
@@ -171,6 +178,7 @@ class HomeserverReleaseTests(unittest.TestCase):
             env = {'PATH': f"{root}:{os.environ['PATH']}", 'CALL_LOG': str(log), 'GITHUB_REF': ref,
                    'GITHUB_SHA': sha, 'HEAD_SHA': head, 'MISSING': ' '.join(missing),
                    'GIT_FAILS': '1' if git_fails else '', 'SSH_STATUS': str(ssh_status)}
+            if target is not None: env['DSL_DEPLOY_TARGET'] = target
             result = subprocess.run(['bash', str(ROOT / 'scripts/homeserver-release.sh'), mode],
                                     env=env, capture_output=True, text=True)
             calls = ([line.rstrip('\037').split('\037') for line in log.read_text().splitlines()]
@@ -226,6 +234,17 @@ class HomeserverReleaseTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn('ssh', [call[0] for call in calls])
 
+    def test_missing_or_foreign_deploy_target_is_refused_before_any_call(self):
+        # #346: the host comes only from the DSL_DEPLOY_TARGET secret; only user deployer.
+        for target in (None, '', 'root@deploy-host.invalid', 'deploy-host.invalid', 'deployer@',
+                       'deployer@host;id', 'deployer@host extra', 'deployer@-oProxyCommand=x', 'deployer@host\n'):
+            with self.subTest(target=target):
+                result, calls = self.run_script('deploy', target=target)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(calls, [])
+        result, calls = self.run_script('plan', target=None)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_failed_forced_command_fails_the_job(self):
         self.assertEqual(self.run_script('deploy', ssh_status=1)[0].returncode, 1)
 
@@ -243,6 +262,7 @@ class HomeserverReleaseTests(unittest.TestCase):
         self.assertIn('"deploy $stack $tag"', code)
         for forbidden in ('latest', 'stable', 'docker.sock', 'DOCKER_HOST', 'eval ', 'compose'):
             self.assertNotIn(forbidden, code)
+        self.assertNotRegex(script, r'\d+\.\d+\.\d+\.\d+')
 
 
 if __name__ == '__main__': unittest.main()

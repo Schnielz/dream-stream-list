@@ -5,8 +5,10 @@
 #   homeserver-release.sh deploy  verifies both images, rechecks the branch head
 #                                 and deploys via the forced SSH command
 #
-# Inputs come only from the GitHub Actions environment (GITHUB_REF, GITHUB_SHA),
-# never interpolated into shell source. The only path to production is the
+# Inputs come only from the GitHub Actions environment (GITHUB_REF, GITHUB_SHA,
+# DSL_DEPLOY_TARGET from the Actions secret of the same name), never
+# interpolated into shell source. The target host is not part of the public
+# repository (#346); only user deployer is accepted. The only path to production is the
 # forced command of user deployer (homelab-ctl -> homelab-apply); this script
 # never touches a Docker socket of the target host.
 set -euo pipefail
@@ -14,7 +16,6 @@ set +x
 
 WEB_IMAGE=ghcr.io/schnielz/dream-stream-list
 API_IMAGE=ghcr.io/schnielz/dream-stream-list-api
-DEPLOY_TARGET=deployer@192.168.178.85
 DEPLOY_KEY=/deployer/id_ed25519
 DEPLOY_KNOWN_HOSTS=/deployer/known_hosts
 
@@ -34,6 +35,9 @@ case "${1:-}" in
     printf 'tag=%s\nstack=%s\n' "$tag" "$stack"
     ;;
   deploy)
+    target="${DSL_DEPLOY_TARGET:-}"
+    [[ "$target" =~ ^deployer@[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] \
+      || fail 'DSL_DEPLOY_TARGET must be deployer@<host> (Actions secret).'
     # Both images of this commit must exist before the stack is switched.
     for image in "$WEB_IMAGE" "$API_IMAGE"; do
       docker buildx imagetools inspect "$image:$tag" >/dev/null || fail "Image $image:$tag is missing."
@@ -46,7 +50,7 @@ case "${1:-}" in
     fi
     echo "Deploying $stack $tag"
     exec ssh -i "$DEPLOY_KEY" -o IdentitiesOnly=yes -o UserKnownHostsFile="$DEPLOY_KNOWN_HOSTS" \
-      -o StrictHostKeyChecking=yes -o BatchMode=yes "$DEPLOY_TARGET" "deploy $stack $tag"
+      -o StrictHostKeyChecking=yes -o BatchMode=yes "$target" "deploy $stack $tag"
     ;;
   *)
     fail 'usage: homeserver-release.sh plan|deploy'
