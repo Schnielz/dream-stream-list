@@ -11,6 +11,7 @@ import {
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /** What the create form submits; the password is never kept. */
 export type AgentTokenDraft = AgentTokenCreateRequest;
@@ -28,7 +29,7 @@ export class AgentTokenAdmin {
   readonly tokens = signal<readonly AgentTokenSummary[]>([]);
   readonly loaded = signal(false);
   readonly pending = signal(false);
-  readonly message = signal('');
+  readonly message = noticeSignal(this.i18n);
   /** A create had an unknown outcome: no new create until the list is re-read. */
   readonly needsRefresh = signal(false);
 

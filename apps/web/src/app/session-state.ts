@@ -2,6 +2,7 @@ import { safeStorage } from './safe-storage';
 import { ConfirmDialog } from './confirm-dialog';
 import { ImageOperations } from './image-operations';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 import {
   DestroyRef,
   Injectable,
@@ -360,15 +361,17 @@ export class SessionState {
     this.authWarningTimer = undefined;
   }
   private startAuthWarning(generation: number, text: string): () => void {
+    // Follows a language switch like `message`, so the two stay comparable.
+    const warning = noticeSignal(this.i18n, text);
     const timer = setTimeout(() => {
       if (this.current(generation) && this.authWarningTimer === timer)
-        this.message.set(text);
+        this.message.set(warning());
     }, 10000);
     this.authWarningTimer = timer;
     return () => {
       if (this.authWarningTimer !== timer) return;
       this.stopAuthWarning();
-      if (this.message() === text) this.message.set('');
+      if (this.message() === warning()) this.message.set('');
     };
   }
   private selection = 0;
@@ -411,7 +414,7 @@ export class SessionState {
   readonly restoring = signal(false);
   /** Reconnecting after an offline start: the open view is kept. */
   readonly reconnecting = signal(false);
-  readonly message = signal('');
+  readonly message = noticeSignal(this.i18n);
   readonly locked = signal(safeStorage.getItem(this.lockKey) !== null);
 
   readonly draft = signal<DraftCommand | null>(null);
@@ -518,7 +521,7 @@ export class SessionState {
   readonly composerImagesNext = signal<'send' | 'check' | 'resend'>('send');
   readonly imagesOpen = signal(false);
   readonly needsReview = signal(false);
-  readonly writeMessage = signal('');
+  readonly writeMessage = noticeSignal(this.i18n);
   private precondition: string | null = null;
   /**
    * ADR-30 §4 Phase 2: tokens of the same read as `precondition`; null
@@ -782,7 +785,7 @@ export class SessionState {
    */
   readonly remindField = signal<ReminderField>(EMPTY_REMINDER_FIELD);
   /** Polite notice when removing the due removed the shared reminder. */
-  readonly remindNotice = signal('');
+  readonly remindNotice = noticeSignal(this.i18n);
   private remindBaseline: Remind | undefined;
   setRemindValueText(valueText: string): void {
     this.applyRemindField({ ...this.remindField(), valueText });

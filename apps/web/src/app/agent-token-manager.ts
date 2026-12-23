@@ -23,6 +23,7 @@ import { AgentTokenAdmin } from './agent-token-admin';
 import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /**
  * Scopes the create form offers. Since Phase 2 of ADR-28 every scope; the
@@ -124,7 +125,7 @@ export class AgentTokenManager {
   protected readonly created = signal<{ name: string; token: string } | null>(
     null,
   );
-  protected readonly copyStatus = signal('');
+  protected readonly copyStatus = noticeSignal(this.i18n);
   protected readonly confirmingRevoke = signal<string | null>(null);
   protected readonly confirmingRevokeAll = signal(false);
   /**

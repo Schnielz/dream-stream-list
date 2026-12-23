@@ -20,6 +20,7 @@ import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 type PanelState =
   | { readonly kind: 'loading' }
@@ -127,7 +128,7 @@ export class InvitationPanel {
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
   protected readonly state = signal<PanelState>({ kind: 'loading' });
-  protected readonly status = signal('');
+  protected readonly status = noticeSignal(this.i18n);
   private releaseRefresh: (() => void) | null = null;
 
   constructor() {

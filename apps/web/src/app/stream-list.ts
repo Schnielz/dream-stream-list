@@ -41,6 +41,7 @@ import { StreamIconState } from './stream-icon-state';
 import { creationOrderLabels } from './stream-order';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /** Wait after the last keystroke before the content search runs (AC 5). */
 export const CONTENT_SEARCH_DEBOUNCE_MS = 250;
@@ -144,7 +145,7 @@ export class StreamList {
   private readonly injector = inject(Injector);
   protected readonly openFolderMenu = signal<string | null>(null);
   protected readonly openStreamMenu = signal<string | null>(null);
-  protected readonly notice = signal('');
+  protected readonly notice = noticeSignal(this.i18n);
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   /** Folder to focus once it reappears after leaving it (#307 AC: focus). */
   private focusFolderOnReturn: string | null = null;

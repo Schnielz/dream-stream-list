@@ -16,6 +16,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { deviceTimeZone } from './due-display';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 
@@ -89,7 +90,7 @@ export class PushDevice {
   private readonly i18n = inject(I18n);
   readonly status = signal<PushStatus>('hidden');
   readonly busy = signal(false);
-  readonly message = signal('');
+  readonly message = noticeSignal(this.i18n);
   private publicKey: string | null = null;
   private endpoint: string | null = null;
   /** Session identity the current state belongs to. */

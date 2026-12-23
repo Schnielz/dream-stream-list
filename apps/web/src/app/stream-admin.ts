@@ -8,6 +8,7 @@ import {
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /**
  * Create, rename and delete streams. Stream list and selection stay in
@@ -20,7 +21,7 @@ export class StreamAdmin {
   private readonly api = inject(ReadApi);
   private readonly session = inject(SessionState);
   readonly pending = signal(false);
-  readonly message = signal('');
+  readonly message = noticeSignal(this.i18n);
   /** A create or delete had an unknown outcome; the list must be re-read. */
   readonly needsRefresh = signal(false);
 

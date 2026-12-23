@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { SessionState } from './session-state';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /**
  * A mode inside the open stream that the back button closes first (#199):
@@ -100,7 +101,7 @@ export class StreamNav {
   private readonly i18n = inject(I18n);
   private readonly session = inject(SessionState);
   readonly view = signal<'list' | 'stream'>('list');
-  readonly notice = signal('');
+  readonly notice = noticeSignal(this.i18n);
   /** Overview search text; kept while a stream is open so Back shows it again. */
   readonly overviewQuery = signal('');
   /**
