@@ -517,3 +517,24 @@ test('stays usable with many targets', async ({ page }) => {
   await expect(next).toBeInViewport();
   await expect(next).toBeEnabled();
 });
+
+// #118: nothing may appear above the list while dragging, else the rows move
+// away under the pointer and the drop lands elsewhere.
+test('dragging a selection does not shift the list', async ({ page }) => {
+  await setup(page, 1200);
+  await page.goto('/');
+  await select(page, 'a', 'b');
+  const row = page.locator('li[data-entry-id="c"]');
+  const top = async () => (await row.boundingBox())!.y;
+  const before = await top();
+  const handle = page
+    .locator('li[data-entry-id="a"]')
+    .getByRole('button', { name: /verschieben$/ });
+  const start = (await handle.boundingBox())!;
+  await page.mouse.move(start.x + 5, start.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 5, start.y + 25, { steps: 4 });
+  await expect(page.locator('[data-trash]')).toBeVisible();
+  expect(await top()).toBe(before);
+  await page.mouse.up();
+});

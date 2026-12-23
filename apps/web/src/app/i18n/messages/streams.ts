@@ -214,7 +214,6 @@ export const streams = defineMessages(
       'Offline: Verschieben braucht eine Verbindung',
     'streams.transfer.finishRunningMove':
       'Erst das laufende Verschieben abschließen',
-    'streams.transfer.finishDragging': 'Erst das Ziehen beenden',
     'streams.transfer.finishOpenEdit': 'Erst die offene Änderung abschließen',
     'streams.transfer.letQueueSend': 'Erst die Warteschlange senden lassen',
     'streams.transfer.waitForUndo': 'Erst die Rückgängig-Frist abwarten',
@@ -476,7 +475,6 @@ export const streams = defineMessages(
     'streams.transfer.onlyListItems': 'Select list items only',
     'streams.transfer.needsConnection': 'Offline: moving needs a connection',
     'streams.transfer.finishRunningMove': 'Finish the move in progress first',
-    'streams.transfer.finishDragging': 'Finish dragging first',
     'streams.transfer.finishOpenEdit': 'Finish the open edit first',
     'streams.transfer.letQueueSend': 'Let the queue send first',
     'streams.transfer.waitForUndo': 'Wait for the undo window first',
