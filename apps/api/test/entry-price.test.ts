@@ -394,15 +394,18 @@ describe('price for agents (AC 4)', () => {
     const f = fixture();
     const owner = await f.account('owner');
     const h = harness(f, owner);
-    await h.create('Milch', eur(199));
+    const id = await h.create('Milch', eur(199));
     const token = await h.agentToken(['create']);
     const response = await f.agent(
       token,
       `/v1/agent/streams/${owner.defaultId}/state`,
     );
     expect(response.statusCode).toBe(200);
-    expect(response.body).not.toContain('199');
-    expect(response.body).not.toContain('price');
+    // #229: compare the exact structure; random UUIDs may contain „199“.
+    expect(response.json()).toEqual({
+      precondition: (await h.read()).precondition,
+      entries: [{ entryId: id, type: 'item' }],
+    });
   });
 
   it('sets and changes a price with the edit right only, and creates with a price with the create right', async () => {

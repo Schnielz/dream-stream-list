@@ -1,9 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { ConfirmDialog } from './confirm-dialog';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
+
+// The shell restores the session in its constructor. Left running, that real
+// request can finish mid-test and clear the account the test has just set.
+beforeEach(() => {
+  vi.spyOn(SessionState.prototype, 'restore').mockResolvedValue();
+});
 
 describe('product shell', () => {
   it('does not render the diagnostic spike by default', async () => {
