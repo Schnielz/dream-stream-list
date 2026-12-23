@@ -373,6 +373,10 @@ test('pointer single and multi-drag retain stream order and pointer cancellation
     name: 'First verschieben',
     exact: true,
   });
+  // #118: the rows still glide after leaving selection mode. hover() waits for
+  // a stable handle; otherwise the press lands on another row.
+  await expect(page.locator('.selection-bar')).toHaveCount(0);
+  await handle.hover();
   const start = (await handle.boundingBox())!;
   await page.mouse.move(start.x + 5, start.y + 5);
   await page.mouse.down();
