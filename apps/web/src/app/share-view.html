@@ -8,8 +8,12 @@
   </div>
   <!-- Exists before the first message so the result is announced. -->
   <p class="result" role="status" aria-live="polite">{{ share.message() }}</p>
-  @let state = share.state(); @switch (state?.kind) { @case ('empty') {
+  @for (hint of share.hints(); track hint) {
+  <p class="hint">{{ hint }}</p>
+  } @let state = share.state(); @switch (state?.kind) { @case ('empty') { @if
+  (!share.hints().length) {
   <p>{{ i18n.t('shell.shareEmptyNothingCreated') }}</p>
+  }
   <div class="actions">
     <button
       type="button"
@@ -49,6 +53,30 @@
   </div>
   } @default {
   <form (submit)="submit($event)">
+    @if (share.content()?.images.length) {
+    <div class="shared-photos">
+      @for (image of share.content()?.images ?? []; track image.id; let index =
+      $index) {
+      <figure>
+        <img
+          [src]="image.url"
+          [alt]="i18n.t('shell.sharedPhotoAlt', { index: index + 1 })"
+        />
+        <button
+          type="button"
+          class="remove"
+          [attr.aria-label]="i18n.t('shell.shareRemoveImage')"
+          [disabled]="state?.kind === 'saving'"
+          (click)="remove(image.id)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 12h10" />
+          </svg>
+        </button>
+      </figure>
+      }
+    </div>
+    }
     <label class="field"
       >{{ i18n.t('shell.entryTextLabel') }}
       <textarea
