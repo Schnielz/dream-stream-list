@@ -179,7 +179,7 @@ try:
     multipart = (b"--ci\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\n" +
                  b"x" * (1024 * 1024) + b"\r\n--ci--\r\n")
     status, _, location, _ = send_share("/share", "POST", multipart)
-    assert status == 303 and location and location.endswith("/share?failed=1")
+    assert status == 303 and location == "/share?failed=1", location
     status, _, headers = request("/sw.js")
     assert status == 200 and "no-cache" in headers.get("Cache-Control", "")
     status, page, headers = request("/share")
