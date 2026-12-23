@@ -37,7 +37,6 @@ export interface TransferGateInput {
   /** Waiting or sent-but-unread queue items in any stream. */
   readonly queued: boolean;
   readonly undoActive: boolean;
-  readonly dragging: boolean;
   /** Another transfer is still open or unclear. */
   readonly transferOpen: boolean;
 }
@@ -46,7 +45,6 @@ const TRANSFER_BLOCK_REASON: Record<
   | 'hasHeading'
   | 'offline'
   | 'transferOpen'
-  | 'dragging'
   | 'editorBusy'
   | 'queued'
   | 'undoActive',
@@ -63,10 +61,6 @@ const TRANSFER_BLOCK_REASON: Record<
   transferOpen: {
     de: 'Erst das laufende Verschieben abschließen',
     en: 'Finish the move in progress first',
-  },
-  dragging: {
-    de: 'Erst das Ziehen beenden',
-    en: 'Finish dragging first',
   },
   editorBusy: {
     de: 'Erst die offene Änderung abschließen',
@@ -91,7 +85,6 @@ export function transferBlockReason(
   if (input.hasHeading) return TRANSFER_BLOCK_REASON.hasHeading[language];
   if (!input.online) return TRANSFER_BLOCK_REASON.offline[language];
   if (input.transferOpen) return TRANSFER_BLOCK_REASON.transferOpen[language];
-  if (input.dragging) return TRANSFER_BLOCK_REASON.dragging[language];
   if (input.editorBusy) return TRANSFER_BLOCK_REASON.editorBusy[language];
   if (input.queued) return TRANSFER_BLOCK_REASON.queued[language];
   if (input.undoActive) return TRANSFER_BLOCK_REASON.undoActive[language];

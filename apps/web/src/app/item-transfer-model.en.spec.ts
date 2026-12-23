@@ -16,7 +16,6 @@ it('gives English block reasons and summary lines', () => {
         editorBusy: false,
         queued: false,
         undoActive: false,
-        dragging: false,
         transferOpen: false,
       },
       'en',

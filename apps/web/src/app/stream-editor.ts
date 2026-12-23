@@ -2555,14 +2555,13 @@ export class StreamEditor {
         queued:
           outbox.items().length > 0 || outbox.sentAwaitingRead().length > 0,
         undoActive: !!this.state.undo(),
-        dragging: this.dragging().size > 0,
         transferOpen: this.transfer.unsettled(),
       },
       this.i18n.language(),
     );
   });
   protected openTransfer(): void {
-    if (this.transferBlock()) return;
+    if (this.transferBlock() || this.dragging().size) return;
     const picked = transferSelection(this.visibleEntries(), this.selection());
     if (!picked.entryIds.length) return;
     const source = this.state.selected();
