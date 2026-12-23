@@ -517,10 +517,6 @@ test.describe('service worker', () => {
     ).toHaveValue('Foto aus Android');
     expect(new URL(page.url()).pathname).toBe('/');
     expect(new URL(page.url()).search).toBe('');
-    await page.screenshot({
-      path: '/workspace/projects/tmp/230/share-view-2-photos-390.png',
-      fullPage: true,
-    });
     await page.getByRole('radio', { name: /Arbeit/ }).check();
     await page.getByRole('button', { name: 'Speichern' }).click();
     await expect.poll(() => creates.length, { timeout: 30_000 }).toBe(1);
