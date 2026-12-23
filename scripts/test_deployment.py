@@ -244,6 +244,10 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('try_files $uri =404;', sw)
         self.assertIn('client_max_body_size 41m;', share)
         self.assertIn('if ($request_method = POST) { return 303 /share?failed=1; }', share)
+        # Behind the TLS proxy nginx only sees http on 8080: redirects must be
+        # relative, or the browser lands on http://<host>:8080/… (staging finding).
+        server = conf.split('server {', 1)[1].split('location', 1)[0]
+        self.assertIn('absolute_redirect off;', server)
         self.assertIn('try_files $uri /index.html;', share)
         self.assertIn('add_header Cache-Control "no-cache";', share)
         self.assertLess(conf.index('location = /share {'), conf.index('location ~ /\\.'))
