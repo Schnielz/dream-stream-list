@@ -11,12 +11,12 @@
     "typecheck": "ngc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json"
   },
   "dependencies": {
-    "@angular/cdk": "22.2.3",
-    "@angular/common": "22.2.3",
-    "@angular/compiler": "22.2.3",
-    "@angular/core": "22.2.3",
-    "@angular/platform-browser": "22.2.3",
-    "@angular/service-worker": "22.2.3",
+    "@angular/cdk": "22.3.4",
+    "@angular/common": "22.3.4",
+    "@angular/compiler": "22.3.4",
+    "@angular/core": "22.3.4",
+    "@angular/platform-browser": "22.3.4",
+    "@angular/service-worker": "22.3.4",
     "@dream-stream/contracts": "0.0.0",
     "emoji-picker-element": "1.30.2",
     "emoji-picker-element-data": "1.9.0",
