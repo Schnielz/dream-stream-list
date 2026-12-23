@@ -44,7 +44,6 @@ const gate = (change: Partial<TransferGateInput> = {}): TransferGateInput => ({
   editorBusy: false,
   queued: false,
   undoActive: false,
-  dragging: false,
   transferOpen: false,
   ...change,
 });
@@ -78,9 +77,6 @@ describe('transfer gate', () => {
     );
     expect(transferBlockReason(gate({ transferOpen: true }))).toBe(
       'Erst das laufende Verschieben abschließen',
-    );
-    expect(transferBlockReason(gate({ dragging: true }))).toBe(
-      'Erst das Ziehen beenden',
     );
     expect(transferBlockReason(gate({ editorBusy: true }))).toBe(
       'Erst die offene Änderung abschließen',

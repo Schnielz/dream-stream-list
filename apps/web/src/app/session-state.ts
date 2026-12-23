@@ -80,6 +80,11 @@ import {
   type ScopedTokens,
 } from './scoped-writes';
 
+/** The same suggested caption used by the existing image picker. */
+export function imageCaption(date = new Date()): string {
+  return `Bild vom ${new Intl.DateTimeFormat('de-DE').format(date)}`;
+}
+
 /** Transport-level failure: no reachable server answer (offline, VPN off, timeout, 5xx). */
 export function isUnreachable(error: unknown): boolean {
   if (error instanceof ApiFailure) return error.status >= 500;
@@ -529,10 +534,7 @@ export class SessionState {
   beginImageCaption(): void {
     if (this.draft()) return;
     this.beginCreate('item', true);
-    this.setDraftText(
-      `Bild vom ${new Intl.DateTimeFormat('de-DE').format(new Date())}`,
-      'image-caption',
-    );
+    this.setDraftText(imageCaption(), 'image-caption');
   }
   beginCreate(type: 'item' | 'heading', fromImagePicker = false): void {
     if (

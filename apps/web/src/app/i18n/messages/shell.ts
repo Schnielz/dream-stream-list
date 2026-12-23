@@ -367,6 +367,17 @@ export const shell = defineMessages(
     'shell.entryTextLabel': 'Eintragstext',
     'shell.sharedContentTruncated':
       'Der geteilte Inhalt war zu lang und wurde auf {limit} Zeichen gekürzt.',
+    'shell.shareFailed': 'Teilen hat nicht geklappt. Bitte noch einmal teilen.',
+    'shell.shareType': 'Diese Datei kann die App nicht übernehmen.',
+    'shell.shareSize': 'Die Fotos sind zu groß.',
+    'shell.shareFull':
+      'Gerade können keine weiteren Fotos übernommen werden. Bitte später noch einmal teilen.',
+    'shell.shareDropped': 'Nur die ersten vier Fotos wurden übernommen.',
+    'shell.shareSkipped': 'Nicht alle Dateien konnten übernommen werden.',
+    'shell.shareStreamImagesOpen':
+      'In diesem Stream sind noch Bilder offen. Bitte zuerst speichern oder verwerfen.',
+    'shell.sharedPhotoAlt': 'Geteiltes Foto {index}',
+    'shell.shareRemoveImage': 'Bild entfernen',
     'shell.whichStreamLegend': 'In welchen Stream?',
     'shell.noStreamYet': 'Noch kein Stream vorhanden.',
     'shell.noWriteAccessAnymore': 'Keine Schreibrechte mehr',
@@ -743,6 +754,17 @@ export const shell = defineMessages(
     'shell.entryTextLabel': 'Entry text',
     'shell.sharedContentTruncated':
       'The shared content was too long and was shortened to {limit} characters.',
+    'shell.shareFailed': 'Sharing did not work. Please share again.',
+    'shell.shareType': 'The app cannot take over this file.',
+    'shell.shareSize': 'The photos are too large.',
+    'shell.shareFull':
+      'No more photos can be taken over right now. Please try again later.',
+    'shell.shareDropped': 'Only the first four photos were taken over.',
+    'shell.shareSkipped': 'Not all files could be taken over.',
+    'shell.shareStreamImagesOpen':
+      'There are still photos open in this stream. Please save or discard them first.',
+    'shell.sharedPhotoAlt': 'Shared photo {index}',
+    'shell.shareRemoveImage': 'Remove photo',
     'shell.whichStreamLegend': 'Which stream?',
     'shell.noStreamYet': 'No stream yet.',
     'shell.noWriteAccessAnymore': 'No write access anymore',

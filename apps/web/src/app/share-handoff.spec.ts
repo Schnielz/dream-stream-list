@@ -100,6 +100,9 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   history.replaceState(null, '', '/');
+  // Spec files share one jsdom: a stored share would open the share view
+  // in the next file (seen in app.spec.ts).
+  sessionStorage.clear();
 });
 
 describe('ShareHandoff (#216)', () => {

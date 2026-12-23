@@ -152,11 +152,39 @@ try:
         connection.close()
         return result
 
+    def send_share(path, method, body):
+        # http.client does not follow the 303 fallback redirect.
+        connection = http.client.HTTPConnection(address, timeout=30)
+        connection.putrequest(method, path, skip_host=True)
+        for name, value in (("Host", "ci.invalid"), ("Origin", origin),
+                            ("Content-Type", "multipart/form-data; boundary=ci"),
+                            ("Content-Length", str(len(body)))):
+            connection.putheader(name, value)
+        connection.endheaders()
+        connection.send(body)
+        response = connection.getresponse()
+        result = (response.status, response.read().decode(errors="replace"),
+                  response.getheader("Location"), response.getheader("Cache-Control"))
+        connection.close()
+        return result
+
     image_path = "/v1/streams/stream-" + str(uuid.uuid4()) + "/images/" + str(uuid.uuid4())
     status, body, cache_control = send_body(image_path, "PUT", 64 * 1024, b"\xff\xd8\xff" + b"\0" * (64 * 1024 - 3))
     assert status == 403 and json.loads(body)["error"]["code"] == "FORBIDDEN" and "no-store" in cache_control
     assert send_body(image_path, "PUT", 12 * 1024 * 1024)[0] == 413
     assert send_body("/v1/auth/login", "POST", 20 * 1024)[0] == 413
+
+    # ADR-31 phase 3a: without an active SW, POST /share is a friendly 303,
+    # not the global 16k 413; control files and the GET fallback stay usable.
+    multipart = (b"--ci\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\n" +
+                 b"x" * (1024 * 1024) + b"\r\n--ci--\r\n")
+    status, _, location, _ = send_share("/share", "POST", multipart)
+    assert status == 303 and location == "/share?failed=1", location
+    status, _, headers = request("/sw.js")
+    assert status == 200 and "no-cache" in headers.get("Cache-Control", "")
+    status, page, headers = request("/share")
+    assert status == 200 and "<app-root>" in page
+    assert "no-cache" in headers.get("Cache-Control", "")
 
     # ADR-31: the media entry point starts in the same image with file
     # secrets and an own cache volume, answers health and refuses keyless calls.
