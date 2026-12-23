@@ -45,10 +45,7 @@ function shareRedirect(fields, error, inbox) {
 
 function openShareInbox() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(
-      SHARE_INBOX_DB,
-      SHARE_INBOX_VERSION,
-    );
+    const request = indexedDB.open(SHARE_INBOX_DB, SHARE_INBOX_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(SHARE_INBOX_STORE)) {
@@ -90,10 +87,7 @@ async function storeShare(record) {
             ),
           0,
         );
-        const newBytes = record.files.reduce(
-          (sum, file) => sum + file.size,
-          0,
-        );
+        const newBytes = record.files.reduce((sum, file) => sum + file.size, 0);
         if (
           kept.length >= SHARE_MAX_RECORDS ||
           oldBytes + newBytes > SHARE_MAX_INBOX_BYTES

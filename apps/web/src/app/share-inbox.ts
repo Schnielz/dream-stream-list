@@ -1,14 +1,16 @@
-import {
-  InjectionToken,
-  Injectable,
-  inject,
-} from '@angular/core';
+import { InjectionToken, Injectable, inject } from '@angular/core';
 
 // These literals are shared with public/sw.js (ADR-31 §9, phase 3a).
 export const SHARE_INBOX_DB = 'dream-stream-share-inbox';
 export const SHARE_INBOX_STORE = 'shares';
 export const SHARE_INBOX_VERSION = 1;
 export const SHARE_INBOX_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function idbError(error: DOMException | null): Error {
+  return error instanceof Error
+    ? error
+    : new Error('IndexedDB operation failed');
+}
 
 export interface ShareInboxFile {
   readonly blob: Blob;
@@ -62,14 +64,12 @@ export class IndexedDbShareInbox implements ShareInbox {
       const record = await new Promise<ShareInboxRecord | null>(
         (resolve, reject) => {
           const transaction = db.transaction(SHARE_INBOX_STORE, 'readonly');
-          const request = transaction
-            .objectStore(SHARE_INBOX_STORE)
-            .get(id);
+          const request = transaction.objectStore(SHARE_INBOX_STORE).get(id);
           request.onsuccess = () =>
             resolve((request.result as ShareInboxRecord | undefined) ?? null);
-          request.onerror = () => reject(request.error);
-          transaction.onerror = () => reject(transaction.error);
-          transaction.onabort = () => reject(transaction.error);
+          request.onerror = () => reject(idbError(request.error));
+          transaction.onerror = () => reject(idbError(transaction.error));
+          transaction.onabort = () => reject(idbError(transaction.error));
         },
       );
       if (record && record.createdAt < Date.now() - SHARE_INBOX_MAX_AGE_MS)
@@ -90,8 +90,8 @@ export class IndexedDbShareInbox implements ShareInbox {
         const transaction = db.transaction(SHARE_INBOX_STORE, 'readwrite');
         transaction.objectStore(SHARE_INBOX_STORE).delete(id);
         transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error);
+        transaction.onerror = () => reject(idbError(transaction.error));
+        transaction.onabort = () => reject(idbError(transaction.error));
       });
     } catch {
       // A blocked/private browser must not make the share view unusable.
@@ -114,10 +114,10 @@ export class IndexedDbShareInbox implements ShareInbox {
             if (record.createdAt < cutoff) store.delete(record.id);
           }
         };
-        request.onerror = () => reject(request.error);
+        request.onerror = () => reject(idbError(request.error));
         transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error);
+        transaction.onerror = () => reject(idbError(transaction.error));
+        transaction.onabort = () => reject(idbError(transaction.error));
       });
     } catch {
       // Pruning is best-effort; the SW also prunes before each new share.

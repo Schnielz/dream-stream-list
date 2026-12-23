@@ -65,7 +65,7 @@ function record(
   return {
     id,
     createdAt: Date.now(),
-    files: Array.from({ length: count }, (_, index) => {
+    files: Array.from({ length: count }, () => {
       const blob = new Blob([pngBytes()], { type: 'image/png' });
       return { blob, type: 'image/png', size: blob.size };
     }),
@@ -94,13 +94,15 @@ function setup(
   TestBed.resetTestingModule();
   const records = new Map<string, ShareInboxRecord>();
   if (options.record) records.set(options.record.id, options.record);
-  const inbox: ShareInbox = {
-    readShare: vi.fn(async (id: string) => records.get(id) ?? null),
-    deleteShare: vi.fn(async (id: string) => {
-      records.delete(id);
-    }),
-    pruneShares: vi.fn(async () => {}),
-  };
+  const readShare = vi.fn((id: string) =>
+    Promise.resolve(records.get(id) ?? null),
+  );
+  const deleteShare = vi.fn((id: string) => {
+    records.delete(id);
+    return Promise.resolve();
+  });
+  const pruneShares = vi.fn(() => Promise.resolve());
+  const inbox: ShareInbox = { readShare, deleteShare, pruneShares };
   const mutate = vi.fn(applied);
   TestBed.configureTestingModule({
     providers: [
@@ -128,7 +130,17 @@ function setup(
   TestBed.inject(I18n).setLanguage('de');
   TestBed.inject(StreamIconState);
   TestBed.tick();
-  return { share, session, nav, inbox, records, mutate };
+  return {
+    share,
+    session,
+    nav,
+    inbox,
+    readShare,
+    deleteShare,
+    pruneShares,
+    records,
+    mutate,
+  };
 }
 
 beforeEach(() => {
@@ -140,7 +152,7 @@ beforeEach(() => {
   });
   vi.stubGlobal(
     'createImageBitmap',
-    vi.fn(async () => ({ width: 1, height: 1, close: vi.fn() })),
+    vi.fn(() => Promise.resolve({ width: 1, height: 1, close: vi.fn() })),
   );
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
     () => ({ drawImage: vi.fn() }) as unknown as CanvasRenderingContext2D,
@@ -176,14 +188,14 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
     expect(share.content()).toMatchObject({
       images: [
         {
-          id: expect.any(String),
-          blob: expect.any(Blob),
-          url: expect.any(String),
+          id: expect.any(String) as string,
+          blob: expect.any(Blob) as Blob,
+          url: expect.any(String) as string,
         },
         {
-          id: expect.any(String),
-          blob: expect.any(Blob),
-          url: expect.any(String),
+          id: expect.any(String) as string,
+          blob: expect.any(Blob) as Blob,
+          url: expect.any(String) as string,
         },
       ],
     });
@@ -217,9 +229,11 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
   });
 
   it('ignores an unknown inbox id without losing a text share', async () => {
-    const { share, inbox } = setup({ url: '/share?text=Kaffee&inbox=missing' });
+    const { share, readShare } = setup({
+      url: '/share?text=Kaffee&inbox=missing',
+    });
     await flush();
-    expect(inbox.readShare).toHaveBeenCalledWith('missing');
+    expect(readShare).toHaveBeenCalledWith('missing');
     expect(share.state()).toEqual({ kind: 'edit' });
     expect(share.text()).toBe('Kaffee');
   });
@@ -242,13 +256,13 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
   });
 
   it('deletes the inbox record on dismiss', async () => {
-    const { share, inbox } = setup({
+    const { share, deleteShare } = setup({
       url: '/share?inbox=inbox-1',
       record: record('inbox-1', 1),
     });
     await flush();
     share.dismiss();
-    expect(inbox.deleteShare).toHaveBeenCalledWith('inbox-1');
+    expect(deleteShare).toHaveBeenCalledWith('inbox-1');
   });
 
   it('restores photos from the inbox id in sessionStorage', async () => {
@@ -297,7 +311,7 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
   });
 
   it('deletes the inbox when an adopted share is logged out', async () => {
-    const { share, session, inbox } = setup({
+    const { share, session, deleteShare } = setup({
       url: '/share?inbox=inbox-1',
       record: record('inbox-1', 1),
     });
@@ -305,12 +319,12 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
     expect(share.state()).toEqual({ kind: 'edit' });
     session.account.set(null);
     TestBed.tick();
-    expect(inbox.deleteShare).toHaveBeenCalledWith('inbox-1');
+    expect(deleteShare).toHaveBeenCalledWith('inbox-1');
     expect(share.state()).toBeNull();
   });
 
   it('stages and prepares every photo before saving and cleans up', async () => {
-    const { share, session, nav, inbox } = setup({
+    const { share, session, nav, deleteShare } = setup({
       url: '/share?text=Kaffee&inbox=inbox-1',
       record: record('inbox-1', 2),
     });
@@ -322,22 +336,21 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
     const addPrepared = vi
       .spyOn(session.imageOperations, 'addPrepared')
       .mockReturnValue(true);
-    const saveDraft = vi
-      .spyOn(session, 'saveDraft')
-      .mockImplementation(async () => {
-        session.draft.set(null);
-      });
+    const saveDraft = vi.spyOn(session, 'saveDraft').mockImplementation(() => {
+      session.draft.set(null);
+      return Promise.resolve();
+    });
     await share.confirm();
     expect(stage).toHaveBeenCalledWith('one', '');
     expect(addPrepared).toHaveBeenCalledTimes(2);
     expect(saveDraft).toHaveBeenCalledOnce();
-    expect(inbox.deleteShare).toHaveBeenCalledWith('inbox-1');
+    expect(deleteShare).toHaveBeenCalledWith('inbox-1');
     expect(share.state()).toBeNull();
     expect(nav.view()).toBe('stream');
   });
 
   it('keeps the inbox and discards the selection when preparation is refused', async () => {
-    const { share, session, inbox } = setup({
+    const { share, session, deleteShare } = setup({
       url: '/share?text=Kaffee&inbox=inbox-1',
       record: record('inbox-1', 1),
     });
@@ -353,7 +366,7 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
     expect(share.message()).toBe('Bild konnte nicht übernommen werden.');
     expect(discard).toHaveBeenCalledWith('one');
     expect(saveDraft).not.toHaveBeenCalled();
-    expect(inbox.deleteShare).not.toHaveBeenCalled();
+    expect(deleteShare).not.toHaveBeenCalled();
   });
 
   it('blocks a target stream that already has an open composer selection', async () => {

@@ -34,9 +34,9 @@ function fakeIndexedDb(records: Map<string, ShareInboxRecord>) {
     objectStoreNames: {
       contains: (name: string) => name === SHARE_INBOX_STORE,
     },
-    createObjectStore: (_name: string, _options: { keyPath: string }) => ({}),
+    createObjectStore: () => ({}),
     close: vi.fn(),
-    transaction: (_name: string, _mode: string) => transaction,
+    transaction: () => transaction,
   };
   const transaction = {
     oncomplete: null as (() => void) | null,
@@ -74,7 +74,7 @@ function fakeIndexedDb(records: Map<string, ShareInboxRecord>) {
     },
   };
   return {
-    open: vi.fn((_name: string, _version: number) => {
+    open: vi.fn(() => {
       const result = request();
       queueMicrotask(() => {
         result.result = db;
@@ -90,7 +90,13 @@ function record(id: string, createdAt: number): ShareInboxRecord {
   return {
     id,
     createdAt,
-    files: [{ blob: new Blob(['photo'], { type: 'image/png' }), type: 'image/png', size: 5 }],
+    files: [
+      {
+        blob: new Blob(['photo'], { type: 'image/png' }),
+        type: 'image/png',
+        size: 5,
+      },
+    ],
     dropped: 0,
     skipped: false,
   };
@@ -114,7 +120,9 @@ describe('IndexedDbShareInbox', () => {
     const records = new Map([['fresh', record('fresh', Date.now())]]);
     vi.stubGlobal('indexedDB', fakeIndexedDb(records));
     const inbox = new IndexedDbShareInbox();
-    await expect(inbox.readShare('fresh')).resolves.toEqual(records.get('fresh'));
+    await expect(inbox.readShare('fresh')).resolves.toEqual(
+      records.get('fresh'),
+    );
     await expect(inbox.readShare('missing')).resolves.toBeNull();
   });
 
@@ -123,7 +131,9 @@ describe('IndexedDbShareInbox', () => {
       ['old', record('old', Date.now() - SHARE_INBOX_MAX_AGE_MS - 1)],
     ]);
     vi.stubGlobal('indexedDB', fakeIndexedDb(records));
-    await expect(new IndexedDbShareInbox().readShare('old')).resolves.toBeNull();
+    await expect(
+      new IndexedDbShareInbox().readShare('old'),
+    ).resolves.toBeNull();
   });
 
   it('deletes a record and prunes only records older than 24 hours', async () => {
