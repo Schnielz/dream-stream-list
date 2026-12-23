@@ -5,7 +5,8 @@
  * tomorrow) and times `14:30`, `09:30`, `14:30 Uhr`, `9:30 Uhr`,
  * `14.30 Uhr`, `14 Uhr`, `um 9`, `um 9:30` (a bare one-digit `H:MM` is a
  * ratio such as `1:10`, unless it stands right next to a date:
- * `Montag 9:30`).
+ * `Montag 9:30`, `Montag, 9:30`). `14.30` without „Uhr“ next to a date is
+ * ambiguous: nothing is detected (#249).
  *
  * #353 / ADR-39 §5 Nachtrag: English forms are recognised in the SAME
  * pass, independent of the UI language (a person may type in either
@@ -337,6 +338,8 @@ const TIME_WITH_UHR = /(\d{1,2})(?:([:.])(\d{2}))?[^\S\r\n]*uhr/iy;
 const TIME_AMPM = /(\d{1,2})(?:[:.](\d{2}))?[^\S\r\n]*([ap])\.?m\.?/iy;
 // Without „um“/„Uhr“ a one-digit hour is `loose`: `1:10` is a ratio.
 const TIME_COLON = /(\d{1,2}):(\d{2})/y;
+// #249: `14.30` without „Uhr“ – never a time, but it looks like one.
+const TIME_DOT = /(\d{1,2})\.(\d{2})(?!\.)/y;
 const TIME_UM = /um[^\S\r\n]+(\d{1,2})(?:([:.])(\d{2}))?(?:[^\S\r\n]*(uhr))?/iy;
 const WORD = /\p{L}+/uy;
 
@@ -412,6 +415,16 @@ function readTime(text: string, index: number): TimeCandidate | null {
       const time = clock(colon[1]!, colon[2]);
       const ok = endsCleanly(text, end);
       return candidate(index, end, ok ? time : null, colon[1]!.length === 1);
+    }
+    const dot = sticky(TIME_DOT, text, index);
+    if (dot) {
+      const end = index + dot[0].length;
+      const looksLikeTime =
+        clock(dot[1]!, dot[2]) !== null &&
+        endsCleanly(text, end) &&
+        !unitFollows(text, end) &&
+        !NUMBER_LABELS.has(labelBefore(text, index));
+      if (looksLikeTime) return candidate(index, end, null);
     }
     return null;
   }
@@ -687,6 +700,26 @@ function withConnector(text: string, span: Span): boolean {
 const adjacent = (text: string, a: Span, b: Span): boolean =>
   a.end <= b.start && /^[^\S\r\n]*$/u.test(text.slice(a.end, b.start));
 
+/** The same with at most one comma in between (`Montag, 9:30`, #249). */
+const adjacentOrComma = (text: string, a: Span, b: Span): boolean =>
+  a.end <= b.start && /^,?[^\S\r\n]*$/u.test(text.slice(a.end, b.start));
+
+/** `Montag 9:30`, `Montag, 9:30`, `Monday at 9:30`: the time after its date. */
+function timeFollows(text: string, date: DateMatch, time: Span): boolean {
+  if (adjacent(text, date, time)) return true;
+  // „So, 14:30 ist Schluss“: with a comma it is the word „so“, not Sunday.
+  const bareSo =
+    date.short &&
+    !date.shortDot &&
+    text.slice(date.start, date.end).toLowerCase() === 'so';
+  if (bareSo) return false;
+  if (adjacentOrComma(text, date, time)) return true;
+  // Short forms are also words („Do by 14:30“): no connector for them.
+  if (date.short) return false;
+  const withWord = { start: time.start, end: time.end };
+  return withConnector(text, withWord) && adjacentOrComma(text, date, withWord);
+}
+
 function scan(text: string): {
   dates: DateMatch[];
   times: TimeCandidate[];
@@ -847,10 +880,10 @@ export function extractDue(
   zone: string,
 ): DueDetection | null {
   const { dates, times: candidates } = scan(text);
-  const nextTo = (date: Span, span: Span): boolean => {
+  const nextTo = (date: DateMatch, span: Span): boolean => {
     const withWord = { start: date.start, end: date.end };
     withConnector(text, withWord);
-    return adjacent(text, date, span) || adjacent(text, span, withWord);
+    return timeFollows(text, date, span) || adjacent(text, span, withWord);
   };
   // `Montag 9:30`, `9:30 am Montag`: a one-digit H:MM next to a date.
   const times = candidates.filter(
@@ -870,7 +903,7 @@ export function extractDue(
         date.date.weekday !== 0 &&
         /^[\s.!?]*$/u.test(text.slice(date.end))) ||
       times.some(
-        (time) => adjacent(text, date, time) || adjacent(text, time, date),
+        (time) => timeFollows(text, date, time) || adjacent(text, time, date),
       ),
   );
   if (valid.length > 1 || times.length > 1) return null;
@@ -926,7 +959,7 @@ function mergeAdjacent(text: string, spans: readonly Span[]): Span[] {
   const merged: Span[] = [];
   for (const span of spans) {
     const last = merged.at(-1);
-    if (last && adjacent(text, last, span))
+    if (last && adjacentOrComma(text, last, span))
       merged[merged.length - 1] = { start: last.start, end: span.end };
     else merged.push({ ...span });
   }
