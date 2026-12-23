@@ -14,7 +14,9 @@ import {
 import { SessionState } from './session-state';
 import { StreamAdmin } from './stream-admin';
 import { StreamNav } from './stream-nav';
+import type { Language } from '@dream-stream/contracts';
 import { I18n } from './i18n/i18n';
+import { translateNotice } from './i18n/notice';
 
 /** How long a finished (non-progress) message stays visible. */
 export const SNACKBAR_MS = 5_000;
@@ -262,9 +264,15 @@ export class Snackbar {
 
   constructor() {
     effect(() => this.visibilityChange.emit(!!this.visible()));
+    let language = this.i18n.language();
     effect(() => {
       const message = this.current();
-      untracked(() => this.follow(message));
+      const from = language;
+      language = this.i18n.language();
+      untracked(() => {
+        if (message && this.retitled(message, from, language)) return;
+        this.follow(message);
+      });
     });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.timer);
@@ -301,6 +309,24 @@ export class Snackbar {
     this.show(message);
     if (message && !message.sticky)
       this.timer = setTimeout(() => this.dismiss(message), SNACKBAR_MS);
+  }
+
+  /**
+   * #355: a closed or expired message only changed its language. It takes the
+   * new text but stays hidden instead of popping up again.
+   */
+  private retitled(
+    message: SnackMessage,
+    from: Language,
+    to: Language,
+  ): boolean {
+    const shown = this.shown();
+    if (from === to || !shown || this.visible() || shown.key !== message.key)
+      return false;
+    if (translateNotice(shown.text, from, to) !== message.text) return false;
+    this.shown.set(message);
+    this.dismissed.set(message.key + message.text);
+    return true;
   }
 
   private show(message: SnackMessage | null, appeared = true): void {

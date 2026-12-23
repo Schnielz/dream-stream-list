@@ -19,6 +19,7 @@ import { creationOrderLabels, sortedByActivity } from './stream-order';
 import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /** Android share target, including the phase 3a photo inbox (#230). */
 export const SHARE_PATH = '/share';
@@ -97,7 +98,7 @@ export class ShareHandoff {
   readonly text = signal('');
   readonly state = signal<ShareState | null>(null);
   /** Result message for the live region. */
-  readonly message = signal('');
+  readonly message = noticeSignal(this.i18n);
   private readonly chosen = signal('');
   private intakeVersion = 0;
   /** Account the visible share was shown/adopted under; none while logged out. */

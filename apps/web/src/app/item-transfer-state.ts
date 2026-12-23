@@ -20,6 +20,7 @@ import { SessionState } from './session-state';
 import { sortedByStreamActivity } from './stream-order';
 import { OfflineCache } from './offline-cache';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /**
  * #273 (ADR-34 §6): state of one „Verschieben“ dialog. Every continuation
@@ -67,7 +68,7 @@ export class ItemTransferState {
   readonly targets = signal<readonly ItemTransferTarget[]>([]);
   readonly query = signal('');
   readonly chosen = signal<ReadonlySet<string>>(new Set());
-  readonly message = signal('');
+  readonly message = noticeSignal(this.i18n);
   /** The last failure was a stale state (`409`): reload, then confirm anew. */
   readonly stale = signal(false);
   readonly withImages = signal(false);

@@ -26,6 +26,7 @@ import { StreamAvatar } from './stream-avatar';
 import { StreamIconState } from './stream-icon-state';
 import { ThemeState } from './theme-picker';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 import type { MessageKey } from './i18n/catalog';
 
 /** Message key for each palette swatch's `aria-label` (ADR-38 §4). */
@@ -136,7 +137,7 @@ export class StreamIconDialog {
   protected readonly emojiValue = signal('');
   protected readonly colorValue = signal<StreamIconColor>('gray');
   protected readonly pending = signal(false);
-  protected readonly notice = signal('');
+  protected readonly notice = noticeSignal(this.i18n);
   /**
    * ADR-38 §5: `'error'` when the picker's lazy chunk or its data could
    * not be loaded (offline before first use) — colour editing still

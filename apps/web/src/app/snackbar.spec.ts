@@ -1,8 +1,9 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { inject, signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAVED_MESSAGE, SessionState } from './session-state';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 import {
   PROGRESS_DELAY_MS,
   PROGRESS_MIN_MS,
@@ -342,5 +343,66 @@ describe('Snackbar × keeps focus off <body> (#199)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Snackbar language switch (#355)', () => {
+  const failed = 'Einträge konnten nicht geladen werden.';
+  let fixture: ComponentFixture<Snackbar>;
+  let i18n: I18n;
+  let message: ReturnType<typeof noticeSignal>;
+
+  const element = () => fixture.nativeElement as HTMLElement;
+  const snackText = () =>
+    element().querySelector('.snackbar .text')?.textContent?.trim() ?? null;
+  const language = (value: 'de' | 'en') => {
+    i18n.setLanguage(value);
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SessionState,
+          useFactory: () => ({
+            account: signal({ accountId: 'a' }),
+            undo: signal(null),
+            undoSeconds: signal(0),
+            writeMessage: signal(''),
+            message: noticeSignal(inject(I18n)),
+          }),
+        },
+        { provide: StreamNav, useValue: { notice: signal('') } },
+        { provide: StreamAdmin, useValue: { message: signal('') } },
+      ],
+    });
+    i18n = TestBed.inject(I18n);
+    i18n.setLanguage('de');
+    message = TestBed.inject(SessionState).message;
+    fixture = TestBed.createComponent(Snackbar);
+    message.set(failed);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => fixture.destroy());
+
+  it('shows a visible message in the new language', () => {
+    expect(snackText()).toBe(failed);
+    language('en');
+    expect(snackText()).toBe("Couldn't load the entries.");
+  });
+
+  it('keeps a closed message closed, but shows the next one', () => {
+    element().querySelector<HTMLButtonElement>('.close')!.click();
+    fixture.detectChanges();
+    expect(snackText()).toBeNull();
+    language('en');
+    expect(snackText()).toBeNull();
+    language('de');
+    expect(snackText()).toBeNull();
+    message.set(i18n.t('shell.streamsLoadFailed'));
+    fixture.detectChanges();
+    expect(snackText()).toBe(i18n.t('shell.streamsLoadFailed'));
   });
 });

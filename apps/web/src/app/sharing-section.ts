@@ -15,6 +15,7 @@ import { SharingAdmin } from './sharing-admin';
 import { SharingState } from './sharing-state';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /**
  * ADR-30 §6 „Verwaltung“: sharing of the active stream inside the stream
@@ -57,7 +58,7 @@ export class SharingSection {
   protected readonly removing = signal<string | null>(null);
   protected readonly revokeOpen = signal(true);
   protected readonly confirmingLeave = signal(false);
-  protected readonly copyStatus = signal('');
+  protected readonly copyStatus = noticeSignal(this.i18n);
 
   constructor() {
     this.admin.syncSession();

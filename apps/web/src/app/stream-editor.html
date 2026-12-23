@@ -668,7 +668,7 @@
   <ul>
     @for (notice of streamNotices(); track notice.id) {
     <li>
-      <span>{{ notice.text }} – {{ notice.reason }}</span>
+      <span>{{ notice.text }} – {{ noticeReason(notice.reason) }}</span>
       @if (notice.command) {
       <button type="button" (click)="state.outbox.readdNotice(notice)">
         {{ i18n.t('editor.readdEntry') }}
@@ -690,7 +690,7 @@
   <ul>
     @for (notice of unclearNotices(); track notice.id) {
     <li>
-      <span>{{ notice.text }} – {{ notice.reason }}</span>
+      <span>{{ notice.text }} – {{ noticeReason(notice.reason) }}</span>
       <button type="button" (click)="state.outbox.dismissNotice(notice)">
         {{ i18n.t('editor.discard') }}
       </button>

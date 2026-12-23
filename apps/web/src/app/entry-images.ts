@@ -14,6 +14,7 @@ import {
 import type { Entry } from '@dream-stream/contracts';
 import { EntryImageStore } from './entry-image-store';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 import { ImageDraftStrip } from './image-draft-strip';
 import { ImagePicker } from './image-picker';
 import { ImagePlaceholder } from './image-placeholder';
@@ -241,7 +242,7 @@ export class EntryImages {
   protected readonly selection = computed(() =>
     this.owner.selection(this.state.selected(), this.entry().entryId),
   );
-  protected readonly message = signal('');
+  protected readonly message = noticeSignal(this.i18n);
   protected readonly shown = computed(
     () =>
       !!this.images().length ||
