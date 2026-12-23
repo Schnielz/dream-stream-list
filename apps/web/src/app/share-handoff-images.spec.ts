@@ -174,6 +174,9 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   history.replaceState(null, '', '/');
+  // Spec files share one jsdom: a stored share would open the share view
+  // in the next file (seen in app.spec.ts).
+  sessionStorage.clear();
 });
 
 describe('ShareHandoff photo shares (#230 phase 3a)', () => {
