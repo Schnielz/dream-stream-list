@@ -236,6 +236,19 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('client_max_body_size 16k;', conf.split('server {', 1)[0])
         self.assertNotIn('/internal', conf)
 
+    def test_nginx_share_and_service_worker_routes(self):
+        conf = (ROOT / 'docker/nginx.conf').read_text()
+        sw = conf.split('location = /sw.js {', 1)[1].split('\n    }', 1)[0]
+        share = conf.split('location = /share {', 1)[1].split('\n    }', 1)[0]
+        self.assertIn('add_header Cache-Control "no-cache";', sw)
+        self.assertIn('try_files $uri =404;', sw)
+        self.assertIn('client_max_body_size 41m;', share)
+        self.assertIn('if ($request_method = POST) { return 303 /share?failed=1; }', share)
+        self.assertIn('try_files $uri /index.html;', share)
+        self.assertIn('add_header Cache-Control "no-cache";', share)
+        self.assertLess(conf.index('location = /share {'), conf.index('location ~ /\\.'))
+        self.assertLess(conf.index('location = /share {'), conf.index('location ~* \\.('))
+
     def test_publish_queue_preserves_latest_when_builds_finish_out_of_order(self):
         workflow = (ROOT / ".github/workflows/container.yaml").read_text()
         publish = workflow.split("\n  publish:\n", 1)[1]

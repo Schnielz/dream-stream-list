@@ -1,5 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
+import type {
+  Entry,
+  ImageIndexEntry,
+  ImageMutationRequest,
+  OnlineCommand,
+} from '@dream-stream/contracts';
 
 // #216 Web Share Target, phase 1 (links/text). The static test server has no
 // app-shell fallback for client URLs; the document request of /share is
@@ -107,6 +115,176 @@ async function mockServer(
     return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
   });
   return { posted, login };
+}
+
+interface AndroidFile {
+  readonly name: string;
+  readonly type: string;
+  readonly data: readonly number[];
+}
+
+/** API fixture for the real service-worker POST path (see image-dialog.spec). */
+async function mockPhotoServer(page: Page): Promise<{
+  uploads: string[];
+  creates: ImageMutationRequest[];
+}> {
+  const entries: Record<string, Entry[]> = { home: [], work: [] };
+  const index: Record<string, ImageIndexEntry[]> = { home: [], work: [] };
+  const bytes = new Map<string, Buffer>();
+  const uploads: string[] = [];
+  const creates: ImageMutationRequest[] = [];
+  const versions: Record<string, number> = { home: 1, work: 1 };
+  await page.route('**/v1/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/v1/auth/session') return route.fulfill({ json: session });
+    if (path === '/v1/streams')
+      return route.fulfill({
+        json: {
+          streams: ['home', 'work'].map((streamId) =>
+            stream(streamId, streamId === 'home' ? 'Einkauf' : 'Arbeit'),
+          ),
+        },
+      });
+    const match = /^\/v1\/streams\/([^/]+)\/(.*)$/.exec(path);
+    if (!match) return route.fulfill({ status: 404, json: {} });
+    const streamId = match[1]!;
+    const suffix = match[2]!;
+    if (suffix === 'entries' || suffix === 'scoped-entries')
+      return route.fulfill({
+        json: {
+          precondition: `p${versions[streamId]}`,
+          revision: String(versions[streamId]),
+          orderRevision: String(versions[streamId]),
+          epoch: 'epoch1',
+          orderPrecondition: 'o1',
+          entryPreconditions: Object.fromEntries(
+            entries[streamId]!.map((entry) => [entry.entryId, 'e1']),
+          ),
+          order: entries[streamId]!.map((entry) => entry.entryId),
+          entries: entries[streamId],
+        },
+      });
+    if (suffix === 'images')
+      return route.fulfill({
+        json: { revision: String(versions[streamId]), images: index[streamId] },
+      });
+    const image = /^images\/([^/]+)$/.exec(suffix);
+    if (image && request.method() === 'GET') {
+      const content = bytes.get(image[1]!);
+      return content
+        ? route.fulfill({ contentType: 'image/png', body: content })
+        : route.fulfill({ status: 404, json: {} });
+    }
+    if (image && request.method() === 'PUT') {
+      const imageId = image[1]!;
+      bytes.set(imageId, request.postDataBuffer() ?? Buffer.from(''));
+      uploads.push(imageId);
+      return route.fulfill({
+        json: { imageId, width: 80, height: 40 },
+      });
+    }
+    if (
+      (suffix === 'image-mutations' ||
+        suffix === 'scoped-mutations' ||
+        suffix === 'mutations') &&
+      request.method() === 'POST'
+    ) {
+      const input = request.postDataJSON() as ImageMutationRequest;
+      if (suffix === 'image-mutations') creates.push(input);
+      const command = input.command as
+        OnlineCommand | ImageMutationRequest['command'];
+      if (command.kind === 'createWithImages' || command.kind === 'create') {
+        const entryId = randomUUID();
+        entries[streamId]!.push({
+          entryId,
+          streamId,
+          type: command.type,
+          createdAt: '2030-01-01T00:00:00Z',
+          content: command.content,
+        } as Entry);
+        if (command.kind === 'createWithImages')
+          command.imageIds.forEach((imageId, position) =>
+            index[streamId]!.push({
+              entryId,
+              imageId,
+              position,
+              width: 80,
+              height: 40,
+            }),
+          );
+      }
+      versions[streamId]!++;
+      return route.fulfill({
+        json: {
+          operationId: input.operationId,
+          outcome: 'applied',
+          precondition: `p${versions[streamId]}`,
+          undo: null,
+        },
+      });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+  return { uploads, creates };
+}
+
+async function photoPng(background: string): Promise<AndroidFile> {
+  const data = await sharp({
+    create: { width: 32, height: 24, channels: 3, background },
+  })
+    .png()
+    .toBuffer();
+  return { name: 'photo.png', type: 'image/png', data: [...data] };
+}
+
+async function openPhotoApp(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByRole('list', { name: 'Streams' })).toBeVisible();
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await expect
+    .poll(() =>
+      page.evaluate(() => navigator.serviceWorker.controller?.scriptURL),
+    )
+    .toMatch(/\/sw\.js$/);
+  await page.waitForLoadState('networkidle');
+}
+
+async function submitAndroidShare(
+  page: Page,
+  files: readonly AndroidFile[],
+  text: string,
+): Promise<void> {
+  await page.evaluate(
+    ({ files, text }) => {
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = '/share';
+      form.enctype = 'multipart/form-data';
+      const textInput = document.createElement('input');
+      textInput.name = 'text';
+      textInput.value = text;
+      form.append(textInput);
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.name = 'images';
+      input.multiple = true;
+      const transfer = new DataTransfer();
+      for (const file of files)
+        transfer.items.add(
+          new File([new Uint8Array(file.data)], file.name, { type: file.type }),
+        );
+      input.files = transfer.files;
+      form.append(input);
+      form.style.display = 'none';
+      document.body.append(form);
+      setTimeout(() => form.submit(), 0);
+    },
+    { files, text },
+  );
 }
 
 test('shared link: pick the stream, confirm, entry exists, parameters gone', async ({
@@ -314,5 +492,97 @@ test.describe('service worker', () => {
       page.getByRole('button', { name: 'Speichern' }),
     ).toBeDisabled();
     await expect(page.getByText('Offline').first()).toBeVisible();
+  });
+
+  test('Android photo POST shows two photos and saves one createWithImages', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await mockServer(page);
+    const { uploads, creates } = await mockPhotoServer(page);
+    await openPhotoApp(page);
+    await submitAndroidShare(
+      page,
+      [await photoPng('#967c5a'), await photoPng('#5a7c96')],
+      'Foto aus Android',
+    );
+    await expect(
+      page.getByRole('heading', { name: 'Geteilter Inhalt' }),
+    ).toBeVisible();
+    await expect(page.locator('.shared-photos img')).toHaveCount(2);
+    await expect(
+      page.getByRole('textbox', { name: 'Eintragstext' }),
+    ).toHaveValue('Foto aus Android');
+    expect(new URL(page.url()).pathname).toBe('/');
+    expect(new URL(page.url()).search).toBe('');
+    await page.getByRole('radio', { name: /Arbeit/ }).check();
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(() => creates.length, { timeout: 30_000 }).toBe(1);
+    expect(uploads).toHaveLength(2);
+    expect(creates[0]?.command.kind).toBe('createWithImages');
+    expect(
+      creates[0]?.command.kind === 'createWithImages'
+        ? creates[0].command.imageIds
+        : [],
+    ).toHaveLength(2);
+  });
+
+  test('five Android photos keep four and fit narrow and wide layouts', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await mockServer(page);
+    await mockPhotoServer(page);
+    await openPhotoApp(page);
+    await submitAndroidShare(
+      page,
+      await Promise.all(
+        Array.from({ length: 5 }, (_, index) =>
+          photoPng(index % 2 ? '#5a7c96' : '#967c5a'),
+        ),
+      ),
+      '',
+    );
+    await expect(page.locator('.shared-photos img')).toHaveCount(4);
+    await expect(
+      page.locator('.hint').filter({ hasText: 'Nur die ersten vier' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('textbox', { name: 'Eintragstext' }),
+    ).toHaveValue(/Bild vom /);
+    for (const width of [320, 390, 1200]) {
+      await page.setViewportSize({ width, height: 800 });
+      const overflow = await page.evaluate(() => {
+        const main = document.querySelector('main') as HTMLElement;
+        return [
+          document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+          main.scrollWidth - main.clientWidth,
+        ];
+      });
+      expect(overflow).toEqual([0, 0]);
+    }
+  });
+
+  test('a text file only Android share shows an error and creates nothing', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await mockServer(page);
+    const { uploads, creates } = await mockPhotoServer(page);
+    await openPhotoApp(page);
+    await submitAndroidShare(
+      page,
+      [{ name: 'notes.txt', type: 'text/plain', data: [...Buffer.from('no')] }],
+      '',
+    );
+    await expect(page.getByRole('button', { name: 'Zur App' })).toBeVisible();
+    await expect(
+      page.locator('.hint').filter({ hasText: 'Diese Datei kann' }),
+    ).toBeVisible();
+    expect(uploads).toHaveLength(0);
+    expect(creates).toHaveLength(0);
   });
 });

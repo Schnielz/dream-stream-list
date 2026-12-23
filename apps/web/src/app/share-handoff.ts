@@ -7,33 +7,57 @@ import {
   untracked,
 } from '@angular/core';
 import type { StreamIcon } from '@dream-stream/contracts';
-import { SessionState } from './session-state';
+import { SessionState, imageCaption } from './session-state';
 import {
   type SharedContent,
   interpretShare,
   shareParamsFromSearch,
 } from './share-target';
+import { prepareImage } from './image-resize';
+import { SHARE_INBOX } from './share-inbox';
 import { creationOrderLabels, sortedByActivity } from './stream-order';
 import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
 
-/**
- * Web Share Target, phase 1 (#216). Android opens `/share?title&text&url`
- * (manifest `share_target`, GET). The parameters are taken over once, the
- * address bar is cleaned with `history.replaceState`, and the shared content
- * waits here until the person picked a stream and confirmed. Nothing is
- * created before that.
- *
- * Phase 2 (images) cannot reuse this: files arrive as `POST multipart/form-data`,
- * and the Angular service worker (ngsw) has no hook for own `fetch` handlers,
- * so it needs an additional/custom service worker script and storage for the
- * received file. Not implemented here.
- */
-
+/** Android share target, including the phase 3a photo inbox (#230). */
 export const SHARE_PATH = '/share';
 /** Only the share payload (public page title/URL), never credentials. */
 export const SHARE_STORAGE_KEY = 'dream-stream-share';
+
+export type ShareError = 'read' | 'type' | 'size' | 'full';
+
+export interface SharedImage {
+  readonly id: string;
+  readonly blob: Blob;
+  /** Object URL used only by the current share view. */
+  readonly url: string;
+  readonly type: string;
+}
+
+/** SharedContent plus the non-serializable photo inbox metadata. */
+export interface ShareContent extends SharedContent {
+  readonly images: readonly SharedImage[];
+  readonly inboxId: string | null;
+  readonly dropped: number;
+  readonly skipped: boolean;
+  readonly shareError: ShareError | null;
+  readonly failed: boolean;
+  /** Stable inbox image ids removed locally, so a reload keeps the removal. */
+  readonly removedImageIds: readonly string[];
+}
+
+interface StoredShare {
+  url: string | null;
+  text: string;
+  truncated: boolean;
+  inboxId: string | null;
+  dropped: number;
+  skipped: boolean;
+  shareError: ShareError | null;
+  failed: boolean;
+  removedImageIds: readonly string[];
+}
 
 export type ShareState =
   | { readonly kind: 'empty' }
@@ -51,24 +75,52 @@ export interface ShareStreamChoice {
   readonly imageUrl: string | null;
 }
 
+function parseShareError(value: unknown): ShareError | null {
+  return value === 'read' ||
+    value === 'type' ||
+    value === 'size' ||
+    value === 'full'
+    ? value
+    : null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ShareHandoff {
   private readonly i18n = inject(I18n);
   private readonly session = inject(SessionState);
   private readonly nav = inject(StreamNav);
   private readonly streamIconState = inject(StreamIconState);
+  private readonly inbox = inject(SHARE_INBOX);
   /** What was shared; null once handed to a draft or dismissed. */
-  readonly content = signal<SharedContent | null>(null);
+  readonly content = signal<ShareContent | null>(null);
   /** The editable entry text (starts as the suggestion). */
   readonly text = signal('');
   readonly state = signal<ShareState | null>(null);
   /** Result message for the live region. */
   readonly message = signal('');
   private readonly chosen = signal('');
+  private intakeVersion = 0;
   /** Account the visible share was shown/adopted under; none while logged out. */
   private owner: string | undefined;
 
   readonly visible = computed(() => this.state() !== null);
+  /** Short, everyday hints for files that could not all be taken over. */
+  readonly hints = computed(() => {
+    const content = this.content();
+    if (!content) return [];
+    const hints: string[] = [];
+    if (content.failed || content.shareError === 'read')
+      hints.push(this.i18n.t('shell.shareFailed'));
+    else if (content.shareError === 'type')
+      hints.push(this.i18n.t('shell.shareType'));
+    else if (content.shareError === 'size')
+      hints.push(this.i18n.t('shell.shareSize'));
+    else if (content.shareError === 'full')
+      hints.push(this.i18n.t('shell.shareFull'));
+    if (content.dropped > 0) hints.push(this.i18n.t('shell.shareDropped'));
+    if (content.skipped) hints.push(this.i18n.t('shell.shareSkipped'));
+    return hints;
+  });
   readonly choices = computed<ShareStreamChoice[]>(() => {
     const streams = this.session.streams();
     // #283 part 1: same overview order; labels still follow creation order.
@@ -97,6 +149,13 @@ export class ShareHandoff {
       return this.i18n.t('shell.offlineEntryNotCreatedKept');
     if (session.offlineSince() || session.offlineUnconfirmed())
       return this.i18n.t('shell.signInNotVerifiedConnectFirst');
+    const target = this.target();
+    if (
+      target &&
+      this.content()?.images.length &&
+      session.imageOperations.selection(target)
+    )
+      return this.i18n.t('shell.shareStreamImagesOpen');
     if (!session.canSwitch())
       return this.i18n.t('shell.unsavedDraftFinishFirst');
     return '';
@@ -110,6 +169,7 @@ export class ShareHandoff {
   );
 
   constructor() {
+    void this.inbox.pruneShares().catch(() => undefined);
     this.take();
     // Stream ids and results belong to one account: another account starts
     // over with its own picks; a finished result is dropped. A share that
@@ -141,57 +201,193 @@ export class ShareHandoff {
 
   /** Takes over `/share?…` once and removes it from the address bar. */
   private take(): void {
+    const version = ++this.intakeVersion;
     const path = window.location.pathname;
     if (path === SHARE_PATH || path === `${SHARE_PATH}/`) {
-      const content = interpretShare(
+      const query = new URLSearchParams(window.location.search);
+      const base = interpretShare(
         shareParamsFromSearch(window.location.search),
       );
+      const content = this.makeContent(base, {
+        inboxId: query.get('inbox'),
+        shareError: parseShareError(query.get('shareError')),
+        failed: query.get('failed') === '1',
+      });
       window.history.replaceState(window.history.state, '', '/');
       this.begin(content);
-      this.store(content);
+      this.store(this.content());
+      if (content?.inboxId)
+        void this.loadInbox(content.inboxId, content, version);
       return;
     }
-    this.restore();
+    this.restore(version);
   }
 
-  private begin(content: SharedContent | null): void {
-    this.content.set(content);
-    this.text.set(content?.text ?? '');
+  private makeContent(
+    base: SharedContent | null,
+    controls: {
+      inboxId: string | null;
+      shareError: ShareError | null;
+      failed: boolean;
+    },
+  ): ShareContent | null {
+    if (!base && !controls.inboxId && !controls.shareError && !controls.failed)
+      return null;
+    return {
+      url: base?.url ?? null,
+      text: base?.text ?? '',
+      truncated: base?.truncated ?? false,
+      images: [],
+      inboxId: controls.inboxId,
+      dropped: 0,
+      skipped: false,
+      shareError: controls.shareError,
+      failed: controls.failed,
+      removedImageIds: [],
+    };
+  }
+
+  private begin(content: ShareContent | null): void {
+    const next =
+      content && content.images.length > 0 && !content.text.trim()
+        ? { ...content, text: imageCaption() }
+        : content;
+    this.content.set(next);
+    this.text.set(next?.text ?? '');
     this.chosen.set('');
     this.message.set('');
-    this.state.set(content ? { kind: 'edit' } : { kind: 'empty' });
+    const usable = !!next && (!!next.text.trim() || next.images.length > 0);
+    this.state.set(next && usable ? { kind: 'edit' } : { kind: 'empty' });
   }
 
-  private store(content: SharedContent | null): void {
+  private store(content: ShareContent | null): void {
+    const value: StoredShare | null = content
+      ? {
+          url: content.url,
+          text: content.text,
+          truncated: content.truncated,
+          inboxId: content.inboxId,
+          dropped: content.dropped,
+          skipped: content.skipped,
+          shareError: content.shareError,
+          failed: content.failed,
+          removedImageIds: [...content.removedImageIds],
+        }
+      : null;
     try {
-      sessionStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(content));
+      sessionStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(value));
     } catch {
       // Memory only: a reload then loses the share, nothing else.
     }
   }
 
-  private restore(): void {
+  private restore(version: number): void {
     try {
       const raw = sessionStorage.getItem(SHARE_STORAGE_KEY);
       if (raw === null) return;
       const value: unknown = JSON.parse(raw);
       if (value === null) return this.begin(null);
+      if (typeof value !== 'object') return this.forget();
+      const stored = value as Record<string, unknown>;
+      if (typeof stored['text'] !== 'string') return this.forget();
+      const inboxId =
+        typeof stored['inboxId'] === 'string' && stored['inboxId']
+          ? stored['inboxId']
+          : null;
+      const shareError = parseShareError(stored['shareError']);
+      const failed = stored['failed'] === true;
+      const dropped =
+        typeof stored['dropped'] === 'number' &&
+        Number.isFinite(stored['dropped']) &&
+        stored['dropped'] > 0
+          ? Math.floor(stored['dropped'])
+          : 0;
+      const skipped = stored['skipped'] === true;
       if (
-        typeof value === 'object' &&
-        typeof (value as SharedContent).text === 'string' &&
-        (value as SharedContent).text.trim()
+        !stored['text'].trim() &&
+        !inboxId &&
+        !shareError &&
+        !failed &&
+        !dropped &&
+        !skipped
       )
-        this.begin({
-          url:
-            typeof (value as SharedContent).url === 'string'
-              ? (value as SharedContent).url
-              : null,
-          text: (value as SharedContent).text,
-          truncated: !!(value as SharedContent).truncated,
-        });
-      else this.forget();
+        return this.forget();
+      const removedImageIds = Array.isArray(stored['removedImageIds'])
+        ? stored['removedImageIds'].filter(
+            (id): id is string => typeof id === 'string',
+          )
+        : [];
+      const content: ShareContent = {
+        url: typeof stored['url'] === 'string' ? stored['url'] : null,
+        text: stored['text'],
+        truncated: stored['truncated'] === true,
+        images: [],
+        inboxId,
+        dropped,
+        skipped,
+        shareError,
+        failed,
+        removedImageIds,
+      };
+      this.begin(content);
+      this.store(this.content());
+      if (inboxId) void this.loadInbox(inboxId, content, version);
     } catch {
       this.forget();
+    }
+  }
+
+  private async loadInbox(
+    id: string,
+    previous: ShareContent,
+    version: number,
+  ): Promise<void> {
+    const images: SharedImage[] = [];
+    try {
+      const record = await this.inbox.readShare(id);
+      if (version !== this.intakeVersion) return;
+      if (!record) {
+        this.begin(previous);
+        this.store(this.content());
+        return;
+      }
+      const removed = new Set(previous.removedImageIds);
+      for (const [index, file] of record.files.slice(0, 4).entries()) {
+        const imageId = `${id}:${index}`;
+        if (removed.has(imageId)) continue;
+        images.push({
+          id: imageId,
+          blob: file.blob,
+          type: file.type || file.blob.type,
+          url: URL.createObjectURL(file.blob),
+        });
+      }
+      const next: ShareContent = {
+        ...previous,
+        images,
+        dropped: record.dropped,
+        skipped: record.skipped,
+      };
+      this.begin(next);
+      this.store(this.content());
+    } catch {
+      // Revoke any URLs created before a malformed record or a blocked URL
+      // API interrupted the intake; the text share remains usable.
+      this.revokeUrls(images.map((image) => image.url));
+      if (version === this.intakeVersion) {
+        this.begin(previous);
+        this.store(this.content());
+      }
+    }
+  }
+
+  private revokeUrls(urls: readonly string[]): void {
+    for (const url of urls) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // A blocked URL API must not prevent the rest of the cleanup.
+      }
     }
   }
 
@@ -203,7 +399,19 @@ export class ShareHandoff {
     }
   }
 
+  private async deleteInbox(id: string): Promise<void> {
+    try {
+      await this.inbox.deleteShare(id);
+    } catch {
+      // The visible share must still be dismissible if storage is blocked.
+    }
+  }
+
   private reset(): void {
+    const content = this.content();
+    if (content?.inboxId) void this.deleteInbox(content.inboxId);
+    if (content) this.revokeUrls(content.images.map((image) => image.url));
+    this.intakeVersion++;
     this.forget();
     this.content.set(null);
     this.text.set('');
@@ -218,6 +426,28 @@ export class ShareHandoff {
 
   setText(text: string): void {
     if (this.state()?.kind === 'edit') this.text.set(text);
+  }
+
+  /** Remove one shared photo without touching the other photos or text. */
+  removeImage(id: string): void {
+    if (this.state()?.kind !== 'edit') return;
+    const current = this.content();
+    const image = current?.images.find((each) => each.id === id);
+    if (!current || !image) return;
+    this.revokeUrls([image.url]);
+    const next: ShareContent = {
+      ...current,
+      images: current.images.filter((each) => each.id !== id),
+      removedImageIds: [...current.removedImageIds, id],
+    };
+    this.content.set(next);
+    this.text.set(next.text);
+    this.state.set(
+      next.text.trim() || next.images.length > 0
+        ? { kind: 'edit' }
+        : { kind: 'empty' },
+    );
+    this.store(next);
   }
 
   /** Cancel / close: back to the normal app, nothing is created. */
@@ -246,6 +476,7 @@ export class ShareHandoff {
       this.choices().find((choice) => choice.streamId === streamId)?.label ??
       '';
     const text = this.text();
+    const photos = [...(this.content()?.images ?? [])];
     const generation = this.session.sessionGeneration();
     const accountId = this.session.account()?.accountId;
     const current = () =>
@@ -260,9 +491,20 @@ export class ShareHandoff {
         this.fail(this.i18n.t('shell.streamLoadFailedNothingCreated'));
         return;
       }
+      if (
+        photos.length > 0 &&
+        this.session.imageOperations.selection(streamId)
+      ) {
+        this.photoFail(this.i18n.t('shell.shareStreamImagesOpen'));
+        return;
+      }
       this.session.beginCreate('item');
       if (!this.session.draft()) {
         this.fail(this.i18n.t('shell.openOperationNothingCreated'));
+        return;
+      }
+      if (photos.length > 0) {
+        await this.confirmPhotos(streamId, photos, text, current);
         return;
       }
       this.session.setDraftText(text);
@@ -275,6 +517,76 @@ export class ShareHandoff {
     } catch {
       if (current()) this.fail(this.i18n.t('shell.unexpectedErrorCheckStream'));
     }
+  }
+
+  private async confirmPhotos(
+    streamId: string,
+    photos: readonly SharedImage[],
+    text: string,
+    current: () => boolean,
+  ): Promise<void> {
+    const inboxId = this.content()?.inboxId ?? null;
+    try {
+      const batch = this.session.imageOperations.stage(streamId, '');
+      for (const photo of photos) {
+        const file = new File([photo.blob], 'geteilt', {
+          type: photo.type || photo.blob.type,
+        });
+        const blob = await prepareImage(file, this.i18n.language());
+        if (!current()) return;
+        if (!this.session.imageOperations.addPrepared(batch, blob)) {
+          this.session.imageOperations.discardSelection(streamId);
+          this.session.discardDraft();
+          this.photoFail(
+            this.session.imageOperations.notice() ||
+              this.i18n.t('shell.unexpectedErrorCheckStream'),
+          );
+          return;
+        }
+      }
+      if (!current()) return;
+      this.session.composerImagesPending.set(true);
+      this.session.setDraftText(
+        text,
+        text === imageCaption() ? 'image-caption' : undefined,
+      );
+      this.forget();
+      await this.session.saveDraft();
+      if (!current()) return;
+      if (!this.session.draft()) {
+        if (inboxId) await this.deleteInbox(inboxId);
+        if (!current()) return;
+        const content = this.content();
+        if (content) this.revokeUrls(content.images.map((image) => image.url));
+        this.content.set(null);
+        this.reset();
+        if (this.session.selected() === streamId) this.nav.show();
+        return;
+      }
+      // start() refused or the draft could not be handed over: keep the
+      // inbox record, discard only this attempt's local selection/draft.
+      this.session.discardDraft();
+      this.photoFail(
+        this.session.writeMessage() ||
+          this.session.imageOperations.notice() ||
+          this.i18n.t('shell.unexpectedErrorCheckStream'),
+      );
+    } catch (error) {
+      if (!current()) return;
+      this.session.imageOperations.discardSelection(streamId);
+      this.session.discardDraft();
+      this.photoFail(
+        error instanceof Error && error.message
+          ? error.message
+          : this.i18n.t('shell.unexpectedErrorCheckStream'),
+      );
+    }
+  }
+
+  private photoFail(message: string): void {
+    // Preparation/start failures leave the share available for another try.
+    this.store(this.content());
+    this.fail(message);
   }
 
   private settle(streamId: string, label: string): void {

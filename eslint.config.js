@@ -94,6 +94,22 @@ export default tseslint.config(
     },
   },
   {
+    // The wrapper runs in a service worker, before Angular's ngsw worker.
+    files: ['apps/web/public/sw.js'],
+    languageOptions: {
+      globals: {
+        self: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+        Response: 'readonly',
+        indexedDB: 'readonly',
+        File: 'readonly',
+        crypto: 'readonly',
+        importScripts: 'readonly',
+      },
+    },
+  },
+  {
     files: ['**/*.js', '**/*.mjs'],
     extends: [tseslint.configs.disableTypeChecked],
   },

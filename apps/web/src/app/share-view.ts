@@ -24,7 +24,7 @@ import { I18n } from './i18n/i18n';
   imports: [StreamAvatar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './share-view.html',
-  styleUrl: './share-view.css',
+  styleUrls: ['./share-view.css', './image-remove.css'],
 })
 export class ShareView {
   protected readonly i18n = inject(I18n);
@@ -64,6 +64,10 @@ export class ShareView {
   protected input(event: Event): void {
     if (event.target instanceof HTMLTextAreaElement)
       this.share.setText(event.target.value);
+  }
+
+  protected remove(id: string): void {
+    this.share.removeImage(id);
   }
 
   protected submit(event: Event): void {
