@@ -369,6 +369,27 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
     expect(deleteShare).not.toHaveBeenCalled();
   });
 
+  it('drops its own selection when the save is refused, so a retry works (Review)', async () => {
+    const { share, session, deleteShare } = setup({
+      url: '/share?text=Kaffee&inbox=inbox-1',
+      record: record('inbox-1', 1),
+    });
+    await flush();
+    const batch = {} as ImageUploadBatch;
+    vi.spyOn(session.imageOperations, 'stage').mockReturnValue(batch);
+    vi.spyOn(session.imageOperations, 'addPrepared').mockReturnValue(true);
+    const discard = vi.spyOn(session.imageOperations, 'discardSelection');
+    // start() refused: the draft stays.
+    vi.spyOn(session, 'saveDraft').mockResolvedValue();
+    await share.confirm();
+    expect(share.state()).toEqual({ kind: 'edit' });
+    expect(discard).toHaveBeenCalledWith('one');
+    expect(session.composerImagesPending()).toBe(false);
+    expect(session.draft()).toBeNull();
+    expect(deleteShare).not.toHaveBeenCalled();
+    expect(share.content()?.images).toHaveLength(1);
+  });
+
   it('blocks a target stream that already has an open composer selection', async () => {
     const { share, session } = setup({
       url: '/share?text=Kaffee&inbox=inbox-1',
