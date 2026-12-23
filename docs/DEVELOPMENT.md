@@ -35,7 +35,7 @@ npm run check
 
 `npm ci` installiert die vier Workspaces (`apps/api`, `apps/web`, `packages/contracts`, `packages/mcp-server`) ausschließlich aus `package-lock.json`. Direkte Pakete sind exakt gepinnt; transitive Pakete und Integritäten stehen im Lockfile. Die optionalen Installskripte sind explizit verweigert (`allowScripts`). Keine globalen Installationen, Browserdownloads oder automatischen Deployschritte.
 
-Der gezielte Override `@angular/build@22.2.4` → Vite **8.3.5** ersetzt dessen intern exakt gepinntes, auditbetroffenes Vite 8.3.0. Bei Angular-Build-Updates muss der Override neu geprüft werden. `npm audit --json` prüft den aktuellen Advisorystand, nicht die vollständige Anwendungssicherheit.
+Seit `@angular/build` **22.3.2** (Vite **8.3.8**) gibt es keinen Vite-Override mehr. `npm audit --json` prüft den aktuellen Advisorystand, nicht die vollständige Anwendungssicherheit.
 
 | Rootkommando                              | Zweck                                                                                                 |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
