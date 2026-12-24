@@ -907,6 +907,7 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
     loginAttemptLimiter,
     agentLimiter: new AgentRequestLimiter({ clock: sessionClock }),
+    media: options.images?.media,
   };
   registerAgentTokenRoutes(app, agentRouteDependencies);
   registerAgentApiRoutes(app, agentRouteDependencies);
