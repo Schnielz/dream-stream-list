@@ -382,16 +382,36 @@ test('not logged in: login first, then the shared content is still there', async
   ).toBeNull();
 });
 
-test('manifest declares the GET share target for title, text and url', async ({
+test('manifest declares the POST multipart share target with photos', async ({
   request,
 }) => {
   const manifest = (await (
     await request.get('/manifest.webmanifest')
   ).json()) as Record<string, unknown>;
+  // ADR-31 §9, phase 3b: files need POST multipart; text and links follow.
   expect(manifest['share_target']).toEqual({
     action: '/share',
-    method: 'GET',
-    params: { title: 'title', text: 'text', url: 'url' },
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: {
+      title: 'title',
+      text: 'text',
+      url: 'url',
+      files: [
+        {
+          name: 'images',
+          accept: [
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+            '.jpg',
+            '.jpeg',
+            '.png',
+            '.webp',
+          ],
+        },
+      ],
+    },
   });
   expect(manifest['start_url']).toBe('/');
   expect(manifest['scope']).toBe('/');
@@ -492,6 +512,61 @@ test.describe('service worker', () => {
       page.getByRole('button', { name: 'Speichern' }),
     ).toBeDisabled();
     await expect(page.getByText('Offline').first()).toBeVisible();
+  });
+
+  test('Android link share as POST without photos works like before', async ({
+    page,
+  }) => {
+    // Phase 3b: with the POST manifest, text and link shares arrive as
+    // multipart too – Android may send an empty `images` part.
+    test.setTimeout(120_000);
+    const { posted } = await mockServer(page);
+    await openPhotoApp(page);
+    await page.evaluate(() => {
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = '/share';
+      form.enctype = 'multipart/form-data';
+      for (const [name, value] of [
+        ['title', 'Kuchenrezept'],
+        ['text', 'https://example.com/kuchen'],
+        ['url', ''],
+      ] as const) {
+        const input = document.createElement('input');
+        input.name = name;
+        input.value = value;
+        form.append(input);
+      }
+      const files = document.createElement('input');
+      files.type = 'file';
+      files.name = 'images';
+      form.append(files);
+      form.style.display = 'none';
+      document.body.append(form);
+      setTimeout(() => form.submit(), 0);
+    });
+    await expect(
+      page.getByRole('heading', { name: 'Geteilter Inhalt' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('textbox', { name: 'Eintragstext' }),
+    ).toHaveValue('Kuchenrezept\nhttps://example.com/kuchen');
+    await expect(page.locator('.shared-photos img')).toHaveCount(0);
+    await expect(page.locator('p.hint')).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).search).toBe('');
+    await page.getByRole('radio', { name: /Arbeit/ }).check();
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByRole('status').first()).toContainText(
+      'Gespeichert in „Arbeit“',
+    );
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({
+      streamId: 'work',
+      command: {
+        kind: 'create',
+        content: { text: 'Kuchenrezept\nhttps://example.com/kuchen' },
+      },
+    });
   });
 
   test('Android photo POST shows two photos and saves one createWithImages', async ({
