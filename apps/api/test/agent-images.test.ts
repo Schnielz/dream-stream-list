@@ -3,7 +3,6 @@ import type { ImageIndexResponse } from '@dream-stream/contracts';
 import { expectNoSecret, unknownToken, validator } from './agent-fixture.js';
 import { imagesFixture, type ImagesFixture } from './images-fixture.js';
 import { noiseImage } from './media-fixture.js';
-import type { Member } from './sharing-fixture.js';
 
 /**
  * #382 (ADR-31 §5, Phase 4): bearer reads of entry images behind the scopes
@@ -280,7 +279,7 @@ describe('agent image routes (#382)', () => {
         503,
         'IMAGE_STORAGE_UNAVAILABLE',
       ],
-      [() => Promise.resolve(undefined), 404, 'NOT_FOUND'],
+      [() => Promise.resolve(null), 404, 'NOT_FOUND'],
     ];
     for (const [open, status, code] of cases) {
       Object.assign(f.media, { open });
