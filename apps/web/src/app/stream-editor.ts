@@ -540,6 +540,12 @@ export class StreamEditor {
       ?.removeAttribute('hidden');
   }
   /**
+   * #371: `close` events still to come from our own `close()`. They arrive a
+   * task later; by then a failed save may have reopened the dialog, and the
+   * event must not count as a dismissal (it would save a second time).
+   */
+  private ownEditCloses = 0;
+  /**
    * Shows or closes the native dialog for the current draft. Runs before
    * the focus return of the render, so the row is no longer inert then.
    */
@@ -554,7 +560,7 @@ export class StreamEditor {
     } else if (!open) {
       this.editTarget = null;
       const wasOpen = dialog.open;
-      closeModalDialog(dialog);
+      if (closeModalDialog(dialog)) this.ownEditCloses++;
       this.nav.closeLayer('edit');
       if (wasOpen && this.orphanedDraft()) this.focusOrphanNotice();
     }
@@ -808,6 +814,10 @@ export class StreamEditor {
    * again while the draft is still open.
    */
   protected editDialogClosed(): void {
+    if (this.ownEditCloses > 0) {
+      this.ownEditCloses--;
+      return;
+    }
     if (!this.editOpen()) return;
     void this.dismissEdit().then(() => {
       const dialog = this.editDialog()?.nativeElement;
