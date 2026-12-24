@@ -9,8 +9,13 @@ export function showModalDialog(dialog: HTMLDialogElement): void {
   else dialog.setAttribute('open', '');
 }
 
-export function closeModalDialog(dialog: HTMLDialogElement): void {
-  if (!dialog.open) return;
-  if (typeof dialog.close === 'function') dialog.close();
-  else dialog.removeAttribute('open');
+/** Returns whether the browser will report this with a `close` event. */
+export function closeModalDialog(dialog: HTMLDialogElement): boolean {
+  if (!dialog.open) return false;
+  if (typeof dialog.close === 'function') {
+    dialog.close();
+    return true;
+  }
+  dialog.removeAttribute('open');
+  return false;
 }

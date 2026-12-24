@@ -164,6 +164,58 @@ test.describe('write results inside the open dialog (P2-1)', () => {
     await expect(editDialog(page).getByRole('status')).toHaveText('');
   });
 
+  // #371: the browser reports `close` a task later. When the failed save has
+  // reopened the dialog by then, that late event must not count as a new
+  // dismissal, which would save (and send the reminder) a second time.
+  test('a late close event of the saved dialog does not send twice', async ({
+    page,
+  }) => {
+    const { posts, personal } = await setup(page, [
+      item('doc', 'Arzt', '2026-11-20'),
+    ]);
+    await page.route('**/v1/streams/s/entries/*/personal-reminder', (route) => {
+      personal.push('FAIL');
+      return route.fulfill({ status: 500, json: {} });
+    });
+    // Holds back the first `close` until the dialog is open again.
+    await page.addInitScript(() => {
+      let held = false;
+      document.addEventListener(
+        'close',
+        (event) => {
+          const dialog = event.target;
+          if (held || !(dialog instanceof HTMLDialogElement)) return;
+          if (!dialog.classList.contains('edit-dialog')) return;
+          held = true;
+          event.stopImmediatePropagation();
+          const timer = setInterval(() => {
+            if (!dialog.open) return;
+            clearInterval(timer);
+            dialog.dispatchEvent(new Event('close'));
+            dialog.dataset['lateClose'] = 'sent';
+          }, 5);
+        },
+        true,
+      );
+    });
+    await page.goto('/');
+    await openEditor(page, 'doc');
+    await editDialog(page).getByLabel('Text bearbeiten').fill('Arzt neu');
+    await choosePersonal(page);
+    await editDialog(page)
+      .getByRole('button', { name: 'Speichern', exact: true })
+      .click();
+    await expect(editDialog(page)).toHaveAttribute('data-late-close', 'sent');
+    await expect(editDialog(page).getByRole('alert')).toHaveText(
+      'Persönliche Erinnerung nicht gespeichert – erneut versuchen.',
+    );
+    await expect(editDialog(page)).toBeVisible();
+    // A second send would start at once with the late event.
+    await page.waitForTimeout(300);
+    expect(personal).toEqual(['FAIL']);
+    expect(posts).toHaveLength(1);
+  });
+
   test('a personal reminder without a due: no write, the reason in the dialog', async ({
     page,
   }) => {

@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { EntryImageStore } from './entry-image-store';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 import { ImageUploadBatch } from './image-upload';
 import { prepareImage } from './image-resize';
 import { SessionState } from './session-state';
@@ -158,7 +159,7 @@ export class ImagePicker implements OnInit {
   private layer = false;
   protected readonly batch = signal<ImageUploadBatch | null>(null);
   protected readonly files = computed(() => this.batch()?.files() ?? []);
-  protected readonly message = signal('');
+  protected readonly message = noticeSignal(this.i18n);
   protected readonly preparing = signal(false);
   protected readonly available = computed(
     () =>

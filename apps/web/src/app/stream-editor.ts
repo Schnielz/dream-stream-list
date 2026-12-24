@@ -37,6 +37,7 @@ import {
 import { PushDevice } from './push-device';
 import { freeAreaTap } from './edit-tap';
 import { I18n } from './i18n/i18n';
+import { localizeNotice, noticeSignal } from './i18n/notice';
 import {
   REMINDER_CHOICES,
   REMINDER_CHOICES_EN,
@@ -456,7 +457,7 @@ export class StreamEditor {
    * read nor reachable), so the dialog shows and announces it itself. A
    * message from before the dialog opened is not repeated there.
    */
-  private readonly staleWrite = signal<string | null>(null);
+  private readonly staleWrite = noticeSignal(this.i18n, null);
   protected readonly dialogWrite = computed(() => {
     const message = this.state.writeMessage();
     return this.editOpen() &&
@@ -539,6 +540,12 @@ export class StreamEditor {
       ?.removeAttribute('hidden');
   }
   /**
+   * #371: `close` events still to come from our own `close()`. They arrive a
+   * task later; by then a failed save may have reopened the dialog, and the
+   * event must not count as a dismissal (it would save a second time).
+   */
+  private ownEditCloses = 0;
+  /**
    * Shows or closes the native dialog for the current draft. Runs before
    * the focus return of the render, so the row is no longer inert then.
    */
@@ -553,7 +560,7 @@ export class StreamEditor {
     } else if (!open) {
       this.editTarget = null;
       const wasOpen = dialog.open;
-      closeModalDialog(dialog);
+      if (closeModalDialog(dialog)) this.ownEditCloses++;
       this.nav.closeLayer('edit');
       if (wasOpen && this.orphanedDraft()) this.focusOrphanNotice();
     }
@@ -807,6 +814,10 @@ export class StreamEditor {
    * again while the draft is still open.
    */
   protected editDialogClosed(): void {
+    if (this.ownEditCloses > 0) {
+      this.ownEditCloses--;
+      return;
+    }
     if (!this.editOpen()) return;
     void this.dismissEdit().then(() => {
       const dialog = this.editDialog()?.nativeElement;
@@ -1128,7 +1139,7 @@ export class StreamEditor {
   protected readonly jumpFits = signal(true);
   private readonly composerZone =
     viewChild<ElementRef<HTMLElement>>('composerZone');
-  protected readonly announcement = signal('');
+  protected readonly announcement = noticeSignal(this.i18n);
   private readonly draftKey = computed(() => {
     const draft = this.shownDraft();
     return draft ? (draft.kind === 'create' ? 'create' : draft.entryId) : '';
@@ -2068,7 +2079,11 @@ export class StreamEditor {
   private readonly duePickerTime =
     viewChild<ElementRef<HTMLInputElement>>('duePickerTime');
   /** Polite notice for picker results that change no visible text field. */
-  protected readonly dueNotice = signal('');
+  protected readonly dueNotice = noticeSignal(this.i18n);
+  /** #355: the reason is stored as text, maybe before a language switch. */
+  protected noticeReason(reason: string): string {
+    return localizeNotice(reason, this.i18n.language());
+  }
   protected dueOf(
     entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
   ): Due | undefined {

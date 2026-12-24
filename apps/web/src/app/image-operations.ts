@@ -13,6 +13,7 @@ import {
   type OnlineCommand,
 } from '@dream-stream/contracts';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 import { ImageUploadBatch } from './image-upload';
 import { ApiFailure, ReadApi } from './read-api';
 import { readFreshPage, type ScopedTokens } from './scoped-writes';
@@ -160,7 +161,7 @@ export class ImageOperations {
   private uploadTail: Promise<void> = Promise.resolve();
   readonly operations = signal<readonly ImageOperation[]>([]);
   readonly confirmed = signal<readonly ConfirmedImages[]>([]);
-  readonly notice = signal('');
+  readonly notice = noticeSignal(this.i18n);
   readonly revision = signal(0);
   readonly selections = computed(() => {
     this.revision();
@@ -362,7 +363,7 @@ export class ImageOperations {
       scope: structuredClone(staged.scope),
       command: snapshot,
       batch: staged.batch,
-      status: signal(this.i18n.t('editor.imagesTransferring')),
+      status: noticeSignal(this.i18n, this.i18n.t('editor.imagesTransferring')),
       busy: signal(false),
       uncertain: signal(null),
       remaining: staged.batch.files().map((f) => f.id),

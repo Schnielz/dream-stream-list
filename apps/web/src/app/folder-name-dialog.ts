@@ -13,6 +13,7 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { FolderStateService } from './folder-state';
 import { SessionState } from './session-state';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /**
  * ADR-36 §4: naming dialog shared by „+ Neuer Ordner“ (create) and a
@@ -36,7 +37,7 @@ export class FolderNameDialog {
   protected readonly nameMaxLength = CONTRACT_LIMITS.streamName.maxLength;
   protected readonly value = signal('');
   protected readonly pending = signal(false);
-  protected readonly notice = signal('');
+  protected readonly notice = noticeSignal(this.i18n);
   private readonly editingId = signal<string | null>(null);
 
   /**

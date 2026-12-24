@@ -387,3 +387,44 @@ describe('extractDue – calendar edges', () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 });
+
+describe('extractDue – comma and dotted time next to a date (#249)', () => {
+  it.each<[string, string, Due]>([
+    // A comma after the date reads like a space.
+    ['Montag, 9:30 Arzt', 'Arzt', at('2026-11-23T08:30:00Z')],
+    ['Zug Montag, 9:30 nehmen', 'Zug nehmen', at('2026-11-23T08:30:00Z')],
+    ['Zug Montag, 14:30 nehmen', 'Zug nehmen', at('2026-11-23T13:30:00Z')],
+    ['Arzt 24.11., 9:30', 'Arzt', at('2026-11-24T08:30:00Z')],
+    ['Monday, 9:30 doctor', 'doctor', at('2026-11-23T08:30:00Z')],
+    // The short weekday counts, not today.
+    ['Mo, 9:30 Arzt', 'Arzt', at('2026-11-23T08:30:00Z')],
+    ['Mo, 14:30 Arzt', 'Arzt', at('2026-11-23T13:30:00Z')],
+    // A connector between date and one-digit time.
+    ['Monday at 9:30 doctor', 'doctor', at('2026-11-23T08:30:00Z')],
+    ['Monday, at 9:30 doctor', 'doctor', at('2026-11-23T08:30:00Z')],
+    // Amounts, labels and ratios keep only the date, as before.
+    ['morgen 14.30 € Milch', '14.30 € Milch', date('2026-11-18')],
+    ['morgen 1.50 m Holz', '1.50 m Holz', date('2026-11-18')],
+    ['Version 1.20 morgen', 'Version 1.20', date('2026-11-18')],
+    ['Milch 2.50 kaufen morgen', 'Milch 2.50 kaufen', date('2026-11-18')],
+    ['Farbe 1:10, morgen mischen', 'Farbe 1:10, mischen', date('2026-11-18')],
+    // „So,“ is the word, not Sunday.
+    ['So, 14:30 ist Schluss', 'So, ist Schluss', at('2026-11-17T13:30:00Z')],
+  ])('%s', (text, rest, due) => {
+    expect(extractDue(text, NOW, BERLIN)).toMatchObject({ text: rest, due });
+  });
+
+  it.each([
+    // `14.30` without „Uhr“ is no time; never lift only the date.
+    'Zug morgen 14.30',
+    'Zug 14.30 morgen',
+    'Zug morgen, 14.30',
+    'Zug 24.11. 14.30',
+    'morgen 9.30 Arzt',
+    'morgen, 25 Uhr Arzt',
+    'So, 9:30 Kirche',
+    'So at 9:30 we leave',
+  ])('keeps %s', (text) => {
+    expect(extractDue(text, NOW, BERLIN)).toBeNull();
+  });
+});

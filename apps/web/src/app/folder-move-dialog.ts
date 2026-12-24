@@ -12,6 +12,7 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { FolderStateService } from './folder-state';
 import { SessionState } from './session-state';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 
 /**
  * ADR-36 §4: „In Ordner verschieben …“ — keyboard/screen-reader path to
@@ -38,7 +39,7 @@ export class FolderMoveDialog {
   protected readonly creatingNew = signal(false);
   protected readonly newName = signal('');
   protected readonly pending = signal(false);
-  protected readonly notice = signal('');
+  protected readonly notice = noticeSignal(this.i18n);
   private streamId = '';
 
   protected readonly disabled = computed(

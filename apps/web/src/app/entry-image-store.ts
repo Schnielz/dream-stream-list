@@ -14,6 +14,7 @@ import {
   type Language,
 } from '@dream-stream/contracts';
 import { I18n } from './i18n/i18n';
+import { noticeSignal } from './i18n/notice';
 import { OfflineCache } from './offline-cache';
 import { ApiFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
@@ -41,7 +42,7 @@ export class EntryImageStore {
   private readonly cache = inject(OfflineCache);
   private readonly i18n = inject(I18n);
   readonly index = signal<readonly ImageIndexEntry[]>([]);
-  readonly notice = signal('');
+  readonly notice = noticeSignal(this.i18n);
   /** #286: start of the newest applied server index read (placeholders). */
   readonly indexReadAt = signal<number | null>(null);
   /** #286: start of the newest index read without a server answer. */
