@@ -285,6 +285,7 @@ describe('agent token contracts (ADR-28)', () => {
       'check',
       'edit',
       'delete',
+      'images',
     ]);
     expect(AGENT_TOKEN_LIMITS.maxActive).toBe(10);
   });

@@ -400,6 +400,42 @@ export const contractExamples = {
       entries: [],
     },
   },
+  // #382: a token without the scope `images` gets the 403 below.
+  'agent.images.index': {
+    validRequest: { streamId: exampleStreamUuid },
+    invalidRequest: { streamId: 'stream-1' },
+    validResponse: {
+      revision: '7',
+      images: [
+        {
+          entryId: 'entry-1',
+          imageId: exampleImageUuid,
+          position: 0,
+          width: 2048,
+          height: 1536,
+        },
+      ],
+    },
+    forbiddenResponse: {
+      error: { code: 'FORBIDDEN', message: 'Scope required: images' },
+    },
+  },
+  'agent.images.get': {
+    validRequest: {
+      streamId: exampleStreamUuid,
+      imageId: exampleImageUuid,
+      variant: 'thumb',
+    },
+    invalidRequest: {
+      streamId: exampleStreamUuid,
+      imageId: exampleImageUuid,
+      variant: 'original',
+    },
+    validResponse: 'RIFF…WEBP',
+    forbiddenResponse: {
+      error: { code: 'FORBIDDEN', message: 'Scope required: images' },
+    },
+  },
   'agent.search': {
     validRequest: { q: 'Milch' },
     invalidRequest: { q: '' },
