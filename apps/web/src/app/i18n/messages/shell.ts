@@ -256,6 +256,10 @@ export const shell = defineMessages(
     'shell.scopeCheckShort': 'Abhaken',
     'shell.scopeEditLong': 'Text bearbeiten und verschieben',
     'shell.scopeEditShort': 'Bearbeiten',
+    'shell.scopeImagesLong': 'Bilder ansehen',
+    'shell.scopeImagesShort': 'Bilder',
+    'shell.scopeImagesHint':
+      'Bilder gehen an das KI-Modell des Agenten, auch Fotos anderer Mitglieder geteilter Streams.',
     'shell.sharingTitle': 'Teilen',
     'shell.sharingHint':
       'Mitglieder können die Einträge lesen und bearbeiten wie du. Mitglieder können auch ihre Agenten-Tokens für diesen Stream nutzen.',
@@ -643,6 +647,10 @@ export const shell = defineMessages(
     'shell.scopeCheckShort': 'Check off',
     'shell.scopeEditLong': 'Edit and move text',
     'shell.scopeEditShort': 'Edit',
+    'shell.scopeImagesLong': 'View photos',
+    'shell.scopeImagesShort': 'Photos',
+    'shell.scopeImagesHint':
+      'Photos are sent to the agent’s AI model, including photos from other members of shared streams.',
     'shell.sharingTitle': 'Sharing',
     'shell.sharingHint':
       'Members can read and edit the entries just like you. Members can also use their agent tokens for this stream.',

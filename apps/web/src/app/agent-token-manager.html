@@ -73,10 +73,14 @@
             [attr.data-focus]="creatableScope(scope) ? 'scope:' + scope : null"
             [attr.aria-invalid]="errors().has('scopes') ? 'true' : null"
             [attr.aria-describedby]="
-              errors().has('scopes') ? 'token-scopes-error' : null
+              errors().has('scopes')
+                ? 'token-scopes-error'
+                : scope === 'images' && imagesChosen()
+                ? 'scope-images-hint'
+                : null
             "
             [checked]="chosenScopes().has(scope)"
-            [disabled]="!creatableScope(scope)"
+            [disabled]="!creatableScope(scope) || !requirementMet(scope)"
             (change)="toggleScope(scope, $event.target)"
           />
           <span>
@@ -85,6 +89,10 @@
             }
           </span>
         </label>
+        } @if (imagesChosen()) {
+        <p id="scope-images-hint" class="hint">
+          {{ i18n.t('shell.scopeImagesHint') }}
+        </p>
         } @if (errors().get('scopes'); as error) {
         <p id="token-scopes-error" class="field-error">{{ error }}</p>
         } @if (deleteChosen()) {
