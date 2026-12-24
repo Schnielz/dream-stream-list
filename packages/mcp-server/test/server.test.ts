@@ -51,6 +51,29 @@ describe('MCP server over the SDK protocol', () => {
     expect(addEntry.annotations?.readOnlyHint).toBe(false);
   });
 
+  it('sends entry photos as image parts after the text part (#382)', async () => {
+    const { fake, client } = await connect(['read', 'images']);
+    fake.images = [
+      {
+        entryId: 'e0',
+        imageId: '00000000-0000-4000-8000-0000000000a1',
+        position: 0,
+        bytes: new Uint8Array([1, 2, 3]),
+      },
+    ];
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === 'get_entry_images');
+    expect(tool?.annotations?.readOnlyHint).toBe(true);
+    const result = await client.callTool({
+      name: 'get_entry_images',
+      arguments: { streamId: STREAM, entryId: 'e0' },
+    });
+    expect(result.content).toEqual([
+      { type: 'text', text: expect.stringContaining('1 Bild(er)') as string },
+      { type: 'image', data: 'AQID', mimeType: 'image/webp' },
+    ]);
+  });
+
   it('annotates reads as read-only and overwriting tools as destructive', async () => {
     const { client } = await connect([
       'read',

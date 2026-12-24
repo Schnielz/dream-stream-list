@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentTokenScope } from '@dream-stream/contracts';
 import { AgentApi } from '../src/api-client.js';
-import { RESPONSE_LIMITS, UNTRUSTED_NOTE } from '../src/format.js';
+import {
+  IMAGE_UNTRUSTED_NOTE,
+  RESPONSE_LIMITS,
+  UNTRUSTED_NOTE,
+} from '../src/format.js';
 import { toolsForScopes } from '../src/tools.js';
-import { FakeAgentApi, ORIGIN, STREAM } from './fake-api.js';
+import { FakeAgentApi, ORIGIN, STREAM, type Failure } from './fake-api.js';
 
 const ALL: AgentTokenScope[] = ['read', 'create', 'check', 'edit', 'delete'];
 const UUID =
@@ -57,6 +61,12 @@ describe('tool registration per scope set (ADR-28 §8)', () => {
       ],
     ],
     [['delete'], ['list_streams', 'delete_entry', 'restore_entry']],
+    // #382: photos need both scopes; without `images` nothing changes.
+    [
+      ['read', 'images'],
+      ['list_streams', 'search', 'get_stream', 'get_entry_images'],
+    ],
+    [['images'], ['list_streams']],
     [
       ALL,
       [
@@ -613,3 +623,113 @@ function between(text: string): string {
   const end = text.lastIndexOf('\n</untrusted-data>');
   return text.slice(start, end);
 }
+
+describe('get_entry_images (#382)', () => {
+  const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+  const image = (n: number, position: number, size = 8, entryId = 'e0') => ({
+    entryId,
+    imageId: uuid(n),
+    position,
+    bytes: new Uint8Array(size).fill(n),
+  });
+  const setup = () => harness(['read', 'images']);
+  const run = (t: ReturnType<typeof setup>, args = {}) =>
+    t.call('get_entry_images', { streamId: STREAM, entryId: 'e0', ...args });
+  const fetched = (t: ReturnType<typeof setup>) =>
+    t.fake.calls.map((c) => c.path).filter((path) => path.includes('/images/'));
+  const decoded = (data: string) => [...Buffer.from(data, 'base64')];
+
+  it('returns the thumbnails of this entry only, ordered by position', async () => {
+    const t = setup();
+    t.fake.images = [image(2, 1), image(3, 0, 8, 'e1'), image(1, 0)];
+    const output = await run(t);
+    expect(output.isError).toBe(false);
+    expect(output.images?.map((i) => i.mimeType)).toEqual([
+      'image/webp',
+      'image/webp',
+    ]);
+    expect(output.images?.map((i) => decoded(i.data))).toEqual([
+      Array(8).fill(1),
+      Array(8).fill(2),
+    ]);
+    expect(output.text).toContain('2 Bild(er)');
+    expect(output.text).toContain('e0');
+    expect(output.text).toContain('thumb');
+    expect(output.text).toContain(IMAGE_UNTRUSTED_NOTE);
+    expect(fetched(t)).toEqual(
+      [1, 2].map(
+        (n) => `/v1/agent/streams/${STREAM}/images/${uuid(n)}?variant=thumb`,
+      ),
+    );
+    t.expectNoToken(output.text);
+  });
+
+  it('loads the full variant on request and never more than four', async () => {
+    const t = setup();
+    t.fake.images = [0, 1, 2, 3, 4].map((n) => image(n, Math.min(n, 3)));
+    const output = await run(t, { variant: 'full' });
+    expect(output.images).toHaveLength(4);
+    expect(fetched(t)).toHaveLength(4);
+    expect(fetched(t).every((path) => path.endsWith('?variant=full'))).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['thumb', 1],
+    ['full', 4],
+  ])('stops at the %s byte limit of %i MB and says so', async (variant, mb) => {
+    const t = setup();
+    const half = (mb * 1_024 * 1_024) / 2;
+    t.fake.images = [
+      image(1, 0, half),
+      image(2, 1, half),
+      image(3, 2, 1),
+      image(4, 3, 1),
+    ];
+    const output = await run(t, { variant });
+    expect(output.images?.map((i) => decoded(i.data).length)).toEqual([
+      half,
+      half,
+    ]);
+    expect(output.text).toContain(`Grenze von ${mb} MB`);
+    expect(output.text).toContain('2 von 4');
+    expect(fetched(t)).toHaveLength(3);
+  });
+
+  it('says plainly that an entry has no photos', async () => {
+    const output = await run(setup());
+    expect(output).toEqual({
+      text: 'Keine Bilder an diesem Eintrag.',
+      isError: false,
+    });
+  });
+
+  it('refuses an answer that is no WebP image', async () => {
+    const t = setup();
+    t.fake.images = [{ ...image(1, 0), contentType: 'text/html' }];
+    const output = await run(t);
+    expect(output.isError).toBe(true);
+    expect(output.images).toBeUndefined();
+  });
+
+  it.each<[Failure, string]>([
+    ['unauthenticated', 'Token ungültig oder widerrufen.'],
+    ['rate-limited', 'Anfragelimit'],
+  ])('reports %s like the other read tools', async (failure, message) => {
+    const t = setup();
+    t.fake.failNext('read', failure);
+    const output = await run(t);
+    expect(output.isError).toBe(true);
+    expect(output.text).toContain(message);
+  });
+
+  it('reports a withdrawn permission and sends nothing further', async () => {
+    const t = setup();
+    t.fake.scopes = ['read'];
+    const output = await run(t);
+    expect(output.isError).toBe(true);
+    expect(output.images).toBeUndefined();
+    expect(fetched(t)).toEqual([]);
+  });
+});

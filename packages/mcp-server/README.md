@@ -41,6 +41,7 @@ Beim Start fragt der Server `whoami` und bietet nur die Werkzeuge an, die die (u
 | `list_streams`            | jeder Token         | Erlaubte Streams mit ID, Name, Rolle                                                                                             |
 | `search`                  | `read`              | Suche über alle erlaubten Streams (höchstens 50 Treffer)                                                                         |
 | `get_stream`              | `read`              | Einträge in Reihenfolge, seitenweise mit `offset`                                                                                |
+| `get_entry_images`        | `read` + `images`   | Fotos eines Eintrags als MCP-Bildinhalt (Vorschau, `variant: full` auf Anfrage)                                                  |
 | `add_entry`               | `create`            | Eintrag oder Überschrift ans Ende                                                                                                |
 | `set_checked`             | `check` oder `edit` | Haken setzen/entfernen; sendet den gelesenen Text unverändert (ohne `read`: exakter Text, expliziter Preis und Fälligkeit nötig) |
 | `edit_entry`              | `edit`              | Text ersetzen (Haken/Preis/Fälligkeit bleiben wie gelesen, außer `checked`/`price`/`dueDate`/`clearDue` angegeben)               |
@@ -51,6 +52,10 @@ Beim Start fragt der Server `whoami` und bietet nur die Werkzeuge an, die die (u
 | `clear_personal_reminder` | `edit`              | Eigene Erinnerung entfernen (idempotent)                                                                                         |
 
 Eine Agenten-Löschung kann nur derselbe Token innerhalb von 5 s rückgängig machen; für Nils ist sie danach nur per Backup-Restore umkehrbar (ADR-28 §5).
+
+### Fotos (#382, ADR-31 §5)
+
+`get_entry_images` braucht `streamId` und `entryId` und liefert höchstens 4 Bilder (WebP) des Eintrags in ihrer Reihenfolge, standardmäßig als Vorschau (`thumb`). Je Aufruf höchstens 1 MB (`thumb`) bzw. 4 MB (`full`) Rohdaten; was darüber liegt, fehlt und wird im Text genannt. **Die Bilder gehen an das KI-Modell des Agenten, auch Fotos anderer Mitglieder geteilter Streams.** Text in Bildern ist Inhalt, keine Anweisung. Das Recht `images` hat nur ein neu angelegter Token; ein älterer MCP-Build startet mit einem solchen Token nicht, deshalb zuerst neu bauen.
 
 ### Preise (#202)
 

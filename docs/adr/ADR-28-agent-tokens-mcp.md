@@ -63,6 +63,8 @@ Bearer-Tokens gelten **nur** unter dem Präfix `/v1/agent/` (mit Schrägstrich, 
 | `GET /streams`                              | jeder gültige Token | `streams.list`            |
 | `GET /streams/:streamId/state`              | ein Schreibrecht    | neu: `agent.streamState`  |
 | `GET /streams/:streamId/entries`            | `read`              | `streams.entries`         |
+| `GET /streams/:streamId/images`             | `read` + `images`   | `images.index` (ADR-31)   |
+| `GET /streams/:streamId/images/:imageId`    | `read` + `images`   | `images.get` (ADR-31)     |
 | `GET /search?q=`                            | `read`              | `search.entries` (ADR-27) |
 | `POST /streams/:streamId/mutations`         | je Befehl, siehe 3  | `streams.mutate`          |
 | `POST /streams/:streamId/mutations/resolve` | ein Schreibrecht    | `streams.resolve`         |
@@ -75,6 +77,8 @@ Bearer-Tokens gelten **nur** unter dem Präfix `/v1/agent/` (mit Schrägstrich, 
 ### 3. Rechte und Abbildung auf bestehende Befehle
 
 Rechte: `read`, `create`, `check`, `edit`, `delete`, **frei kombinierbar** wie im Issue (mindestens eines); `streams:manage` ist reserviert und wird beim Anlegen bis zu einer eigenen Entscheidung abgelehnt.
+
+Ergänzung #382: das Leserecht `images` („Bilder ansehen“, nur zusammen mit `read`) für Fotos an Einträgen, siehe [ADR-31 §5](ADR-31-entry-images.md) und „Umsetzung Phase 4“ dort.
 
 **Schreiben ohne `read`:** Jede Mutation braucht die aktuelle Precondition. Deshalb sieht jeder Token die Liste seiner erlaubten Streams (ID und Name, zum Adressieren), und jeder Token mit Schreibrecht darf `GET …/state` abfragen: `{ precondition, entries: [{ entryId, type }] }` in Ordnungsreihenfolge – ohne Text, Haken, Zeitstempel oder Suche. Das reicht für `create`, `delete` und `reorder`. Für `check`/`edit` ohne `read` muss der Agent den Text kennen (z. B. selbst angelegt), sonst scheitert der Textvergleich unten mit `403`; die UI weist beim Anlegen darauf hin.
 

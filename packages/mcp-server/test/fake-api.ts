@@ -17,6 +17,14 @@ export const runtimeToken = () =>
 export const ORIGIN = 'https://dream-stream.invalid:8443';
 export const STREAM = 'stream_1';
 
+export interface FakeImage {
+  readonly entryId: string;
+  readonly imageId: string;
+  readonly position: number;
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly contentType?: string;
+}
+
 interface FakeEntry {
   entryId: string;
   type: 'item' | 'heading';
@@ -76,6 +84,8 @@ export class FakeAgentApi {
    * personal reminder routes do not exist (Fastify's plain 404).
    */
   legacyWithoutRemind = false;
+  /** Attached images of live entries (#382), in any order. */
+  images: FakeImage[] = [];
   /** The token owner's personal reminders by entry (#262). */
   readonly personal = new Map<string, Omit<PersonalReminder, 'entryId'>>();
   /** Runs right before a mutation is checked (simulates a concurrent write). */
@@ -250,6 +260,10 @@ export class FakeAgentApi {
           type: e.type,
         })),
       });
+    const image = /^\/v1\/agent\/streams\/([^/]+)\/images(?:\/([^/]+))?$/u.exec(
+      path,
+    );
+    if (method === 'GET' && image) return this.#images(image[2]);
     if (method === 'GET' && path === '/v1/agent/search') {
       const query = (url.searchParams.get('q') ?? '').toLowerCase();
       return json(200, {
@@ -291,6 +305,31 @@ export class FakeAgentApi {
       return json(200, sealed);
     }
     return json(404, error('INVALID_REQUEST', 'Not found'));
+  }
+
+  #images(imageId: string | undefined): Response {
+    if (!this.scopes.includes('read') || !this.scopes.includes('images'))
+      return json(403, error('FORBIDDEN', 'Scope required: images'));
+    if (imageId === undefined)
+      return json(200, {
+        revision: '1',
+        images: this.images.map(({ entryId, imageId, position }) => ({
+          entryId,
+          imageId,
+          position,
+          width: 64,
+          height: 48,
+        })),
+      });
+    const found = this.images.find((i) => i.imageId === imageId);
+    if (!found) return json(404, error('NOT_FOUND', 'Image not found.'));
+    return new Response(found.bytes, {
+      status: 200,
+      headers: {
+        'content-type': found.contentType ?? 'image/webp',
+        'content-length': String(found.bytes.length),
+      },
+    });
   }
 
   #personal(method: string, entryId: string | undefined, body: unknown) {

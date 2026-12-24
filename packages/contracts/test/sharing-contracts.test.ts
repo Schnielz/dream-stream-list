@@ -99,12 +99,49 @@ const GAINED_LAST_ACTIVITY: ReadonlySet<string> = new Set([
   'streamsListResponseSchema',
   'agent.streams',
 ]);
+/**
+ * #382 appends the scope `images`, which only the schemas naming the scope
+ * list embed. Exactly these are compared with that one literal removed (and
+ * the matching array bound lowered by one), which proves nothing else moved.
+ */
+const GAINED_IMAGES_SCOPE: ReadonlySet<string> = new Set([
+  'agentTokenSummarySchema',
+  'agentTokenListResponseSchema',
+  'agentTokenCreateRequestSchema',
+  'agentTokenCreateResponseSchema',
+  'agentWhoamiResponseSchema',
+  'agent.whoami',
+]);
 const pinnedForm = (name: string, value: unknown): string =>
   GAINED_DUE.has(name)
     ? withoutDue(value)
     : GAINED_LAST_ACTIVITY.has(name)
       ? withoutProperty(value, 'lastActivityAt')
-      : JSON.stringify(value);
+      : GAINED_IMAGES_SCOPE.has(name)
+        ? withoutImagesScope(value)
+        : JSON.stringify(value);
+
+function withoutImagesScope(value: unknown): string {
+  const strip = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return;
+    const record = node as {
+      anyOf?: { const?: unknown }[];
+      items?: unknown;
+      maxItems?: number;
+    };
+    if (
+      record.maxItems !== undefined &&
+      JSON.stringify(record.items).includes('"const":"images"')
+    )
+      record.maxItems -= 1;
+    if (record.anyOf)
+      record.anyOf = record.anyOf.filter((option) => option.const !== 'images');
+    for (const child of Object.values(node)) strip(child);
+  };
+  const copy: unknown = JSON.parse(JSON.stringify(value));
+  strip(copy);
+  return JSON.stringify(copy);
+}
 
 function withoutDue(value: unknown): string {
   const strip = (node: unknown): void => {
@@ -183,6 +220,9 @@ const ADDED_AGENT_ROUTES = [
   'agent.personalReminders',
   'agent.personalReminderPut',
   'agent.personalReminderDelete',
+  // #382 (ADR-31 §5): read-only image routes behind the `images` scope.
+  'agent.images.index',
+  'agent.images.get',
 ] as const;
 
 describe('ADR-30 sharing contracts', () => {

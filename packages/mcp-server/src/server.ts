@@ -34,7 +34,12 @@ export interface DreamStreamServer {
   readonly toolNames: readonly string[];
 }
 
-const READ_ONLY_TOOLS = new Set(['list_streams', 'search', 'get_stream']);
+const READ_ONLY_TOOLS = new Set([
+  'list_streams',
+  'search',
+  'get_stream',
+  'get_entry_images',
+]);
 /**
  * Tools that remove or overwrite user content: `edit_entry` replaces the
  * text, `delete_entry` removes the entry. Checkbox, order, append and the
@@ -145,7 +150,14 @@ function toJsonSchema(schema: unknown): Tool['inputSchema'] {
 
 function toResult(output: ToolOutput): CallToolResult {
   return {
-    content: [{ type: 'text', text: output.text }],
+    content: [
+      { type: 'text', text: output.text },
+      ...(output.images ?? []).map((image) => ({
+        type: 'image' as const,
+        data: image.data,
+        mimeType: image.mimeType,
+      })),
+    ],
     ...(output.isError ? { isError: true } : {}),
   };
 }

@@ -50,17 +50,17 @@ describe('ADR-31 image contracts', () => {
       expect(contract.implementationStatus, id).toBe('implemented');
       expect(contract.errorResponseSchema, id).toBe(imageApiErrorSchema);
     }
-    // Phase 4 (agents) is not part of this block: no agent image route and
-    // no new token scope yet (ADR-31 §5, §10).
+    // Phase 4 (#382) adds exactly the two bearer read routes.
     expect(
       routeContracts.filter((candidate) => candidate.id.includes('image')),
-    ).toHaveLength(4);
+    ).toHaveLength(6);
     expect(AGENT_TOKEN_SCOPES).toEqual([
       'read',
       'create',
       'check',
       'edit',
       'delete',
+      'images',
     ]);
   });
 

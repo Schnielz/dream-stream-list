@@ -1196,8 +1196,16 @@ export const AGENT_TOKEN_SCOPES = [
   'check',
   'edit',
   'delete',
+  'images',
 ] as const;
 export type AgentTokenScope = (typeof AGENT_TOKEN_SCOPES)[number];
+/**
+ * Scopes that are only valid together with another one: `images` requires
+ * `read` (ADR-31 §5, #382). Creating such a token without it answers 400.
+ */
+export const AGENT_TOKEN_SCOPE_REQUIREMENTS: Readonly<
+  Partial<Record<AgentTokenScope, AgentTokenScope>>
+> = { images: 'read' };
 /** Phase 2 (ADR-28 „Einführung in Phasen“): all scopes can be created. */
 export const AGENT_TOKEN_CREATABLE_SCOPES: readonly AgentTokenScope[] = [
   ...AGENT_TOKEN_SCOPES,
@@ -2733,6 +2741,8 @@ export type RouteId =
   | 'agent.state'
   | 'agent.mutate'
   | 'agent.resolve'
+  | 'agent.images.index'
+  | 'agent.images.get'
   | 'sharing.overview'
   | 'invitations.create'
   | 'invitations.revoke'
@@ -3100,6 +3110,39 @@ export const routeContracts = [
     ),
     responseSchema: streamEntriesResponseSchema,
     errorResponseSchema: apiErrorSchema,
+  },
+  {
+    // #382 (ADR-31 §5): scopes `read` and `images`; only attached images of
+    // live entries.
+    id: 'agent.images.index',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/streams/:streamId/images',
+    requestSchema: withMetadata(
+      'agent-image-index-request',
+      imageStreamParamsSchema,
+    ),
+    responseSchema: imageIndexResponseSchema,
+    errorResponseSchema: imageApiErrorSchema,
+  },
+  {
+    // Path plus optional `?variant=thumb|full` (default full).
+    id: 'agent.images.get',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/streams/:streamId/images/:imageId',
+    requestSchema: withMetadata(
+      'agent-image-get-request',
+      Type.Object(
+        {
+          ...imagePathParamsSchema.properties,
+          ...imageVariantQuerySchema.properties,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: imageBytesResponseSchema,
+    errorResponseSchema: imageApiErrorSchema,
   },
   {
     id: 'agent.search',
@@ -3575,6 +3618,8 @@ export type ContractExample = {
   readonly validRequest: unknown;
   readonly invalidRequest: unknown;
   readonly validResponse: unknown;
+  /** 403 body of a route behind an extra token scope. */
+  readonly forbiddenResponse?: unknown;
 };
 
 export const errorExamples = {

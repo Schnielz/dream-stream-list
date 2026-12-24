@@ -129,7 +129,9 @@ import {
   listPurgeCandidates,
   markImagePurged,
   mutateImages,
+  readImageForAgent,
   readImageForSession,
+  readImageIndexForAgent,
   readImageIndexForSession,
   type StagedImageInput,
 } from './images.js';
@@ -1930,6 +1932,27 @@ export class Storage {
         streamId,
         streamScopeOf(principal),
       );
+    })();
+  }
+
+  readImageForAgent(
+    tokenHash: string,
+    now: string,
+    streamId: string,
+    imageId: string,
+  ) {
+    return this.database.transaction(() => {
+      const principal = authenticateAgentToken(this.database, tokenHash, now);
+      if (!principal) return { kind: 'unauthenticated' as const };
+      return readImageForAgent(this.database, principal, streamId, imageId);
+    })();
+  }
+
+  readImageIndexForAgent(tokenHash: string, now: string, streamId: string) {
+    return this.database.transaction(() => {
+      const principal = authenticateAgentToken(this.database, tokenHash, now);
+      if (!principal) return { kind: 'unauthenticated' as const };
+      return readImageIndexForAgent(this.database, principal, streamId);
     })();
   }
 
