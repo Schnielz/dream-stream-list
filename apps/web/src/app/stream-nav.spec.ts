@@ -524,6 +524,24 @@ describe('archive view on the list (ADR-40, #284)', () => {
     expect(nav.overviewQuery()).toBe('alt');
   });
 
+  it.each(['archive', 'folder'])(
+    'the header arrow’s own traversal keeps the %s open',
+    async (mode) => {
+      const { nav } = setup(2);
+      const h = spies();
+      if (mode === 'archive') nav.enterArchive();
+      else nav.enterFolder('f');
+      await nav.open('two');
+      expect(nav.back()).toBe(true);
+      h.pop(); // the traversal the arrow itself started
+      expect(nav.archiveOpen()).toBe(mode === 'archive');
+      expect(nav.currentFolderId()).toBe(mode === 'folder' ? 'f' : null);
+      h.pop(); // the next real Back leaves it
+      expect(nav.archiveOpen()).toBe(false);
+      expect(nav.currentFolderId()).toBeNull();
+    },
+  );
+
   it('is closed when the session ends', () => {
     const { session, nav } = setup(2);
     nav.enterArchive();

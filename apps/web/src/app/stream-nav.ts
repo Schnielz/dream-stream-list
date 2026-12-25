@@ -560,9 +560,12 @@ export class StreamNav {
     this.stopAnchorWatch();
     const entries =
       (this.pushed ? 1 : 0) + this.layers.length - this.deferredPushes;
+    // The traversal below ends in one popstate on the list: it is our own
+    // and must not leave the entered folder or the archive.
+    const pending = this.ignoredPops + (entries > 0 ? 1 : 0);
     this.resetLayers();
+    this.ignoredPops = pending;
     this.pushed = false;
-    // Any popstate from here on arrives on the list and is ignored there.
     if (entries === 1) history.back();
     else if (entries > 1) history.go(-entries);
     return true;

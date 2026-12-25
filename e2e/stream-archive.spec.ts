@@ -154,6 +154,13 @@ test('archive, find only there, open, come back and restore', async ({
   await expect(page.locator('.archived-tag')).toHaveText('Archiviert');
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Archiv' })).toBeVisible();
+  // The header arrow returns into the archive, too.
+  await list(page)
+    .getByRole('button', { name: /^Garten/u })
+    .click();
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await expect(page.getByRole('heading', { name: 'Archiv' })).toBeVisible();
+  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
 
   await options(page, 'Garten').click();
   await page.getByRole('button', { name: 'Wiederherstellen' }).click();

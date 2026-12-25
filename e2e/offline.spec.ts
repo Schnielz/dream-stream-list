@@ -332,9 +332,13 @@ test('the offline search leaves out streams from the cached archive', async ({
     })
     .toBe(true);
   const list = page.getByRole('list', { name: 'Streams' });
+  // The archived stream is only reachable through the archive.
+  const toggle = page.getByRole('button', { name: 'Archiv', exact: true });
+  await toggle.click();
   await list.getByRole('button', { name: /^Arbeit/ }).click();
   await expect(page.getByText('Bericht', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await toggle.click();
   await list.getByRole('button', { name: /^Einkauf/ }).click();
   await expect(page.getByText('Milch', { exact: true })).toBeVisible();
   await expect
