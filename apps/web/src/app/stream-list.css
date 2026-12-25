@@ -55,6 +55,7 @@ h2 {
   color: var(--ink);
   font: inherit;
   font-size: 14px;
+  text-overflow: ellipsis;
 }
 /* ADR-40: the archive filter beside the search field. */
 button.archive-toggle {
