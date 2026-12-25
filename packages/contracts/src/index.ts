@@ -1136,6 +1136,27 @@ export const searchRequestSchema = withMetadata(
   Type.Object({ q: searchQuerySchema }, { additionalProperties: false }),
 );
 export type SearchRequest = Static<typeof searchRequestSchema>;
+/**
+ * ADR-40 §2: `GET /v1/search` of the app additionally takes `archive`.
+ * Without it the search covers every stream; `agent.search` keeps
+ * `searchRequestSchema` unchanged.
+ */
+export const searchArchiveModeSchema = Type.Union([
+  Type.Literal('exclude'),
+  Type.Literal('only'),
+]);
+export type SearchArchiveMode = Static<typeof searchArchiveModeSchema>;
+export const entrySearchRequestSchema = withMetadata(
+  'entry-search-request',
+  Type.Object(
+    {
+      q: searchQuerySchema,
+      archive: Type.Optional(searchArchiveModeSchema),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type EntrySearchRequest = Static<typeof entrySearchRequestSchema>;
 const searchHitBase = {
   streamId: identifierSchema,
   streamName: streamNameSchema,
@@ -2016,6 +2037,35 @@ export function isFolderApiError(value: unknown): value is FolderApiError {
 }
 
 /**
+ * ADR-40 (#284): the account's personal stream archive. Its own routes only;
+ * `StreamSummary` and `FolderState` stay byte-identical. Both routes answer
+ * with the complete list and use `folderApiErrorSchema`.
+ */
+export const archivedStreamsResponseSchema = withMetadata(
+  'archived-streams-response',
+  Type.Object(
+    { streamIds: Type.Array(identifierSchema, { uniqueItems: true }) },
+    { additionalProperties: false },
+  ),
+);
+export type ArchivedStreamsResponse = Static<
+  typeof archivedStreamsResponseSchema
+>;
+export function isArchivedStreamsResponse(
+  value: unknown,
+): value is ArchivedStreamsResponse {
+  return Value.Check(archivedStreamsResponseSchema, value);
+}
+/** `PUT /v1/archived-streams/:streamId` body: the target state. */
+export const archivedStreamPutRequestSchema = withMetadata(
+  'archived-stream-put-request',
+  Type.Object({ archived: Type.Boolean() }, { additionalProperties: false }),
+);
+export type ArchivedStreamPutRequest = Static<
+  typeof archivedStreamPutRequestSchema
+>;
+
+/**
  * Image IDs are client-chosen lower-case UUIDs (ADR-31); hoisted above the
  * stream-icon schemas (ADR-38 §7) because `streamIconSchema` references
  * `imageIdSchema` below.
@@ -2781,7 +2831,9 @@ export type RouteId =
   | 'streamIcons.put'
   | 'streamIcons.delete'
   | 'preferences.get'
-  | 'preferences.put';
+  | 'preferences.put'
+  | 'archivedStreams.list'
+  | 'archivedStreams.put';
 
 export interface RouteContract<Id extends RouteId = RouteId> {
   readonly id: Id;
@@ -3035,7 +3087,7 @@ export const routeContracts = [
     implementationStatus: 'implemented',
     method: 'GET',
     path: '/v1/search',
-    requestSchema: searchRequestSchema,
+    requestSchema: entrySearchRequestSchema,
     responseSchema: searchResponseSchema,
     errorResponseSchema: apiErrorSchema,
   },
@@ -3548,6 +3600,33 @@ export const routeContracts = [
       ),
     ),
     responseSchema: folderStateSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'archivedStreams.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/archived-streams',
+    requestSchema: withMetadata(
+      'archived-streams-list-request',
+      emptyObjectSchema,
+    ),
+    responseSchema: archivedStreamsResponseSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'archivedStreams.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/archived-streams/:streamId',
+    requestSchema: withMetadata(
+      'archived-streams-put-request',
+      Type.Object(
+        { streamId: identifierSchema, archived: Type.Boolean() },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: archivedStreamsResponseSchema,
     errorResponseSchema: folderApiErrorSchema,
   },
   {
