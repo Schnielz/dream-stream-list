@@ -8,6 +8,7 @@ import {
   untracked,
 } from '@angular/core';
 import type { ItemTransferTarget } from '@dream-stream/contracts';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { ItemTransferApi, UnreadableAnswer } from './item-transfer-api';
 import {
   envelopeTooLarge,
@@ -63,6 +64,7 @@ export class ItemTransferState {
   private readonly session = inject(SessionState);
   private readonly api = inject(ItemTransferApi);
   private readonly cache = inject(OfflineCache);
+  private readonly archivedState = inject(ArchivedStreamsState);
   readonly phase = signal<TransferPhase>('idle');
   readonly context = signal<TransferContext | null>(null);
   readonly targets = signal<readonly ItemTransferTarget[]>([]);
@@ -230,7 +232,14 @@ export class ItemTransferState {
             ] as const,
         ),
       );
-      this.targets.set(sortedByStreamActivity(answer.targets, activity));
+      // ADR-40: no archived target; the source itself stays usable.
+      const archived = this.archivedState.archivedIds();
+      const offered = answer.targets.filter(
+        (target) =>
+          target.streamId === start.sourceStreamId ||
+          !archived.has(target.streamId),
+      );
+      this.targets.set(sortedByStreamActivity(offered, activity));
       this.withImages.set(
         !!images && start.entryIds.some((id) => images.has(id)),
       );

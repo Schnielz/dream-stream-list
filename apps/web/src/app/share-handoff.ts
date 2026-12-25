@@ -17,6 +17,7 @@ import { prepareImage } from './image-resize';
 import { SHARE_INBOX } from './share-inbox';
 import { creationOrderLabels, sortedByActivity } from './stream-order';
 import { StreamIconState } from './stream-icon-state';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
 import { noticeSignal } from './i18n/notice';
@@ -91,6 +92,7 @@ export class ShareHandoff {
   private readonly session = inject(SessionState);
   private readonly nav = inject(StreamNav);
   private readonly streamIconState = inject(StreamIconState);
+  private readonly archivedState = inject(ArchivedStreamsState);
   private readonly inbox = inject(SHARE_INBOX);
   /** What was shared; null once handed to a draft or dismissed. */
   readonly content = signal<ShareContent | null>(null);
@@ -127,7 +129,11 @@ export class ShareHandoff {
     // #283 part 1: same overview order; labels still follow creation order.
     const labels = creationOrderLabels(streams);
     const icons = this.streamIconState.icons();
-    return sortedByActivity(streams).map((stream) => ({
+    // ADR-40: archived streams are no target; names keep using the full list.
+    const archived = this.archivedState.archivedIds();
+    return sortedByActivity(
+      streams.filter((stream) => !archived.has(stream.streamId)),
+    ).map((stream) => ({
       streamId: stream.streamId,
       label: labels.get(stream.streamId) ?? stream.name,
       icon: icons.get(stream.streamId),
