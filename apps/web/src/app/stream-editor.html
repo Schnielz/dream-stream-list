@@ -1178,8 +1178,7 @@
             <p class="edit-hint" data-testid="remind-archived">
               {{ i18n.t('editor.remindArchived') }}
             </p>
-            } @if (!showSharedRemind(draft.entryId) && !reminders.supported())
-            {
+            } @if (!showSharedRemind(draft.entryId) && !reminders.supported()) {
             <!-- #271: no row can be offered (personal reminders unavailable in
                  a private stream): say so instead of an empty section. -->
             <p class="edit-hint" data-testid="remind-unavailable">

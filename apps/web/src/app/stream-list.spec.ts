@@ -1264,9 +1264,7 @@ describe('stream archive (ADR-40, #284)', () => {
     t.fixture.detectChanges();
     expect(t.names()).toEqual(['Einkauf']);
     expect(t.q('.folder-count')!.textContent?.trim()).toBe('1 Stream');
-    expect(
-      t.q('.folder-row app-stream-avatar')!.textContent?.trim(),
-    ).toBe('A');
+    expect(t.q('.folder-row app-stream-avatar')!.textContent?.trim()).toBe('A');
     t.type('gar');
     expect(t.names()).toEqual([]);
   });
@@ -1321,9 +1319,9 @@ describe('stream archive (ADR-40, #284)', () => {
     t.type('nichts');
     await t.settle();
     expect(t.q('.empty')).toBeNull();
-    expect(t.q<HTMLElement>('.content-search .status')!.textContent?.trim()).toBe(
-      'Keine Treffer.',
-    );
+    expect(
+      t.q<HTMLElement>('.content-search .status')!.textContent?.trim(),
+    ).toBe('Keine Treffer.');
   });
 
   it('offers the action per view, never for the default stream', async () => {
@@ -1370,10 +1368,7 @@ describe('stream archive (ADR-40, #284)', () => {
         put: () => Promise.reject(failure),
       });
       if (restoring) await t.showArchive();
-      await t.choose(
-        'Garten',
-        restoring ? 'Wiederherstellen' : 'Archivieren',
-      );
+      await t.choose('Garten', restoring ? 'Wiederherstellen' : 'Archivieren');
       expect(t.q<HTMLElement>('.notice')!.textContent?.trim()).toBe(message);
       expect(t.names()).toContain('Garten');
     },

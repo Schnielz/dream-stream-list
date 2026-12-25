@@ -573,10 +573,7 @@ export class StreamList {
    */
   private focusAfterRemoval(keys: readonly string[], removed: string): void {
     const at = keys.indexOf(removed);
-    const candidates = [
-      ...keys.slice(at + 1),
-      ...keys.slice(0, at).reverse(),
-    ];
+    const candidates = [...keys.slice(at + 1), ...keys.slice(0, at).reverse()];
     afterNextRender(
       () => {
         const active = document.activeElement;

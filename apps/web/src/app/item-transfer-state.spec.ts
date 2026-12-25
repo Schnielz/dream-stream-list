@@ -167,24 +167,28 @@ describe('ItemTransferState', () => {
     [[], [SOURCE, 'stream-a', 'stream-b']],
     [['stream-a'], [SOURCE, 'stream-b']],
     // An archived source stays usable, „behalten“ included (ADR-40).
-    [[SOURCE, 'stream-b'], [SOURCE, 'stream-a']],
+    [
+      [SOURCE, 'stream-b'],
+      [SOURCE, 'stream-a'],
+    ],
   ])(
     'offers no archived stream as a target (archived: %j)',
     async (archived, expected) => {
       const t = setup();
       Object.assign(TestBed.inject(ReadApi), {
-        archivedStreams: vi.fn(() =>
-          Promise.resolve({ streamIds: archived }),
-        ),
+        archivedStreams: vi.fn(() => Promise.resolve({ streamIds: archived })),
       });
       const archive = TestBed.inject(ArchivedStreamsState);
       archive.setAccount('acc-1');
       await archive.refresh('acc-1');
       await t.start();
       expect(t.state.phase()).toBe('choosing');
-      expect(t.state.targets().map((each) => each.streamId).sort()).toEqual(
-        [...expected].sort(),
-      );
+      expect(
+        t.state
+          .targets()
+          .map((each) => each.streamId)
+          .sort(),
+      ).toEqual([...expected].sort());
     },
   );
 
