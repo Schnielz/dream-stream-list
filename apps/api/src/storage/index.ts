@@ -17,6 +17,11 @@ import {
   readFolderStateForSession,
 } from './folders.js';
 import {
+  deleteArchiveOfStream,
+  putArchivedStreamForSession,
+  readArchivedStreamsForSession,
+} from './archived-streams.js';
+import {
   deleteStreamIconForSession,
   putStreamIconForSession,
   readStreamIconsForSession,
@@ -81,6 +86,7 @@ import type {
   StreamIcon,
   StreamSummary,
   Language,
+  SearchArchiveMode,
 } from '@dream-stream/contracts';
 import {
   ALL_MEMBER_STREAMS,
@@ -202,6 +208,7 @@ export interface AuthenticatedSession {
 export type StorageTable =
   | 'entries'
   | 'entry_images'
+  | 'archived_streams'
   | 'folder_assignments'
   | 'folder_state'
   | 'folders'
@@ -837,6 +844,27 @@ const migrationFourteen: Migration = {
       ALTER TABLE users ADD COLUMN language TEXT CHECK (language IS NULL OR language IN ('de','en'));`);
   },
 };
+/**
+ * ADR-40 schema 15 (#284), additive: the personal stream archive. A row
+ * means this account archived the stream. Rows are removed explicitly in the
+ * transaction that ends a membership or soft-deletes a stream (ADR-40 §1),
+ * so `ON DELETE RESTRICT` only guards against a bypass of that code.
+ * Production migration (release) only after Nils' release go.
+ */
+const migrationFifteen: Migration = {
+  version: 15,
+  name: 'stream-archive',
+  apply(database) {
+    database.exec(`
+      CREATE TABLE archived_streams (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        stream_id TEXT NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
+        archived_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, stream_id)
+      );
+      CREATE INDEX archived_streams_by_stream ON archived_streams (stream_id);`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -852,6 +880,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationTwelve,
   migrationThirteen,
   migrationFourteen,
+  migrationFifteen,
 ];
 
 export class Storage {
@@ -1032,6 +1061,27 @@ export class Storage {
 
   sharingOverviewForSession(sessionHash: string, now: string) {
     return sharingOverview(this.database, sessionHash, now);
+  }
+
+  // ADR-40 (#284): personal stream archive; cookie sessions only.
+
+  readArchivedStreamsForSession(sessionHash: string, now: string) {
+    return readArchivedStreamsForSession(this.database, sessionHash, now);
+  }
+
+  putArchivedStreamForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    archived: boolean,
+  ) {
+    return putArchivedStreamForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      archived,
+    );
   }
 
   // ADR-36 (#283 part 2): personal stream folders; cookie sessions only.
@@ -1792,6 +1842,7 @@ export class Storage {
     sessionTokenHash: string,
     now: string,
     query: string,
+    archive?: SearchArchiveMode,
   ) {
     return this.database.transaction(() => {
       const session = this.database
@@ -1805,20 +1856,38 @@ export class Storage {
       if (!session) return { kind: 'unauthenticated' as const };
       return {
         kind: 'ok' as const,
-        value: this.searchEntries(session.user_id, query, ALL_MEMBER_STREAMS),
+        value: this.searchEntries(
+          session.user_id,
+          query,
+          ALL_MEMBER_STREAMS,
+          archive,
+        ),
       };
     })();
   }
 
   /** ADR-27 matching over the streams a reader may see (ADR-28 §3). */
-  private searchEntries(userId: string, query: string, scope: StreamScope) {
+  private searchEntries(
+    userId: string,
+    query: string,
+    scope: StreamScope,
+    archive?: SearchArchiveMode,
+  ) {
+    // ADR-40 §2: filtered before the hit limit, on the stream list only;
+    // `collectSearchHits` ignores entries of unlisted streams.
+    const archiveSql =
+      archive === undefined
+        ? ''
+        : `AND streams.id ${archive === 'only' ? 'IN' : 'NOT IN'}
+            (SELECT stream_id FROM archived_streams
+             WHERE user_id = stream_members.user_id)`;
     const streams = (
       this.database
         .prepare(
           `SELECT streams.id, streams.name, streams.active_order_json
           FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
           WHERE stream_members.user_id = ? AND streams.deleted_at IS NULL
-            AND ${STREAM_SCOPE_SQL}
+            AND ${STREAM_SCOPE_SQL} ${archiveSql}
           ORDER BY streams.created_at, streams.id`,
         )
         .all(userId, ...streamScopeParameters(scope)) as {
@@ -2169,6 +2238,8 @@ export class Storage {
         // touches); rejoining a re-created stream of the same ID cannot
         // happen (IDs are never reused).
         deleteFolderAssignmentsOfStream(this.database, streamId);
+        // ADR-40 §1: likewise every account's archive row.
+        deleteArchiveOfStream(this.database, streamId);
         return { deleted: true as const, streamId };
       })
       .immediate();
