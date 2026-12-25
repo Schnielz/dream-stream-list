@@ -17,7 +17,10 @@ export class ArchivedStreamsState {
   private readonly api = inject(ReadApi);
   private readonly cache = inject(OfflineCache);
 
-  private readonly ids = signal(NONE);
+  /** Equal contents: a refresh without a change must not notify anyone. */
+  private readonly ids = signal(NONE, {
+    equal: (a, b) => a.size === b.size && [...a].every((id) => b.has(id)),
+  });
   readonly archivedIds = computed(() => this.ids());
 
   private currentAccountId: string | null = null;

@@ -43,6 +43,24 @@ describe('ADR-40: ArchivedStreamsState', () => {
     expect(t.saveArchivedStreams).toHaveBeenCalledWith('a', ['s1']);
   });
 
+  it('keeps the same set when a refresh brings the same IDs', async () => {
+    const t = setup({
+      archivedStreams: vi
+        .fn()
+        .mockResolvedValueOnce({ streamIds: ['s1', 's2'] })
+        .mockResolvedValueOnce({ streamIds: ['s2', 's1'] })
+        .mockResolvedValueOnce({ streamIds: ['s1'] }),
+    });
+    t.state.setAccount('a');
+    await t.state.refresh('a');
+    const first = t.state.archivedIds();
+    await t.state.refresh('a');
+    expect(t.state.archivedIds()).toBe(first);
+    expect(t.saveArchivedStreams).toHaveBeenCalledTimes(2);
+    await t.state.refresh('a');
+    expect(ids(t.state)).toEqual(['s1']);
+  });
+
   it('shows the cached list until the server answers', async () => {
     const t = setup(
       {},
