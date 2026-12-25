@@ -468,6 +468,84 @@ describe('history layers for selection and search (#199)', () => {
   });
 });
 
+describe('archive view on the list (ADR-40, #284)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function spies() {
+    const push = vi.spyOn(history, 'pushState');
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+    const pop = () =>
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    return { push, back, pop };
+  }
+
+  it('enter pushes one entry and browser back closes the archive', () => {
+    const { nav } = setup(2);
+    const h = spies();
+    nav.enterArchive();
+    nav.enterArchive();
+    expect(nav.archiveOpen()).toBe(true);
+    expect(h.push).toHaveBeenCalledTimes(1);
+    h.pop();
+    expect(nav.archiveOpen()).toBe(false);
+    expect(nav.view()).toBe('list');
+    expect(h.back).not.toHaveBeenCalled();
+  });
+
+  it('exit drops its own entry and ignores that popstate', () => {
+    const { nav } = setup(2);
+    const h = spies();
+    nav.enterArchive();
+    nav.exitArchive();
+    nav.exitArchive();
+    expect(nav.archiveOpen()).toBe(false);
+    expect(h.back).toHaveBeenCalledTimes(1);
+    nav.enterArchive();
+    h.pop(); // the own traversal
+    expect(nav.archiveOpen()).toBe(true);
+  });
+
+  it('a stream opened from the archive returns into the archive', async () => {
+    const { nav } = setup(2);
+    nav.overviewQuery.set('alt');
+    nav.enterArchive();
+    await nav.open('two');
+    const h = spies();
+    h.pop();
+    expect(nav.view()).toBe('list');
+    expect(nav.archiveOpen()).toBe(true);
+    await nav.open('two');
+    expect(nav.back()).toBe(true);
+    expect(nav.archiveOpen()).toBe(true);
+    expect(nav.overviewQuery()).toBe('alt');
+    h.pop(); // the own traversal of the header arrow
+    h.pop();
+    expect(nav.archiveOpen()).toBe(false);
+    expect(nav.overviewQuery()).toBe('alt');
+  });
+
+  it('is closed when the session ends', () => {
+    const { session, nav } = setup(2);
+    nav.enterArchive();
+    session.account.set(null);
+    TestBed.tick();
+    expect(nav.archiveOpen()).toBe(false);
+  });
+
+  it('cannot be entered from inside a folder or an open stream', async () => {
+    const { nav } = setup(2);
+    const h = spies();
+    nav.enterFolder('f');
+    nav.enterArchive();
+    expect(nav.archiveOpen()).toBe(false);
+    nav.exitFolder();
+    h.pop();
+    await nav.open('two');
+    nav.enterArchive();
+    expect(nav.archiveOpen()).toBe(false);
+  });
+});
+
 describe('cold start inside a stream (#271 AC 4)', () => {
   afterEach(() => vi.restoreAllMocks());
 

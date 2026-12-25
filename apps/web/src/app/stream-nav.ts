@@ -113,6 +113,12 @@ export class StreamNav {
   readonly currentFolderId = signal<string | null>(null);
   private folderPushed = false;
   /**
+   * ADR-40 (#284): the list shows the archive. Like a folder it has its own
+   * history entry below any stream opened from it.
+   */
+  readonly archiveOpen = signal(false);
+  private archivePushed = false;
+  /**
    * A content hit from the overview (#179) waiting for the open stream: the
    * stream editor takes it over into its own search and hit navigation.
    */
@@ -219,6 +225,9 @@ export class StreamNav {
         if (this.currentFolderId()) {
           this.currentFolderId.set(null);
           this.folderPushed = false;
+        } else if (this.archiveOpen()) {
+          this.archiveOpen.set(false);
+          this.archivePushed = false;
         }
         return;
       }
@@ -273,6 +282,8 @@ export class StreamNav {
         this.view.set('list');
         this.currentFolderId.set(null);
         this.folderPushed = false;
+        this.archiveOpen.set(false);
+        this.archivePushed = false;
         // Never carry another account's search text or hit over.
         this.overviewQuery.set('');
         this.searchHandoff.set(null);
@@ -509,6 +520,26 @@ export class StreamNav {
     this.currentFolderId.set(null);
     if (this.folderPushed) {
       this.folderPushed = false;
+      this.ignoredPops++;
+      history.back();
+    }
+  }
+
+  /** ADR-40: shows the archive (top level of the list only). */
+  enterArchive(): void {
+    if (this.view() !== 'list' || this.currentFolderId() || this.archiveOpen())
+      return;
+    this.archiveOpen.set(true);
+    this.archivePushed = true;
+    this.pushEntry('layer');
+  }
+
+  /** Switches the archive filter off again. */
+  exitArchive(): void {
+    if (!this.archiveOpen()) return;
+    this.archiveOpen.set(false);
+    if (this.archivePushed) {
+      this.archivePushed = false;
       this.ignoredPops++;
       history.back();
     }
