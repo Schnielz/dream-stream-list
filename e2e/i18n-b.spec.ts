@@ -84,6 +84,9 @@ async function mock(page: Page, streams: MockStream[]): Promise<void> {
   await page.route('**/v1/stream-icons', (route) =>
     route.fulfill({ json: { icons: [] } }),
   );
+  await page.route('**/v1/archived-streams', (route) =>
+    route.fulfill({ json: { streamIds: [] } }),
+  );
   await page.route('**/v1/folders', (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     return route.fulfill({

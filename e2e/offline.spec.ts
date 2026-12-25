@@ -29,10 +29,12 @@ const entries = (streamId: string, texts: string[]) => ({
 async function mockServer(page: Page): Promise<{
   requested: string[];
   network: { down: boolean };
+  archive: { streamIds: string[] };
   posted: Array<{ command: { kind: string; content?: { text: string } } }>;
 }> {
   const requested: string[] = [];
   const network = { down: false };
+  const archive = { streamIds: [] as string[] };
   const posted: Array<{
     operationId: string;
     command: { kind: string; content?: { text: string } };
@@ -53,6 +55,8 @@ async function mockServer(page: Page): Promise<{
           sessionExpiresAt: '2030-01-01T00:00:00Z',
         },
       });
+    if (path === '/v1/archived-streams')
+      return route.fulfill({ json: archive });
     if (path === '/v1/streams')
       return route.fulfill({
         json: {
@@ -78,7 +82,7 @@ async function mockServer(page: Page): Promise<{
       return route.fulfill({ json: entries('work', ['Bericht']) });
     return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
   });
-  return { requested, network, posted };
+  return { requested, network, archive, posted };
 }
 
 test('installable shell starts offline and shows the cached streams as stale', async ({
@@ -287,4 +291,150 @@ test('logout removes the offline copy', async ({ page, context }) => {
   network.down = true;
   await page.reload().catch(() => undefined);
   await expect(page.getByText('Einkauf')).toHaveCount(0);
+});
+
+/** Reads one record of the read cache and the database version. */
+const cacheRecord = (page: Page, store: string, key: string) =>
+  page.evaluate(
+    ([storeName, recordKey]) =>
+      new Promise<{ version: number; value: unknown }>((resolve) => {
+        const open = indexedDB.open('dream-stream-offline');
+        open.onsuccess = () => {
+          const db = open.result;
+          const version = db.version;
+          const read = db
+            .transaction(storeName!, 'readonly')
+            .objectStore(storeName!)
+            .get(recordKey!);
+          read.onsuccess = () => {
+            db.close();
+            resolve({ version, value: read.result });
+          };
+        };
+      }),
+    [store, key],
+  );
+
+test('the offline search leaves out streams from the cached archive', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const { network, archive } = await mockServer(page);
+  archive.streamIds = ['work'];
+  await page.goto('/');
+  // Wait until the service worker controls the page (shell cached).
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), {
+      timeout: 40_000,
+    })
+    .toBe(true);
+  const list = page.getByRole('list', { name: 'Streams' });
+  await list.getByRole('button', { name: /^Arbeit/ }).click();
+  await expect(page.getByText('Bericht', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück zur Streamliste' }).click();
+  await list.getByRole('button', { name: /^Einkauf/ }).click();
+  await expect(page.getByText('Milch', { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await cacheRecord(page, 'archivedStreams', 'a')).value)
+    .toMatchObject({ streamIds: ['work'] });
+  await page.waitForLoadState('networkidle');
+  await context.setOffline(true);
+  network.down = true;
+  await page.reload();
+  const search = page.getByRole('searchbox');
+  const status = page.locator('.content-search [role="status"]');
+  const hits = page.getByRole('list', { name: 'Treffer in Einträgen' });
+  // The cached entry of the archived stream is not searched.
+  await search.fill('Bericht');
+  await expect(status).toContainText('Offline');
+  await expect(hits).toHaveCount(0);
+  await search.fill('Milch');
+  await expect(status).toContainText('1 Treffer');
+  await expect(hits.getByRole('button')).toHaveCount(1);
+});
+
+test('upgrading the version 7 cache keeps its data and adds the archive', async ({
+  page,
+}) => {
+  const { archive } = await mockServer(page);
+  archive.streamIds = ['work'];
+  await page.route('**/seed', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>seed</title>' }),
+  );
+  await page.goto('/seed');
+  const folders = {
+    state: { revision: '7', folders: [], assignments: [] },
+    savedAt: '2030-01-01T00:00:00Z',
+  };
+  await page.evaluate(
+    (value) =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('dream-stream-offline', 7);
+        open.onupgradeneeded = () => {
+          for (const name of [
+            'meta',
+            'streams',
+            'entries',
+            'imageIndexes',
+            'thumbnails',
+            'folders',
+            'streamIcons',
+            'transferClock',
+            'transferFences',
+          ])
+            open.result.createObjectStore(name);
+          open.result.createObjectStore('outbox', {
+            keyPath: 'seq',
+            autoIncrement: true,
+          });
+          open.result.createObjectStore('notices', {
+            keyPath: 'id',
+            autoIncrement: true,
+          });
+        };
+        open.onsuccess = () => {
+          const tx = open.result.transaction(
+            ['meta', 'folders', 'transferClock'],
+            'readwrite',
+          );
+          tx.objectStore('meta').put(
+            {
+              accountId: 'a',
+              username: 'nils',
+              defaultStreamId: 'home',
+              authenticationGeneration: '1',
+              sessionExpiresAt: '2030-01-01T00:00:00Z',
+            },
+            'owner',
+          );
+          tx.objectStore('folders').put(value, 'a');
+          tx.objectStore('transferClock').put(
+            { incarnation: 'seed', epoch: 0 },
+            'clock',
+          );
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+    folders,
+  );
+  await page.goto('/');
+  await expect(
+    page.getByRole('list', { name: 'Streams' }).getByRole('button', {
+      name: /^Einkauf/,
+    }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => (await cacheRecord(page, 'archivedStreams', 'a')).value)
+    .toMatchObject({ streamIds: ['work'] });
+  // The mock answers 404 for folders, so the seeded record must survive.
+  expect(await cacheRecord(page, 'folders', 'a')).toEqual({
+    version: 8,
+    value: folders,
+  });
 });
