@@ -28,17 +28,18 @@ import {
   type SearchHit,
   type StreamSummary,
 } from '@dream-stream/contracts';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { CrossSearch, type CrossSearchResult } from './cross-search';
 import { FolderMoveDialog } from './folder-move-dialog';
 import { FolderNameDialog } from './folder-name-dialog';
 import { FolderStateService } from './folder-state';
-import type { Stream } from './read-api';
+import { NetworkFailure, type Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
 import { SharedMarker } from './shared-marker';
 import { StreamAvatar } from './stream-avatar';
 import { StreamIconState } from './stream-icon-state';
-import { creationOrderLabels } from './stream-order';
+import { creationOrderLabels, sortedByActivity } from './stream-order';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
 import { noticeSignal } from './i18n/notice';
@@ -119,6 +120,8 @@ export class StreamList {
   protected readonly session = inject(SessionState);
   protected readonly nav = inject(StreamNav);
   protected readonly folderState = inject(FolderStateService);
+  private readonly archive = inject(ArchivedStreamsState);
+  private destroyed = false;
   protected readonly streamIconState = inject(StreamIconState);
   private readonly crossSearch = inject(CrossSearch);
   readonly create = output<void>();
@@ -153,13 +156,30 @@ export class StreamList {
   private readonly accountId = computed(
     () => this.session.account()?.accountId ?? null,
   );
-  private readonly rawOverview = computed<FolderOverviewEntry[]>(() =>
-    buildFolderOverview(
+  /** ADR-40: the archived ones among the account's streams. */
+  private readonly archivedStreams = computed(() => {
+    const ids = this.archive.archivedIds();
+    return this.session.streams().filter((s) => ids.has(s.streamId));
+  });
+  /** Only at the top level, and only while there is something to switch to. */
+  protected readonly showArchiveToggle = computed(
+    () =>
+      this.nav.archiveOpen() ||
+      (!this.nav.currentFolderId() && this.archivedStreams().length > 0),
+  );
+  protected readonly titleKey = computed(() =>
+    this.nav.archiveOpen() ? 'streams.archive.title' : 'streams.list.title',
+  );
+  /** Streams with a running archive or restore write. */
+  protected readonly archiving = signal<ReadonlySet<string>>(new Set());
+  private readonly rawOverview = computed<FolderOverviewEntry[]>(() => {
+    const archived = this.archive.archivedIds();
+    return buildFolderOverview(
       this.folderState.folders(),
       this.folderState.assignments(),
-      this.session.streams(),
-    ),
-  );
+      this.session.streams().filter((s) => !archived.has(s.streamId)),
+    );
+  });
   /** The entered folder's own record, or `null` at the top level. */
   /** Remembers whether the entered folder was ever seen in the state. */
   private enteredFolderSeen = false;
@@ -196,6 +216,24 @@ export class StreamList {
       folderName,
     });
     const overview = this.rawOverview();
+    if (this.nav.archiveOpen()) {
+      const folderNames = new Map(
+        this.folderState.folders().map((f) => [f.folderId, f.name]),
+      );
+      const assigned = new Map(
+        this.folderState.assignments().map((a) => [a.streamId, a.folderId]),
+      );
+      return sortedByActivity(this.archivedStreams())
+        .map((s) =>
+          toRow(
+            s,
+            null,
+            folderNames.get(assigned.get(s.streamId) ?? '') ?? null,
+          ),
+        )
+        .filter((row) => !searching || matches(row.label))
+        .map((row) => ({ kind: 'stream' as const, ...row }));
+    }
     const folderId = this.nav.currentFolderId();
     if (folderId) {
       const entry = overview.find(
@@ -300,6 +338,7 @@ export class StreamList {
       });
     });
     inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
       clearTimeout(this.timer);
       clearTimeout(this.noticeTimer);
       this.sequence++;
@@ -332,6 +371,23 @@ export class StreamList {
         clearTimeout(this.timer);
         this.sequence++;
         this.content.set({ kind: 'idle' });
+      });
+    });
+    // ADR-40: the archive filter or the archive itself changed – the shown
+    // hits no longer fit, so a query is searched again at once.
+    let archiveOpen = this.nav.archiveOpen();
+    let archivedIds = this.archive.archivedIds();
+    effect(() => {
+      const open = this.nav.archiveOpen();
+      const ids = this.archive.archivedIds();
+      untracked(() => {
+        if (open === archiveOpen && ids === archivedIds) return;
+        archiveOpen = open;
+        archivedIds = ids;
+        clearTimeout(this.timer);
+        this.openStreamMenu.set(null);
+        const query = this.trimmedQuery();
+        if (query) void this.runSearch(query);
       });
     });
     // Focus the folder row once it reappears after returning from it.
@@ -425,11 +481,16 @@ export class StreamList {
     const sequence = ++this.sequence;
     const generation = this.session.sessionGeneration();
     this.content.set({ kind: 'loading' });
-    const result = await this.crossSearch.search(query);
-    // Only the newest query of the same session may show its answer.
+    const open = this.nav.archiveOpen();
+    const result = await this.crossSearch.search(
+      query,
+      open ? 'only' : 'exclude',
+    );
+    // Only the newest query of the same session and view may show its answer.
     if (
       sequence !== this.sequence ||
-      generation !== this.session.sessionGeneration()
+      generation !== this.session.sessionGeneration() ||
+      open !== this.nav.archiveOpen()
     )
       return;
     this.searchedQuery.set(query);
@@ -452,6 +513,92 @@ export class StreamList {
     this.notice.set(text);
     clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => this.notice.set(''), 6_000);
+  }
+
+  // --- Stream archive (ADR-40) ------------------------------------------
+
+  protected toggleArchive(): void {
+    if (this.nav.archiveOpen()) this.nav.exitArchive();
+    else this.nav.enterArchive();
+  }
+
+  /** Archives or restores at once: reversible, so no question and no success. */
+  protected async setArchived(
+    row: OverviewStreamRow,
+    archived: boolean,
+  ): Promise<void> {
+    const streamId = row.stream.streamId;
+    const key = `stream:${streamId}`;
+    this.openStreamMenu.set(null);
+    this.focusTrigger(key);
+    const accountId = this.accountId();
+    if (!accountId || !this.session.streamsEditable()) return;
+    if (this.archiving().has(streamId)) return;
+    const generation = this.session.sessionGeneration();
+    const current = () =>
+      accountId === this.accountId() &&
+      generation === this.session.sessionGeneration();
+    // Row order before the row disappears, for the focus afterwards.
+    const keys = [
+      ...this.host.nativeElement.querySelectorAll<HTMLElement>(
+        '[data-menu-for]',
+      ),
+    ].map((trigger) => trigger.dataset['menuFor']!);
+    this.archiving.update((ids) => new Set(ids).add(streamId));
+    try {
+      await this.archive.setArchived(accountId, streamId, archived);
+    } catch (error) {
+      if (current())
+        this.showNotice(
+          this.i18n.t(
+            error instanceof NetworkFailure
+              ? 'streams.noConnection'
+              : archived
+                ? 'streams.archive.failed'
+                : 'streams.archive.restoreFailed',
+          ),
+        );
+      return;
+    } finally {
+      this.archiving.update(
+        (ids) => new Set([...ids].filter((id) => id !== streamId)),
+      );
+    }
+    if (current() && !this.destroyed) this.focusAfterRemoval(keys, key);
+  }
+
+  /**
+   * The acted-on row is gone: next row, else previous row, else the archive
+   * toggle, else the search field. Focus the user moved elsewhere stays.
+   */
+  private focusAfterRemoval(keys: readonly string[], removed: string): void {
+    const at = keys.indexOf(removed);
+    const candidates = [
+      ...keys.slice(at + 1),
+      ...keys.slice(0, at).reverse(),
+    ];
+    afterNextRender(
+      () => {
+        const active = document.activeElement;
+        if (active && active !== document.body) return;
+        const host = this.host.nativeElement;
+        for (const key of candidates) {
+          const trigger = host.querySelector<HTMLElement>(
+            `[data-menu-for="${CSS.escape(key)}"]`,
+          );
+          if (!trigger) continue;
+          // The row itself; a locked stream row leaves its menu button.
+          const row = trigger.previousElementSibling as HTMLButtonElement;
+          (row.disabled ? trigger : row).focus();
+          return;
+        }
+        const fallback =
+          host.querySelector<HTMLElement>('.archive-toggle') ??
+          host.querySelector<HTMLElement>('input[type=search]');
+        fallback?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   // --- Folder navigation (#307) ---------------------------------------

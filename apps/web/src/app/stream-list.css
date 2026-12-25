@@ -33,13 +33,20 @@ h2 {
   opacity: 0.55;
   cursor: default;
 }
+.search-row {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
 .search {
   display: block;
-  margin: 8px 0;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .search input {
   box-sizing: border-box;
   width: 100%;
+  min-width: 0;
   height: 46px;
   padding: 0 12px;
   border: 1px solid var(--control-border);
@@ -48,6 +55,26 @@ h2 {
   color: var(--ink);
   font: inherit;
   font-size: 14px;
+}
+/* ADR-40: the archive filter beside the search field. */
+button.archive-toggle {
+  box-sizing: border-box;
+  flex: none;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+button.archive-toggle[aria-pressed='true'] {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--paper);
+  font-weight: 600;
 }
 ul {
   list-style: none;
