@@ -187,7 +187,7 @@ describe('overview content search (#179)', () => {
     expect(t.search).not.toHaveBeenCalled();
     await t.settle();
     expect(t.search).toHaveBeenCalledTimes(1);
-    expect(t.search).toHaveBeenCalledWith('äpfel');
+    expect(t.search).toHaveBeenCalledWith('äpfel', 'exclude');
   });
 
   it('shows stream name, kind, done state and a safely marked snippet', async () => {

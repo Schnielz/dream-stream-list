@@ -3,6 +3,7 @@ import {
   CONTRACT_LIMITS,
   isSearchResponse,
   type Entry,
+  type SearchArchiveMode,
   type SearchHit,
 } from '@dream-stream/contracts';
 import { OfflineCache } from './offline-cache';
@@ -85,6 +86,7 @@ export function streamLabel(name: string | undefined, index: number): string {
 /**
  * Online first via `GET /v1/search`; offline, on an unconfirmed session or
  * an unreachable server it searches the per-account read cache instead.
+ * ADR-40: searches without the archived streams, or in them only.
  */
 @Injectable({ providedIn: 'root' })
 export class CrossSearch {
@@ -94,7 +96,10 @@ export class CrossSearch {
   readonly changes = this.cache.changes;
   private readonly session = inject(SessionState);
 
-  async search(query: string): Promise<CrossSearchResult> {
+  async search(
+    query: string,
+    archive: SearchArchiveMode = 'exclude',
+  ): Promise<CrossSearchResult> {
     const account = this.session.account();
     if (!account) return { kind: 'no-cache' };
     const ticket = await this.cache.captureTicket(account.accountId, '');
@@ -105,7 +110,7 @@ export class CrossSearch {
     if (!offline) {
       const generation = this.session.sessionGeneration();
       try {
-        const response = await this.api.search(query);
+        const response = await this.api.search(query, archive);
         if (!(await this.cache.ticketValid(ticket, true)))
           return {
             kind: 'failed',
@@ -137,20 +142,38 @@ export class CrossSearch {
           };
       }
     }
-    const result = await this.searchCache(query);
+    const result = await this.searchCache(query, archive);
     return (await this.cache.ticketValid(ticket))
       ? result
       : { kind: 'no-cache' };
   }
 
-  private async searchCache(query: string): Promise<CrossSearchResult> {
+  private async searchCache(
+    query: string,
+    archive: SearchArchiveMode,
+  ): Promise<CrossSearchResult> {
     const account = this.session.account();
     if (!account) return { kind: 'no-cache' };
     const copies: CachedStreamCopy[] = [];
     let missing = 0;
     let savedAt: string | null = null;
     const streams = this.session.streams();
+    const state = await this.cache.readArchivedStreams(account.accountId);
+    const archived = new Set(state?.streamIds);
+    const wanted = (streamId: string) =>
+      archived.has(streamId) === (archive === 'only');
+    // Nothing to search is not the same as nothing cached.
+    if (streams.length && !streams.some((s) => wanted(s.streamId)))
+      return {
+        kind: 'offline',
+        hits: [],
+        truncated: false,
+        savedAt: state?.savedAt ?? new Date().toISOString(),
+        missing: 0,
+      };
+    // The index of the full list keeps the fallback names stable.
     for (const [index, stream] of streams.entries()) {
+      if (!wanted(stream.streamId)) continue;
       const cached = await this.cache.readEntries(
         account.accountId,
         stream.streamId,
