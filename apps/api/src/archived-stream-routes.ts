@@ -84,7 +84,7 @@ export function registerArchivedStreamRoutes(
       reply.header('Cache-Control', 'no-store');
       assertCsrfToken(
         request.cookies[CSRF_COOKIE_NAME],
-        request.headers['x-dream-stream-csrf'] as string | undefined,
+        request.headers['x-dream-stream-csrf'],
       );
       const token = request.cookies[SESSION_COOKIE_NAME];
       if (!token) throw new OnlineAccessError(401);
