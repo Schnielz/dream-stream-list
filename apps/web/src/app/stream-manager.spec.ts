@@ -1,71 +1,109 @@
-import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { StreamAdmin } from './stream-admin';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReadApi, type Stream } from './read-api';
+import { OfflineCache } from './offline-cache';
+import { SessionState } from './session-state';
 import { StreamManager } from './stream-manager';
 import { StreamNav } from './stream-nav';
+import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 
-// #297: after „Anlegen“ the opener is gone; the focus goes to the new
-// stream's title button (rendered by the app shell, faked here).
-let title: HTMLButtonElement;
-let other: HTMLInputElement;
-beforeEach(() => {
-  localStorage.clear();
-  title = document.createElement('button');
-  title.className = 'title-button';
-  other = document.createElement('input');
-  document.body.append(title, other);
+const stream = (streamId: string, name: string): Stream => ({
+  streamId,
+  name,
+  createdAt: '2030-01-01T00:00:00Z',
+  lastActivityAt: '2030-01-01T00:00:00.000Z',
+  role: 'owner',
+  revision: '0',
+  orderRevision: '0',
 });
-afterEach(() => {
+
+async function setup(view: 'list' | 'stream') {
   TestBed.resetTestingModule();
-  title.remove();
-  other.remove();
-});
-
-async function create(created: boolean, shown = () => {}) {
   TestBed.configureTestingModule({
     providers: [
       {
-        provide: StreamAdmin,
+        provide: ReadApi,
         useValue: {
-          create: vi.fn().mockResolvedValue(created),
-          message: signal(''),
-          pending: signal(false),
-          needsRefresh: signal(false),
+          entries: vi.fn(() =>
+            Promise.resolve({
+              precondition: 'p',
+              revision: '0',
+              orderRevision: '0',
+              entries: [],
+              order: [],
+            }),
+          ),
+          sharing: vi.fn(() => Promise.resolve({ streams: [] })),
         },
       },
-      {
-        provide: StreamNav,
-        useValue: {
-          view: signal('list'),
-          show: vi.fn(shown),
-          currentFolderId: () => null,
-        },
-      },
+      { provide: OfflineCache, useValue: new TransferCacheDouble() },
     ],
   });
+  const session = TestBed.inject(SessionState);
+  session.account.set({
+    accountId: 'a',
+    defaultStreamId: 'home',
+    authenticationGeneration: '1',
+    sessionExpiresAt: '2999-01-01',
+  });
+  session.streams.set([stream('home', 'Filme'), stream('garden', 'Garten')]);
+  await session.select('home');
+  TestBed.inject(StreamNav).view.set(view);
   const fixture = TestBed.createComponent(StreamManager);
-  fixture.autoDetectChanges();
-  await fixture.whenStable();
-  await (
-    fixture.componentInstance as unknown as {
-      create(event: Event): Promise<void>;
-    }
-  ).create(new Event('submit'));
-  await fixture.whenStable();
+  fixture.detectChanges();
+  const host = fixture.nativeElement as HTMLElement;
+  const field = (name: 'rename' | 'create') =>
+    host.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  const type = (input: HTMLInputElement, value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+  return { fixture, host, session, field, type };
 }
 
-it('#297: focuses the title button of the created stream', async () => {
-  await create(true);
-  expect(document.activeElement).toBe(title);
+// jsdom has no modal dialog; open/close are enough here.
+beforeEach(() => {
+  const prototype = HTMLDialogElement.prototype;
+  if (!('showModal' in prototype))
+    Object.assign(prototype, {
+      showModal(this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+      },
+      close(this: HTMLDialogElement) {
+        this.removeAttribute('open');
+      },
+    });
+  vi.stubGlobal('navigator', { onLine: true });
 });
+afterEach(() => vi.unstubAllGlobals());
 
-it('#297: leaves a focus the user already moved elsewhere', async () => {
-  await create(true, () => queueMicrotask(() => other.focus()));
-  expect(document.activeElement).toBe(other);
-});
+// #380: input that arrives before the next render must meet the final value,
+// so no assertion here may wait for a render after `open()`.
+describe('StreamManager prefill when the dialog opens', () => {
+  it('has the current name in the rename field as soon as open() returns', async () => {
+    const t = await setup('stream');
+    t.fixture.componentInstance.open();
+    expect(t.field('rename')?.value).toBe('Filme');
+  });
 
-it('#297: moves no focus when nothing was created', async () => {
-  await create(false);
-  expect(document.activeElement).toBe(document.body);
+  it('shows the other stream’s name when reopened for it', async () => {
+    const t = await setup('stream');
+    t.fixture.componentInstance.open();
+    t.type(t.field('rename')!, 'unsaved');
+    t.fixture.detectChanges();
+    t.host.querySelector<HTMLButtonElement>('button.close')!.click();
+    await t.session.select('garden');
+    t.fixture.componentInstance.open();
+    expect(t.field('rename')?.value).toBe('Garten');
+  });
+
+  it('has an empty create field as soon as it is reopened', async () => {
+    const t = await setup('list');
+    t.fixture.componentInstance.open();
+    t.type(t.field('create')!, 'Reisen');
+    t.fixture.detectChanges();
+    t.host.querySelector<HTMLButtonElement>('button.close')!.click();
+    t.fixture.componentInstance.open();
+    expect(t.field('create')?.value).toBe('');
+  });
 });

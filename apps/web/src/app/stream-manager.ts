@@ -3,6 +3,7 @@ import { SharingState } from './sharing-state';
 import { Snackbar } from './snackbar';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
   Injector,
@@ -41,6 +42,7 @@ export class StreamManager {
   private readonly sharing = inject(SharingState);
   private readonly share = inject(ShareHandoff);
   private readonly injector = inject(Injector);
+  private readonly changes = inject(ChangeDetectorRef);
   /**
    * #271 D2 / #328: opened in a stream, the dialog is „Stream bearbeiten“
    * with only this stream's actions (rename, share, delete; #293: no
@@ -111,6 +113,9 @@ export class StreamManager {
     this.confirmingDelete.set(false);
     this.renameValue.set(this.current()?.name ?? '');
     this.createValue.set('');
+    // #380: write the fields before they can be typed into; a later render
+    // would mix the prefill with input that already arrived.
+    this.changes.detectChanges();
     this.dialog().nativeElement.showModal();
   }
   protected close(): void {
