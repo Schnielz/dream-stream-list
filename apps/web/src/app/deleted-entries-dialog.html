@@ -1,0 +1,62 @@
+<dialog #dialog aria-labelledby="deleted-entries-title" (close)="closed()">
+  <div class="dialog-header">
+    <h2 #title id="deleted-entries-title" tabindex="-1">
+      {{ i18n.t('streams.deleted.title') }}
+    </h2>
+    <button
+      type="button"
+      class="close"
+      [attr.aria-label]="i18n.t('common.close')"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </div>
+  <div class="body">
+    <p class="hint">{{ i18n.t('streams.deleted.intro') }}</p>
+    @if (notice()) {
+    <p class="notice" role="status">{{ notice() }}</p>
+    } @if (state() === 'loading') {
+    <p class="hint" role="status">{{ i18n.t('streams.deleted.loading') }}</p>
+    } @else if (state() === 'error') {
+    <p role="alert">{{ i18n.t('streams.deleted.loadFailed') }}</p>
+    <button type="button" (click)="load()">
+      {{ i18n.t('streams.deleted.retry') }}
+    </button>
+    } @else if (!entries().length) {
+    <p>{{ i18n.t('streams.deleted.empty') }}</p>
+    } @else {
+    <ul #list>
+      @for (entry of entries(); track entry.entryId) {
+      <li>
+        <p class="text" [class.heading]="entry.type === 'heading'">
+          {{ plain(entry) }}
+        </p>
+        <p class="meta">
+          <span>{{ time(entry) }}</span>
+          @if (entry.byAgent) {
+          <span>{{ i18n.t('streams.deleted.byAgent') }}</span>
+          } @if (entry.imageCount) {
+          <span
+            >{{ i18n.t(entry.imageCount === 1 ? 'streams.deleted.imagesOne' :
+            'streams.deleted.imagesOther', { count: entry.imageCount }) }}</span
+          >
+          }
+        </p>
+        <button
+          type="button"
+          class="restore"
+          [attr.aria-label]="i18n.t('streams.deleted.restoreAria', { text: plain(entry) })"
+          [disabled]="pending().has(entry.entryId)"
+          (click)="restore(entry)"
+        >
+          {{ i18n.t('streams.deleted.restore') }}
+        </button>
+      </li>
+      }
+    </ul>
+    @if (truncated()) {
+    <p class="hint">{{ i18n.t('streams.deleted.truncated') }}</p>
+    } }
+  </div>
+</dialog>

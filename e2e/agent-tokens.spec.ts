@@ -240,7 +240,7 @@ for (const width of [390, 1200]) {
     await remove.check();
     const warning = dialog.getByRole('alert');
     await expect(warning).toContainText(
-      'Was dieser Agent löscht, kannst du in der App nicht wiederherstellen. Nur der Agent selbst kann eine Löschung innerhalb von 5 Sekunden rückgängig machen.',
+      'Was dieser Agent löscht, kannst du 7 Tage lang unter „Stream bearbeiten → Gelöschte Einträge“ wiederherstellen.',
     );
     await expect(warning).not.toContainText('Backup');
     const confirm = warning.getByRole('checkbox', {

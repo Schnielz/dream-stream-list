@@ -4,6 +4,7 @@ import type {
   OnlineMutationRequest,
 } from '@dream-stream/contracts';
 import { expect, test, type Page, type Locator } from '@playwright/test';
+import { openStreamEditor } from './helpers/stream-editor.js';
 import { reloadAndWaitComposerIdle } from './sync.js';
 // The app writes over `scoped-mutations` (ADR-30 Phase 2) and only
 // falls back to `mutations` against an older server; both are writes.
@@ -498,6 +499,34 @@ test('delete undo disappears after five seconds without an expiry hint', async (
   await expect(page.locator('app-snackbar .snackbar')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('abgelaufen');
   await expect(page.getByRole('listitem')).toHaveCount(0);
+});
+
+test('a deletion is restored from „Gelöschte Einträge“ after the undo is over and survives a reload', async ({
+  page,
+}) => {
+  await enter(page, 'B2Restore');
+  await create(page, 'Kommt zurück');
+  await deleteRow(page.getByRole('listitem'));
+  const undo = page.getByRole('button', { name: /^Rückgängig/ });
+  await expect(undo).toBeVisible();
+  await expect(undo).toHaveCount(0, { timeout: 7000 });
+  await openStreamEditor(page);
+  const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
+  await manager.getByRole('button', { name: 'Gelöschte Einträge' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gelöschte Einträge' });
+  await dialog
+    .getByRole('button', { name: 'Wiederherstellen: Kommt zurück' })
+    .click();
+  await expect(dialog).toContainText('Keine gelöschten Einträge');
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await manager.getByRole('button', { name: 'Schließen', exact: true }).click();
+  const row = page
+    .getByRole('list', { name: 'Bestätigte Einträge' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Kommt zurück' });
+  await expect(row).toBeVisible();
+  await page.reload();
+  await expect(row).toBeVisible();
 });
 
 test('real API creates, edits, checks, deletes and undoes with reload persistence', async ({

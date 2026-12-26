@@ -200,7 +200,7 @@ export const shell = defineMessages(
     'shell.permissionsLegend': 'Rechte',
     'shell.followsLaterHint': '(folgt später)',
     'shell.deleteWarningText':
-      'Was dieser Agent löscht, kannst du in der App nicht wiederherstellen. Nur der Agent selbst kann eine Löschung innerhalb von 5 Sekunden rückgängig machen.',
+      'Was dieser Agent löscht, kannst du 7 Tage lang unter „Stream bearbeiten → Gelöschte Einträge“ wiederherstellen.',
     'shell.deleteUnderstoodCheckbox': 'Verstanden, der Agent darf löschen',
     'shell.readHintText':
       'Abhaken ohne „Lesen und suchen“: Der Agent sieht keine Texte und muss den Text eines Eintrags genau kennen (z. B. selbst angelegt), sonst lehnt der Server die Änderung ab.',
@@ -593,7 +593,7 @@ export const shell = defineMessages(
     'shell.permissionsLegend': 'Permissions',
     'shell.followsLaterHint': '(coming later)',
     'shell.deleteWarningText':
-      "What this agent deletes can't be restored in the app. Only the agent itself can undo a deletion within 5 seconds.",
+      'You can restore what this agent deletes for 7 days under “Edit stream → Deleted entries”.',
     'shell.deleteUnderstoodCheckbox': 'Understood, the agent may delete',
     'shell.readHintText':
       'Checking off without "Read and search": the agent sees no text and must know an entry\'s exact text (e.g. one it created itself), otherwise the server rejects the change.',

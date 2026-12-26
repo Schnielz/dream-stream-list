@@ -2453,16 +2453,48 @@ export class SessionState {
     };
   }
 
+  private ownRefreshBlocked(): boolean {
+    return (
+      !this.account() ||
+      !this.ready() ||
+      this.busy() ||
+      this.imagesOpen() ||
+      this.offlineSince() !== null ||
+      this.offlineUnconfirmed() ||
+      this.draft()?.kind === 'edit' ||
+      !!this.actionDraft() ||
+      this.saving() ||
+      !!this.uncertain() ||
+      this.needsReview()
+    );
+  }
+
+  /**
+   * ADR-42 (#189): shows a restored entry without touching a composer draft.
+   * A failed read stays pending for the background refresh.
+   */
+  async refreshAfterRestore(): Promise<void> {
+    try {
+      await this.refreshInBackground(true);
+    } catch {
+      this.refreshDeferred = true;
+    }
+  }
+
   /**
    * Reads the open stream again and swaps entries, precondition and cache in
    * one step. Dropped when the session, the user's stream selection, a newer
    * refresh or an own write changed meanwhile.
    */
-  async refreshInBackground(): Promise<void> {
+  async refreshInBackground(ownChange = false): Promise<void> {
+    // #189: the user's own restore also applies under an open dialog and
+    // next to a new-entry draft, whose write does not depend on the order.
+    const blocked = () =>
+      ownChange ? this.ownRefreshBlocked() : this.refreshBlocked();
     const account = this.account();
     const id = this.selected();
     if (!account || !id) return;
-    if (this.refreshBlocked()) {
+    if (blocked()) {
       this.refreshDeferred = true;
       return;
     }
@@ -2483,7 +2515,7 @@ export class SessionState {
       return;
     const fresh = this.validPage(answer, id);
     const { page, scoped, entries, foreign } = fresh;
-    if (this.refreshBlocked()) {
+    if (blocked()) {
       // Opened meanwhile: keep the newest state for later, never apply now.
       this.refreshDeferred = true;
       return;
@@ -2514,7 +2546,8 @@ export class SessionState {
       ownName,
       ticket,
     );
-    if (changed) this.externalChanges.update((count) => count + 1);
+    if (changed && !ownChange)
+      this.externalChanges.update((count) => count + 1);
   }
 
   /**

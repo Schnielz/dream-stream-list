@@ -52,6 +52,26 @@ export const streams = defineMessages(
     'streams.archive.failed': 'Archivieren fehlgeschlagen.',
     'streams.archive.restoreFailed': 'Wiederherstellen fehlgeschlagen.',
 
+    // --- deleted entries (ADR-42) -------------------------------------------
+    'streams.deleted.title': 'Gelöschte Einträge',
+    'streams.deleted.intro':
+      'Gelöschte Einträge kannst du 7 Tage lang wiederherstellen.',
+    'streams.deleted.loading': 'Wird geladen …',
+    'streams.deleted.loadFailed': 'Die Liste konnte nicht geladen werden.',
+    'streams.deleted.retry': 'Erneut versuchen',
+    'streams.deleted.empty': 'Keine gelöschten Einträge',
+    'streams.deleted.byAgent': 'von einem Agenten',
+    'streams.deleted.imagesOne': '{count} Bild',
+    'streams.deleted.imagesOther': '{count} Bilder',
+    'streams.deleted.restore': 'Wiederherstellen',
+    'streams.deleted.restoreAria': 'Wiederherstellen: {text}',
+    'streams.deleted.gone':
+      'Der Eintrag kann nicht mehr wiederhergestellt werden.',
+    'streams.deleted.restoreFailed':
+      'Wiederherstellen hat nicht geklappt. Bitte erneut versuchen.',
+    'streams.deleted.truncated':
+      'Es werden nur die 100 zuletzt gelöschten Einträge angezeigt.',
+
     // --- shared short texts (folders, icons, lists) -----------------------
     'streams.noConnection': 'Keine Verbindung. Bitte später erneut versuchen.',
     'streams.deleteFailed':
@@ -332,6 +352,23 @@ export const streams = defineMessages(
     'streams.archive.restore': 'Restore',
     'streams.archive.failed': 'Archiving failed.',
     'streams.archive.restoreFailed': 'Restoring failed.',
+
+    // --- deleted entries (ADR-42) -------------------------------------------
+    'streams.deleted.title': 'Deleted entries',
+    'streams.deleted.intro': 'You can restore deleted entries for 7 days.',
+    'streams.deleted.loading': 'Loading …',
+    'streams.deleted.loadFailed': "The list couldn't be loaded.",
+    'streams.deleted.retry': 'Try again',
+    'streams.deleted.empty': 'No deleted entries',
+    'streams.deleted.byAgent': 'by an agent',
+    'streams.deleted.imagesOne': '{count} image',
+    'streams.deleted.imagesOther': '{count} images',
+    'streams.deleted.restore': 'Restore',
+    'streams.deleted.restoreAria': 'Restore: {text}',
+    'streams.deleted.gone': 'This entry can no longer be restored.',
+    'streams.deleted.restoreFailed': "Restoring didn't work. Please try again.",
+    'streams.deleted.truncated':
+      'Only the 100 most recently deleted entries are shown.',
 
     // --- shared short texts (folders, icons, lists) -----------------------
     'streams.noConnection': 'No connection. Please try again later.',

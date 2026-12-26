@@ -78,9 +78,9 @@ describe('ADR-42 deleted entry contracts', () => {
       { ...request, precondition: 'x' },
     ])
       expect(validate(invalid)).toBe(false);
-    expect(
-      isRestoreEntryResponse({ entryId: 'entry-1', restored: true }),
-    ).toBe(true);
+    expect(isRestoreEntryResponse({ entryId: 'entry-1', restored: true })).toBe(
+      true,
+    );
     for (const invalid of [
       { entryId: 'entry-1' },
       { entryId: 'entry-1', restored: false },

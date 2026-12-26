@@ -1,3 +1,4 @@
+import { DeletedEntriesDialog } from './deleted-entries-dialog';
 import { SharingSection } from './sharing-section';
 import { SharingState } from './sharing-state';
 import { Snackbar } from './snackbar';
@@ -24,7 +25,13 @@ import { I18n } from './i18n/i18n';
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
   selector: 'app-stream-manager',
-  imports: [Snackbar, SharingSection, StreamAvatar, StreamIconDialog],
+  imports: [
+    Snackbar,
+    SharingSection,
+    StreamAvatar,
+    StreamIconDialog,
+    DeletedEntriesDialog,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-manager.html',
   styleUrl: './stream-manager.css',
@@ -70,6 +77,27 @@ export class StreamManager {
   /** The sharing section is created (lazily) only once the dialog opened. */
   protected readonly opened = signal(false);
   private releaseRefresh: (() => void) | null = null;
+  /** ADR-42 (#189): counts openings; the first one loads the dialog. */
+  protected readonly deletedRequests = signal(0);
+  private readonly deletedButton =
+    viewChild<ElementRef<HTMLButtonElement>>('deletedButton');
+  /** Owner and editors (the server checks too). */
+  protected readonly canRestore = computed(
+    () => !!this.current() && this.current()!.role !== 'viewer',
+  );
+  /**
+   * Restoring needs live server data. Unlike the other actions a new-entry
+   * draft does not lock it: the reload afterwards keeps the draft.
+   */
+  protected readonly restoreLocked = computed(
+    () =>
+      this.admin.pending() ||
+      !this.session.ready() ||
+      !!this.session.offlineSince() ||
+      this.session.offlineUnconfirmed() ||
+      this.session.saving() ||
+      !!this.session.uncertain(),
+  );
   private readonly members = computed(
     () => this.sharing.sharing(this.session.selected())?.members ?? [],
   );
@@ -124,8 +152,15 @@ export class StreamManager {
   protected closed(): void {
     this.confirmingDelete.set(false);
     this.opened.set(false);
+    this.deletedRequests.set(0);
     this.releaseRefresh?.();
     this.releaseRefresh = null;
+  }
+  protected openDeletedEntries(): void {
+    this.deletedRequests.update((count) => count + 1);
+  }
+  protected focusDeletedButton(): void {
+    this.deletedButton()?.nativeElement.focus();
   }
   protected askDelete(): void {
     // Freeze the state the user is shown; a later reload demands a new confirmation.
