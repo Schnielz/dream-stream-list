@@ -69,6 +69,27 @@ const IMAGE_HEADERS = {
   Vary: 'Cookie',
 } as const;
 
+/**
+ * The bytes of a variant the caller may see (checked before): streamed from
+ * `media` with the image headers. Shared by the app and the agent route.
+ */
+export async function sendImage(
+  reply: FastifyReply,
+  media: MediaBackend | undefined,
+  streamId: string,
+  imageId: string,
+  variant: ImageVariant = 'full',
+) {
+  if (!media) throw imageErrors.storageUnavailable();
+  const object = await media.open(streamId, imageId, variant).catch(() => {
+    throw imageErrors.storageUnavailable();
+  });
+  if (!object) throw imageErrors.notFound();
+  return reply
+    .headers({ ...IMAGE_HEADERS, 'Content-Length': String(object.length) })
+    .send(object.body);
+}
+
 export function registerImageRoutes(
   app: FastifyInstance,
   deps: ImageRouteDependencies,
@@ -204,19 +225,13 @@ export function registerImageRoutes(
           imageId,
         );
         if (visible.kind === 'not_found') throw imageErrors.notFound();
-        if (!deps.media) throw imageErrors.storageUnavailable();
-        const object = await deps.media
-          .open(streamId, imageId, request.query.variant ?? 'full')
-          .catch(() => {
-            throw imageErrors.storageUnavailable();
-          });
-        if (!object) throw imageErrors.notFound();
-        return reply
-          .headers({
-            ...IMAGE_HEADERS,
-            'Content-Length': String(object.length),
-          })
-          .send(object.body);
+        return sendImage(
+          reply,
+          deps.media,
+          streamId,
+          imageId,
+          request.query.variant,
+        );
       },
     );
     done();

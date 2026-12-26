@@ -28,6 +28,8 @@
   flex: 0 0 44px;
 }
 .edit-text {
+  /* #386: anchor of the formatting layer. */
+  position: relative;
   display: grid;
   gap: 6px;
   font-size: 13px;
@@ -35,6 +37,7 @@
 }
 .edit-text textarea {
   width: 100%;
+  color: var(--ink);
   min-height: 4.5rem;
   font-size: 15px;
 }

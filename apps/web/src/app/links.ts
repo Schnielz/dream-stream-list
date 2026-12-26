@@ -3,6 +3,14 @@
  * entry text is never changed, and only http(s) targets become links.
  */
 
+import {
+  markdownRuns,
+  trimTrailing,
+  type MarkdownRun,
+} from '@dream-stream/contracts';
+
+export { trimTrailing };
+
 export interface EntryLink {
   /** Absolute http(s) target, exactly as written (plus https:// for www.). */
   href: string;
@@ -19,32 +27,10 @@ export interface TextSegment {
 
 /** Longest compact form; longer paths are cut with an ellipsis. */
 const MAX_COMPACT = 32;
-/** Characters that end a sentence rather than a URL. */
-const TRAILING_CHAR = /[.,;:!?'"»“”’)\]}>]/u;
-
 // `www.` only as a word start: never the domain part of an e-mail address.
 const URL_PATTERN = /\b(?:https?:\/\/|(?<![@.\w])www\.)[^\s<>"]+/giu;
 /** Control and format characters (newlines, bidi overrides) never shown. */
 const INVISIBLE = /[\p{Cc}\p{Cf}]/gu;
-
-export function trimTrailing(raw: string): string {
-  let url = raw;
-  for (
-    let last = url.at(-1);
-    last && TRAILING_CHAR.test(last);
-    last = url.at(-1)
-  ) {
-    const open = last === ')' ? '(' : last === ']' ? '[' : null;
-    // Keep a closing bracket that belongs to the URL, e.g. Wikipedia "(Film)".
-    if (open && count(url, open) >= count(url, last)) break;
-    url = url.slice(0, -1);
-  }
-  return url;
-}
-
-function count(text: string, char: string): number {
-  return text.split(char).length - 1;
-}
 
 /** Parses one candidate; null for anything that is not a usable http(s) link. */
 export function toLink(raw: string): EntryLink | null {
@@ -105,10 +91,22 @@ export function linkSegments(text: string): TextSegment[] {
   return segments;
 }
 
+/** A markdown link target (#386), else the bare URLs of a visible run. */
+function runLinks(text: string, run: MarkdownRun): EntryLink[] {
+  if (run.kind !== 'text' || run.code) return [];
+  if (run.href !== null) {
+    const link = toLink(run.href);
+    return link ? [link] : [];
+  }
+  return linkSegments(text.slice(run.start, run.end)).flatMap((segment) =>
+    segment.link ? [segment.link] : [],
+  );
+}
+
 /** All distinct links of an entry text, in order of appearance. */
 export function entryLinks(text: string): EntryLink[] {
   const seen = new Set<string>();
-  return linkSegments(text)
-    .flatMap((segment) => (segment.link ? [segment.link] : []))
+  return markdownRuns(text)
+    .flatMap((run) => runLinks(text, run))
     .filter((link) => !seen.has(link.href) && seen.add(link.href));
 }

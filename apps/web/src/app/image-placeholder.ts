@@ -1,3 +1,4 @@
+import { stripMarkdown } from '@dream-stream/contracts';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -205,9 +206,11 @@ export class ImagePlaceholder {
   );
   protected readonly text = computed(() => {
     const command = this.op()?.command;
-    return command?.kind === 'createWithImages'
-      ? command.content.text
-      : (this.confirmed()?.text ?? null);
+    const raw =
+      command?.kind === 'createWithImages'
+        ? command.content.text
+        : (this.confirmed()?.text ?? null);
+    return raw && stripMarkdown(raw);
   });
   protected readonly total = computed(
     () =>

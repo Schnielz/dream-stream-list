@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { BackgroundSync } from './background-sync';
 import { FolderStateService } from './folder-state';
 import { StreamIconState } from './stream-icon-state';
@@ -25,6 +26,9 @@ function setup() {
   const folders = vi.fn(() =>
     Promise.resolve({ revision: '0', folders: [], assignments: [] }),
   );
+  const archivedStreams = vi.fn(() =>
+    Promise.resolve<{ streamIds: string[] }>({ streamIds: [] }),
+  );
   const streamIcons = vi.fn(() => Promise.resolve({ icons: [] }));
   const streams = vi.fn(() => Promise.resolve({ streams: [] }));
   const sharing = vi.fn(() => Promise.resolve({ streams: [], joined: [] }));
@@ -38,6 +42,7 @@ function setup() {
         provide: ReadApi,
         useValue: {
           folders,
+          archivedStreams,
           streamIcons,
           streams,
           sharing,
@@ -51,6 +56,8 @@ function setup() {
   const session = TestBed.inject(SessionState);
   const folderState = TestBed.inject(FolderStateService);
   const streamIconState = TestBed.inject(StreamIconState);
+  const archiveState = TestBed.inject(ArchivedStreamsState);
+  const archiveLoadFromCacheSpy = vi.spyOn(archiveState, 'loadFromCache');
   const refreshSpy = vi.spyOn(folderState, 'refresh');
   const loadFromCacheSpy = vi.spyOn(folderState, 'loadFromCache');
   const streamIconRefreshSpy = vi.spyOn(streamIconState, 'refresh');
@@ -59,6 +66,9 @@ function setup() {
   void sync;
   return {
     session,
+    archivedStreams,
+    archiveState,
+    archiveLoadFromCacheSpy,
     folderState,
     refreshSpy,
     loadFromCacheSpy,
@@ -217,5 +227,50 @@ describe('BackgroundSync defers cache writes until the cache is claimed (#325)',
       assignments: [],
     });
     expect(t.streamIconState.icons()).toEqual(new Map());
+  });
+});
+
+describe('BackgroundSync wires the stream archive (ADR-40)', () => {
+  const settle = async () => {
+    TestBed.tick();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  it('loads the cache and asks the server once the cache is claimed, then every 60 s', async () => {
+    const t = setup();
+    t.session.account.set(account('a'));
+    await settle();
+    expect(t.archivedStreams).not.toHaveBeenCalled();
+    t.session.cacheAccountId.set('a');
+    await settle();
+    expect(t.archiveLoadFromCacheSpy).toHaveBeenCalledExactlyOnceWith('a');
+    expect(t.archivedStreams).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(55_000);
+    expect(t.archivedStreams).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.archivedStreams).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads only the cache on an offline start', async () => {
+    const t = setup();
+    t.session.offlineUnconfirmed.set(true);
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    await settle();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(t.archiveLoadFromCacheSpy).toHaveBeenCalledWith('a');
+    expect(t.archivedStreams).not.toHaveBeenCalled();
+  });
+
+  it('resets the archive on an account switch', async () => {
+    const t = setup();
+    t.archivedStreams.mockResolvedValueOnce({ streamIds: ['s1'] });
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    await settle();
+    expect([...t.archiveState.archivedIds()]).toEqual(['s1']);
+    t.session.account.set(account('b'));
+    await settle();
+    expect([...t.archiveState.archivedIds()]).toEqual([]);
   });
 });

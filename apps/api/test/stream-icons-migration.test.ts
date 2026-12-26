@@ -67,7 +67,7 @@ describe('schema 12 migration (ADR-38)', () => {
       rows(path, `SELECT * FROM ${table} ORDER BY rowid`),
     );
     const storage = openStorage({ databasePath: path });
-    expect(storage.schemaVersion).toBe(14);
+    expect(storage.schemaVersion).toBe(15);
     expect(storage.countRows('stream_icons')).toBe(0);
     storage.close();
     const after = TABLES.map((table) =>

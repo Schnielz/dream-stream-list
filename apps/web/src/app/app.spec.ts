@@ -1,6 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
+import { ArchivedStreamsState } from './archived-streams-state';
+import { I18n } from './i18n/i18n';
+import { StreamNav } from './stream-nav';
 import { ConfirmDialog } from './confirm-dialog';
 import { OfflineCache } from './offline-cache';
 import { SessionState } from './session-state';
@@ -53,7 +57,6 @@ describe('#327: header avatar before the current stream title', () => {
       },
     ]);
     session.selected.set('home');
-    const { StreamNav } = await import('./stream-nav');
     TestBed.inject(StreamNav).view.set('stream');
     await fixture.whenStable();
     fixture.detectChanges();
@@ -73,6 +76,67 @@ describe('#327: header avatar before the current stream title', () => {
     expect(children.indexOf('app-stream-avatar')).toBeLessThan(
       children.indexOf('span'),
     );
+  });
+});
+
+describe('archived tag in the stream header (ADR-40, #284)', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  async function header(archived: boolean, language: 'de' | 'en') {
+    await TestBed.configureTestingModule({
+      imports: [App],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(App);
+    const session = TestBed.inject(SessionState);
+    session.account.set({
+      accountId: 'a',
+      defaultStreamId: 'home',
+      authenticationGeneration: '1',
+      sessionExpiresAt: '2999-01-01',
+    });
+    session.streams.set([
+      {
+        streamId: 'old',
+        name: 'Urlaub',
+        createdAt: '2030-01-01T00:00:00Z',
+        lastActivityAt: '2030-01-01T00:00:00Z',
+        role: 'owner',
+        revision: '0',
+        orderRevision: '0',
+      },
+    ]);
+    session.selected.set('old');
+    const ids = signal<ReadonlySet<string>>(new Set(archived ? ['old'] : []));
+    Object.defineProperty(TestBed.inject(ArchivedStreamsState), 'archivedIds', {
+      value: ids,
+    });
+    TestBed.inject(StreamNav).view.set('stream');
+    await fixture.whenStable();
+    TestBed.inject(I18n).setLanguage(language);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector(
+      '.stream-title-row',
+    )!;
+  }
+
+  it.each([
+    ['de', 'Archiviert'],
+    ['en', 'Archived'],
+  ] as const)('marks an archived stream (%s)', async (language, text) => {
+    const row = await header(true, language);
+    const tag = row.querySelector('.archived-tag')!;
+    expect(tag.textContent?.trim()).toBe(text);
+    // Outside the button: its accessible name stays „Stream bearbeiten: …“.
+    expect(tag.closest('button')).toBeNull();
+    expect(row.querySelector('.stream-title')!.textContent).toBe('Urlaub');
+  });
+
+  it('shows no tag for a stream that is not archived', async () => {
+    const row = await header(false, 'de');
+    expect(row.querySelector('.archived-tag')).toBeNull();
   });
 });
 

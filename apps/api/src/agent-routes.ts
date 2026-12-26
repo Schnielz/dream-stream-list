@@ -2,6 +2,9 @@ import '@fastify/cookie';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   apiErrorSchema,
+  imageApiErrorSchema,
+  imagePathParamsSchema,
+  imageVariantQuerySchema,
   personalReminderBodySchema,
   personalReminderParamsSchema,
   reminderApiErrorSchema,
@@ -9,6 +12,7 @@ import {
   type PersonalReminderBody,
   type AgentTokenCreateRequest,
   type AgentTokenScope,
+  type ImageVariant,
   type OnlineMutationRequest,
   type OnlineResult,
 } from '@dream-stream/contracts';
@@ -25,6 +29,9 @@ import {
 } from './auth/agent-token.js';
 import { verifyPassword } from './auth/password.js';
 import type { LoginAttemptLimiter } from './auth/rate-limit.js';
+import { imageErrors } from './images/errors.js';
+import type { MediaBackend } from './images/media-backend.js';
+import { sendImage } from './image-routes.js';
 import { normalizeUsername } from './auth/registration.js';
 import {
   ForbiddenRequestError,
@@ -48,6 +55,8 @@ export interface AgentRouteDependencies {
   /** The login limiter itself: token creation shares its budget (ADR-28 §6). */
   readonly loginAttemptLimiter: LoginAttemptLimiter;
   readonly agentLimiter: AgentRequestLimiter;
+  /** Only the image routes need it; absent without the `media` service. */
+  readonly media?: MediaBackend | undefined;
   readonly passwordVerifier?: (
     hash: string,
     password: string,
@@ -285,6 +294,82 @@ export function registerAgentApiRoutes(
       if (result.kind === 'forbidden')
         return touched(caller, reply).code(403).send(streamForbidden);
       return touched(caller, reply).send(result.value);
+    },
+  );
+
+  // #382 (ADR-31 §5): entry images, opt-in scope `images` on top of `read`.
+  const authenticateForImages = (request: FastifyRequest): Caller => {
+    const caller = authenticate(request);
+    requireScope(caller, 'read');
+    requireScope(caller, 'images');
+    return caller;
+  };
+  const imageErrorResponses = {
+    403: imageApiErrorSchema,
+    404: imageApiErrorSchema,
+  };
+
+  const imageIndex = route('agent.images.index');
+  app.get<{ Params: { streamId: string } }>(
+    imageIndex.path,
+    {
+      schema: {
+        params: imageIndex.requestSchema,
+        response: { 200: imageIndex.responseSchema, ...imageErrorResponses },
+      },
+    },
+    (request, reply) => {
+      const caller = authenticateForImages(request);
+      const result = deps.storage.readImageIndexForAgent(
+        caller.tokenHash,
+        caller.now,
+        request.params.streamId,
+      );
+      if (result.kind === 'unauthenticated')
+        throw new AgentUnauthenticatedError();
+      if (result.kind === 'forbidden')
+        return touched(caller, reply).code(403).send(streamForbidden);
+      if (result.kind === 'not_found') throw imageErrors.notFound();
+      return touched(caller, reply).send(result.value);
+    },
+  );
+
+  const imageBytes = route('agent.images.get');
+  app.get<{
+    Params: { streamId: string; imageId: string };
+    Querystring: { variant?: ImageVariant };
+  }>(
+    imageBytes.path,
+    {
+      exposeHeadRoute: false,
+      schema: {
+        params: imagePathParamsSchema,
+        querystring: imageVariantQuerySchema,
+      },
+    },
+    (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const caller = authenticateForImages(request);
+      const { streamId, imageId } = request.params;
+      const result = deps.storage.readImageForAgent(
+        caller.tokenHash,
+        caller.now,
+        streamId,
+        imageId,
+      );
+      if (result.kind === 'unauthenticated')
+        throw new AgentUnauthenticatedError();
+      deps.storage.touchAgentToken(caller.principal, caller.now);
+      if (result.kind === 'forbidden')
+        return reply.code(403).send(streamForbidden);
+      if (result.kind === 'not_found') throw imageErrors.notFound();
+      return sendImage(
+        reply,
+        deps.media,
+        streamId,
+        imageId,
+        request.query.variant,
+      );
     },
   );
 

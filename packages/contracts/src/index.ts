@@ -26,6 +26,7 @@ import {
 import { SUPPORTED_LANGUAGES } from './language.js';
 
 export * from './due.js';
+export * from './markdown.js';
 export * from './price.js';
 export * from './due-text.js';
 export * from './reminder.js';
@@ -1136,6 +1137,27 @@ export const searchRequestSchema = withMetadata(
   Type.Object({ q: searchQuerySchema }, { additionalProperties: false }),
 );
 export type SearchRequest = Static<typeof searchRequestSchema>;
+/**
+ * ADR-40 §2: `GET /v1/search` of the app additionally takes `archive`.
+ * Without it the search covers every stream; `agent.search` keeps
+ * `searchRequestSchema` unchanged.
+ */
+export const searchArchiveModeSchema = Type.Union([
+  Type.Literal('exclude'),
+  Type.Literal('only'),
+]);
+export type SearchArchiveMode = Static<typeof searchArchiveModeSchema>;
+export const entrySearchRequestSchema = withMetadata(
+  'entry-search-request',
+  Type.Object(
+    {
+      q: searchQuerySchema,
+      archive: Type.Optional(searchArchiveModeSchema),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type EntrySearchRequest = Static<typeof entrySearchRequestSchema>;
 const searchHitBase = {
   streamId: identifierSchema,
   streamName: streamNameSchema,
@@ -1196,8 +1218,16 @@ export const AGENT_TOKEN_SCOPES = [
   'check',
   'edit',
   'delete',
+  'images',
 ] as const;
 export type AgentTokenScope = (typeof AGENT_TOKEN_SCOPES)[number];
+/**
+ * Scopes that are only valid together with another one: `images` requires
+ * `read` (ADR-31 §5, #382). Creating such a token without it answers 400.
+ */
+export const AGENT_TOKEN_SCOPE_REQUIREMENTS: Readonly<
+  Partial<Record<AgentTokenScope, AgentTokenScope>>
+> = { images: 'read' };
 /** Phase 2 (ADR-28 „Einführung in Phasen“): all scopes can be created. */
 export const AGENT_TOKEN_CREATABLE_SCOPES: readonly AgentTokenScope[] = [
   ...AGENT_TOKEN_SCOPES,
@@ -2008,6 +2038,35 @@ export function isFolderApiError(value: unknown): value is FolderApiError {
 }
 
 /**
+ * ADR-40 (#284): the account's personal stream archive. Its own routes only;
+ * `StreamSummary` and `FolderState` stay byte-identical. Both routes answer
+ * with the complete list and use `folderApiErrorSchema`.
+ */
+export const archivedStreamsResponseSchema = withMetadata(
+  'archived-streams-response',
+  Type.Object(
+    { streamIds: Type.Array(identifierSchema, { uniqueItems: true }) },
+    { additionalProperties: false },
+  ),
+);
+export type ArchivedStreamsResponse = Static<
+  typeof archivedStreamsResponseSchema
+>;
+export function isArchivedStreamsResponse(
+  value: unknown,
+): value is ArchivedStreamsResponse {
+  return Value.Check(archivedStreamsResponseSchema, value);
+}
+/** `PUT /v1/archived-streams/:streamId` body: the target state. */
+export const archivedStreamPutRequestSchema = withMetadata(
+  'archived-stream-put-request',
+  Type.Object({ archived: Type.Boolean() }, { additionalProperties: false }),
+);
+export type ArchivedStreamPutRequest = Static<
+  typeof archivedStreamPutRequestSchema
+>;
+
+/**
  * Image IDs are client-chosen lower-case UUIDs (ADR-31); hoisted above the
  * stream-icon schemas (ADR-38 §7) because `streamIconSchema` references
  * `imageIdSchema` below.
@@ -2733,6 +2792,8 @@ export type RouteId =
   | 'agent.state'
   | 'agent.mutate'
   | 'agent.resolve'
+  | 'agent.images.index'
+  | 'agent.images.get'
   | 'sharing.overview'
   | 'invitations.create'
   | 'invitations.revoke'
@@ -2771,7 +2832,9 @@ export type RouteId =
   | 'streamIcons.put'
   | 'streamIcons.delete'
   | 'preferences.get'
-  | 'preferences.put';
+  | 'preferences.put'
+  | 'archivedStreams.list'
+  | 'archivedStreams.put';
 
 export interface RouteContract<Id extends RouteId = RouteId> {
   readonly id: Id;
@@ -3025,7 +3088,7 @@ export const routeContracts = [
     implementationStatus: 'implemented',
     method: 'GET',
     path: '/v1/search',
-    requestSchema: searchRequestSchema,
+    requestSchema: entrySearchRequestSchema,
     responseSchema: searchResponseSchema,
     errorResponseSchema: apiErrorSchema,
   },
@@ -3100,6 +3163,39 @@ export const routeContracts = [
     ),
     responseSchema: streamEntriesResponseSchema,
     errorResponseSchema: apiErrorSchema,
+  },
+  {
+    // #382 (ADR-31 §5): scopes `read` and `images`; only attached images of
+    // live entries.
+    id: 'agent.images.index',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/streams/:streamId/images',
+    requestSchema: withMetadata(
+      'agent-image-index-request',
+      imageStreamParamsSchema,
+    ),
+    responseSchema: imageIndexResponseSchema,
+    errorResponseSchema: imageApiErrorSchema,
+  },
+  {
+    // Path plus optional `?variant=thumb|full` (default full).
+    id: 'agent.images.get',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/agent/streams/:streamId/images/:imageId',
+    requestSchema: withMetadata(
+      'agent-image-get-request',
+      Type.Object(
+        {
+          ...imagePathParamsSchema.properties,
+          ...imageVariantQuerySchema.properties,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: imageBytesResponseSchema,
+    errorResponseSchema: imageApiErrorSchema,
   },
   {
     id: 'agent.search',
@@ -3508,6 +3604,33 @@ export const routeContracts = [
     errorResponseSchema: folderApiErrorSchema,
   },
   {
+    id: 'archivedStreams.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/archived-streams',
+    requestSchema: withMetadata(
+      'archived-streams-list-request',
+      emptyObjectSchema,
+    ),
+    responseSchema: archivedStreamsResponseSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'archivedStreams.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/archived-streams/:streamId',
+    requestSchema: withMetadata(
+      'archived-streams-put-request',
+      Type.Object(
+        { streamId: identifierSchema, archived: Type.Boolean() },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: archivedStreamsResponseSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
     id: 'streamIcons.list',
     implementationStatus: 'implemented',
     method: 'GET',
@@ -3575,6 +3698,8 @@ export type ContractExample = {
   readonly validRequest: unknown;
   readonly invalidRequest: unknown;
   readonly validResponse: unknown;
+  /** 403 body of a route behind an extra token scope. */
+  readonly forbiddenResponse?: unknown;
 };
 
 export const errorExamples = {

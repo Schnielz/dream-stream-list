@@ -4,6 +4,8 @@ import {
   agentStreamStateResponseSchema,
   agentWhoamiResponseSchema,
   apiErrorSchema,
+  imageApiErrorSchema,
+  imageIndexResponseSchema,
   noContentResponseSchema,
   onlineResultSchema,
   personalReminderResponseSchema,
@@ -14,6 +16,9 @@ import {
   streamsListResponseSchema,
   type AgentStreamStateResponse,
   type AgentWhoamiResponse,
+  type ImageIndexResponse,
+  type ImageVariant,
+  isImageId,
   type OnlineMutationRequest,
   type OnlineResult,
   type PersonalReminder,
@@ -175,6 +180,62 @@ export class AgentApi {
     );
   }
 
+  /** #382: attached images of live entries (scopes `read` and `images`). */
+  images(streamId: string): Promise<ApiOutcome<ImageIndexResponse>> {
+    return this.#get(
+      `/v1/agent/streams/${streamPath(streamId)}/images`,
+      imageIndexResponseSchema,
+    );
+  }
+
+  /**
+   * The WebP bytes of one image, never more than `maxBytes`: a larger body
+   * is dropped unfinished and reported as `too-large`.
+   */
+  async image(
+    streamId: string,
+    imageId: string,
+    variant: ImageVariant,
+    maxBytes: number,
+  ): Promise<ApiOutcome<Uint8Array | 'too-large'>> {
+    if (!isImageId(imageId)) throw new Error('Invalid image id.');
+    const path = `/v1/agent/streams/${streamPath(streamId)}/images/${imageId}?variant=${variant}`;
+    try {
+      const response = await this.#request(path, {
+        method: 'GET',
+        headers: { accept: 'image/webp' },
+      });
+      if (response.status !== 200)
+        return failure(response, await response.text(), false);
+      if (response.headers.get('content-type') !== 'image/webp') {
+        await response.body?.cancel();
+        return invalidResponse(response.status);
+      }
+      const bytes = await readAtMost(response, maxBytes);
+      return { kind: 'ok', value: bytes ?? 'too-large' };
+    } catch (error: unknown) {
+      return transportFailure(error);
+    }
+  }
+
+  #request(
+    path: string,
+    init: { method: string; headers?: Record<string, string>; body?: string },
+  ): Promise<Response> {
+    return this.#fetch(`${this.#origin}${path}`, {
+      ...init,
+      headers: {
+        accept: 'application/json',
+        ...init.headers,
+        authorization: `Bearer ${this.#token}`,
+      },
+      cache: 'no-store',
+      // A redirect could carry the request elsewhere: treat as failure.
+      redirect: 'error',
+      signal: AbortSignal.timeout(this.#timeout),
+    });
+  }
+
   #get<T extends TSchema>(path: string, schema: T) {
     return this.#send<T>(path, { method: 'GET' }, schema, false);
   }
@@ -202,76 +263,87 @@ export class AgentApi {
     let response: Response;
     let text: string;
     try {
-      response = await this.#fetch(`${this.#origin}${path}`, {
-        ...init,
-        headers: {
-          ...init.headers,
-          accept: 'application/json',
-          authorization: `Bearer ${this.#token}`,
-        },
-        cache: 'no-store',
-        // A redirect could carry the request elsewhere: treat as failure.
-        redirect: 'error',
-        signal: AbortSignal.timeout(this.#timeout),
-      });
+      response = await this.#request(path, init);
       text = await response.text();
     } catch (error: unknown) {
-      return {
-        kind: 'unclear',
-        reason: isTimeout(error) ? 'timeout' : 'network',
-        status: null,
-        detail: transportCode(error),
-      };
+      return transportFailure(error);
     }
     const status = response.status;
-    if (status >= 500 || status === 408)
-      return { kind: 'unclear', reason: 'server', status, detail: null };
     // A 204 has no body; it only counts where the contract says null.
     if (status === 204 && text === '' && Value.Check(schema, null))
       return { kind: 'ok', value: null };
-    const body = parseJson(text);
     if (status >= 200 && status < 300) {
+      const body = parseJson(text);
       if (body.ok && Value.Check(schema, body.value))
         return { kind: 'ok', value: body.value };
-      return {
-        kind: 'unclear',
-        reason: 'invalid-response',
-        status,
-        detail: null,
-      };
+      return invalidResponse(status);
     }
-    if (status >= 400) {
-      // The reminder routes add own codes (#262); the envelope is the same.
-      const error =
-        body.ok &&
-        (Value.Check(apiErrorSchema, body.value) ||
-          Value.Check(reminderApiErrorSchema, body.value))
-          ? body.value.error
-          : null;
-      // Without the API's error body the 4xx may come from something in
-      // between (proxy); whether the mutation ran is not proven (ADR-28 §8).
-      if (error === null && mutation && status !== 401 && status !== 429)
-        return {
-          kind: 'unclear',
-          reason: 'invalid-response',
-          status,
-          detail: null,
-        };
-      return {
-        kind: 'rejected',
-        status,
-        code: error?.code ?? null,
-        message: error?.message ?? null,
-        retryAfterSeconds: retryAfter(response.headers.get('retry-after')),
-      };
-    }
-    return {
-      kind: 'unclear',
-      reason: 'invalid-response',
-      status,
-      detail: null,
-    };
+    return failure(response, text, mutation);
   }
+}
+
+type Failed = Exclude<ApiOutcome<never>, { kind: 'ok' }>;
+
+/** Every answer that is not a usable 2xx. */
+function failure(response: Response, text: string, mutation: boolean): Failed {
+  const status = response.status;
+  if (status >= 500 || status === 408)
+    return { kind: 'unclear', reason: 'server', status, detail: null };
+  if (status < 400) return invalidResponse(status);
+  const body = parseJson(text);
+  // The reminder and image routes add own codes; the envelope is the same.
+  const error =
+    body.ok &&
+    (Value.Check(apiErrorSchema, body.value) ||
+      Value.Check(reminderApiErrorSchema, body.value) ||
+      Value.Check(imageApiErrorSchema, body.value))
+      ? body.value.error
+      : null;
+  // Without the API's error body the 4xx may come from something in
+  // between (proxy); whether the mutation ran is not proven (ADR-28 §8).
+  if (error === null && mutation && status !== 401 && status !== 429)
+    return invalidResponse(status);
+  return {
+    kind: 'rejected',
+    status,
+    code: error?.code ?? null,
+    message: error?.message ?? null,
+    retryAfterSeconds: retryAfter(response.headers.get('retry-after')),
+  };
+}
+
+function invalidResponse(status: number): Failed {
+  return { kind: 'unclear', reason: 'invalid-response', status, detail: null };
+}
+
+function transportFailure(error: unknown): Failed {
+  return {
+    kind: 'unclear',
+    reason: isTimeout(error) ? 'timeout' : 'network',
+    status: null,
+    detail: transportCode(error),
+  };
+}
+
+/** The whole body, or `null` as soon as it exceeds `maxBytes`. */
+async function readAtMost(
+  response: Response,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  const reader = response.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
 }
 
 function streamPath(streamId: string): string {

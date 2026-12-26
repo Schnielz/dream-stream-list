@@ -1,3 +1,4 @@
+import { stripMarkdown } from '@dream-stream/contracts';
 import {
   REMINDER_WINDOW_MS,
   type ClaimedDelivery,
@@ -235,7 +236,7 @@ export class ReminderPlanner {
       streamId: content.streamId,
       entryId: delivery.entryId,
       streamName: content.streamName,
-      text: content.text,
+      text: stripMarkdown(content.text),
       due: content.due,
       zone: content.subscription.zone,
       timestampMs: fireAtMs,

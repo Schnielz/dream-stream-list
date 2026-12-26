@@ -113,6 +113,12 @@ export class StreamNav {
   readonly currentFolderId = signal<string | null>(null);
   private folderPushed = false;
   /**
+   * ADR-40 (#284): the list shows the archive. Like a folder it has its own
+   * history entry below any stream opened from it.
+   */
+  readonly archiveOpen = signal(false);
+  private archivePushed = false;
+  /**
    * A content hit from the overview (#179) waiting for the open stream: the
    * stream editor takes it over into its own search and hit navigation.
    */
@@ -219,6 +225,9 @@ export class StreamNav {
         if (this.currentFolderId()) {
           this.currentFolderId.set(null);
           this.folderPushed = false;
+        } else if (this.archiveOpen()) {
+          this.archiveOpen.set(false);
+          this.archivePushed = false;
         }
         return;
       }
@@ -273,6 +282,8 @@ export class StreamNav {
         this.view.set('list');
         this.currentFolderId.set(null);
         this.folderPushed = false;
+        this.archiveOpen.set(false);
+        this.archivePushed = false;
         // Never carry another account's search text or hit over.
         this.overviewQuery.set('');
         this.searchHandoff.set(null);
@@ -514,6 +525,26 @@ export class StreamNav {
     }
   }
 
+  /** ADR-40: shows the archive (top level of the list only). */
+  enterArchive(): void {
+    if (this.view() !== 'list' || this.currentFolderId() || this.archiveOpen())
+      return;
+    this.archiveOpen.set(true);
+    this.archivePushed = true;
+    this.pushEntry('layer');
+  }
+
+  /** Switches the archive filter off again. */
+  exitArchive(): void {
+    if (!this.archiveOpen()) return;
+    this.archiveOpen.set(false);
+    if (this.archivePushed) {
+      this.archivePushed = false;
+      this.ignoredPops++;
+      history.back();
+    }
+  }
+
   /**
    * Back to the list (after deleting the open stream, or back without open
    * layers). Open layers are dropped together with the stream's entry.
@@ -529,9 +560,12 @@ export class StreamNav {
     this.stopAnchorWatch();
     const entries =
       (this.pushed ? 1 : 0) + this.layers.length - this.deferredPushes;
+    // The traversal below ends in one popstate on the list: it is our own
+    // and must not leave the entered folder or the archive.
+    const pending = this.ignoredPops + (entries > 0 ? 1 : 0);
     this.resetLayers();
+    this.ignoredPops = pending;
     this.pushed = false;
-    // Any popstate from here on arrives on the list and is ignored there.
     if (entries === 1) history.back();
     else if (entries > 1) history.go(-entries);
     return true;

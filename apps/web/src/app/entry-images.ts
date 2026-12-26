@@ -11,7 +11,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import type { Entry } from '@dream-stream/contracts';
+import { type Entry, stripMarkdown } from '@dream-stream/contracts';
 import { EntryImageStore } from './entry-image-store';
 import { I18n } from './i18n/i18n';
 import { noticeSignal } from './i18n/notice';
@@ -41,12 +41,12 @@ import { SessionState } from './session-state';
           class="thumbnail"
           [style.aspect-ratio]="image.width + ' / ' + image.height"
           [attr.aria-label]="
-            i18n.t('editor.openImageFor', { text: entry().content.text })
+            i18n.t('editor.openImageFor', { text: plain(entry().content.text) })
           "
           (click)="open(image.imageId, $event)"
         >
           @if (view?.url) {
-            <img [src]="view?.url" [alt]="entry().content.text" />
+            <img [src]="view?.url" [alt]="plain(entry().content.text)" />
           } @else {
             <span>{{ view?.error || i18n.t('editor.previewLoading') }}</span>
           }
@@ -100,7 +100,7 @@ import { SessionState } from './session-state';
         <app-image-viewer
           [images]="images()"
           [initial]="id"
-          [text]="entry().content.text"
+          [text]="plain(entry().content.text)"
           (closed)="close()"
         />
       } @error {
@@ -181,6 +181,7 @@ import { SessionState } from './session-state';
   `,
 })
 export class EntryImages {
+  protected readonly plain = stripMarkdown;
   protected readonly i18n = inject(I18n);
   readonly entry = input.required<Entry>();
   readonly requested = input(false);

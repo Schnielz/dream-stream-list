@@ -12,6 +12,7 @@ import {
   type StreamEntriesResponse,
 } from '@dream-stream/contracts';
 import { buildApp } from '../src/app.js';
+import { collectSearchHits } from '../src/search.js';
 import { openStorage } from '../src/storage/index.js';
 
 const origin = 'https://dream-stream.invalid';
@@ -149,6 +150,28 @@ function hitsOf(
   expect(validateResponse(body)).toBe(true);
   return body;
 }
+
+describe('collectSearchHits and markdown (#386)', () => {
+  const streams = [{ streamId: 's', name: 'S', order: ['e'] }];
+  const text = '**Vollmilch** [Rezept](https://x.example/geheim)';
+  const entries = [
+    {
+      entryId: 'e',
+      streamId: 's',
+      type: 'item' as const,
+      text,
+      checked: false,
+    },
+  ];
+
+  it('matches the visible text and returns the stored text', () => {
+    expect(
+      collectSearchHits(streams, entries, 'vollmilch rezept').hits,
+    ).toEqual([expect.objectContaining({ entryId: 'e', text })]);
+    for (const hidden of ['**', 'geheim', ']('])
+      expect(collectSearchHits(streams, entries, hidden).hits).toEqual([]);
+  });
+});
 
 describe('GET /v1/search (cross-stream content search, #179 / ADR-27)', () => {
   it('finds live items and headings across own streams in stream and entry order', async () => {

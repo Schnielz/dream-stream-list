@@ -24,6 +24,7 @@ import type {
 import {
   DEFAULT_PRICE_CURRENCY,
   detectPrice,
+  trimEmptyListItems,
   duesEqual,
   extractDue,
   formatDueDateInput,
@@ -1051,8 +1052,15 @@ export class SessionState {
         return false;
     }
   }
-  async saveDraft(): Promise<void> {
+  /** #386: an empty list item at the end is not saved; a toggle keeps all. */
+  private savedDraft() {
     const draft = this.draft();
+    if (!draft || draft.type !== 'item' || this.toggling) return draft;
+    const text = trimEmptyListItems(draft.content.text);
+    return { ...draft, content: { ...draft.content, text } };
+  }
+  async saveDraft(): Promise<void> {
+    const draft = this.savedDraft();
     if (!draft || !draft.content.text.trim()) return;
     if (
       draft.kind === 'create' &&

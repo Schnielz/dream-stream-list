@@ -189,7 +189,9 @@
               ></button
             >@if (currentStream(); as stream) {<app-shared-marker
               [stream]="stream"
-            />}</span
+            />}@if (currentStreamArchived()) {<span class="archived-tag"
+              >{{ i18n.t('shell.archivedTag') }}</span
+            >}</span
           ></span
         >
       </div>

@@ -32,6 +32,7 @@ import { ItemTransferState } from './item-transfer-state';
 import { SettingsDialog } from './settings-dialog';
 import { ShareHandoff } from './share-handoff';
 import { ShareView } from './share-view';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { StreamAvatar } from './stream-avatar';
 import { StreamIconState } from './stream-icon-state';
 
@@ -329,6 +330,11 @@ export class App {
     this.session
       .streams()
       .find((item) => item.streamId === this.session.selected()),
+  );
+  private readonly archivedState = inject(ArchivedStreamsState);
+  /** ADR-40: the header marks an archived stream. */
+  protected readonly currentStreamArchived = computed(() =>
+    this.archivedState.archivedIds().has(this.session.selected()),
   );
   protected readonly currentStreamName = computed(() => {
     const streams = this.session.streams();

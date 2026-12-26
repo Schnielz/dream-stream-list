@@ -199,6 +199,8 @@ export const editor = defineMessages(
     'editor.reminderLegend': 'Erinnerung',
     'editor.remindUnavailable': 'Erinnerungen sind gerade nicht verfügbar.',
     'editor.remindNeedsDue': 'Erst eine Fälligkeit setzen.',
+    'editor.remindArchived':
+      'Archiviert: Du bekommst aus diesem Stream keine Erinnerungen.',
     'editor.remindForEveryone': 'Für alle Mitglieder',
     'editor.countLabel': 'Anzahl',
     'editor.remindUnitSuffix': ': Einheit',
@@ -431,6 +433,8 @@ export const editor = defineMessages(
     'editor.reminderLegend': 'Reminder',
     'editor.remindUnavailable': 'Reminders are currently unavailable.',
     'editor.remindNeedsDue': 'Set a due date first.',
+    'editor.remindArchived':
+      "Archived: you won't get reminders from this stream.",
     'editor.remindForEveryone': 'For everyone',
     'editor.countLabel': 'Count',
     'editor.remindUnitSuffix': ': unit',

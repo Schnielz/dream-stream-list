@@ -5,6 +5,7 @@ import {
   AGENT_TOKEN_LIMITS,
   AGENT_TOKEN_RESERVED_SCOPE,
   AGENT_TOKEN_SCOPES,
+  AGENT_TOKEN_SCOPE_REQUIREMENTS,
   type AgentTokenScope,
 } from '@dream-stream/contracts';
 
@@ -99,6 +100,11 @@ export function assertCreatableScopes(
     if (!known.has(scope)) throw new InvalidRequestError('Invalid request.');
     if (!creatable.has(scope))
       throw new InvalidRequestError(`Scope not available yet: ${scope}`);
+  }
+  for (const scope of AGENT_TOKEN_SCOPES) {
+    const required = AGENT_TOKEN_SCOPE_REQUIREMENTS[scope];
+    if (required && scopes.includes(scope) && !scopes.includes(required))
+      throw new InvalidRequestError(`Scope ${scope} requires ${required}.`);
   }
   // Store in the canonical order of the scope list.
   return AGENT_TOKEN_SCOPES.filter((scope) => scopes.includes(scope));

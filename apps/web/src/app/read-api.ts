@@ -5,6 +5,8 @@ import type {
   AttributedStreamEntriesResponse,
   AuthResponse,
   FolderState,
+  ArchivedStreamsResponse,
+  SearchArchiveMode,
   LinkPreviewResponse,
   ScopedStreamEntriesResponse,
   StreamEntriesResponse,
@@ -259,6 +261,22 @@ export class ReadApi {
       'PUT',
       `/v1/folder-assignments/${encodeURIComponent(streamId)}`,
       { folderId, revision },
+    );
+  }
+  /** ADR-40 (#284): personal stream archive (validated by the caller). */
+  archivedStreams(): Promise<ArchivedStreamsResponse> {
+    return this.request('/v1/archived-streams', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  putArchivedStream(
+    streamId: string,
+    archived: boolean,
+  ): Promise<ArchivedStreamsResponse> {
+    return this.csrfRequest(
+      'PUT',
+      `/v1/archived-streams/${encodeURIComponent(streamId)}`,
+      { archived },
     );
   }
   /**
@@ -535,8 +553,9 @@ export class ReadApi {
     });
   }
   /** ADR-27: content search across all own streams (validated by the caller). */
-  search(query: string): Promise<unknown> {
-    return this.request(`/v1/search?q=${encodeURIComponent(query)}`, {
+  search(query: string, archive?: SearchArchiveMode): Promise<unknown> {
+    const mode = archive ? `&archive=${archive}` : '';
+    return this.request(`/v1/search?q=${encodeURIComponent(query)}${mode}`, {
       signal: AbortSignal.timeout(10000),
     });
   }

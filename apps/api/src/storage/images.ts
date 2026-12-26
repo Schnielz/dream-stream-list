@@ -9,6 +9,12 @@ import {
   ImageIdInvariantError,
   ImageQuotaExceededError,
 } from '../images/errors.js';
+import {
+  STREAM_SCOPE_SQL,
+  streamScopeOf,
+  streamScopeParameters,
+  type AgentPrincipal,
+} from './agent-tokens.js';
 import type { DatabaseConnection } from './index.js';
 import {
   OnlineAccessError,
@@ -225,18 +231,85 @@ export function readImageIndexForSession(
         'SELECT CAST(revision AS TEXT) AS revision FROM streams WHERE id = ?',
       )
       .get(streamId) as { revision: string };
-    const images = db
-      .prepare(
-        `SELECT entry_images.entry_id AS entryId, entry_images.id AS imageId, entry_images.position,
-           entry_images.width, entry_images.height
-         FROM entry_images JOIN entries ON entries.id = entry_images.entry_id
-         WHERE entry_images.stream_id = ? AND entry_images.state = 'attached'
-           AND entries.is_deleted = 0 AND entries.stream_id = entry_images.stream_id
-         ORDER BY entries.created_at, entries.id, entry_images.position`,
-      )
-      .all(streamId) as ImageIndexResponse['images'];
-    return { revision: stream.revision, images };
+    return { revision: stream.revision, images: liveImageIndex(db, streamId) };
   })();
+}
+
+export type AgentImageResult<T> =
+  | { readonly kind: 'ok'; readonly value: T }
+  | { readonly kind: 'forbidden' }
+  | { readonly kind: 'not_found' };
+
+/**
+ * The stream as `agent.entries` allows it: not deleted, a current membership
+ * of the token's account and part of the token's selection (ADR-28 §3).
+ * Returns the stream revision. Call inside the read transaction.
+ */
+function agentStreamRevision(
+  db: DatabaseConnection,
+  principal: AgentPrincipal,
+  streamId: string,
+): string | undefined {
+  const stream = db
+    .prepare(
+      `SELECT CAST(streams.revision AS TEXT) AS revision
+       FROM streams INNER JOIN stream_members ON stream_members.stream_id = streams.id
+       WHERE streams.id = ? AND stream_members.user_id = ? AND streams.deleted_at IS NULL
+         AND ${STREAM_SCOPE_SQL}`,
+    )
+    .get(
+      streamId,
+      principal.userId,
+      ...streamScopeParameters(streamScopeOf(principal)),
+    ) as { revision: string } | undefined;
+  return stream?.revision;
+}
+
+/** `attached` at a live entry of the stream; no staged, no icon images. */
+const LIVE_ATTACHED_IMAGES_SQL = `FROM entry_images JOIN entries ON entries.id = entry_images.entry_id
+  WHERE entry_images.stream_id = ? AND entry_images.state = 'attached'
+    AND entries.is_deleted = 0 AND entries.stream_id = entry_images.stream_id`;
+
+function liveImageIndex(
+  db: DatabaseConnection,
+  streamId: string,
+): ImageIndexResponse['images'] {
+  return db
+    .prepare(
+      `SELECT entry_images.entry_id AS entryId, entry_images.id AS imageId, entry_images.position,
+         entry_images.width, entry_images.height
+       ${LIVE_ATTACHED_IMAGES_SQL}
+       ORDER BY entries.created_at, entries.id, entry_images.position`,
+    )
+    .all(streamId) as ImageIndexResponse['images'];
+}
+
+/** ADR-31 §5 Phase 4 (#382). Call inside the token's read transaction. */
+export function readImageForAgent(
+  db: DatabaseConnection,
+  principal: AgentPrincipal,
+  streamId: string,
+  imageId: string,
+): AgentImageResult<null> {
+  if (agentStreamRevision(db, principal, streamId) === undefined)
+    return { kind: 'forbidden' };
+  const visible = db
+    .prepare(`SELECT 1 ${LIVE_ATTACHED_IMAGES_SQL} AND entry_images.id = ?`)
+    .get(streamId, imageId);
+  return visible ? { kind: 'ok', value: null } : { kind: 'not_found' };
+}
+
+export function readImageIndexForAgent(
+  db: DatabaseConnection,
+  principal: AgentPrincipal,
+  streamId: string,
+): AgentImageResult<ImageIndexResponse> {
+  const revision = agentStreamRevision(db, principal, streamId);
+  if (revision === undefined) return { kind: 'forbidden' };
+  return {
+    kind: 'ok',
+    value: { revision, images: liveImageIndex(db, streamId) },
+  };
 }
 
 /** Route marker keeps image receipts apart from the other routes. */

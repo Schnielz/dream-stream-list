@@ -286,6 +286,74 @@ input[type='checkbox'] {
   }
 }
 
+/*
+ * #386: live markdown in the composer and the edit dialog (markdown-field.ts).
+ * Global: the layer is built outside of component styles. Nothing here may
+ * change a glyph advance – no weight, size, family or spacing.
+ */
+textarea.md-field,
+.md-overlay {
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+/* Tag + class twice: above the fields' own component styles. */
+textarea.md-field.md-field {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  -webkit-text-fill-color: transparent;
+}
+textarea.md-field::placeholder {
+  -webkit-text-fill-color: var(--muted);
+}
+textarea.md-field::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.md-overlay:has(+ textarea:disabled) {
+  opacity: 0.55;
+}
+.md-overlay {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--ink);
+}
+.md-overlay > div {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.md-overlay [data-t]::before {
+  content: attr(data-t);
+}
+.md-overlay .md-m {
+  color: var(--muted);
+  opacity: 0.65;
+}
+.md-overlay .md-b {
+  text-shadow:
+    0.4px 0 currentColor,
+    -0.2px 0 currentColor;
+}
+.md-overlay .md-i {
+  font-style: italic;
+}
+.md-overlay .md-u {
+  text-decoration: underline dotted;
+}
+.md-overlay .md-s {
+  text-decoration: line-through;
+}
+.md-overlay .md-u.md-s {
+  text-decoration: underline line-through dotted;
+}
+.md-overlay .md-c {
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+.md-overlay .md-l {
+  color: var(--accent-strong);
+}
+
 /* Link chips (#126): used in list rows and by the preview card fallback. */
 .entry-link {
   display: inline-flex;

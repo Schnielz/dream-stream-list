@@ -43,6 +43,11 @@ export interface CachedFolderState {
   readonly state: FolderState;
   readonly savedAt: string;
 }
+/** ADR-40 (#284): the account's last-known archived stream IDs. */
+export interface CachedArchivedStreams {
+  readonly streamIds: readonly string[];
+  readonly savedAt: string;
+}
 /**
  * ADR-38 (#282 PR 1): the last-known shared stream icons of one account,
  * kept offline so the icon shows without a connection (§4 "online
@@ -119,6 +124,7 @@ const ALL_STORES = [
   'meta',
   'streams',
   'folders',
+  'archivedStreams',
   'streamIcons',
   'entries',
   'outbox',
@@ -158,7 +164,7 @@ interface CachedThumbnail {
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 7;
+  private static readonly version = 8;
   private opening: Promise<IDBDatabase | null> | null = null;
 
   /** Notifications accelerate invalidation; transactions enforce correctness. */
@@ -230,6 +236,9 @@ export class OfflineCache {
         // Version 7 (ADR-38, #282 PR 1): the account's shared stream icons.
         if (!db.objectStoreNames.contains('streamIcons'))
           db.createObjectStore('streamIcons');
+        // Version 8 (ADR-40, #284): the account's archived streams.
+        if (!db.objectStoreNames.contains('archivedStreams'))
+          db.createObjectStore('archivedStreams');
         if (!db.objectStoreNames.contains('transferClock')) {
           const clock = db.createObjectStore('transferClock');
           clock.put(
@@ -587,7 +596,13 @@ export class OfflineCache {
    */
   private async putOwned(
     accountId: string,
-    store: 'streams' | 'entries' | 'imageIndexes' | 'folders' | 'streamIcons',
+    store:
+      | 'streams'
+      | 'entries'
+      | 'imageIndexes'
+      | 'folders'
+      | 'archivedStreams'
+      | 'streamIcons',
     key: string,
     value: unknown,
     streamId = '',
@@ -649,6 +664,41 @@ export class OfflineCache {
         ['folders'],
         'readonly',
         (tx) => tx.objectStore('folders').get(accountId),
+      )) ?? null
+    );
+  }
+
+  /** ADR-40 §4: lets the offline search leave out archived streams. */
+  async saveArchivedStreams(
+    accountId: string,
+    streamIds: readonly string[],
+    ticket?: CacheTicket | null | false,
+  ): Promise<void> {
+    const value: CachedArchivedStreams = {
+      streamIds,
+      savedAt: new Date().toISOString(),
+    };
+    await this.putOwned(
+      accountId,
+      'archivedStreams',
+      accountId,
+      value,
+      '',
+      ticket,
+    );
+  }
+
+  async readArchivedStreams(
+    accountId: string,
+  ): Promise<CachedArchivedStreams | null> {
+    return (
+      (await this.guarded<CachedArchivedStreams>(
+        accountId,
+        '',
+        undefined,
+        ['archivedStreams'],
+        'readonly',
+        (tx) => tx.objectStore('archivedStreams').get(accountId),
       )) ?? null
     );
   }

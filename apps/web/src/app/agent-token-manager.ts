@@ -15,6 +15,7 @@ import {
 import {
   AGENT_TOKEN_CREATABLE_SCOPES,
   AGENT_TOKEN_SCOPES,
+  AGENT_TOKEN_SCOPE_REQUIREMENTS,
   CONTRACT_LIMITS,
   type AgentTokenScope,
   type AgentTokenSummary,
@@ -60,6 +61,10 @@ function scopeLabels(
     delete: {
       long: i18n.t('common.delete'),
       short: i18n.t('common.delete'),
+    },
+    images: {
+      long: i18n.t('shell.scopeImagesLong'),
+      short: i18n.t('shell.scopeImagesShort'),
     },
   };
 }
@@ -137,6 +142,9 @@ export class AgentTokenManager {
 
   protected readonly deleteChosen = computed(() =>
     this.chosenScopes().has('delete'),
+  );
+  protected readonly imagesChosen = computed(() =>
+    this.chosenScopes().has('images'),
   );
   /**
    * ADR-28 §3: without `read` an agent sees no texts. A `check` token
@@ -257,6 +265,12 @@ export class AgentTokenManager {
     return this.creatable.includes(scope);
   }
 
+  /** False while the scope this one builds on is not chosen (#382). */
+  protected requirementMet(scope: AgentTokenScope): boolean {
+    const required = AGENT_TOKEN_SCOPE_REQUIREMENTS[scope];
+    return !required || this.chosenScopes().has(required);
+  }
+
   protected startCreate(): void {
     this.resetForm();
     this.created.set(null);
@@ -291,6 +305,11 @@ export class AgentTokenManager {
       const next = new Set(current);
       if (checked) next.add(scope);
       else next.delete(scope);
+      // A scope never stays chosen without the one it requires.
+      for (const chosen of next) {
+        const required = AGENT_TOKEN_SCOPE_REQUIREMENTS[chosen];
+        if (required && !next.has(required)) next.delete(chosen);
+      }
       return next;
     });
     // Delete always needs a fresh confirmation (ADR-28 §5, Variante A).

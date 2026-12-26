@@ -25,6 +25,9 @@ test('boots the production shell and the browser-safe contracts export', async (
     route.fulfill({ json: { available: false } }),
   );
   // ADR-36 (#283 part 2): the signed-in app also reads the folder overview.
+  await page.route('**/v1/archived-streams', (route) =>
+    route.fulfill({ json: { streamIds: [] } }),
+  );
   await page.route('**/v1/folders', (route) =>
     route.fulfill({ json: { revision: '0', folders: [], assignments: [] } }),
   );

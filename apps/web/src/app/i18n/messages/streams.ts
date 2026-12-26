@@ -43,6 +43,15 @@ export const streams = defineMessages(
     'streams.list.kindDone': 'Erledigt',
     'streams.list.kindEntry': 'Eintrag',
 
+    // --- stream archive (ADR-40) -------------------------------------------
+    'streams.archive.title': 'Archiv',
+    'streams.archive.search': 'Archiv durchsuchen',
+    'streams.archive.empty': 'Keine archivierten Streams.',
+    'streams.archive.action': 'Archivieren',
+    'streams.archive.restore': 'Wiederherstellen',
+    'streams.archive.failed': 'Archivieren fehlgeschlagen.',
+    'streams.archive.restoreFailed': 'Wiederherstellen fehlgeschlagen.',
+
     // --- shared short texts (folders, icons, lists) -----------------------
     'streams.noConnection': 'Keine Verbindung. Bitte später erneut versuchen.',
     'streams.deleteFailed':
@@ -315,6 +324,14 @@ export const streams = defineMessages(
     'streams.list.kindHeading': 'Heading',
     'streams.list.kindDone': 'Done',
     'streams.list.kindEntry': 'Entry',
+
+    'streams.archive.title': 'Archive',
+    'streams.archive.search': 'Search archive',
+    'streams.archive.empty': 'No archived streams.',
+    'streams.archive.action': 'Archive',
+    'streams.archive.restore': 'Restore',
+    'streams.archive.failed': 'Archiving failed.',
+    'streams.archive.restoreFailed': 'Restoring failed.',
 
     // --- shared short texts (folders, icons, lists) -----------------------
     'streams.noConnection': 'No connection. Please try again later.',

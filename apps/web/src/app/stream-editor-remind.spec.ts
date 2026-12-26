@@ -9,6 +9,7 @@ import type {
   Remind,
 } from '@dream-stream/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { DUE_NOW } from './due-clock';
 import { deviceTimeZone } from './due-display';
 import { OfflineCache } from './offline-cache';
@@ -477,6 +478,46 @@ describe('editor reminder rows', () => {
     expect(q('[data-testid="remind-device-off"]')?.textContent).toContain(
       'Auf diesem Gerät sind Benachrichtigungen aus',
     );
+  });
+});
+
+describe('archived stream in the edit dialog (ADR-40, #284)', () => {
+  async function dialog(archived: string[], language: 'de' | 'en' = 'de') {
+    const opened = await editing(item('e1', 'Arzt', { due: DAY }), 'editor');
+    Object.assign(fake.api, {
+      archivedStreams: vi.fn(() => Promise.resolve({ streamIds: archived })),
+    });
+    const archive = TestBed.inject(ArchivedStreamsState);
+    archive.setAccount('a');
+    await archive.refresh('a');
+    TestBed.inject(I18n).setLanguage(language);
+    await settle();
+    return opened;
+  }
+  const hint = '[data-testid="remind-archived"]';
+
+  it('says that no reminders arrive and keeps the fields usable', async () => {
+    const { q, host, choose } = await dialog(['s']);
+    expect(host.querySelectorAll(hint)).toHaveLength(1);
+    expect(q(hint)!.textContent?.trim()).toBe(
+      'Archiviert: Du bekommst aus diesem Stream keine Erinnerungen.',
+    );
+    expect(q(hint)!.classList).toContain('edit-hint');
+    expect(q<HTMLFieldSetElement>('.edit-remind')!.disabled).toBe(false);
+    await choose('shared', 'days');
+    expect(q<HTMLInputElement>('#remind-shared-value')!.value).toBe('1');
+  });
+
+  it('has the English text', async () => {
+    const { q } = await dialog(['s'], 'en');
+    expect(q(hint)!.textContent?.trim()).toBe(
+      "Archived: you won't get reminders from this stream.",
+    );
+  });
+
+  it('shows nothing for a stream that is not archived', async () => {
+    const { q } = await dialog(['other']);
+    expect(q(hint)).toBeNull();
   });
 });
 

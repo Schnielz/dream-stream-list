@@ -378,7 +378,7 @@ describe('ReminderPlanner', () => {
     const anna = await f.member('anna');
     const annaPhone = await f.subscribe(anna, 'anna');
     await f.item(anna, anna.defaultId, {
-      text: 'Dentist appointment',
+      text: '**Dentist** [appointment](https://x.example/a)',
       ...f.sharedRemind(30, 'minutes'),
     });
     f.at('2026-11-20T09:30:10Z');
@@ -731,6 +731,113 @@ describe('ReminderPlanner', () => {
       'sent',
       'sent',
       'cancelled',
+    ]);
+  });
+
+  const archive = async (
+    f: ReturnType<typeof setup>,
+    member: Member,
+    streamId: string,
+    archived = true,
+  ) => {
+    const response = await f.app.inject({
+      method: 'PUT',
+      url: `/v1/archived-streams/${streamId}`,
+      headers: member.headers,
+      payload: { archived },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+  };
+
+  it('mutes shared and personal reminders for the archiving account only (ADR-40 §3)', async () => {
+    const f = setup();
+    const anna = await f.member('anna');
+    const ben = await f.member('ben');
+    const streamId = await f.share(anna, ben);
+    const annaPhone = await f.subscribe(anna, 'anna');
+    await f.subscribe(ben, 'ben');
+    await f.item(anna, streamId, f.sharedRemind());
+    const own = await f.item(anna, streamId, f.shared);
+    await f.setPersonal(ben, streamId, own, { value: 0, unit: 'minutes' });
+    await archive(f, ben, streamId);
+    f.at('2026-11-20T10:00:00Z');
+    await f.planner().tick();
+    expect(f.relay.requests.map((r) => r.endpoint)).toEqual([
+      annaPhone.endpoint,
+    ]);
+    expect(f.deliveries()).toMatchObject([
+      { kind: 'shared', recipient_user_id: anna.accountId },
+    ]);
+    // The stored personal reminder is kept for a later restore.
+    expect(
+      f.raw().prepare('SELECT COUNT(*) FROM personal_reminders').pluck().get(),
+    ).toBe(1);
+  });
+
+  it('cancels a queued delivery when the stream is archived before sending (ADR-40 §3)', async () => {
+    const f = setup();
+    const anna = await f.member('anna');
+    await f.subscribe(anna, 'anna');
+    const streamId = await anna.createStream('Einkauf');
+    for (let index = 0; index < 5; index++)
+      await f.item(anna, streamId, f.sharedRemind());
+    const releases: (() => void)[] = [];
+    f.relay.send = (request) => {
+      f.relay.requests.push(request);
+      return new Promise((resolve) =>
+        releases.push(() => resolve({ outcome: 'accepted', status: 201 })),
+      );
+    };
+    f.at('2026-11-20T10:00:00Z');
+    const ticking = f.planner().tick();
+    expect(f.relay.requests).toHaveLength(4);
+    await archive(f, anna, streamId);
+    f.relay.send = (request) => {
+      f.relay.requests.push(request);
+      return Promise.resolve({ outcome: 'accepted', status: 201 });
+    };
+    for (const release of releases.splice(0)) release();
+    await ticking;
+    expect(f.relay.requests).toHaveLength(4);
+    expect(f.deliveries().map((row) => row.status)).toEqual([
+      'sent',
+      'sent',
+      'sent',
+      'sent',
+      'cancelled',
+    ]);
+  });
+
+  it('cancels a retry after archiving and delivers later reminders again once restored (ADR-40 §3)', async () => {
+    const f = setup();
+    const anna = await f.member('anna');
+    await f.subscribe(anna, 'anna');
+    const streamId = await anna.createStream('Einkauf');
+    await f.item(anna, streamId, f.sharedRemind());
+    f.relay.outcomes.push({ outcome: 'not_sent' });
+    f.at('2026-11-20T10:00:00Z');
+    await f.planner().tick();
+    expect(f.deliveries()).toMatchObject([{ status: 'retry' }]);
+    await archive(f, anna, streamId);
+    f.at('2026-11-20T10:00:30Z');
+    await f.planner().tick();
+    expect(f.relay.requests).toHaveLength(1);
+    expect(f.deliveries()).toMatchObject([{ status: 'cancelled' }]);
+
+    await archive(f, anna, streamId, false);
+    await f.item(anna, streamId, {
+      due: { at: '2026-11-20T11:00:00Z', zone: 'Europe/Berlin' },
+      remind: {
+        before: { value: 0, unit: 'minutes' },
+        zone: 'Europe/Berlin',
+      },
+    });
+    f.at('2026-11-20T11:00:00Z');
+    await f.planner().tick();
+    expect(f.relay.requests).toHaveLength(2);
+    expect(f.deliveries().map((row) => row.status)).toEqual([
+      'cancelled',
+      'sent',
     ]);
   });
 

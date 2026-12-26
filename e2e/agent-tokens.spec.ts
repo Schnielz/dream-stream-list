@@ -351,3 +351,57 @@ test('reports an empty name inline and sends nothing at 390 px', async ({
   expect(api.creates).toHaveLength(1);
   expect(api.creates[0]).toMatchObject({ name: 'Hermann' });
 });
+
+test('offers photos only together with read, with the data notice at 390 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const api = await mockApi(page);
+  await page.goto('/');
+  await expect(page.locator('.stream-title')).toHaveText('Einkauf');
+  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Agenten-Tokens' });
+  await dialog.getByRole('button', { name: 'Neuer Token' }).click();
+
+  const read = dialog.getByRole('checkbox', { name: 'Lesen und suchen' });
+  const images = dialog.getByRole('checkbox', { name: 'Bilder ansehen' });
+  const hint = dialog.getByText(
+    'Bilder gehen an das KI-Modell des Agenten, auch Fotos anderer Mitglieder geteilter Streams.',
+  );
+  await expect(images).toBeEnabled();
+  await expect(images).not.toBeChecked();
+  await expect(hint).toHaveCount(0);
+  await images.check();
+  await expect(hint).toBeVisible();
+
+  await read.uncheck();
+  await expect(images).toBeDisabled();
+  await expect(images).not.toBeChecked();
+  await expect(hint).toHaveCount(0);
+  await read.check();
+  await expect(images).not.toBeChecked();
+  await images.check();
+
+  const overflow = await page.evaluate(() => {
+    const element = document.querySelector('app-agent-token-manager dialog');
+    return {
+      page: document.documentElement.scrollWidth - window.innerWidth,
+      dialog: element ? element.scrollWidth - element.clientWidth : 0,
+    };
+  });
+  expect(overflow.page).toBeLessThanOrEqual(0);
+  expect(overflow.dialog).toBeLessThanOrEqual(0);
+
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Hermann');
+  await dialog.getByLabel('Passwort zur Bestätigung').fill('fixture password');
+  await dialog.getByRole('button', { name: 'Token anlegen' }).click();
+  await expect(
+    dialog.getByRole('heading', { name: 'Token für „Hermann“' }),
+  ).toBeFocused();
+  expect(api.creates[0]).toMatchObject({ scopes: ['read', 'images'] });
+  await dialog.getByRole('button', { name: 'Fertig' }).click();
+  await expect(
+    dialog.getByRole('list', { name: 'Aktive Tokens' }),
+  ).toContainText('Lesen, Bilder');
+});

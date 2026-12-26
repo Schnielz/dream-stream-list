@@ -17,6 +17,7 @@ import {
   streamRenameBodySchema,
   type LoginRequest,
   type RegisterRequest,
+  type SearchArchiveMode,
 } from '@dream-stream/contracts';
 import {
   RegistrationConflictError,
@@ -73,6 +74,11 @@ import {
 import { registerSharingRoutes } from './sharing-routes.js';
 import { registerFolderRoutes } from './folder-routes.js';
 import { FolderNotFoundError } from './storage/folders.js';
+import { registerArchivedStreamRoutes } from './archived-stream-routes.js';
+import {
+  ArchivedStreamNotFoundError,
+  StandardStreamNotArchivableError,
+} from './storage/archived-streams.js';
 import {
   registerStreamIconRoutes,
   StreamIconInvalidError,
@@ -259,7 +265,10 @@ export function buildApp(options: BuildAppOptions) {
           message: 'State changed or operation unavailable. Reload required.',
         },
       });
-    if (error instanceof StandardStreamProtectedError)
+    if (
+      error instanceof StandardStreamProtectedError ||
+      error instanceof StandardStreamNotArchivableError
+    )
       return reply.code(409).send({
         error: { code: 'CONFLICT', message: error.message },
       });
@@ -285,7 +294,11 @@ export function buildApp(options: BuildAppOptions) {
         error: { code: 'NOT_FOUND', message: 'Entry not found.' },
       });
     // ADR-36 (#283 part 2): unknown/foreign stream or folder ID.
-    if (error instanceof FolderNotFoundError)
+    // ADR-40 (#284) answers the same way for the stream archive.
+    if (
+      error instanceof FolderNotFoundError ||
+      error instanceof ArchivedStreamNotFoundError
+    )
       return reply.code(404).send({
         error: { code: 'NOT_FOUND', message: 'Not found.' },
       });
@@ -619,7 +632,7 @@ export function buildApp(options: BuildAppOptions) {
   // ADR-27: read-only like the entries route, so no CSRF token and no rate
   // limit (no other read has one; the client debounces its input).
   const searchRoute = getRoute('search.entries');
-  app.get<{ Querystring: { q: string } }>(
+  app.get<{ Querystring: { q: string; archive?: SearchArchiveMode } }>(
     searchRoute.path,
     {
       schema: {
@@ -641,6 +654,7 @@ export function buildApp(options: BuildAppOptions) {
               hashSessionToken(token),
               sessionClock.now().toISOString(),
               request.query.q,
+              request.query.archive,
             );
       if (result.kind === 'unauthenticated')
         return reply.code(401).send({
@@ -907,6 +921,7 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
     loginAttemptLimiter,
     agentLimiter: new AgentRequestLimiter({ clock: sessionClock }),
+    media: options.images?.media,
   };
   registerAgentTokenRoutes(app, agentRouteDependencies);
   registerAgentApiRoutes(app, agentRouteDependencies);
@@ -916,6 +931,10 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
   });
   registerFolderRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
+  registerArchivedStreamRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
   });

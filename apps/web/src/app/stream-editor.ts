@@ -33,6 +33,7 @@ import {
   type Price,
   type Remind,
   type RemindBefore,
+  stripMarkdown,
 } from '@dream-stream/contracts';
 import { PushDevice } from './push-device';
 import { freeAreaTap } from './edit-tap';
@@ -59,6 +60,7 @@ import {
 import type { OutboxItem } from './offline-cache';
 import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { ConfirmDialog } from './confirm-dialog';
 import { isErrorMessage } from './snackbar';
@@ -101,6 +103,11 @@ import {
   type SumView,
 } from './section-sums';
 import { entryLinks, type EntryLink } from './links';
+import { listEnter } from './list-input';
+import { replaceRange } from './text-insert';
+import { MarkdownField } from './markdown-field';
+import { MarkdownText } from './markdown-text';
+import { pasteMarkdown } from './paste-markdown';
 import { StickySectionHeading } from './sticky-section-heading';
 import { ItemTransferDialog } from './item-transfer-dialog';
 import { transferBlockReason, transferSelection } from './item-transfer-model';
@@ -155,6 +162,8 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     DatePipe,
     NgTemplateOutlet,
     LinkPreviewCard,
+    MarkdownField,
+    MarkdownText,
     StickySectionHeading,
     ItemTransferDialog,
     EntryImages,
@@ -266,6 +275,11 @@ export class StreamEditor {
   private readonly nav = inject(StreamNav);
   private readonly injector = inject(Injector);
   private readonly sharing = inject(SharingState);
+  private readonly archivedState = inject(ArchivedStreamsState);
+  /** ADR-40: an archived stream sends this account no reminders. */
+  protected readonly streamArchived = computed(() =>
+    this.archivedState.archivedIds().has(this.state.selected()),
+  );
   /** #262: own personal reminders and the editor's „Nur für mich“ row. */
   protected readonly reminders = inject(Reminders);
   protected readonly push = inject(PushDevice);
@@ -1946,15 +1960,37 @@ export class StreamEditor {
     this.composerPreviewHref.set(null);
     this.editor()?.nativeElement.focus({ preventScroll: true });
   }
+  /** A converted paste is inserted as typing, but still previews at once. */
+  private converting = false;
+  /** #386: formatted HTML becomes markdown; else the browser pastes. */
+  protected composerPaste(event: ClipboardEvent): void {
+    // While input is refused, the plain paste is refused in beforeinput.
+    if (
+      this.shownDraft()
+        ? this.state.saving() || !!this.state.uncertain()
+        : this.composerBlocked()
+    )
+      return;
+    this.converting = true;
+    try {
+      pasteMarkdown(event, this.composerType() === 'heading');
+    } finally {
+      this.converting = false;
+    }
+  }
+  protected editPaste(event: ClipboardEvent): void {
+    pasteMarkdown(event, this.state.draft()?.type === 'heading');
+  }
   private schedulePreview(event: Event): void {
     clearTimeout(this.composerPreviewTimer);
     const text = this.state.draft()?.content.text ?? '';
     const first = entryLinks(text)[0]?.href ?? null;
     if (first === this.composerPreviewHref()) return;
     const pasted =
-      event instanceof InputEvent &&
-      (event.inputType === 'insertFromPaste' ||
-        event.inputType === 'insertFromDrop');
+      this.converting ||
+      (event instanceof InputEvent &&
+        (event.inputType === 'insertFromPaste' ||
+          event.inputType === 'insertFromDrop'));
     if (pasted || !first) this.composerPreviewHref.set(first);
     else
       this.composerPreviewTimer = setTimeout(
@@ -2011,6 +2047,8 @@ export class StreamEditor {
   }
   // #202: price chip and the editor's price field; #271: a chip tap edits.
   protected readonly priceCurrencies = PRICE_CURRENCIES;
+  /** Entry text for spoken names and alt texts (#386). */
+  protected readonly plain = stripMarkdown;
   protected formatPrice(price: Price): string {
     return formatPriceFn(price, this.i18n.language());
   }
@@ -2414,6 +2452,9 @@ export class StreamEditor {
     }
     // #271: Escape in the edit dialog is handled by the dialog (D1).
     if (event.key === 'Escape') return;
+    // 229: an Android keyboard still composing.
+    if (event.key === 'Enter' && event.keyCode === 229) return;
+    if (this.continueList(event)) return;
     if (
       event.key === 'Enter' &&
       (!event.shiftKey || this.state.draft()?.type === 'heading')
@@ -2421,6 +2462,30 @@ export class StreamEditor {
       event.preventDefault();
       void this.reminders.saveEdit();
     }
+  }
+  /** #386: Enter in a list line stays in the list instead of saving. */
+  private continueList(event: KeyboardEvent): boolean {
+    const field = event.target;
+    if (
+      event.key !== 'Enter' ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !(field instanceof HTMLTextAreaElement) ||
+      this.state.draft()?.type !== 'item' ||
+      this.state.saving() ||
+      this.state.uncertain()
+    )
+      return false;
+    const edit = listEnter(
+      field.value,
+      field.selectionStart,
+      field.selectionEnd,
+    );
+    if (!edit) return false;
+    event.preventDefault();
+    replaceRange(field, edit.start, edit.end, edit.insert);
+    return true;
   }
   protected selectEntry(id: string): void {
     if (this.blocked()) return;

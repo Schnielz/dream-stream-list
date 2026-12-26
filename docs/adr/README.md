@@ -30,6 +30,8 @@ Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickle
 - [ADR-37 – Develop-Push übernimmt die Prüfung eines bereits getesteten PR-Stands](ADR-37-ci-reuse-tested-pr-head.md): **Accepted** (Nils 11.12.2026, #317); Push auf `develop` überspringt `validate` und `real-e2e`, wenn der Merge-Tree dem grün getesteten PR-Kopf gleicht; `main` validiert immer vollständig.
 - [ADR-38 – Stream-Icons: Emoji und Farbe, gemeinsam für alle Mitglieder](ADR-38-stream-icons.md): **Accepted** (Nils 12.12.2026, #282); eigene Tabelle `stream_icons` (Schema 12) und Routen `/v1/stream-icons`, nur der Eigentümer setzt, alle Mitglieder sehen; `StreamSummary`/MCP unverändert. Nachtrag §7 (15.12.2026): eigene Bilder für Streams über die Bildstrecke von ADR-31, Schema 13 `stream_icons.image_id`.
 - [ADR-39 – Mehrsprachige Oberfläche (Deutsch/Englisch) mit Kontosprache](ADR-39-i18n-account-language.md): **Accepted** (Nils 18.12.2026, #352); Laufzeitkataloge ohne neue Abhängigkeit, Auswahl Konto → Gerät → Browser → Englisch, Spalte `users.language` (Schema 14), Route `/v1/preferences`; `SessionResponse`/MCP unverändert.
+- [ADR-40 – Streams persönlich archivieren](ADR-40-stream-archive.md): **Accepted** (Nils 25.12.2026, #284); eigene Tabelle `archived_streams` (Schema 15) und Routen `/v1/archived-streams`, Archivfilter in `/v1/search`, keine Erinnerungen an das archivierende Konto; `StreamSummary`/MCP unverändert.
+- [ADR-41 – Markdown-Formatierung als reine Darstellung](ADR-41-markdown-display-formatting.md): **Accepted** (Nils 26.12.2026, #386); nur Darstellung, keine API-/DB-/MCP-Änderung.
 
 ## Baseline
 

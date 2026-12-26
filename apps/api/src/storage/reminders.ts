@@ -7,6 +7,7 @@ import {
   type RemindBefore,
   type ReminderUnit,
 } from '@dream-stream/contracts';
+import { isArchivedFor } from './archived-streams.js';
 import {
   STREAM_SCOPE_SQL,
   authenticateAgentToken,
@@ -663,7 +664,10 @@ const VALID_SUBSCRIPTION_SQL = `SELECT push_subscriptions.id, push_subscriptions
   WHERE sessions.revoked_at IS NULL AND sessions.expires_at > ?
     AND sessions.auth_generation = users.auth_generation`;
 
-/** Current members (shared) or the owner while a member (personal). */
+/**
+ * Current members (shared) or the owner while a member (personal), without
+ * accounts that archived the stream (ADR-40 §3).
+ */
 export function readRecipients(
   db: DatabaseConnection,
   occasion: ReminderOccasion,
@@ -686,12 +690,14 @@ export function readRecipients(
   const subscriptions = db.prepare(
     `${VALID_SUBSCRIPTION_SQL} AND push_subscriptions.user_id = ? ORDER BY push_subscriptions.id`,
   );
-  return users.flatMap((userId) =>
-    (subscriptions.all(now, userId) as SubscriptionRow[]).map((row) => ({
-      recipientUserId: userId,
-      subscription: subscriptionOf(row),
-    })),
-  );
+  return users
+    .filter((userId) => !isArchivedFor(db, userId, occasion.streamId))
+    .flatMap((userId) =>
+      (subscriptions.all(now, userId) as SubscriptionRow[]).map((row) => ({
+        recipientUserId: userId,
+        subscription: subscriptionOf(row),
+      })),
+    );
 }
 
 interface DeliveryCheck extends DeliveryKey {
@@ -703,7 +709,7 @@ interface DeliveryCheck extends DeliveryKey {
 /**
  * ADR-33 §4 „Prüfung vor jedem Versuch“: open item in a live stream that
  * still yields exactly this armed `fire_at`; the personal row exists; the
- * recipient is a member; the subscription row with the same id and session
+ * recipient is a member who has not archived the stream; the subscription row with the same id and session
  * belongs to the recipient; the session is valid; and `fire_at` lies
  * less than {@link REMINDER_WINDOW_MS} back (a retry surviving downtime
  * expires instead of arriving hours late). Read-only.
@@ -745,6 +751,8 @@ function stillDeliverable(
     .prepare('SELECT 1 FROM stream_members WHERE stream_id = ? AND user_id = ?')
     .get(entry.stream_id, check.recipientUserId);
   if (!member) return false;
+  // ADR-40 §3: the entry's current stream decides.
+  if (isArchivedFor(db, check.recipientUserId, entry.stream_id)) return false;
   const subscription = db
     .prepare(
       `${VALID_SUBSCRIPTION_SQL} AND push_subscriptions.id = ? AND push_subscriptions.session_id = ?

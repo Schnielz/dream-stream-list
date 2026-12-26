@@ -504,3 +504,12 @@ Die seitenseitige Inbox (`share-inbox.ts`) stellt `readShare`, `deleteShare` und
 **Abweichung vom Ablauf in §9/§10 (Entscheidung Nils, 24.12.2026):** 3b wird gebaut und auf Stage gebracht, ohne dass 3a vorher allein in Produktion war. Begründung: Der Rückfall ohne aktiven Service Worker ist inzwischen auf Stage verifiziert (`303`, relative `Location: /share?failed=1`, freundlicher Hinweis statt `413`); das Restrisiko des Regressionsfensters ist damit ein „Bitte noch einmal teilen“, kein Datenverlust. Werden 3a und 3b zusammen nach `main` freigegeben, gilt dasselbe für Geräte, deren WebAPK das neue Manifest vor dem neuen Service Worker erhält.
 
 **Hartes Gate unverändert:** Freigabe nach `main` erst nach dem echten Test auf dem Galaxy S25 mit Vivaldi auf Stage – Foto (1 und mehrere), Text, Link, und einmal ohne aktiven Service Worker (Websitedaten gelöscht) – wegen Chromium [559665266](https://issues.chromium.org/559665266). Schlägt der Fototeil fehl, wird nur das Manifest auf `GET` zurückgestellt; 3a bleibt harmlos.
+
+## Umsetzung Phase 4 (#382)
+
+**Umgesetzt:** Recht `images` (am Ende von `AGENT_TOKEN_SCOPES`, kein Schreibrecht; ohne `read` beim Anlegen `400`), Routen `GET /v1/agent/streams/:streamId/images` und `…/images/:imageId?variant=thumb|full` (Standard `full`), Checkbox „Bilder ansehen“ mit Datenhinweis in der Tokenverwaltung und das MCP-Werkzeug `get_entry_images`. Keine Migration; außer der Rechte-Aufzählung ändern sich keine bestehenden Antworten.
+
+- **Sichtbarkeit:** Agenten sehen nur `attached` Bilder an nicht gelöschten Einträgen. `staged` Bilder (auch die eigenen des Token-Kontos) und Streamsymbol-Bilder sind `404` und fehlen im Index.
+- **Status:** ohne `read` oder `images` `403`; Stream nicht ausgewählt, ohne Mitgliedschaft oder gelöscht `403` wie bei `…/entries`; unsichtbares Bild einheitlich `404`; Medienfehler wie auf der App-Route. Beide Routen zählen im Anfragelimit des Tokens.
+- **MCP:** nur bei `read` + `images` angeboten; Standard `thumb`, `full` auf Anfrage; höchstens 4 Bilder und je Aufruf 1 MB (`thumb`) bzw. 4 MB (`full`) Rohdaten. Ein Bild, das die Grenze überschreitet, wird samt den folgenden weggelassen und das im Text gesagt. Bilder sind als nicht vertrauenswürdige Daten gekennzeichnet.
+- **Ausrollen (Reihenfolge aus §5):** (1) Web-App und API ausrollen und alle genutzten Geräte aktualisieren, (2) MCP-Laufzeit neu bauen, (3) erst dann den ersten Token mit `images` anlegen.

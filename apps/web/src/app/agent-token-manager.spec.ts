@@ -288,6 +288,8 @@ describe('AgentTokenManager', () => {
       [false, false],
       [false, false],
       [false, false],
+      // „Bilder ansehen“ (#382): off, available while „Lesen“ is chosen.
+      [false, false],
     ]);
     expect(t.host.textContent).not.toContain('(folgt später)');
     const select = t.labelled('Gültig für') as HTMLSelectElement;
@@ -297,6 +299,44 @@ describe('AgentTokenManager', () => {
     // Missing input is reported on submit, not by a silently disabled button.
     expect(t.button('Token anlegen').disabled).toBe(false);
     expect(t.host.querySelector('.field-error')).toBeNull();
+  });
+
+  it('offers „Bilder ansehen“ only together with „Lesen“ and explains it (#382)', async () => {
+    const t = setup();
+    await t.open();
+    await t.click('Neuer Token');
+    const read = () => t.labelled('Lesen und suchen') as HTMLInputElement;
+    const images = () => t.labelled('Bilder ansehen') as HTMLInputElement;
+    const hint = () =>
+      t.host.querySelector('#scope-images-hint')?.textContent?.trim();
+    expect([images().checked, images().disabled]).toEqual([false, false]);
+    expect(hint()).toBeUndefined();
+
+    await t.check('Bilder ansehen');
+    expect(hint()).toBe(
+      'Bilder gehen an das KI-Modell des Agenten, auch Fotos anderer Mitglieder geteilter Streams.',
+    );
+    expect(images().getAttribute('aria-describedby')).toBe('scope-images-hint');
+
+    await t.check('Lesen und suchen', false);
+    expect([images().checked, images().disabled]).toEqual([false, true]);
+    expect(hint()).toBeUndefined();
+    // Choosing „Lesen“ again does not bring the photos back by itself.
+    await t.check('Lesen und suchen');
+    expect(read().checked).toBe(true);
+    expect([images().checked, images().disabled]).toEqual([false, false]);
+
+    await t.check('Bilder ansehen');
+    await t.type('Name', 'Hermann');
+    await t.type('Passwort zur Bestätigung', 'pw');
+    await t.submit();
+    expect(t.createAgentToken.mock.calls[0]![0].scopes).toEqual([
+      'read',
+      'images',
+    ]);
+    expect(t.host.querySelector('ul.tokens dd')?.textContent?.trim()).toBe(
+      'Lesen, Bilder',
+    );
   });
 
   it('creates a token, shows the plaintext exactly once and copies it', async () => {

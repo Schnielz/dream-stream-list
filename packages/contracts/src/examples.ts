@@ -400,6 +400,42 @@ export const contractExamples = {
       entries: [],
     },
   },
+  // #382: a token without the scope `images` gets the 403 below.
+  'agent.images.index': {
+    validRequest: { streamId: exampleStreamUuid },
+    invalidRequest: { streamId: 'stream-1' },
+    validResponse: {
+      revision: '7',
+      images: [
+        {
+          entryId: 'entry-1',
+          imageId: exampleImageUuid,
+          position: 0,
+          width: 2048,
+          height: 1536,
+        },
+      ],
+    },
+    forbiddenResponse: {
+      error: { code: 'FORBIDDEN', message: 'Scope required: images' },
+    },
+  },
+  'agent.images.get': {
+    validRequest: {
+      streamId: exampleStreamUuid,
+      imageId: exampleImageUuid,
+      variant: 'thumb',
+    },
+    invalidRequest: {
+      streamId: exampleStreamUuid,
+      imageId: exampleImageUuid,
+      variant: 'original',
+    },
+    validResponse: 'RIFF…WEBP',
+    forbiddenResponse: {
+      error: { code: 'FORBIDDEN', message: 'Scope required: images' },
+    },
+  },
   'agent.search': {
     validRequest: { q: 'Milch' },
     invalidRequest: { q: '' },
@@ -870,6 +906,16 @@ export const contractExamples = {
       ],
       assignments: [{ streamId: 'stream-1', folderId: 'folder-1' }],
     },
+  },
+  'archivedStreams.list': {
+    validRequest: {},
+    invalidRequest: { accountId: 'account-1' },
+    validResponse: { streamIds: ['stream-1'] },
+  },
+  'archivedStreams.put': {
+    validRequest: { streamId: 'stream-1', archived: true },
+    invalidRequest: { streamId: 'stream-1', archived: 'true' },
+    validResponse: { streamIds: ['stream-1'] },
   },
   'streamIcons.list': {
     validRequest: {},

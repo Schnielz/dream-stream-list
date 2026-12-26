@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import type { Entry } from '@dream-stream/contracts';
 import { I18n } from './i18n/i18n';
+import { MarkdownText } from './markdown-text';
 import type { SumView } from './section-sums';
 
 export interface SectionRowBox {
@@ -57,7 +58,7 @@ interface FloatingSection {
 @Component({
   selector: 'app-sticky-section-heading',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [DatePipe, MarkdownText],
   template: `
     @if (floating(); as section) {
       <div
@@ -69,7 +70,9 @@ interface FloatingSection {
         [style.max-width.px]="section.width"
         [style.max-height.px]="section.maxHeight"
       >
-        <span class="sticky-title">{{ section.entry.content.text }}</span>
+        <span class="sticky-title"
+          ><app-markdown-text [text]="section.entry.content.text"
+        /></span>
         <time>{{
           section.entry.createdAt
             | date

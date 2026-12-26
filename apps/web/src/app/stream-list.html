@@ -33,33 +33,61 @@
       </button>
     </div>
     } @else {
-    <h2>{{ i18n.t('streams.list.title') }}</h2>
+    <h2>{{ i18n.t(titleKey()) }}</h2>
     }
     <div class="head-actions">
       <ng-content />
     </div>
   </div>
-  <label class="search">
-    <span class="sr-only"
-      >{{ currentFolder() ? i18n.t('streams.list.searchInFolderSr', { name:
-      currentFolder()!.name }) : i18n.t('streams.list.searchAll') }}</span
+  <div class="search-row">
+    <label class="search">
+      <span class="sr-only"
+        >{{ currentFolder() ? i18n.t('streams.list.searchInFolderSr', { name:
+        currentFolder()!.name }) : nav.archiveOpen() ?
+        i18n.t('streams.archive.search') : i18n.t('streams.list.searchAll')
+        }}</span
+      >
+      <input
+        type="search"
+        [placeholder]="
+        currentFolder()
+          ? i18n.t('streams.list.searchInFolderPlaceholder', { name: currentFolder()!.name })
+          : nav.archiveOpen()
+            ? i18n.t('streams.archive.search')
+            : i18n.t('streams.list.searchAll')
+      "
+        autocomplete="off"
+        [attr.maxlength]="queryMaxLength"
+        [value]="query()"
+        (input)="input($event)"
+      />
+    </label>
+    @if (showArchiveToggle()) {
+    <button
+      type="button"
+      class="archive-toggle"
+      [attr.aria-pressed]="nav.archiveOpen()"
+      (click)="toggleArchive()"
     >
-    <input
-      type="search"
-      [placeholder]="
-      currentFolder()
-        ? i18n.t('streams.list.searchInFolderPlaceholder', { name: currentFolder()!.name })
-        : i18n.t('streams.list.searchAll')
-    "
-      autocomplete="off"
-      [attr.maxlength]="queryMaxLength"
-      [value]="query()"
-      (input)="input($event)"
-    />
-  </label>
+      {{ i18n.t('streams.archive.title') }}
+    </button>
+    }
+  </div>
   @if (notice()) {
   <p class="notice" role="status">{{ notice() }}</p>
-  } @if (currentFolder(); as folder) {
+  } @if (nav.archiveOpen()) {
+  <!-- ADR-40: flat rows by activity; no folders, no dragging. -->
+  <ul [attr.aria-label]="i18n.t('streams.list.streamsAria')">
+    @for (row of rows(); track row.kind === 'stream' ? row.stream.streamId : '')
+    { @if (row.kind === 'stream') {
+    <li>
+      <ng-container *ngTemplateOutlet="streamRowTemplate; context: { row }" />
+    </li>
+    } } @empty { @if (!searching) {
+    <li class="empty">{{ i18n.t('streams.archive.empty') }}</li>
+    } }
+  </ul>
+  } @else if (currentFolder(); as folder) {
   <!--
   #307: the entered folder's „← Ordnername“ header (above) is itself the
   drop target to take a stream out (cdkDropList on the .back button); this
@@ -261,9 +289,27 @@
         [attr.data-menu]="'stream:' + row.stream.streamId"
         [attr.aria-label]="i18n.t('streams.list.streamActionsAria', { name: row.label })"
       >
+        @if (nav.archiveOpen()) {
+        <button
+          type="button"
+          [disabled]="!session.streamsEditable() || archiving().has(row.stream.streamId)"
+          (click)="setArchived(row, false)"
+        >
+          {{ i18n.t('streams.archive.restore') }}
+        </button>
+        } @else {
         <button type="button" (click)="openMoveDialog(row, moveDialog)">
           {{ i18n.t('streams.list.moveToFolderEllipsis') }}
         </button>
+        @if (!row.isDefault) {
+        <button
+          type="button"
+          [disabled]="!session.streamsEditable() || archiving().has(row.stream.streamId)"
+          (click)="setArchived(row, true)"
+        >
+          {{ i18n.t('streams.archive.action') }}
+        </button>
+        } }
       </div>
       }
     </div>
@@ -345,7 +391,7 @@
 </div>
 
 <div class="fabs">
-  @if (!currentFolder()) {
+  @if (!nav.archiveOpen()) { @if (!currentFolder()) {
   <button
     type="button"
     class="fab fab-secondary"
@@ -370,6 +416,7 @@
       <path d="M12 5v14M5 12h14" />
     </svg>
   </button>
+  }
 </div>
 
 <app-folder-name-dialog
