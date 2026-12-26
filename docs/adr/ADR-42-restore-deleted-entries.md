@@ -75,12 +75,12 @@ Aus der gespeicherten Reihenfolge vor der Löschung: direkt hinter den nächsten
 
 ## Verifikation
 
-Vor dem Merge erforderlich, noch nicht ausgeführt:
+Vor dem Merge am 26.12.2026 lokal ausgeführt; offen ist die Telefonabnahme:
 
 - API mit echter SQLite-Datei: Rechte (Fremdkonto, `viewer`, Agent-Token, CSRF), Frist auf beiden Seiten der Grenze, verschobener Eintrag, erneute Löschung, Wiederholung nach verlorener Antwort, Position in allen drei Fällen, altes Undo, alte Revision, Bilder.
 - Verträge: neue Routen, bestehende Hashes unverändert.
 - Web: Unit-Tests und Mock-E2E einschließlich 320 px, Fehler und Kontowechsel.
-- Telefonabnahme durch Nils.
+- Offen: Telefonabnahme durch Nils.
 
 ## Referenzen
 
