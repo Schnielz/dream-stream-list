@@ -1038,3 +1038,65 @@ test.describe('free-area tap opens the edit dialog (#321 part B 6)', () => {
     await expect(editDialog(page)).toBeHidden();
   });
 });
+
+// #297: a touch laptop has a mouse as its primary pointer (`hover: hover`)
+// and a touchscreen beside it (`any-pointer: coarse`). Chromium can only
+// report that through Blink settings; `hasTouch` alone emulates a phone.
+const TOUCH_LAPTOP =
+  '--blink-settings=availablePointerTypes=6,primaryPointerType=4,availableHoverTypes=2,primaryHoverType=2';
+for (const device of [
+  { name: 'mouse only', args: [], hasTouch: false, always: false },
+  { name: 'touch screen', args: [], hasTouch: true, always: true },
+  { name: 'touch laptop', args: [TOUCH_LAPTOP], hasTouch: false, always: true },
+])
+  test(`#297: the remove button on a preview, ${device.name}`, async ({
+    playwright,
+  }) => {
+    const use = test.info().project.use;
+    const browser = await playwright.chromium.launch({
+      ...use.launchOptions,
+      args: device.args,
+    });
+    try {
+      const context = await browser.newContext({
+        baseURL: use.baseURL!,
+        locale: 'de-DE',
+        serviceWorkers: 'block',
+        hasTouch: device.hasTouch,
+      });
+      const page = await context.newPage();
+      await mockImages(page);
+      await page.goto('/');
+      await page
+        .getByRole('list', { name: 'Streams' })
+        .getByRole('button', { name: /^Einkauf/u })
+        .click();
+      await open(page);
+      await picker(page)
+        .locator('input:not([capture])')
+        .setInputFiles({
+          name: 'a.png',
+          mimeType: 'image/png',
+          buffer: await image(),
+        });
+      await expect(picker(page).locator('figure')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(picker(page)).toBeHidden();
+      await page.mouse.move(0, 0);
+      const remove = strip(page).getByRole('button', {
+        name: 'Bild entfernen',
+      });
+      await expect(remove).toHaveAccessibleDescription('Bild 1 von 1');
+      await expect(remove).toHaveCSS('opacity', device.always ? '1' : '0');
+      if (!device.always) {
+        await strip(page).getByRole('listitem').hover();
+        await expect(remove).toHaveCSS('opacity', '1');
+        await page.mouse.move(0, 0);
+        await expect(remove).toHaveCSS('opacity', '0');
+        await remove.focus();
+        await expect(remove).toHaveCSS('opacity', '1');
+      }
+    } finally {
+      await browser.close();
+    }
+  });
