@@ -153,7 +153,7 @@ function hitsOf(
 
 describe('collectSearchHits and markdown (#386)', () => {
   const streams = [{ streamId: 's', name: 'S', order: ['e'] }];
-  const text = '**Voll**milch [Rezept](https://x.example/geheim)';
+  const text = '**Vollmilch** [Rezept](https://x.example/geheim)';
   const entries = [
     {
       entryId: 'e',
