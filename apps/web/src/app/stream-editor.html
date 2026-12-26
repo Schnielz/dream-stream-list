@@ -764,6 +764,7 @@
       [maxLength]="composerType() === 'heading' ? 200 : 2000"
       [value]="shownDraft()?.content?.text ?? ''"
       (beforeinput)="composerBeforeInput($event)"
+      (paste)="composerPaste($event)"
       (input)="composerInput($event)"
       (compositionend)="composerCompositionEnd($event)"
       (keydown)="editKey($event)"
@@ -916,6 +917,7 @@
           [maxLength]="draft.type === 'item' ? 2000 : 200"
           [value]="draft.content.text"
           (input)="text($event)"
+          (paste)="editPaste($event)"
           (keydown)="editKey($event)"
         ></textarea>
       </div>

@@ -105,6 +105,7 @@ import {
 import { entryLinks, type EntryLink } from './links';
 import { MarkdownField } from './markdown-field';
 import { MarkdownText } from './markdown-text';
+import { pasteMarkdown } from './paste-markdown';
 import { StickySectionHeading } from './sticky-section-heading';
 import { ItemTransferDialog } from './item-transfer-dialog';
 import { transferBlockReason, transferSelection } from './item-transfer-model';
@@ -1957,15 +1958,37 @@ export class StreamEditor {
     this.composerPreviewHref.set(null);
     this.editor()?.nativeElement.focus({ preventScroll: true });
   }
+  /** A converted paste is inserted as typing, but still previews at once. */
+  private converting = false;
+  /** #386: formatted HTML becomes markdown; else the browser pastes. */
+  protected composerPaste(event: ClipboardEvent): void {
+    // While input is refused, the plain paste is refused in beforeinput.
+    if (
+      this.shownDraft()
+        ? this.state.saving() || !!this.state.uncertain()
+        : this.composerBlocked()
+    )
+      return;
+    this.converting = true;
+    try {
+      pasteMarkdown(event, this.composerType() === 'heading');
+    } finally {
+      this.converting = false;
+    }
+  }
+  protected editPaste(event: ClipboardEvent): void {
+    pasteMarkdown(event, this.state.draft()?.type === 'heading');
+  }
   private schedulePreview(event: Event): void {
     clearTimeout(this.composerPreviewTimer);
     const text = this.state.draft()?.content.text ?? '';
     const first = entryLinks(text)[0]?.href ?? null;
     if (first === this.composerPreviewHref()) return;
     const pasted =
-      event instanceof InputEvent &&
-      (event.inputType === 'insertFromPaste' ||
-        event.inputType === 'insertFromDrop');
+      this.converting ||
+      (event instanceof InputEvent &&
+        (event.inputType === 'insertFromPaste' ||
+          event.inputType === 'insertFromDrop'));
     if (pasted || !first) this.composerPreviewHref.set(first);
     else
       this.composerPreviewTimer = setTimeout(
