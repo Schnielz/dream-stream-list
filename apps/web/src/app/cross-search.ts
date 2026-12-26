@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import {
   CONTRACT_LIMITS,
   isSearchResponse,
+  stripMarkdown,
   type Entry,
   type SearchArchiveMode,
   type SearchHit,
@@ -52,7 +53,7 @@ export function searchCachedStreams(
   const hits: SearchHit[] = [];
   for (const stream of streams)
     for (const entry of stream.entries) {
-      if (!matchesQuery(entry.content.text, query)) continue;
+      if (!matchesQuery(stripMarkdown(entry.content.text), query)) continue;
       if (hits.length === limit) return { hits, truncated: true };
       const base = {
         streamId: stream.streamId,

@@ -33,6 +33,7 @@ import {
   type Price,
   type Remind,
   type RemindBefore,
+  stripMarkdown,
 } from '@dream-stream/contracts';
 import { PushDevice } from './push-device';
 import { freeAreaTap } from './edit-tap';
@@ -102,6 +103,7 @@ import {
   type SumView,
 } from './section-sums';
 import { entryLinks, type EntryLink } from './links';
+import { MarkdownText } from './markdown-text';
 import { StickySectionHeading } from './sticky-section-heading';
 import { ItemTransferDialog } from './item-transfer-dialog';
 import { transferBlockReason, transferSelection } from './item-transfer-model';
@@ -156,6 +158,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     DatePipe,
     NgTemplateOutlet,
     LinkPreviewCard,
+    MarkdownText,
     StickySectionHeading,
     ItemTransferDialog,
     EntryImages,
@@ -2017,6 +2020,8 @@ export class StreamEditor {
   }
   // #202: price chip and the editor's price field; #271: a chip tap edits.
   protected readonly priceCurrencies = PRICE_CURRENCIES;
+  /** Entry text for spoken names and alt texts (#386). */
+  protected readonly plain = stripMarkdown;
   protected formatPrice(price: Price): string {
     return formatPriceFn(price, this.i18n.language());
   }
