@@ -183,7 +183,9 @@ export const streams = defineMessages(
     'streams.icon.unsupportedFormat':
       'Dieses Dateiformat wird nicht unterstützt.',
     'streams.icon.quota':
-      'Die Bilder konnten nicht gespeichert werden. Vielleicht ist dein Speicherplatz voll. Bitte erneut speichern.',
+      'Der Speicherplatz für Bilder ist voll. Die Bilder wurden nicht gespeichert.',
+    'streams.icon.conflict':
+      'Die Bilder konnten nicht gespeichert werden. Bitte erneut speichern.',
     'streams.icon.genericFailed':
       'Das hat nicht geklappt. Bitte später erneut versuchen.',
     'streams.icon.prepareFailed': 'Bild konnte nicht vorbereitet werden.',
@@ -454,8 +456,8 @@ export const streams = defineMessages(
     'streams.icon.forbidden': 'Only the owner can change the icon.',
     'streams.icon.tooLarge': 'The image is too large.',
     'streams.icon.unsupportedFormat': "This file format isn't supported.",
-    'streams.icon.quota':
-      "The images couldn't be saved. Your storage might be full. Please try saving again.",
+    'streams.icon.quota': "Image storage is full. The images weren't saved.",
+    'streams.icon.conflict': "The images couldn't be saved. Please save again.",
     'streams.icon.genericFailed': "That didn't work. Please try again later.",
     'streams.icon.prepareFailed': "The image couldn't be prepared.",
 

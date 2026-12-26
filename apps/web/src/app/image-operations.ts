@@ -481,22 +481,36 @@ export class ImageOperations {
         op.uncertain.set(null);
         op.nextId = crypto.randomUUID();
       }
-      op.status.set(
-        op.uncertain()
-          ? this.i18n.t('editor.imagesUncertainSaved')
-          : this.failureMessage(error, op),
-      );
+      if (op.uncertain()) {
+        op.status.set(this.i18n.t('editor.imagesUncertainSaved'));
+        return;
+      }
+      let full = false;
+      if (error instanceof ApiFailure && error.status === 409) {
+        full = (await error.code()) === 'QUOTA_EXCEEDED';
+        // The code is read asynchronously; the session may have ended since.
+        if (!this.live(op)) return;
+      }
+      op.status.set(this.failureMessage(error, op, full));
     } finally {
       op.busy.set(false);
     }
   }
-  private failureMessage(error: unknown, op: ImageOperation): string {
+  private failureMessage(
+    error: unknown,
+    op: ImageOperation,
+    storageFull: boolean,
+  ): string {
     if (op.batch.files().some((f) => f.phase === 'unclear'))
       return this.i18n.t('editor.imagesUncertainArrived');
     // #293: everyday words; the format list is not shown up front.
     const messages: Record<number, string> = {
       401: this.i18n.t('shell.sessionExpiredSignInAgain'),
-      409: this.i18n.t('editor.imagesSaveFailedStorage'),
+      409: this.i18n.t(
+        storageFull
+          ? 'editor.imagesSaveFailedStorage'
+          : 'editor.imagesSaveConflict',
+      ),
       413: this.i18n.t('editor.imageTooLarge'),
       415: this.i18n.t('editor.imageFormatUnsupported'),
       422: this.i18n.t('editor.imageUnusable'),

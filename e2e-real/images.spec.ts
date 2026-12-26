@@ -628,7 +628,7 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
       [415, 'Dieses Dateiformat wird nicht unterstützt.'],
       [422, 'Das Bild kann nicht verwendet werden.'],
       [429, 'Gerade zu viele Bilder auf einmal.'],
-      [409, 'Vielleicht ist dein Speicherplatz voll.'],
+      [409, 'Die Bilder konnten nicht gespeichert werden.'],
       [503, 'Unklar, ob die Bilder angekommen sind.'],
     ] as const) {
       status = code;

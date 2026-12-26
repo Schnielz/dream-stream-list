@@ -421,10 +421,6 @@ it.each([
   [413, 'Das Bild ist zu groß.'],
   [422, 'Das Bild kann nicht verwendet werden. Bitte ein anderes wählen.'],
   [429, 'Gerade zu viele Bilder auf einmal. Bitte später erneut speichern.'],
-  [
-    409,
-    'Die Bilder konnten nicht gespeichert werden. Vielleicht ist dein Speicherplatz voll. Bitte erneut speichern.',
-  ],
   [400, 'Die Bilder wurden nicht gespeichert. Bitte erneut speichern.'],
 ])(
   '#293: a rejected upload (%i) explains itself in everyday words',
@@ -476,4 +472,60 @@ it('#297: an upload answered with 401 asks to sign in again', async () => {
   const op = owner.operations()[0]!;
   await vi.waitFor(() => expect(op.busy()).toBe(false));
   expect(op.status()).toBe('Sitzung abgelaufen. Bitte erneut anmelden.');
+});
+it.each([
+  [
+    'QUOTA_EXCEEDED',
+    'Der Speicherplatz für Bilder ist voll. Die Bilder wurden nicht gespeichert.',
+  ],
+  [
+    'IMAGE_ID_CONFLICT',
+    'Die Bilder konnten nicht gespeichert werden. Bitte erneut speichern.',
+  ],
+  [
+    null,
+    'Die Bilder konnten nicht gespeichert werden. Bitte erneut speichern.',
+  ],
+])(
+  '#297: a 409 with code %s names a full storage only when it is one',
+  async (code, message) => {
+    const failure = new ApiFailure(
+      409,
+      new Response(JSON.stringify(code ? { error: { code } } : {})),
+    );
+    const { owner } = setup(vi.fn().mockRejectedValue(failure));
+    owner.stage('s').add(new Blob(['photo']));
+    owner.start('s', {
+      kind: 'createWithImages',
+      type: 'item',
+      content: { text: 'photo', checked: false },
+      imageIds: [],
+    });
+    const op = owner.operations()[0]!;
+    await vi.waitFor(() => expect(op.busy()).toBe(false));
+    expect(op.status()).toBe(message);
+  },
+);
+it('#297: a 409 code arriving after a session change does not replace the notice', async () => {
+  const failure = new ApiFailure(409);
+  let resolve!: (code: string) => void;
+  const code = vi.spyOn(failure, 'code').mockReturnValue(
+    new Promise<string>((r) => {
+      resolve = r;
+    }),
+  );
+  const { owner, current } = setup(vi.fn().mockRejectedValue(failure));
+  owner.stage('s').add(new Blob(['photo']));
+  owner.start('s', {
+    kind: 'createWithImages',
+    type: 'item',
+    content: { text: 'photo', checked: false },
+    imageIds: [],
+  });
+  const op = owner.operations()[0]!;
+  await vi.waitFor(() => expect(code).toHaveBeenCalled());
+  current.mockReturnValue(false);
+  resolve('QUOTA_EXCEEDED');
+  await vi.waitFor(() => expect(op.busy()).toBe(false));
+  expect(op.status()).toContain('Du bist abgemeldet');
 });
