@@ -1365,8 +1365,8 @@
           <div class="edit-images" data-testid="edit-images">
             @if (editImagesList(draft.entryId).length) {
             <ul class="edit-image-tiles">
-              @for (image of editImagesList(draft.entryId); track image.imageId)
-              {
+              @for (image of editImagesList(draft.entryId); track image.imageId;
+              let i = $index, total = $count) {
               <li class="edit-image-tile">
                 @let view = imageStore.thumbnail(image.imageId)(); @if
                 (view?.url) {
@@ -1376,10 +1376,14 @@
                   >{{ view?.error || i18n.t('editor.previewLoading') }}</span
                 >
                 }
+                <span hidden id="edit-image-position-{{ i }}">{{
+                  i18n.t('editor.imagePosition', { position: i + 1, total })
+                }}</span>
                 <button
                   type="button"
                   class="remove"
                   [attr.aria-label]="i18n.t('editor.imageRemove')"
+                  attr.aria-describedby="edit-image-position-{{ i }}"
                   [disabled]="!editImagesReady()"
                   (click)="removeEditImage(draft.entryId, image.imageId)"
                 >

@@ -8,6 +8,8 @@ import {
 import { I18n } from './i18n/i18n';
 import type { SelectedImage } from './image-upload';
 
+let instances = 0;
+
 /**
  * #286 AC1: the local, not yet posted image selection as small previews.
  * Tapping a preview reopens the picker; the round „−“ on its corner (#293)
@@ -33,10 +35,17 @@ import type { SelectedImage } from './image-upload';
         >
           <img [src]="file.preview" alt="" />
         </button>
+        <span hidden [id]="positionId + i">{{
+          i18n.t('editor.imagePosition', {
+            position: i + 1,
+            total: files().length,
+          })
+        }}</span>
         <button
           type="button"
           class="remove"
           [attr.aria-label]="i18n.t('editor.imageRemove')"
+          [attr.aria-describedby]="positionId + i"
           [disabled]="disabled()"
           (click)="removed.emit(file.id)"
         >
@@ -103,6 +112,8 @@ import type { SelectedImage } from './image-upload';
   `,
 })
 export class ImageDraftStrip {
+  /** #297: several strips and a picker can be in the DOM at once. */
+  protected readonly positionId = `strip-image-position-${instances++}-`;
   protected readonly i18n = inject(I18n);
   readonly files = input.required<readonly SelectedImage[]>();
   readonly label = input(this.i18n.t('editor.imagesSelected'));
