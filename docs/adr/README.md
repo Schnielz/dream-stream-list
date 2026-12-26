@@ -32,6 +32,8 @@ Dieser Index erschließt einzelne Markdown-Entscheidungsdokumente für Entwickle
 - [ADR-39 – Mehrsprachige Oberfläche (Deutsch/Englisch) mit Kontosprache](ADR-39-i18n-account-language.md): **Accepted** (Nils 18.12.2026, #352); Laufzeitkataloge ohne neue Abhängigkeit, Auswahl Konto → Gerät → Browser → Englisch, Spalte `users.language` (Schema 14), Route `/v1/preferences`; `SessionResponse`/MCP unverändert.
 - [ADR-40 – Streams persönlich archivieren](ADR-40-stream-archive.md): **Accepted** (Nils 25.12.2026, #284); eigene Tabelle `archived_streams` (Schema 15) und Routen `/v1/archived-streams`, Archivfilter in `/v1/search`, keine Erinnerungen an das archivierende Konto; `StreamSummary`/MCP unverändert.
 - [ADR-41 – Markdown-Formatierung als reine Darstellung](ADR-41-markdown-display-formatting.md): **Accepted** (Nils 26.12.2026, #386); nur Darstellung, keine API-/DB-/MCP-Änderung.
+- [ADR-42 – Gelöschte Einträge sieben Tage lang wiederherstellen](ADR-42-restore-deleted-entries.md): **Accepted** (26.12.2026, #189; Frist und Rechte von Nils entschieden); eigene Routen `/v1/streams/:streamId/deleted-entries`, keine Migration, keine MCP-Änderung.
+- [ADR-43 – Preis von einer Produktseite vorschlagen](ADR-43-product-page-price.md): Proposed (#203); Konzept mit Live-Probe, offene Entscheidungen bei Nils, keine Implementierung.
 
 ## Baseline
 

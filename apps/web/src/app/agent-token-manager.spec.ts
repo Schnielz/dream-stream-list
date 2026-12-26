@@ -427,7 +427,7 @@ describe('AgentTokenManager', () => {
     await t.check('Löschen');
     const alert = t.host.querySelector('[role=alert]')?.textContent ?? '';
     expect(alert.replace(/\s+/g, ' ')).toContain(
-      'Was dieser Agent löscht, kannst du in der App nicht wiederherstellen. Nur der Agent selbst kann eine Löschung innerhalb von 5 Sekunden rückgängig machen.',
+      'Was dieser Agent löscht, kannst du 7 Tage lang unter „Stream bearbeiten → Gelöschte Einträge“ wiederherstellen.',
     );
     // No promise of a restore the user cannot perform (phone test 13.11.).
     expect(alert).not.toMatch(/Backup|Restore/);

@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
   computed,
@@ -31,6 +32,7 @@ export class FolderNameDialog {
   protected readonly i18n = inject(I18n);
   protected readonly session = inject(SessionState);
   private readonly folderState = inject(FolderStateService);
+  private readonly changes = inject(ChangeDetectorRef);
   private readonly dialogRef =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
@@ -66,7 +68,7 @@ export class FolderNameDialog {
     this.editingId.set(null);
     this.value.set('');
     this.notice.set('');
-    showModalDialog(this.dialogRef().nativeElement);
+    this.show();
   }
 
   /** Opens pre-filled for renaming an existing folder. */
@@ -74,6 +76,15 @@ export class FolderNameDialog {
     this.editingId.set(folderId);
     this.value.set(currentName);
     this.notice.set('');
+    this.show();
+  }
+
+  /**
+   * #380: writes the field before it can be typed into; a later render would
+   * mix the prefill with input that already arrived.
+   */
+  private show(): void {
+    this.changes.detectChanges();
     showModalDialog(this.dialogRef().nativeElement);
   }
 

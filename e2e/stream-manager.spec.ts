@@ -121,3 +121,55 @@ test('streams can be created, renamed and deleted after confirmation', async ({
   await expect(list.locator('button.row')).toHaveText([/Standardstream/]);
   expect(deletes).toEqual([{ precondition: 'p-fresh' }]);
 });
+
+// #297: „Neuer Stream“ is gone with the list, so the focus must not end on
+// <body>; the composer would open the phone keyboard.
+for (const width of [390, 1280])
+  test(`#297: focus lands on the new stream's title, Back once leads to the list (${width}px)`, async ({
+    page,
+  }) => {
+    const streams = [make('home', 'Standardstream'), make('b', 'Zweiter')];
+    await page.setViewportSize({ width, height: 844 });
+    await page.route('**/v1/auth/session', (route) =>
+      route.fulfill({
+        json: {
+          accountId: 'a',
+          defaultStreamId: 'home',
+          authenticationGeneration: '1',
+          sessionExpiresAt: '2999-01-01T00:00:00Z',
+        },
+      }),
+    );
+    await page.route('**/v1/streams', (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON() as { name: string };
+        const created = make('fresh', body.name);
+        streams.push(created);
+        return route.fulfill({ status: 201, json: { stream: created } });
+      }
+      return route.fulfill({ json: { streams } });
+    });
+    await page.route('**/v1/streams/*/entries', (route) =>
+      route.fulfill({
+        json: {
+          precondition: 'p',
+          revision: '0',
+          orderRevision: '0',
+          order: [],
+          entries: [],
+        },
+      }),
+    );
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Neuer Stream' }).click();
+    const manager = page.getByRole('dialog', { name: 'Neuer Stream' });
+    await manager.getByRole('textbox', { name: 'Neuer Stream' }).fill('Filme');
+    await manager.getByRole('button', { name: 'Anlegen' }).click();
+    await expect(page.locator('.stream-title')).toHaveText('Filme');
+    await expect(manager).toBeHidden();
+    await expect(page.locator('.title-button')).toBeFocused();
+    await page.goBack();
+    await expect(
+      page.getByRole('list', { name: 'Streams' }).locator('button.row'),
+    ).toHaveCount(3);
+  });

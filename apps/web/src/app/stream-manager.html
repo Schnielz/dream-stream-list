@@ -84,7 +84,16 @@
     } @if (editsStream() && current(); as stream) { @if (opened()) { @defer (on
     immediate) {
     <app-sharing-section [stream]="stream" />
-    } } } @if (editsStream() && isOwner()) { @if (isDefault()) {
+    } } } @if (editsStream() && canRestore()) {
+    <button
+      #deletedButton
+      type="button"
+      [disabled]="restoreLocked()"
+      (click)="openDeletedEntries()"
+    >
+      {{ i18n.t('streams.deleted.title') }}
+    </button>
+    } @if (editsStream() && isOwner()) { @if (isDefault()) {
     <p class="hint">{{ i18n.t('streams.manager.cannotDeleteDefault') }}</p>
     } @else if (confirmingDelete()) {
     <div class="confirm" role="alertdialog" aria-labelledby="delete-question">
@@ -139,5 +148,11 @@
     <p class="sr-only" aria-live="polite">{{ admin.message() }}</p>
     <app-snackbar scope="dialog" class="in-dialog" />
     <app-stream-icon-dialog #iconDialog />
+    @defer (when deletedRequests() > 0) {
+    <app-deleted-entries-dialog
+      [openRequest]="deletedRequests()"
+      (dismissed)="focusDeletedButton()"
+    />
+    }
   </div>
 </dialog>

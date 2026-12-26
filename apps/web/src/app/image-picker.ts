@@ -21,6 +21,8 @@ import { SessionState } from './session-state';
 import { StreamNav } from './stream-nav';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 
+let instances = 0;
+
 @Component({
   selector: 'app-image-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -103,17 +105,24 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
           </button>
         </div>
         <div class="previews">
-          @for (file of files(); track file.id) {
+          @for (file of files(); track file.id; let i = $index) {
             <figure>
               <img
                 [src]="file.preview"
                 [alt]="i18n.t('editor.imagePreviewAlt')"
               />
+              <span hidden [id]="positionId + i">{{
+                i18n.t('editor.imagePosition', {
+                  position: i + 1,
+                  total: files().length,
+                })
+              }}</span>
               <!-- #293: round red „−“ on the preview's top-right corner. -->
               <button
                 type="button"
                 class="remove"
                 [attr.aria-label]="i18n.t('editor.imageRemove')"
+                [attr.aria-describedby]="positionId + i"
                 [disabled]="disabled()"
                 (click)="remove(file.id)"
               >
@@ -146,6 +155,7 @@ import { closeModalDialog, showModalDialog } from './modal-dialog';
 })
 export class ImagePicker implements OnInit {
   protected readonly i18n = inject(I18n);
+  protected readonly positionId = `picker-image-position-${instances++}-`;
   readonly entryId = input('');
   readonly closed = output<void>();
   protected readonly state = inject(SessionState);

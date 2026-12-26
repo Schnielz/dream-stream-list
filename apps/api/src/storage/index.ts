@@ -22,6 +22,10 @@ import {
   readArchivedStreamsForSession,
 } from './archived-streams.js';
 import {
+  readDeletedEntriesForSession,
+  restoreDeletedEntryForSession,
+} from './deleted-entries.js';
+import {
   deleteStreamIconForSession,
   putStreamIconForSession,
   readStreamIconsForSession,
@@ -87,6 +91,7 @@ import type {
   StreamSummary,
   Language,
   SearchArchiveMode,
+  RestoreEntryRequest,
 } from '@dream-stream/contracts';
 import {
   ALL_MEMBER_STREAMS,
@@ -1081,6 +1086,36 @@ export class Storage {
       now,
       streamId,
       archived,
+    );
+  }
+
+  // ADR-42 (#189): restore deleted entries; cookie sessions only.
+
+  readDeletedEntriesForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+  ) {
+    return readDeletedEntriesForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+    );
+  }
+
+  restoreDeletedEntryForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    request: RestoreEntryRequest,
+  ) {
+    restoreDeletedEntryForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      request,
     );
   }
 
