@@ -513,7 +513,14 @@ describe('#189 deleted entries: access', () => {
     }
     t.expectError(await t.listRaw(null), 401);
     t.expectError(await t.restoreRaw(body, { origin }), 403);
-    const { 'x-dream-stream-csrf': _csrf, ...noCsrf } = t.owner.headers;
+    const noCsrf = Object.fromEntries(
+      Object.entries(t.owner.headers).filter(
+        ([name]) => name !== 'x-dream-stream-csrf',
+      ),
+    );
+    expect(Object.keys(noCsrf)).toHaveLength(
+      Object.keys(t.owner.headers).length - 1,
+    );
     t.expectError(await t.restoreRaw(body, noCsrf), 403);
     t.expectError(
       await t.restoreRaw(body, {
