@@ -103,6 +103,7 @@ import {
   type SumView,
 } from './section-sums';
 import { entryLinks, type EntryLink } from './links';
+import { MarkdownField } from './markdown-field';
 import { MarkdownText } from './markdown-text';
 import { StickySectionHeading } from './sticky-section-heading';
 import { ItemTransferDialog } from './item-transfer-dialog';
@@ -158,6 +159,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     DatePipe,
     NgTemplateOutlet,
     LinkPreviewCard,
+    MarkdownField,
     MarkdownText,
     StickySectionHeading,
     ItemTransferDialog,

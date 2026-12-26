@@ -755,6 +755,7 @@
   <div class="composer-input">
     <textarea
       #editor
+      appMarkdownField
       [attr.aria-label]="composerType() === 'heading' ? i18n.t('editor.newHeadingAria') : i18n.t('editor.newEntryAria')"
       [placeholder]="composerType() === 'heading' ? i18n.t('editor.headingPlaceholder') : i18n.t('editor.entryPlaceholder')"
       rows="1"
@@ -902,10 +903,14 @@
       />
       <!-- #329 review: only the label TEXT is visually hidden; hiding the
            whole label (it wraps the textarea) hid the text field too. -->
-      <label class="edit-text"
-        ><span class="sr-only">{{ i18n.t('editor.editTextLabel') }}</span>
+      <div class="edit-text">
+        <label class="sr-only" for="edit-text-field"
+          >{{ i18n.t('editor.editTextLabel') }}</label
+        >
         <textarea
           #editText
+          appMarkdownField
+          id="edit-text-field"
           required
           [disabled]="state.saving() || !!state.uncertain()"
           [maxLength]="draft.type === 'item' ? 2000 : 200"
@@ -913,7 +918,7 @@
           (input)="text($event)"
           (keydown)="editKey($event)"
         ></textarea>
-      </label>
+      </div>
       @if (draft.type === 'item') {
       <label class="edit-check"
         ><input
