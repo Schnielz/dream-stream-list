@@ -873,11 +873,12 @@ test.describe('compact account menu touch reachability', () => {
           .click();
         const panel = page.locator('#account-panel');
         const controls = panel.locator('button, input');
-        // #340: the menu holds only Einstellungen/Agenten-Tokens/Abmelden.
-        await expect(controls).toHaveCount(3);
+        // #340/#389: the menu holds only
+        // Einstellungen/Agenten-Tokens/Was ist neu?/Abmelden.
+        await expect(controls).toHaveCount(4);
         // Check both directions: last and all top actions. This tests
         // vertical reachability, unlike the separate horizontal-overflow helper.
-        for (const index of [2, 0, 1, 2]) {
+        for (const index of [3, 0, 1, 2, 3]) {
           const control = controls.nth(index);
           await control.scrollIntoViewIfNeeded();
           await control.focus();

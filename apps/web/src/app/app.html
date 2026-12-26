@@ -141,6 +141,13 @@
           </button>
           <button
             type="button"
+            [disabled]="session.busy()"
+            (click)="releaseNotes.open(); profileOpen.set(false)"
+          >
+            {{ i18n.t('shell.whatsNew') }}
+          </button>
+          <button
+            type="button"
             [disabled]="session.busy() || loggingOut()"
             (click)="logout(); profileOpen.set(false)"
           >
@@ -209,6 +216,11 @@
   @defer (when settingsRequests() > 0) {
   <app-settings-dialog
     [openRequest]="settingsRequests()"
+    (dismissed)="focusAccountButton()"
+  />
+  } @defer (when releaseNotes.requests() > 0) {
+  <app-release-notes-dialog
+    [openRequest]="releaseNotes.requests()"
     (dismissed)="focusAccountButton()"
   />
   } @defer (when agentTokensRequests() > 0) {
