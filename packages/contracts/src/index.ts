@@ -2067,6 +2067,68 @@ export type ArchivedStreamPutRequest = Static<
 >;
 
 /**
+ * ADR-42 (#189): entries and headings of one stream deleted within the
+ * retention window. Its own routes; `byAgent` never names a token. Both
+ * routes use `folderApiErrorSchema`.
+ */
+export const DELETED_ENTRIES_LIMIT = 100;
+const deletedAtSchema = Type.String({ minLength: 1, maxLength: 64 });
+export const deletedEntrySchema = Type.Object(
+  {
+    entryId: identifierSchema,
+    type: Type.Union([Type.Literal('item'), Type.Literal('heading')]),
+    text: Type.String({ maxLength: CONTRACT_LIMITS.itemText.maxLength }),
+    deletedAt: deletedAtSchema,
+    byAgent: Type.Boolean(),
+    imageCount: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type DeletedEntry = Static<typeof deletedEntrySchema>;
+export const deletedEntriesResponseSchema = withMetadata(
+  'deleted-entries-response',
+  Type.Object(
+    {
+      entries: Type.Array(deletedEntrySchema, {
+        maxItems: DELETED_ENTRIES_LIMIT,
+      }),
+      truncated: Type.Boolean(),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type DeletedEntriesResponse = Static<
+  typeof deletedEntriesResponseSchema
+>;
+export function isDeletedEntriesResponse(
+  value: unknown,
+): value is DeletedEntriesResponse {
+  return Value.Check(deletedEntriesResponseSchema, value);
+}
+/** `POST …/deleted-entries/restore` body: which deletion to take back. */
+export const restoreEntryRequestSchema = withMetadata(
+  'restore-entry-request',
+  Type.Object(
+    { entryId: identifierSchema, deletedAt: deletedAtSchema },
+    { additionalProperties: false },
+  ),
+);
+export type RestoreEntryRequest = Static<typeof restoreEntryRequestSchema>;
+export const restoreEntryResponseSchema = withMetadata(
+  'restore-entry-response',
+  Type.Object(
+    { entryId: identifierSchema, restored: Type.Literal(true) },
+    { additionalProperties: false },
+  ),
+);
+export type RestoreEntryResponse = Static<typeof restoreEntryResponseSchema>;
+export function isRestoreEntryResponse(
+  value: unknown,
+): value is RestoreEntryResponse {
+  return Value.Check(restoreEntryResponseSchema, value);
+}
+
+/**
  * Image IDs are client-chosen lower-case UUIDs (ADR-31); hoisted above the
  * stream-icon schemas (ADR-38 §7) because `streamIconSchema` references
  * `imageIdSchema` below.
@@ -2834,7 +2896,9 @@ export type RouteId =
   | 'preferences.get'
   | 'preferences.put'
   | 'archivedStreams.list'
-  | 'archivedStreams.put';
+  | 'archivedStreams.put'
+  | 'deletedEntries.list'
+  | 'deletedEntries.restore';
 
 export interface RouteContract<Id extends RouteId = RouteId> {
   readonly id: Id;
@@ -3628,6 +3692,40 @@ export const routeContracts = [
       ),
     ),
     responseSchema: archivedStreamsResponseSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'deletedEntries.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/streams/:streamId/deleted-entries',
+    requestSchema: withMetadata(
+      'deleted-entries-list-request',
+      Type.Object(
+        { streamId: identifierSchema },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: deletedEntriesResponseSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'deletedEntries.restore',
+    implementationStatus: 'implemented',
+    method: 'POST',
+    path: '/v1/streams/:streamId/deleted-entries/restore',
+    requestSchema: withMetadata(
+      'deleted-entries-restore-request',
+      Type.Object(
+        {
+          streamId: identifierSchema,
+          entryId: identifierSchema,
+          deletedAt: deletedAtSchema,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: restoreEntryResponseSchema,
     errorResponseSchema: folderApiErrorSchema,
   },
   {

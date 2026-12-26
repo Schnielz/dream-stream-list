@@ -917,6 +917,32 @@ export const contractExamples = {
     invalidRequest: { streamId: 'stream-1', archived: 'true' },
     validResponse: { streamIds: ['stream-1'] },
   },
+  'deletedEntries.list': {
+    validRequest: { streamId: 'stream-1' },
+    invalidRequest: { streamId: 'stream-1', limit: 10 },
+    validResponse: {
+      entries: [
+        {
+          entryId: 'entry-1',
+          type: 'item',
+          text: 'Milch',
+          deletedAt: '2030-01-01T00:00:00.000Z',
+          byAgent: false,
+          imageCount: 0,
+        },
+      ],
+      truncated: false,
+    },
+  },
+  'deletedEntries.restore': {
+    validRequest: {
+      streamId: 'stream-1',
+      entryId: 'entry-1',
+      deletedAt: '2030-01-01T00:00:00.000Z',
+    },
+    invalidRequest: { streamId: 'stream-1', entryId: 'entry-1' },
+    validResponse: { entryId: 'entry-1', restored: true },
+  },
   'streamIcons.list': {
     validRequest: {},
     invalidRequest: { accountId: 'account-1' },
