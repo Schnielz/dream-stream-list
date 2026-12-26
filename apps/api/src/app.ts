@@ -75,6 +75,7 @@ import { registerSharingRoutes } from './sharing-routes.js';
 import { registerFolderRoutes } from './folder-routes.js';
 import { FolderNotFoundError } from './storage/folders.js';
 import { registerArchivedStreamRoutes } from './archived-stream-routes.js';
+import { registerDeletedEntryRoutes } from './deleted-entry-routes.js';
 import {
   ArchivedStreamNotFoundError,
   StandardStreamNotArchivableError,
@@ -935,6 +936,10 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
   });
   registerArchivedStreamRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
+  registerDeletedEntryRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
   });

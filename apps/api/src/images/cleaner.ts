@@ -1,3 +1,4 @@
+import { DELETED_RETENTION_MILLISECONDS } from '../storage/deleted-entries.js';
 import type { Storage } from '../storage/index.js';
 import type { ImageIdReservations } from './admission.js';
 import type { MediaBackend, MediaListedObject } from './media-backend.js';
@@ -27,7 +28,7 @@ export const IMAGE_RETENTION = {
   /** Unattached uploads expire after 24 h. */
   stagedMilliseconds: 24 * HOUR,
   /** E3-A: deleted entries/streams and detached images, 7 days. */
-  purgeMilliseconds: 7 * 24 * HOUR,
+  purgeMilliseconds: DELETED_RETENTION_MILLISECONDS,
   /** Objects without a row (crash between PutObject and commit). */
   orphanMilliseconds: 48 * HOUR,
 } as const;
