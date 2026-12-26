@@ -443,3 +443,37 @@ it.each([
     expect(op.status()).not.toMatch(/JPEG|PNG|WebP|HTTP|ID|Upload|MiB/u);
   },
 );
+it.each([
+  [401, 'Sitzung abgelaufen. Bitte erneut anmelden.'],
+  [500, 'Das hat gerade nicht geklappt. Bitte später erneut versuchen.'],
+])(
+  '#297: checking uploads answered with %i says what to do',
+  async (status, message) => {
+    const { owner, api } = setup(vi.fn().mockRejectedValue(new Error('lost')));
+    owner.stage('s').add(new Blob(['photo']));
+    owner.start('s', {
+      kind: 'createWithImages',
+      type: 'item',
+      content: { text: 'photo', checked: false },
+      imageIds: [],
+    });
+    const op = owner.operations()[0]!;
+    await vi.waitFor(() => expect(op.busy()).toBe(false));
+    api.imageBlob.mockRejectedValue(new ApiFailure(status));
+    await owner.recover(op, 'check');
+    expect(op.status()).toBe(message);
+  },
+);
+it('#297: an upload answered with 401 asks to sign in again', async () => {
+  const { owner } = setup(vi.fn().mockRejectedValue(new ApiFailure(401)));
+  owner.stage('s').add(new Blob(['photo']));
+  owner.start('s', {
+    kind: 'createWithImages',
+    type: 'item',
+    content: { text: 'photo', checked: false },
+    imageIds: [],
+  });
+  const op = owner.operations()[0]!;
+  await vi.waitFor(() => expect(op.busy()).toBe(false));
+  expect(op.status()).toBe('Sitzung abgelaufen. Bitte erneut anmelden.');
+});

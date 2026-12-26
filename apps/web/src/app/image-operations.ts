@@ -495,6 +495,7 @@ export class ImageOperations {
       return this.i18n.t('editor.imagesUncertainArrived');
     // #293: everyday words; the format list is not shown up front.
     const messages: Record<number, string> = {
+      401: this.i18n.t('shell.sessionExpiredSignInAgain'),
       409: this.i18n.t('editor.imagesSaveFailedStorage'),
       413: this.i18n.t('editor.imageTooLarge'),
       415: this.i18n.t('editor.imageFormatUnsupported'),
@@ -561,9 +562,15 @@ export class ImageOperations {
       }
     } catch (error) {
       if (this.live(op)) {
-        op.status.set(this.i18n.t('editor.actionFailedRetryLater'));
-        if (error instanceof ApiFailure && error.status === 401)
-          this.context?.expired(op.scope.generation);
+        const expired = error instanceof ApiFailure && error.status === 401;
+        op.status.set(
+          this.i18n.t(
+            expired
+              ? 'shell.sessionExpiredSignInAgain'
+              : 'editor.actionFailedRetryLater',
+          ),
+        );
+        if (expired) this.context?.expired(op.scope.generation);
       }
     } finally {
       op.busy.set(false);
