@@ -4,6 +4,7 @@ import type {
   OnlineMutationRequest,
   StreamEntriesResponse,
 } from '@dream-stream/contracts';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { ApiFailure, ReadApi, type Stream } from './read-api';
 import { SessionState } from './session-state';
 import { SHARE_STORAGE_KEY, ShareHandoff } from './share-handoff';
@@ -103,6 +104,41 @@ afterEach(() => {
   // Spec files share one jsdom: a stored share would open the share view
   // in the next file (seen in app.spec.ts).
   sessionStorage.clear();
+});
+
+describe('ADR-40 (#284): archived streams are no share target', () => {
+  function archive(session: SessionState, ids: string[]) {
+    const state = TestBed.inject(ArchivedStreamsState);
+    Object.assign(TestBed.inject(ReadApi), {
+      archivedStreams: vi.fn(() => Promise.resolve({ streamIds: ids })),
+    });
+    state.setAccount(session.account()!.accountId);
+    return state.refresh(session.account()!.accountId);
+  }
+
+  it('leaves them out, keeps the fallback names and drops an earlier choice', async () => {
+    const { session, share } = setup();
+    session.streams.set([
+      stream('one', 'Einkauf'),
+      stream('two', 'Arbeit'),
+      stream('three', ''),
+    ]);
+    share.choose('two');
+    expect(share.target()).toBe('two');
+    await archive(session, ['two']);
+    expect(share.choices().map((c) => c.label)).toEqual([
+      'Einkauf',
+      'Stream 3',
+    ]);
+    expect(share.target()).toBe('');
+    expect(share.canConfirm()).toBe(false);
+  });
+
+  it('offers every stream when nothing is archived', async () => {
+    const { session, share } = setup();
+    await archive(session, []);
+    expect(share.choices().map((c) => c.streamId)).toEqual(['one', 'two']);
+  });
 });
 
 describe('ShareHandoff (#216)', () => {

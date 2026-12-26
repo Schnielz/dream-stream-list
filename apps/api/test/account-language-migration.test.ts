@@ -54,7 +54,7 @@ describe('schema 14 migration (ADR-39 §2)', () => {
   it('migrates a populated schema-13 file to schema 14, existing users start without a language', () => {
     const { path } = schemaThirteenDatabase();
     const storage = openStorage({ databasePath: path });
-    expect(storage.schemaVersion).toBe(14);
+    expect(storage.schemaVersion).toBe(15);
     storage.close();
     const db = new Database(path);
     cleanups.push(() => {

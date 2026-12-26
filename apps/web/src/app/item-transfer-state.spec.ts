@@ -7,7 +7,8 @@ import type {
 import { ItemTransferApi } from './item-transfer-api';
 import { ItemTransferState } from './item-transfer-state';
 import { OfflineCache, type TransferFence } from './offline-cache';
-import { ApiFailure, NetworkFailure } from './read-api';
+import { ArchivedStreamsState } from './archived-streams-state';
+import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
 import { SessionState } from './session-state';
 import { I18n } from './i18n/i18n';
 
@@ -161,6 +162,35 @@ function setup(storage = true) {
 describe('ItemTransferState', () => {
   beforeEach(() => TestBed.resetTestingModule());
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [[], [SOURCE, 'stream-a', 'stream-b']],
+    [['stream-a'], [SOURCE, 'stream-b']],
+    // An archived source stays usable, „behalten“ included (ADR-40).
+    [
+      [SOURCE, 'stream-b'],
+      [SOURCE, 'stream-a'],
+    ],
+  ])(
+    'offers no archived stream as a target (archived: %j)',
+    async (archived, expected) => {
+      const t = setup();
+      Object.assign(TestBed.inject(ReadApi), {
+        archivedStreams: vi.fn(() => Promise.resolve({ streamIds: archived })),
+      });
+      const archive = TestBed.inject(ArchivedStreamsState);
+      archive.setAccount('acc-1');
+      await archive.refresh('acc-1');
+      await t.start();
+      expect(t.state.phase()).toBe('choosing');
+      expect(
+        t.state
+          .targets()
+          .map((each) => each.streamId)
+          .sort(),
+      ).toEqual([...expected].sort());
+    },
+  );
 
   it.each([false, true])(
     'refuses a selected entry with retained images (detached: %s) before loading transfer targets',

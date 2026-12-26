@@ -7,6 +7,7 @@ import {
   type Folder,
   type SearchHit,
 } from '@dream-stream/contracts';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { FolderStateService } from './folder-state';
 import { OfflineCache } from './offline-cache';
 import { ApiFailure, NetworkFailure, ReadApi } from './read-api';
@@ -67,8 +68,9 @@ const folder = (
 ): Folder => ({ folderId, name, createdAt });
 
 function setup(options: {
-  search?: (query: string) => Promise<unknown>;
+  search?: (query: string, archive?: string) => Promise<unknown>;
   cached?: Record<string, readonly Entry[]>;
+  api?: Record<string, unknown>;
 }) {
   const search = vi.fn(
     options.search ??
@@ -87,7 +89,7 @@ function setup(options: {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: ReadApi, useValue: { search } },
+      { provide: ReadApi, useValue: { search, ...options.api } },
       {
         provide: OfflineCache,
         useValue: { ...new TransferCacheDouble(), readEntries },
@@ -187,7 +189,7 @@ describe('overview content search (#179)', () => {
     expect(t.search).not.toHaveBeenCalled();
     await t.settle();
     expect(t.search).toHaveBeenCalledTimes(1);
-    expect(t.search).toHaveBeenCalledWith('äpfel');
+    expect(t.search).toHaveBeenCalledWith('äpfel', 'exclude');
   });
 
   it('shows stream name, kind, done state and a safely marked snippet', async () => {
@@ -1146,5 +1148,351 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
     expect(deleteFolder).toHaveBeenCalledWith('a', 'f1');
     expect(t.nav.currentFolderId()).toBeNull();
     t.host.remove();
+  });
+});
+
+describe('stream archive (ADR-40, #284)', () => {
+  const RECENT = '2030-03-01T00:00:00.000Z';
+  const OLDER = '2030-02-01T00:00:00.000Z';
+
+  async function archiveSetup(
+    archivedIds: string[],
+    options: {
+      search?: (query: string, archive?: string) => Promise<unknown>;
+      put?: (streamId: string, archived: boolean) => Promise<unknown>;
+    } = {},
+  ) {
+    let server = [...archivedIds];
+    const put = vi.fn(
+      options.put ??
+        ((streamId: string, archived: boolean) => {
+          server = server.filter((id) => id !== streamId);
+          if (archived) server.push(streamId);
+          return Promise.resolve({ streamIds: [...server] });
+        }),
+    );
+    const t = setup({
+      ...(options.search ? { search: options.search } : {}),
+      api: {
+        putArchivedStream: put,
+        archivedStreams: vi.fn(() =>
+          Promise.resolve({ streamIds: [...server] }),
+        ),
+      },
+    });
+    t.session.streams.set([
+      stream('home', 'Einkauf'),
+      stream('garden', 'Garten', { lastActivityAt: RECENT }),
+      stream('work', 'Arbeit', { lastActivityAt: OLDER }),
+    ]);
+    const archive = TestBed.inject(ArchivedStreamsState);
+    archive.setAccount('a');
+    await archive.refresh('a');
+    t.fixture.detectChanges();
+
+    const render = async () => {
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      t.fixture.detectChanges();
+      await t.fixture.whenStable();
+      t.fixture.detectChanges();
+    };
+    const q = <T extends Element = HTMLButtonElement>(selector: string) =>
+      t.host.querySelector<T & HTMLElement>(selector);
+    const names = () =>
+      [...t.host.querySelectorAll('ul[aria-label="Streams"] .row .name')].map(
+        (node) => node.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    const toggle = () => q('.archive-toggle');
+    const menu = (label: string) => {
+      q(`[aria-label="Optionen für ${label}"]`)!.click();
+      t.fixture.detectChanges();
+      return [
+        ...t.host.querySelectorAll<HTMLButtonElement>('.stream-menu button'),
+      ];
+    };
+    const choose = async (label: string, action: string) => {
+      menu(label)
+        .find((b) => b.textContent?.trim() === action)!
+        .click();
+      await render();
+    };
+    const showArchive = async () => {
+      toggle()!.click();
+      await render();
+    };
+    return {
+      ...t,
+      archive,
+      put,
+      render,
+      q,
+      names,
+      toggle,
+      menu,
+      choose,
+      showArchive,
+    };
+  }
+
+  it('shows the toggle only with archived streams, at the top level', async () => {
+    const t = await archiveSetup([]);
+    expect(t.toggle()).toBeNull();
+    await t.archive.setArchived('a', 'garden', true);
+    await t.render();
+    expect(t.toggle()!.textContent?.trim()).toBe('Archiv');
+    expect(t.toggle()!.getAttribute('aria-pressed')).toBe('false');
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [],
+    });
+    t.nav.enterFolder('f1');
+    await t.render();
+    expect(t.toggle()).toBeNull();
+  });
+
+  it('leaves archived streams out of rows, folder count and folder icon', async () => {
+    const t = await archiveSetup(['garden']);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [
+        { streamId: 'garden', folderId: 'f1' },
+        { streamId: 'work', folderId: 'f1' },
+      ],
+    });
+    t.fixture.detectChanges();
+    expect(t.names()).toEqual(['Einkauf']);
+    expect(t.q('.folder-count')!.textContent?.trim()).toBe('1 Stream');
+    expect(t.q('.folder-row app-stream-avatar')!.textContent?.trim()).toBe('A');
+    t.type('gar');
+    expect(t.names()).toEqual([]);
+  });
+
+  it('shows a flat archive by activity with folder suffix and stable fallback names', async () => {
+    const t = await archiveSetup(['garden', 'work']);
+    t.session.streams.set([
+      stream('home', 'Einkauf'),
+      stream('garden', '', { lastActivityAt: OLDER }),
+      stream('work', 'Arbeit', { lastActivityAt: RECENT }),
+    ]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    await t.showArchive();
+    expect(t.toggle()!.getAttribute('aria-pressed')).toBe('true');
+    expect(t.q<HTMLElement>('h2')!.textContent).toBe('Archiv');
+    expect(t.names()).toEqual(['Arbeit', 'Stream 2· Projekte']);
+    expect(t.q('.folder-row')).toBeNull();
+    expect(t.q('.fab')).toBeNull();
+    expect(t.q('.cdk-drag')).toBeNull();
+    const input = t.q<HTMLInputElement>('input[type=search]')!;
+    expect(input.placeholder).toBe('Archiv durchsuchen');
+    expect(t.q<HTMLElement>('label.search .sr-only')!.textContent?.trim()).toBe(
+      'Archiv durchsuchen',
+    );
+    t.type('stream 2');
+    expect(t.names()).toEqual(['Stream 2· Projekte']);
+  });
+
+  it('keeps the archive open and says so once nothing is archived any more', async () => {
+    const t = await archiveSetup(['garden']);
+    await t.showArchive();
+    await t.choose('Garten', 'Wiederherstellen');
+    expect(t.put).toHaveBeenCalledWith('garden', false);
+    expect(t.q<HTMLElement>('.empty')!.textContent?.trim()).toBe(
+      'Keine archivierten Streams.',
+    );
+    expect(document.activeElement).toBe(t.toggle());
+    await t.showArchive();
+    expect(t.toggle()).toBeNull();
+    expect(t.names()).toContain('Garten');
+  });
+
+  it('shows one „Keine Treffer.“ line for a search miss in the archive', async () => {
+    const t = await archiveSetup(['garden'], {
+      search: () => Promise.resolve({ hits: [], truncated: false }),
+    });
+    await t.showArchive();
+    t.type('nichts');
+    await t.settle();
+    expect(t.q('.empty')).toBeNull();
+    expect(
+      t.q<HTMLElement>('.content-search .status')!.textContent?.trim(),
+    ).toBe('Keine Treffer.');
+  });
+
+  it('offers the action per view, never for the default stream', async () => {
+    const t = await archiveSetup(['work']);
+    const texts = (label: string) =>
+      t.menu(label).map((b) => b.textContent?.trim());
+    expect(texts('Garten')).toEqual(['In Ordner verschieben …', 'Archivieren']);
+    expect(texts('Einkauf')).toEqual(['In Ordner verschieben …']);
+    await t.showArchive();
+    expect(texts('Arbeit')).toEqual(['Wiederherstellen']);
+  });
+
+  it('archives at once, without a question or a success message', async () => {
+    const t = await archiveSetup([]);
+    await t.choose('Garten', 'Archivieren');
+    expect(t.put).toHaveBeenCalledWith('garden', true);
+    expect(t.names()).toEqual(['Arbeit', 'Einkauf']);
+    expect(t.toggle()).not.toBeNull();
+    expect(t.q('.notice')).toBeNull();
+  });
+
+  it('disables the action while offline', async () => {
+    const t = await archiveSetup(['work']);
+    t.session.offlineSince.set('2030-01-01T00:00:00Z');
+    t.fixture.detectChanges();
+    expect(t.menu('Garten')[1]!.disabled).toBe(true);
+    await t.showArchive();
+    expect(t.menu('Arbeit')[0]!.disabled).toBe(true);
+  });
+
+  it.each([
+    [
+      'no connection',
+      new NetworkFailure(new Error('down')),
+      false,
+      'Keine Verbindung. Bitte später erneut versuchen.',
+    ],
+    ['refused', new ApiFailure(409), false, 'Archivieren fehlgeschlagen.'],
+    ['refused', new ApiFailure(500), true, 'Wiederherstellen fehlgeschlagen.'],
+  ])(
+    'keeps the row and says why (%s, restoring: %s)',
+    async (_case, failure, restoring, message) => {
+      const t = await archiveSetup(restoring ? ['garden'] : [], {
+        put: () => Promise.reject(failure),
+      });
+      if (restoring) await t.showArchive();
+      await t.choose('Garten', restoring ? 'Wiederherstellen' : 'Archivieren');
+      expect(t.q<HTMLElement>('.notice')!.textContent?.trim()).toBe(message);
+      expect(t.names()).toContain('Garten');
+    },
+  );
+
+  it('ignores a second click while the action runs', async () => {
+    let finish!: (value: unknown) => void;
+    const t = await archiveSetup([], {
+      put: () => new Promise((resolve) => (finish = resolve)),
+    });
+    await t.choose('Garten', 'Archivieren');
+    const again = t.menu('Garten')[1]!;
+    expect(again.disabled).toBe(true);
+    again.click();
+    await t.render();
+    finish({ streamIds: ['garden'] });
+    await t.render();
+    expect(t.put).toHaveBeenCalledTimes(1);
+    expect(t.names()).not.toContain('Garten');
+  });
+
+  it('says nothing about a failure after an account switch', async () => {
+    let fail!: (error: unknown) => void;
+    const t = await archiveSetup([], {
+      put: () => new Promise((_resolve, reject) => (fail = reject)),
+    });
+    await t.choose('Garten', 'Archivieren');
+    t.session.account.set({
+      accountId: 'b',
+      defaultStreamId: 'home',
+      authenticationGeneration: '1',
+      sessionExpiresAt: '2999-01-01',
+    });
+    fail(new ApiFailure(500));
+    await t.render();
+    expect(t.q('.notice')).toBeNull();
+  });
+
+  it('moves focus to the next row, else the previous one', async () => {
+    const t = await archiveSetup([]);
+    // Order by activity: Garten, Arbeit, Einkauf.
+    const row = (name: string) =>
+      [...t.host.querySelectorAll<HTMLButtonElement>('button.row')].find((b) =>
+        b.textContent?.includes(name),
+      )!;
+    await t.choose('Garten', 'Archivieren');
+    expect(document.activeElement).toBe(row('Arbeit'));
+    await t.archive.setArchived('a', 'garden', false);
+    t.session.streams.set([
+      stream('home', 'Einkauf', { lastActivityAt: RECENT }),
+      stream('garden', 'Garten', { lastActivityAt: OLDER }),
+    ]);
+    await t.render();
+    await t.choose('Garten', 'Archivieren');
+    expect(document.activeElement).toBe(row('Einkauf'));
+  });
+
+  it('moves focus to the search field when nothing else is left', async () => {
+    const t = await archiveSetup([]);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [folder('f1', 'Projekte')],
+      assignments: [{ streamId: 'garden', folderId: 'f1' }],
+    });
+    t.nav.enterFolder('f1');
+    await t.render();
+    await t.choose('Garten', 'Archivieren');
+    expect(document.activeElement).toBe(t.q('input[type=search]'));
+  });
+
+  it('searches the archive or the rest, at once on every switch', async () => {
+    const t = await archiveSetup(['work']);
+    t.type('äpfel');
+    await t.settle();
+    expect(t.search).toHaveBeenLastCalledWith('äpfel', 'exclude');
+    await t.showArchive();
+    expect(t.search).toHaveBeenLastCalledWith('äpfel', 'only');
+    await t.showArchive();
+    expect(t.search).toHaveBeenLastCalledWith('äpfel', 'exclude');
+    expect(t.search).toHaveBeenCalledTimes(3);
+  });
+
+  it('switches back on browser Back and searches again', async () => {
+    const t = await archiveSetup(['work']);
+    await t.showArchive();
+    t.type('äpfel');
+    await t.settle();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await t.render();
+    expect(t.toggle()!.getAttribute('aria-pressed')).toBe('false');
+    expect(t.search).toHaveBeenLastCalledWith('äpfel', 'exclude');
+  });
+
+  it('searches again when the archive changed, not after an unchanged refresh', async () => {
+    const t = await archiveSetup(['work']);
+    t.type('äpfel');
+    await t.settle();
+    await t.archive.refresh('a');
+    await t.render();
+    expect(t.search).toHaveBeenCalledTimes(1);
+    await t.archive.setArchived('a', 'garden', true);
+    await t.render();
+    expect(t.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides old hits on a switch and drops their late answer', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    const t = await archiveSetup(['work'], {
+      search: () => new Promise((resolve) => answers.push(resolve)),
+    });
+    const result = (text: string) => ({
+      hits: [hit({ text })],
+      truncated: false,
+    });
+    t.type('äpfel');
+    await t.settle();
+    answers[0]!(result('normale Äpfel'));
+    await t.render();
+    expect(t.host.textContent).toContain('normale');
+    await t.showArchive();
+    expect(t.host.textContent).not.toContain('normale');
+    await t.showArchive();
+    answers[1]!(result('archivierte Äpfel'));
+    await t.render();
+    expect(t.host.textContent).not.toContain('archivierte');
   });
 });

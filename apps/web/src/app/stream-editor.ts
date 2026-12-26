@@ -59,6 +59,7 @@ import {
 import type { OutboxItem } from './offline-cache';
 import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
+import { ArchivedStreamsState } from './archived-streams-state';
 import { closeModalDialog, showModalDialog } from './modal-dialog';
 import { ConfirmDialog } from './confirm-dialog';
 import { isErrorMessage } from './snackbar';
@@ -266,6 +267,11 @@ export class StreamEditor {
   private readonly nav = inject(StreamNav);
   private readonly injector = inject(Injector);
   private readonly sharing = inject(SharingState);
+  private readonly archivedState = inject(ArchivedStreamsState);
+  /** ADR-40: an archived stream sends this account no reminders. */
+  protected readonly streamArchived = computed(() =>
+    this.archivedState.archivedIds().has(this.state.selected()),
+  );
   /** #262: own personal reminders and the editor's „Nur für mich“ row. */
   protected readonly reminders = inject(Reminders);
   protected readonly push = inject(PushDevice);

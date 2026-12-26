@@ -7,6 +7,7 @@ import {
   type SharedStream,
 } from '@dream-stream/contracts';
 import { readSessionAccount, type SessionAccount } from './agent-tokens.js';
+import { deleteArchiveOfMember } from './archived-streams.js';
 import { deleteFolderAssignmentsOfMember } from './folders.js';
 import type { DatabaseConnection } from './index.js';
 import { OnlineAccessError } from './online.js';
@@ -153,6 +154,8 @@ function endMembership(
   // ADR-36 §1: same for a personal folder assignment; rejoining never
   // restores it.
   deleteFolderAssignmentsOfMember(db, streamId, userId);
+  // ADR-40 §1: and the archive row, so rejoining shows the stream again.
+  deleteArchiveOfMember(db, streamId, userId);
   db.prepare(
     `UPDATE stream_invitations SET ended_at = ?, end_reason = ?
      WHERE stream_id = ? AND redeemed_by_user_id = ? AND status = 'accepted'

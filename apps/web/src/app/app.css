@@ -261,6 +261,16 @@ main > section.account-section p:empty {
   min-width: 0;
 }
 
+/* ADR-40: like the list's `.tag`; the long name truncates, not the tag. */
+.archived-tag {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
 .invitation-hint {
   margin: 0 0 8px;
   overflow-wrap: anywhere;

@@ -907,6 +907,16 @@ export const contractExamples = {
       assignments: [{ streamId: 'stream-1', folderId: 'folder-1' }],
     },
   },
+  'archivedStreams.list': {
+    validRequest: {},
+    invalidRequest: { accountId: 'account-1' },
+    validResponse: { streamIds: ['stream-1'] },
+  },
+  'archivedStreams.put': {
+    validRequest: { streamId: 'stream-1', archived: true },
+    invalidRequest: { streamId: 'stream-1', archived: 'true' },
+    validResponse: { streamIds: ['stream-1'] },
+  },
   'streamIcons.list': {
     validRequest: {},
     invalidRequest: { accountId: 'account-1' },

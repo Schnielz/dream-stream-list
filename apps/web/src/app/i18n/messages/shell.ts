@@ -25,6 +25,7 @@ export const shell = defineMessages(
     'shell.agentTokens': 'Agenten-Tokens',
     'shell.backToStreamList': 'Zurück zur Streamliste',
     'shell.editStream': 'Stream bearbeiten: {name}',
+    'shell.archivedTag': 'Archiviert',
     'shell.santaDialogTitle': 'Ein Blick in die Weihnachtswerkstatt',
     'shell.closeSantaIllustration': 'Weihnachtsillustration schließen',
     'shell.santaAlt':
@@ -425,6 +426,7 @@ export const shell = defineMessages(
     'shell.agentTokens': 'Agent tokens',
     'shell.backToStreamList': 'Back to stream list',
     'shell.editStream': 'Edit stream: {name}',
+    'shell.archivedTag': 'Archived',
     'shell.santaDialogTitle': 'A peek into the Christmas workshop',
     'shell.closeSantaIllustration': 'Close Christmas illustration',
     'shell.santaAlt':

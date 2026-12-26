@@ -373,6 +373,9 @@ test(
     // answer right after login (ADR-36 §4) — no IndexedDB seeding below,
     // unlike the test above: this reproduces the lost-first-write race
     // from a genuinely fresh session instead of working around it.
+    void page.route('**/v1/archived-streams', (route) =>
+      route.fulfill({ json: { streamIds: [] } }),
+    );
     void page.route('**/v1/folders', (route) => {
       if (network.down) return route.abort('internetdisconnected');
       if (route.request().method() !== 'GET') return route.fallback();
@@ -421,6 +424,9 @@ test('folder front shows the top (most recently active) stream\u2019s avatar (#3
   setupIconBackend(page, streams, [
     { streamId: 'new', emoji: '🛒', color: 'green', imageId: null },
   ]);
+  await page.route('**/v1/archived-streams', (route) =>
+    route.fulfill({ json: { streamIds: [] } }),
+  );
   await page.route('**/v1/folders', (route) =>
     route.fulfill({
       json: {
