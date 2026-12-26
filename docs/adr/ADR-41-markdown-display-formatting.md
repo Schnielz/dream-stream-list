@@ -30,7 +30,7 @@ Einträge sollen sich per Textzeichen formatieren lassen, ohne Rich-Text-Editor,
 
 ## Verifikation
 
-Noch offen: Parser-Unit-Tests inkl. Negativfällen, Cursor-Deckung in echtem Chromium, Abnahme am Smartphone.
+Ausgeführt: Parser-Unit-Tests inkl. Negativfällen, Deckung der Live-Ebene in Chromium (`e2e/markdown-input.spec.ts`), Darstellung (`e2e/markdown.spec.ts`). Noch offen: Abnahme am Smartphone (IME, Auswahlgriffe).
 
 ## Referenzen
 
