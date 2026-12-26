@@ -426,6 +426,24 @@ export function stripMarkdown(text: string): string {
     .join('');
 }
 
+/** A marker the list continuation left without text. */
+const EMPTY_ITEM = /^(?:[-*]|\d{1,9}\.) +$/;
+const ITEM = /^(?:[-*]|\d{1,9}\.) +/;
+
+/** Drops trailing empty list items; they are input help, not content. */
+export function trimEmptyListItems(text: string): string {
+  const lines = text.split('\n');
+  let end = lines.length;
+  while (end > 0) {
+    const line = lines[end - 1]!;
+    const afterList =
+      !line.trim() && ITEM.test(lines[end - 2] ?? '') && end > 1;
+    if (!EMPTY_ITEM.test(line) && !afterList) break;
+    end -= 1;
+  }
+  return lines.slice(0, end).join('\n');
+}
+
 // --- Removing detected phrases (price, due) ---------------------------------
 
 /**

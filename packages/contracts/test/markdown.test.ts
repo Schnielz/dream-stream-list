@@ -6,6 +6,7 @@ import {
   parseMarkdown,
   stripMarkdown,
   trimTrailing,
+  trimEmptyListItems,
 } from '../src/index.js';
 
 /** Compact view of the formatted runs: "text/flags" without markers. */
@@ -202,4 +203,23 @@ describe('price and due detection keep markup intact', () => {
     expect(detectPrice('**2 €**')).toBeNull();
     expect(due('*morgen*')).toBeNull();
   });
+});
+
+describe('trailing empty list markers are not saved', () => {
+  it.each([
+    ['- a\n- ', '- a'],
+    ['- a\n2. \n', '- a'],
+    ['- a\n', '- a'],
+    ['Liste:\n* ', 'Liste:'],
+    ['- ', ''],
+  ])('%j', (text, expected) => {
+    expect(trimEmptyListItems(text)).toBe(expected);
+  });
+
+  it.each(['- a', '-', 'a\n', 'a - ', 'Ende\n2026.', '- \nb'])(
+    'keeps %j',
+    (text) => {
+      expect(trimEmptyListItems(text)).toBe(text);
+    },
+  );
 });

@@ -103,6 +103,8 @@ import {
   type SumView,
 } from './section-sums';
 import { entryLinks, type EntryLink } from './links';
+import { listEnter } from './list-input';
+import { replaceRange } from './text-insert';
 import { MarkdownField } from './markdown-field';
 import { MarkdownText } from './markdown-text';
 import { pasteMarkdown } from './paste-markdown';
@@ -2450,6 +2452,9 @@ export class StreamEditor {
     }
     // #271: Escape in the edit dialog is handled by the dialog (D1).
     if (event.key === 'Escape') return;
+    // 229: an Android keyboard still composing.
+    if (event.key === 'Enter' && event.keyCode === 229) return;
+    if (this.continueList(event)) return;
     if (
       event.key === 'Enter' &&
       (!event.shiftKey || this.state.draft()?.type === 'heading')
@@ -2457,6 +2462,30 @@ export class StreamEditor {
       event.preventDefault();
       void this.reminders.saveEdit();
     }
+  }
+  /** #386: Enter in a list line stays in the list instead of saving. */
+  private continueList(event: KeyboardEvent): boolean {
+    const field = event.target;
+    if (
+      event.key !== 'Enter' ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !(field instanceof HTMLTextAreaElement) ||
+      this.state.draft()?.type !== 'item' ||
+      this.state.saving() ||
+      this.state.uncertain()
+    )
+      return false;
+    const edit = listEnter(
+      field.value,
+      field.selectionStart,
+      field.selectionEnd,
+    );
+    if (!edit) return false;
+    event.preventDefault();
+    replaceRange(field, edit.start, edit.end, edit.insert);
+    return true;
   }
   protected selectEntry(id: string): void {
     if (this.blocked()) return;

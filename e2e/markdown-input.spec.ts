@@ -197,7 +197,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.locator('li[data-entry-id="e"] .entry-text').click();
     const editor = page.getByRole('textbox', { name: 'Text bearbeiten' });
     await editor.fill(TEXT);
-    await editor.evaluate((e) => {
+    await editor.evaluate((e: HTMLTextAreaElement) => {
       e.style.height = `${e.scrollHeight + e.offsetHeight - e.clientHeight}px`;
     });
     await expectAligned(editor);
@@ -209,3 +209,48 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.screenshot({ path: info.outputPath(`${colorScheme}-e.png`) });
   });
 }
+
+/** A real paste event with HTML on the clipboard. */
+async function paste(field: Locator, html: string) {
+  await field.evaluate((element, value) => {
+    const data = new DataTransfer();
+    data.setData('text/html', value);
+    element.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, html);
+}
+
+test('formatted paste and list Enter in Chromium (#386)', async ({ page }) => {
+  await setup(page);
+  const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
+  await expect(composer).not.toHaveAttribute('aria-busy', 'true');
+  await composer.tap();
+
+  await paste(composer, '<ul><li><b>eins</b></li><li>zwei</li></ul>');
+  await expect(composer).toHaveValue('- *eins*\n- zwei');
+  // Native undo takes the whole paste back.
+  await composer.press('Control+z');
+  await expect(composer).toHaveValue('');
+
+  await composer.pressSequentially('1. a');
+  await composer.press('Enter');
+  await composer.pressSequentially('b');
+  await composer.press('Enter');
+  await expect(composer).toHaveValue('1. a\n2. b\n3. ');
+  await composer.press('Enter');
+  await expect(composer).toHaveValue('1. a\n2. b\n');
+  await expect(composer).toBeFocused();
+
+  // maxlength holds for converted pastes too.
+  await composer.fill('');
+  await composer.focus();
+  await paste(composer, `<b>${'wort '.repeat(500)}</b>`);
+  await expect
+    .poll(() => composer.evaluate((e: HTMLTextAreaElement) => e.value.length))
+    .toBe(2000);
+});

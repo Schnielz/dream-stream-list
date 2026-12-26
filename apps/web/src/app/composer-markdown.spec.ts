@@ -150,3 +150,80 @@ it('pastes into the edit dialog', async () => {
   await paste(field, '<i> neu</i>', ' neu');
   expect(state.draft()?.content.text).toBe('alt _neu_');
 });
+
+it('continues a list on Enter, ends it on an empty item, then sends', async () => {
+  const { composer, type, enter, mutate } = await setup();
+  await type(composer(), '- Milch');
+  expect(await enter(composer())).toBe(true);
+  expect(composer().value).toBe('- Milch\n- ');
+  await enter(composer());
+  expect(composer().value).toBe('- Milch\n');
+  expect(mutate).not.toHaveBeenCalled();
+  await enter(composer());
+  expect(mutate).toHaveBeenCalledOnce();
+  expect(mutate.mock.calls[0]).toMatchObject([
+    's',
+    { command: { content: { text: '- Milch' } } },
+  ]);
+});
+
+it('counts numbers up and splits at the caret', async () => {
+  const { composer, type, enter, state } = await setup();
+  await type(composer(), '9. ab');
+  composer().setSelectionRange(4, 4);
+  await enter(composer());
+  expect(state.draft()?.content.text).toBe('9. a\n10. b');
+});
+
+it('never continues during composition, with Shift or in headings', async () => {
+  const { composer, type, enter, host, mutate } = await setup();
+  await type(composer(), '- a');
+  await enter(composer(), { isComposing: true });
+  await enter(composer(), { keyCode: 229 });
+  expect(await enter(composer(), { shiftKey: true })).toBe(false);
+  expect(composer().value).toBe('- a');
+  expect(mutate).not.toHaveBeenCalled();
+  await type(composer(), '');
+  host.querySelector<HTMLButtonElement>('.heading-toggle')!.click();
+  await settle();
+  await type(composer(), '- a');
+  await enter(composer());
+  expect(mutate).toHaveBeenCalledOnce();
+});
+
+it('the send button submits a list without its empty item', async () => {
+  const { composer, type, host, mutate } = await setup();
+  await type(composer(), '- a\n- ');
+  host.querySelector<HTMLButtonElement>('.composer-add')!.click();
+  await settle();
+  expect(mutate.mock.calls[0]).toMatchObject([
+    's',
+    { command: { content: { text: '- a' } } },
+  ]);
+});
+
+it('continues in the edit dialog and saves as before', async () => {
+  const { state, host, type, enter, mutate } = await setup([
+    {
+      entryId: 'e',
+      streamId: 's',
+      type: 'item',
+      createdAt: '2026-01-01T00:00:00Z',
+      content: { text: 'alt', checked: false },
+    },
+  ]);
+  state.beginEdit(state.entries()[0]!);
+  await settle();
+  const field = host.querySelector<HTMLTextAreaElement>('.edit-text textarea')!;
+  await type(field, '- a');
+  await enter(field);
+  expect(field.value).toBe('- a\n- ');
+  await enter(field);
+  expect(field.value).toBe('- a\n');
+  expect(mutate).not.toHaveBeenCalled();
+  await enter(field);
+  expect(mutate.mock.calls[0]).toMatchObject([
+    's',
+    { command: { content: { text: '- a' } } },
+  ]);
+});
