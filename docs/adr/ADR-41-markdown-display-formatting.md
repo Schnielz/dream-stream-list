@@ -11,7 +11,7 @@ Einträge sollen sich per Textzeichen formatieren lassen, ohne Rich-Text-Editor,
 ## Entscheidung
 
 - Gespeichert wird weiter nur der Rohtext. Verträge, API-Routen, Datenbank und MCP bleiben unverändert.
-- Ein eigener kleiner Parser in `packages/contracts` (reine Funktionen) kennt: `*x*`/`**x**` fett, `_x_` kursiv, `~x~`/`~~x~~` durchgestrichen, `` `x` `` Code, `- `/`* ` und `1. ` Listen, `[Text](URL)` nur für http(s). Alles andere bleibt Text.
+- Ein eigener kleiner Parser in `packages/contracts` (reine Funktionen) kennt: `*x*`/`**x**` fett, `_x_` kursiv, `~x~`/`~~x~~` durchgestrichen, `` `x` `` Code, `- `/`* ` und `1. ` Listen, Links in Markdown-Schreibweise (Linktext in eckigen, Ziel in runden Klammern) nur für http(s). Alles andere bleibt Text.
 - Ausgabe ist ein Token-Modell, gerendert über Angular-Templates. Nie `innerHTML`.
 - Im Eingabefeld bleibt die native `textarea`; eine deckungsgleiche Ebene dahinter zeichnet die Formatierung, die Zeichen bleiben gedimmt sichtbar. Die Zeichenbreiten dürfen sich dabei nicht ändern.
 - Eingefügtes HTML wird in diese Schreibweise übersetzt (`DOMParser`, ohne Ausführung oder Nachladen).
