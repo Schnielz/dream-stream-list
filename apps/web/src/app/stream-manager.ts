@@ -5,6 +5,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -38,6 +40,7 @@ export class StreamManager {
   private readonly folderState = inject(FolderStateService);
   private readonly sharing = inject(SharingState);
   private readonly share = inject(ShareHandoff);
+  private readonly injector = inject(Injector);
   /**
    * #271 D2 / #328: opened in a stream, the dialog is „Stream bearbeiten“
    * with only this stream's actions (rename, share, delete; #293: no
@@ -159,7 +162,20 @@ export class StreamManager {
       }
       // #293: land in the new stream's view, not in its edit dialog.
       this.close();
+      // #297: the dialog hands the focus back to its opener, which the new
+      // view removes. The title button, not the composer (phone keyboard).
+      const restored = document.activeElement;
       this.nav.show();
+      afterNextRender(
+        () => {
+          const active = document.activeElement;
+          if (active !== document.body && active !== restored) return;
+          document
+            .querySelector<HTMLElement>('.title-button')
+            ?.focus({ preventScroll: true });
+        },
+        { injector: this.injector },
+      );
     }
   }
   protected async rename(event: Event): Promise<void> {
