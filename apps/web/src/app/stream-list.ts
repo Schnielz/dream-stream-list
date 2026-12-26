@@ -27,6 +27,7 @@ import {
   type FolderOverviewEntry,
   type SearchHit,
   type StreamSummary,
+  stripMarkdown,
 } from '@dream-stream/contracts';
 import { ArchivedStreamsState } from './archived-streams-state';
 import { CrossSearch, type CrossSearchResult } from './cross-search';
@@ -293,7 +294,7 @@ export class StreamList {
     return state.hits.map((hit) => ({
       hit,
       stream: streams.get(hit.streamId),
-      snippet: buildSnippet(hit.text, query),
+      snippet: buildSnippet(stripMarkdown(hit.text), query),
       kindLabel:
         hit.type === 'heading'
           ? this.i18n.t('streams.list.kindHeading')

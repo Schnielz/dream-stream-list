@@ -1,4 +1,8 @@
-import { CONTRACT_LIMITS, type SearchResponse } from '@dream-stream/contracts';
+import {
+  CONTRACT_LIMITS,
+  stripMarkdown,
+  type SearchResponse,
+} from '@dream-stream/contracts';
 
 /** A member stream with its live order, as stored. */
 export interface SearchableStream {
@@ -42,7 +46,8 @@ export function collectSearchHits(
     for (const entryId of stream.order) {
       const entry = byId.get(entryId);
       if (!entry || entry.streamId !== stream.streamId) continue;
-      if (!foldForSearch(entry.text).includes(needle)) continue;
+      // #386: match what is shown; the response keeps the stored text.
+      if (!foldForSearch(stripMarkdown(entry.text)).includes(needle)) continue;
       if (hits.length === limit) return { hits, truncated: true };
       const base = {
         streamId: stream.streamId,

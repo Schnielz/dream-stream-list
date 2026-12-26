@@ -115,7 +115,7 @@
   </h3>
   <p>{{ i18n.t('editor.listShowsConfirmedOnly') }}</p>
   @for (entry of state.actionPreview(); track entry.entryId) {
-  <p class="entry-text">{{ entry.content.text }}</p>
+  <p class="entry-text"><app-markdown-text [text]="entry.content.text" /></p>
   }
   <button
     type="button"
@@ -286,11 +286,7 @@
             (click)="activate($event, row.entry)"
             (dblclick)="beginEdit(row.entry, '[data-edit]')"
           >
-            @for (part of row.parts; track $index) { @if (part.hit >= 0) {<mark
-              [class.active-match]="part.hit === activeHit()"
-              >{{ part.text }}</mark
-            >} @else {<span [class.link-text]="part.link">{{ part.text }}</span
-            >} }
+            <app-markdown-text [parts]="row.parts" [activeHit]="activeHit()" />
           </h3>
           <time
             class="created-date"
@@ -327,11 +323,7 @@
             (contextmenu)="$event.preventDefault()"
             (click)="activate($event, row.entry)"
           >
-            @for (part of row.parts; track $index) { @if (part.hit >= 0) {<mark
-              [class.active-match]="part.hit === activeHit()"
-              >{{ part.text }}</mark
-            >} @else {<span [class.link-text]="part.link">{{ part.text }}</span
-            >} }
+            <app-markdown-text [parts]="row.parts" [activeHit]="activeHit()" />
           </button>
           @if (isPending(row.entry.entryId)) {
           <span class="pending-tag">{{ i18n.t('editor.pendingTag') }}</span>
@@ -447,7 +439,7 @@
           type="button"
           class="select-toggle"
           [disabled]="blocked()"
-          [attr.aria-label]="i18n.t('editor.selectEntry', { text: row.entry.content.text })"
+          [attr.aria-label]="i18n.t('editor.selectEntry', { text: plain(row.entry.content.text) })"
           [attr.aria-pressed]="selection().has(row.entry.entryId)"
           (click)="selectEntry(row.entry.entryId)"
         >
@@ -461,7 +453,7 @@
         <label class="check-target">
           <input
             type="checkbox"
-            [attr.aria-label]="row.entry.content.text"
+            [attr.aria-label]="plain(row.entry.content.text)"
             [attr.aria-describedby]="foreignName(row.entry) !== null ? 'creator-' + row.entry.entryId : null"
             [checked]="checkedOf(row.entry)"
             [disabled]="checkDisabled(row.entry)"
@@ -478,7 +470,7 @@
             type="button"
             class="menu-trigger"
             data-edit
-            [attr.aria-label]="i18n.t('editor.menuForEntry', { text: row.entry.content.text })"
+            [attr.aria-label]="i18n.t('editor.menuForEntry', { text: plain(row.entry.content.text) })"
             [attr.aria-expanded]="menuId() === row.entry.entryId"
             (click)="toggleMenu(row.entry.entryId, $event)"
           >
@@ -488,7 +480,7 @@
             class="drag-handle"
             type="button"
             [disabled]="blocked() || isPending(row.entry.entryId)"
-            [attr.aria-label]="i18n.t('editor.moveEntry', { text: row.entry.content.text })"
+            [attr.aria-label]="i18n.t('editor.moveEntry', { text: plain(row.entry.content.text) })"
             aria-describedby="drag-help"
             (pointerdown)="startDrag($event, row.entry.entryId)"
             (keydown)="keyboardMove($event, row.entry.entryId)"
@@ -560,8 +552,8 @@
             class="entry-text"
             [attr.data-price]="priceSpace(row.item.command)"
             [attr.data-due]="dueSpace(row.item.command)"
-            >{{ row.item.command.content.text }}</span
-          >
+            ><app-markdown-text [text]="row.item.command.content.text"
+          /></span>
           <span class="pending-tag"
             >{{ row.sent ? i18n.t('editor.sentTag') : row.item.phase ===
             'inflight' ? i18n.t('editor.checkingTag') :
@@ -614,7 +606,7 @@
         <label class="check-target">
           <input
             type="checkbox"
-            [attr.aria-label]="row.item.command.content.text"
+            [attr.aria-label]="plain(row.item.command.content.text)"
             [checked]="row.item.command.content.checked"
             [disabled]="row.sent || row.item.phase !== 'pending'"
             (change)="setQueuedChecked($event, row)"
@@ -628,7 +620,7 @@
         <button
           type="button"
           class="discard-waiting"
-          [attr.aria-label]="i18n.t('editor.discardEntry', { text: row.item.command.content.text })"
+          [attr.aria-label]="i18n.t('editor.discardEntry', { text: plain(row.item.command.content.text) })"
           (click)="state.outbox.discard(row.item)"
         >
           ×
@@ -668,7 +660,7 @@
   <ul>
     @for (notice of streamNotices(); track notice.id) {
     <li>
-      <span>{{ notice.text }} – {{ noticeReason(notice.reason) }}</span>
+      <span>{{ plain(notice.text) }} – {{ noticeReason(notice.reason) }}</span>
       @if (notice.command) {
       <button type="button" (click)="state.outbox.readdNotice(notice)">
         {{ i18n.t('editor.readdEntry') }}
@@ -690,7 +682,7 @@
   <ul>
     @for (notice of unclearNotices(); track notice.id) {
     <li>
-      <span>{{ notice.text }} – {{ noticeReason(notice.reason) }}</span>
+      <span>{{ plain(notice.text) }} – {{ noticeReason(notice.reason) }}</span>
       <button type="button" (click)="state.outbox.dismissNotice(notice)">
         {{ i18n.t('editor.discard') }}
       </button>
@@ -763,6 +755,7 @@
   <div class="composer-input">
     <textarea
       #editor
+      appMarkdownField
       [attr.aria-label]="composerType() === 'heading' ? i18n.t('editor.newHeadingAria') : i18n.t('editor.newEntryAria')"
       [placeholder]="composerType() === 'heading' ? i18n.t('editor.headingPlaceholder') : i18n.t('editor.entryPlaceholder')"
       rows="1"
@@ -771,6 +764,7 @@
       [maxLength]="composerType() === 'heading' ? 200 : 2000"
       [value]="shownDraft()?.content?.text ?? ''"
       (beforeinput)="composerBeforeInput($event)"
+      (paste)="composerPaste($event)"
       (input)="composerInput($event)"
       (compositionend)="composerCompositionEnd($event)"
       (keydown)="editKey($event)"
@@ -910,18 +904,23 @@
       />
       <!-- #329 review: only the label TEXT is visually hidden; hiding the
            whole label (it wraps the textarea) hid the text field too. -->
-      <label class="edit-text"
-        ><span class="sr-only">{{ i18n.t('editor.editTextLabel') }}</span>
+      <div class="edit-text">
+        <label class="sr-only" for="edit-text-field"
+          >{{ i18n.t('editor.editTextLabel') }}</label
+        >
         <textarea
           #editText
+          appMarkdownField
+          id="edit-text-field"
           required
           [disabled]="state.saving() || !!state.uncertain()"
           [maxLength]="draft.type === 'item' ? 2000 : 200"
           [value]="draft.content.text"
           (input)="text($event)"
+          (paste)="editPaste($event)"
           (keydown)="editKey($event)"
         ></textarea>
-      </label>
+      </div>
       @if (draft.type === 'item') {
       <label class="edit-check"
         ><input
@@ -1371,7 +1370,7 @@
               <li class="edit-image-tile">
                 @let view = imageStore.thumbnail(image.imageId)(); @if
                 (view?.url) {
-                <img [src]="view?.url" [alt]="draft.content.text" />
+                <img [src]="view?.url" [alt]="plain(draft.content.text)" />
                 } @else {
                 <span
                   >{{ view?.error || i18n.t('editor.previewLoading') }}</span
@@ -1484,7 +1483,9 @@
   </header>
   @if (details(); as entry) {
   <div class="details-content">
-    <p class="details-text">{{ entry.content.text }}</p>
+    <p class="details-text">
+      <app-markdown-text [text]="entry.content.text" [anchors]="true" />
+    </p>
     <dl>
       <div>
         <dt>{{ i18n.t('editor.createdOn') }}</dt>

@@ -11,6 +11,7 @@ import {
   type ImageIndexEntry,
   type ImageMutationRequest,
   type OnlineCommand,
+  stripMarkdown,
 } from '@dream-stream/contracts';
 import { I18n } from './i18n/i18n';
 import { noticeSignal } from './i18n/notice';
@@ -437,12 +438,15 @@ export class ImageOperations {
             token !== op.expectedEntryToken
           ) {
             op.reviewToken = token;
+            const found = fresh.page.entries.find(
+              (e) =>
+                op.command.kind !== 'createWithImages' &&
+                e.entryId === op.command.entryId,
+            )?.content.text;
             op.reviewText.set(
-              fresh.page.entries.find(
-                (e) =>
-                  op.command.kind !== 'createWithImages' &&
-                  e.entryId === op.command.entryId,
-              )?.content.text ?? this.i18n.t('editor.entryUnavailable'),
+              found === undefined
+                ? this.i18n.t('editor.entryUnavailable')
+                : stripMarkdown(found),
             );
             throw new Error(this.i18n.t('editor.entryChangedRecheck'));
           }

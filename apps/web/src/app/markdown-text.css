@@ -1,0 +1,58 @@
+:host {
+  display: contents;
+}
+.md-bold {
+  font-weight: 700;
+}
+.md-italic {
+  font-style: italic;
+}
+.md-strike {
+  text-decoration: line-through;
+}
+/* A link label wraps like text; only compact URLs stay in one piece. */
+.link-text.md-label {
+  display: inline;
+  white-space: inherit;
+}
+.md-code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+/* List lines: compact hanging indent, the bubble stays narrow. */
+.md-line {
+  display: block;
+  padding-left: 1.1em;
+  text-indent: -1.1em;
+}
+/* The global link style is a block of its own and would inherit the indent. */
+.md-line * {
+  text-indent: 0;
+}
+.md-ordered {
+  padding-left: 1.35em;
+  text-indent: -1.35em;
+}
+.md-bullet::before {
+  content: '•' / '';
+  display: inline-block;
+  width: 1.1em;
+  text-indent: 0;
+}
+/* One-line places (heading chip, sticky heading) stay one line. */
+:host-context(h3) .md-line,
+:host-context(.sticky-title) .md-line {
+  display: inline;
+  padding: 0;
+}
+mark {
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+mark.active-match {
+  background: var(--mark-strong);
+  color: var(--mark-ink);
+  outline: 2px solid var(--mark-outline);
+}

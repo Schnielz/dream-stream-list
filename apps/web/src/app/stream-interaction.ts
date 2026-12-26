@@ -2,7 +2,8 @@ import { formatDate } from '@angular/common';
 import '@angular/common/locales/global/de';
 import '@angular/common/locales/global/en-GB';
 import type { Entry, Language } from '@dream-stream/contracts';
-import { entryLinks, linkSegments, type EntryLink } from './links';
+import { entryLinks, type EntryLink } from './links';
+import { markMatches, markdownParts, type SearchPart } from './markdown-view';
 
 /** The moved block always retains stream order, not selection-click order. */
 export function moveEntries(
@@ -21,12 +22,7 @@ export function moveEntries(
   return rest;
 }
 
-export interface SearchPart {
-  text: string;
-  hit: number;
-  /** A URL shown in compact form (only without a search query). */
-  link?: boolean;
-}
+export type { SearchPart };
 export function searchStream(
   entries: Entry[],
   query: string,
@@ -46,42 +42,42 @@ export function searchStream(
     ? new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
     : null;
   const rows = entries.map((entry) => {
-    const split = (text: string): SearchPart[] => {
-      const parts: SearchPart[] = [];
-      let at = 0;
-      for (const match of pattern ? text.matchAll(pattern) : []) {
-        if (match.index > at)
-          parts.push({ text: text.slice(at, match.index), hit: -1 });
-        parts.push({ text: match[0], hit: hits.length });
-        hits.push({ entryId: entry.entryId, part: parts.length - 1 });
-        at = match.index + match[0].length;
+    const mark = (parts: SearchPart[]): SearchPart[] => {
+      if (!pattern) return parts;
+      const visible = parts.map((part) => part.text).join('');
+      const matches = [...visible.matchAll(pattern)].map((match) => ({
+        start: match.index,
+        end: match.index + match[0].length,
+      }));
+      const marked = markMatches(parts, matches, hits.length);
+      for (let i = 0; i < matches.length; i++) {
+        const hit = hits.length;
+        const part = marked.findIndex((each) => each.hit === hit);
+        hits.push({ entryId: entry.entryId, part });
       }
-      if (at < text.length || !parts.length)
-        parts.push({ text: text.slice(at), hit: -1 });
-      return parts;
+      return marked;
     };
     // A search shows the full text so every hit stays visible; otherwise
     // URLs are shown in compact form (display only, #126).
-    const parts = pattern
-      ? split(entry.content.text)
-      : linkSegments(entry.content.text).map((segment) =>
-          segment.link
-            ? { text: segment.text, hit: -1, link: true }
-            : { text: segment.text, hit: -1 },
-        );
+    const parts = mark(
+      markdownParts(entry.content.text, { compact: !pattern }),
+    );
     const links = entryLinks(entry.content.text);
     return entry.type === 'heading'
       ? {
           entry,
           parts,
           links,
-          dateParts: split(
-            formatDate(
-              entry.createdAt,
-              language === 'en' ? 'dd/MM/yyyy' : 'dd.MM.yyyy',
-              language === 'en' ? 'en-GB' : 'de',
-            ),
-          ),
+          dateParts: mark([
+            {
+              text: formatDate(
+                entry.createdAt,
+                language === 'en' ? 'dd/MM/yyyy' : 'dd.MM.yyyy',
+                language === 'en' ? 'en-GB' : 'de',
+              ),
+              hit: -1,
+            },
+          ]),
         }
       : { entry, parts, links };
   });

@@ -5,6 +5,7 @@
  * the web app and tests import these exactly as the server does.
  */
 import type { Language } from './language.js';
+import { maskMarkers, removeFromMarkdown, stripMarkdown } from './markdown.js';
 
 /** The only place that lists supported currencies; extend here. */
 export const PRICE_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF'] as const;
@@ -510,13 +511,16 @@ function trimEdges(text: string): string {
  * Runs in linear time (hand-written scanner, no backtracking regex).
  */
 export function detectPrice(text: string): PriceDetection | null {
-  const candidates = findCandidates(text);
+  const candidates = findCandidates(maskMarkers(text));
   const [only] = candidates;
   if (candidates.length !== 1 || !only) return null;
   const parsed = toMinor(only.whole, only.cents);
   if (!parsed.ok) return null;
-  const remaining = removeSpan(text, only.start, only.end);
-  if (remaining.trim().length === 0) return null;
+  const remaining = removeFromMarkdown(text, [only], (value, [span]) =>
+    span ? removeSpan(value, span.start, span.end) : value,
+  );
+  if (remaining === null || stripMarkdown(remaining).trim().length === 0)
+    return null;
   return {
     text: remaining,
     price: { amountMinor: parsed.amountMinor, currency: only.currency },
