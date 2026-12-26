@@ -378,7 +378,7 @@ describe('ReminderPlanner', () => {
     const anna = await f.member('anna');
     const annaPhone = await f.subscribe(anna, 'anna');
     await f.item(anna, anna.defaultId, {
-      text: 'Dentist appointment',
+      text: '**Dentist** [appointment](https://x.example/a)',
       ...f.sharedRemind(30, 'minutes'),
     });
     f.at('2026-11-20T09:30:10Z');
