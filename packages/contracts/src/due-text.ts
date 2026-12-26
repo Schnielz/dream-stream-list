@@ -32,6 +32,7 @@
  * clock of that zone (never the process zone), timed results go through
  * `zonedLocalToUtc`. No DOM, no I/O.
  */
+import { maskMarkers, removeFromMarkdown, stripMarkdown } from './markdown.js';
 import {
   addDays,
   utcToZonedLocal,
@@ -875,10 +876,12 @@ function resolveDate(part: DatePart, today: string): string | null {
  * Linear scan with sticky patterns, no backtracking over the whole text.
  */
 export function extractDue(
-  text: string,
+  source: string,
   now: Date,
   zone: string,
 ): DueDetection | null {
+  // Markers are blanked for reading; the cut happens in the source (#386).
+  const text = maskMarkers(source);
   const { dates, times: candidates } = scan(text);
   const nextTo = (date: DateMatch, span: Span): boolean => {
     const withWord = { start: date.start, end: date.end };
@@ -944,13 +947,18 @@ export function extractDue(
     .map((span) => ({ start: span.start, end: span.end }));
   for (const span of spans) withConnector(text, span);
   spans.sort((a, b) => a.start - b.start);
-  const remaining = removeSpans(text, mergeAdjacent(text, spans));
+  const remaining = removeFromMarkdown(
+    source,
+    mergeAdjacent(text, spans),
+    removeSpans,
+  );
   // „Bis morgen!“ would leave only „!“: keep the text as it is.
-  if (/^[\s\p{P}]*$/u.test(remaining)) return null;
+  if (remaining === null || /^[\s\p{P}]*$/u.test(stripMarkdown(remaining)))
+    return null;
   return {
     text: remaining,
     due,
-    phrases: spans.map((span) => text.slice(span.start, span.end)),
+    phrases: spans.map((span) => source.slice(span.start, span.end)),
   };
 }
 

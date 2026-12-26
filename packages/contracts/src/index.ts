@@ -26,6 +26,7 @@ import {
 import { SUPPORTED_LANGUAGES } from './language.js';
 
 export * from './due.js';
+export * from './markdown.js';
 export * from './price.js';
 export * from './due-text.js';
 export * from './reminder.js';
