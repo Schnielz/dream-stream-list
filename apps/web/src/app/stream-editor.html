@@ -1376,9 +1376,10 @@
                   >{{ view?.error || i18n.t('editor.previewLoading') }}</span
                 >
                 }
-                <span hidden id="edit-image-position-{{ i }}">{{
-                  i18n.t('editor.imagePosition', { position: i + 1, total })
-                }}</span>
+                <span hidden id="edit-image-position-{{ i }}"
+                  >{{ i18n.t('editor.imagePosition', { position: i + 1, total })
+                  }}</span
+                >
                 <button
                   type="button"
                   class="remove"
