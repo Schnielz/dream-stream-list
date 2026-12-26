@@ -1,6 +1,6 @@
 # ADR-42 – Gelöschte Einträge sieben Tage lang wiederherstellen
 
-**Status:** Accepted (2026-12-26) – Umsetzung von Nils beauftragt (drei weitere Aufgaben für das nächste Release). Die mit „Annahme“ markierten Produktregeln sind von ihm noch nicht bestätigt und leicht änderbar ([#189](https://github.com/Schnielz/dream-stream-list/issues/189)). Technische Ausgestaltung durch den Orchestrator; Review vor Merge.  
+**Status:** Accepted (2026-12-26) – Umsetzung von Nils beauftragt (drei weitere Aufgaben für das nächste Release). Frist (7 Tage) und Rechte (Wiederherstellen darf, wer löschen darf) hat Nils am 26.12.2026 entschieden ([#189](https://github.com/Schnielz/dream-stream-list/issues/189)). Technische Ausgestaltung durch den Orchestrator; Review vor Merge.  
 **Datum:** 2026-12-26  
 **Entscheidungsgrundlage:** #189; Basis `origin/develop` 3c0df2d (Schema 15).  
 **Supersedes / Superseded by:** keine. Schließt die Lücke aus [ADR-28](ADR-28-agent-tokens-mcp.md) Abschnitt 5 und ergänzt [ADR-31](ADR-31-entry-images.md) (Aufbewahrung von Bildern) und [ADR-34](ADR-34-cross-stream-item-transfer.md) (Verschieben). Hebt für die Vollversion „kein zugänglicher Papierkorb“ (Spezifikation DEL-06, AC-16) auf.
@@ -22,8 +22,8 @@ Nachgewiesene Grenzen:
 ### 1. Umfang
 
 - Je Stream gibt es eine Ansicht „Gelöschte Einträge“. Sie zeigt Einträge und Überschriften, die in den letzten 7 Tagen gelöscht wurden, neueste Löschung zuerst.
-- **Annahme:** Frist 7 Tage. Sie nutzt dieselbe Konstante wie die Bilder, damit ein Eintrag immer vollständig zurückkommt.
-- **Annahme:** Wiederherstellen darf jedes Mitglied, das auch löschen darf (`owner`, `editor`).
+- Frist 7 Tage. Sie nutzt dieselbe Konstante wie die Bilder, damit ein Eintrag immer vollständig zurückkommt.
+- Wiederherstellen darf jedes Mitglied, das auch löschen darf (`owner`, `editor`).
 - Verschobene Einträge erscheinen nicht. Sonst entstünde beim Wiederherstellen ein Duplikat.
 - Nicht-Ziele: gelöschte Streams, endgültiges Löschen von Hand, Agentenrouten/MCP, Offline-Nutzung.
 
