@@ -70,14 +70,11 @@ import { StreamNav } from './stream-nav';
     dialog::backdrop {
       background: var(--backdrop);
     }
+    /* The title only receives the focus for screen readers. Opened without a
+       tap, browsers would draw a ring that looks like an input field. */
     dialog:focus,
     h2:focus {
       outline: none;
-    }
-    h2:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-      border-radius: 4px;
     }
     header {
       display: flex;
