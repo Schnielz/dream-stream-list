@@ -722,6 +722,22 @@ describe('StreamIconDialog (ADR-38 §4/§5, #327)', () => {
       expect(t.host.querySelector('emoji-picker')).toBeNull();
     });
 
+    // #388: an unconfigured picker overflows the dialog and loads its data
+    // from the library's third-party default.
+    it('configures the picker before its module or data have loaded', () => {
+      const t = setup();
+      openPicker(t);
+      t.fixture.detectChanges();
+      const el = t.host.querySelector<HTMLElement & { dataSource?: string }>(
+        'emoji-picker',
+      )!;
+      expect(el.dataSource).toBe('/emoji/de/data.json');
+      expect(el.style.getPropertyValue('--num-columns')).not.toBe('');
+      expect(el.style.getPropertyValue('--category-emoji-padding')).not.toBe(
+        '',
+      );
+    });
+
     it('choosing an emoji closes the picker and returns focus to „Emoji wählen“', () => {
       const t = setup();
       t.fixture.componentInstance.open('s1', 'Einkauf', undefined);

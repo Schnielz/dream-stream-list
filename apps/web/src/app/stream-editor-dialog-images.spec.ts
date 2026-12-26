@@ -472,6 +472,16 @@ describe('edit dialog image removal (#321 part B 5c)', () => {
     expect(tiles(host)).toHaveLength(2);
     const remove = tileRemove(host, 0)!;
     expect(remove.getAttribute('aria-label')).toBe('Bild entfernen');
+    // #297: the same name twice, so each says which image it removes.
+    expect(
+      [0, 1].map((index) =>
+        dialog(host)
+          .querySelector(
+            `[id="${tileRemove(host, index)!.getAttribute('aria-describedby')}"]`,
+          )
+          ?.textContent?.trim(),
+      ),
+    ).toEqual(['Bild 1 von 2', 'Bild 2 von 2']);
   });
 
   it('cancel changes nothing; no detach request', async () => {

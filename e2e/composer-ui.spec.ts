@@ -309,6 +309,15 @@ test('composer browser back restores the traversed entry once, then honors searc
     exact: true,
   });
   await input.fill('Unversandt');
+  // #374: the search layer pushes its history entry in an effect after the
+  // click. Reading length, or going back, before that races the pushState.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (history.state as { dreamStream?: string } | null)?.dreamStream,
+      ),
+    )
+    .toBe('layer');
   const length = await page.evaluate(() => history.length);
   for (let i = 0; i < 3; i++) {
     await input.focus();
