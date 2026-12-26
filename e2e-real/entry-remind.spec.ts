@@ -7,6 +7,7 @@ import {
   type Response,
 } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { createStream } from './helpers/create-stream.js';
 import { openStreamEditor } from './helpers/stream-editor.js';
 
 /**
@@ -55,26 +56,6 @@ async function openManager(page: Page): Promise<Locator> {
   const dialog = page.getByRole('dialog', { name });
   await expect(dialog).toBeVisible();
   return dialog;
-}
-
-/** #293: streams are created on the list; the new stream opens directly. */
-async function createStream(page: Page, name: string): Promise<void> {
-  if (await page.locator('.stream-title').count()) {
-    // #252: Back with a focused composer only closes the keyboard.
-    await page.evaluate(() => {
-      if (document.activeElement instanceof HTMLElement)
-        document.activeElement.blur();
-    });
-    await page
-      .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
-      .click();
-  }
-  await page.getByRole('button', { name: 'Neuer Stream' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Neuer Stream' });
-  await dialog.getByRole('textbox', { name: 'Neuer Stream' }).fill(name);
-  await dialog.getByRole('button', { name: 'Anlegen' }).click();
-  await expect(page.locator('.stream-title')).toHaveText(name);
-  await expect(dialog).toBeHidden();
 }
 
 async function createLink(page: Page): Promise<string> {
