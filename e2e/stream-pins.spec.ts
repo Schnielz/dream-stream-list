@@ -222,6 +222,15 @@ test('a share target without any stream offers nothing to save into', async ({
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await backend(page, []);
+  // nginx answers /share with the app shell; the static test server does not.
+  await page.route(
+    (url) => url.pathname === '/share',
+    (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        path: 'apps/web/dist/web/browser/index.html',
+      }),
+  );
   await page.goto('/share?title=&text=Hallo&url=');
   await expect(page.getByRole('textbox', { name: 'Eintragstext' })).toHaveValue(
     'Hallo',
