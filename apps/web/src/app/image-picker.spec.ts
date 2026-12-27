@@ -5,6 +5,7 @@ import { ImagePicker } from './image-picker';
 import { SessionState } from './session-state';
 import { EntryImageStore } from './entry-image-store';
 import { ReadApi } from './read-api';
+import { ImageDraftStrip } from './image-draft-strip';
 
 const revokeUrl = vi.fn();
 beforeEach(() => {
@@ -175,4 +176,36 @@ it('#293: no technical hints – no format list, no transfer explanation, nothin
     expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
     TestBed.resetTestingModule();
   }
+});
+it('#297: remove buttons are told apart, with ids unique beside the draft strip', async () => {
+  const { fixture, state, host } = await setup();
+  const batch = state.imageOperations.stage('s');
+  batch.add(new Blob(['one']));
+  batch.add(new Blob(['two']));
+  fixture.detectChanges();
+  const strip = TestBed.createComponent(ImageDraftStrip);
+  strip.componentRef.setInput('files', batch.files());
+  await strip.whenStable();
+  const described = (root: HTMLElement) =>
+    [...root.querySelectorAll('button.remove')].map((button) => {
+      const id = button.getAttribute('aria-describedby');
+      return {
+        id,
+        text: root.querySelector(`[id="${id}"]`)?.textContent?.trim(),
+      };
+    });
+  const all = [
+    ...described(host),
+    ...described(strip.nativeElement as HTMLElement),
+  ];
+  expect(all.map((each) => each.text)).toEqual([
+    'Bild 1 von 2',
+    'Bild 2 von 2',
+    'Bild 1 von 2',
+    'Bild 2 von 2',
+  ]);
+  expect(new Set(all.map((each) => each.id)).size).toBe(4);
+  expect(host.querySelector('figure img')?.getAttribute('alt')).toBe(
+    'Bildvorschau',
+  );
 });

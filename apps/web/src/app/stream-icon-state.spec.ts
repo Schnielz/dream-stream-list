@@ -155,6 +155,30 @@ describe('ADR-38: StreamIconState', () => {
     await expect(service2.refresh('a1')).resolves.toBeUndefined();
   });
 
+  it.each([
+    ['QUOTA_EXCEEDED', 'quota'],
+    ['IMAGE_ID_CONFLICT', 'conflict'],
+    [null, 'conflict'],
+  ])('#297: a 409 with code %s maps to %s', async (code, reason) => {
+    const failure = () =>
+      new ApiFailure(
+        409,
+        new Response(JSON.stringify(code ? { error: { code } } : {})),
+      );
+    const service = setup({
+      uploadImage: vi.fn().mockRejectedValue(failure()),
+      putStreamIcon: vi.fn().mockRejectedValue(failure()),
+    });
+    service.setAccount('a1');
+    expect(await service.setImage('a1', 's1', new Blob(['x']), 'blue')).toEqual(
+      { ok: false, reason },
+    );
+    expect(await service.set('a1', 's1', '🛒', 'blue')).toEqual({
+      ok: false,
+      reason,
+    });
+  });
+
   describe('ADR-38 §7: own icon images', () => {
     const withImage: StreamIcon = {
       streamId: 's1',

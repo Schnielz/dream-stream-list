@@ -258,67 +258,61 @@ export class StreamIconDialog {
    * promise, own lazy chunk) and preflights the self-hosted data file for
    * the current display language; on either failure (offline before first
    * use) the picker area shows a short message and colour editing keeps
-   * working. The element is already in the DOM (template), so once
-   * `customElements.define` runs the browser upgrades it in place;
-   * properties are then set directly.
+   * working.
+   *
+   * #388: the element is configured right after it is rendered, before the
+   * module is imported. Otherwise it shows up unfitted (tabs sticking out of
+   * the dialog until the data arrived) and starts loading the library's
+   * default data from a third-party CDN.
    */
   private loadPicker(): void {
     const sequence = ++this.openSequence;
     const language = this.i18n.language();
+    const dataSource = EMOJI_DATA_SOURCE[language];
     this.pickerState.set('loading');
-    void (async () => {
-      try {
-        const emojiPickerElement = await loadPickerModule();
-        // #327 review: a 404 or an HTML fallback counts as unavailable. GET
-        // (not HEAD): only GET is answered by the service worker offline.
-        const dataSource = EMOJI_DATA_SOURCE[language];
-        const response = await fetch(dataSource);
-        if (
-          !response.ok ||
-          !(response.headers.get('content-type') ?? '').includes('json')
-        )
-          throw new Error('emoji data unavailable');
-        const i18n = (
-          await (language === 'de'
-            ? import('emoji-picker-element/i18n/de.js')
-            : import('emoji-picker-element/i18n/en.js'))
-        ).default;
-        if (sequence !== this.openSequence) return;
-        this.pickerState.set('ready');
-        afterNextRender(
-          () =>
-            this.configurePicker(
-              emojiPickerElement,
-              i18n,
-              language,
-              dataSource,
-            ),
-          { injector: this.injector },
-        );
-      } catch {
-        if (sequence !== this.openSequence) return;
-        this.pickerState.set('error');
-      }
-    })();
+    afterNextRender(
+      () => {
+        const el = this.pickerRef()?.nativeElement;
+        if (!el || sequence !== this.openSequence) return;
+        // Set before the upgrade, the element takes these over as its own.
+        Object.assign(el, { locale: language, dataSource });
+        this.fitPickerColumns(el);
+        void this.loadPickerParts(sequence, el, language, dataSource);
+      },
+      { injector: this.injector },
+    );
   }
 
-  private configurePicker(
-    emojiPickerElement: typeof import('emoji-picker-element'),
-    i18n: unknown,
+  private async loadPickerParts(
+    sequence: number,
+    el: HTMLElement,
     language: Language,
     dataSource: string,
-  ): void {
-    const el = this.pickerRef()?.nativeElement;
-    if (!el) return;
-    // Referencing the module keeps it from being tree-shaken away and
-    // ensures `customElements.define('emoji-picker', …)` already ran.
-    void emojiPickerElement.Picker;
-    Object.assign(el, {
-      locale: language,
-      dataSource,
-      i18n,
-    });
-    this.fitPickerColumns(el);
+  ): Promise<void> {
+    try {
+      // Using the export keeps the module from being tree-shaken away;
+      // importing it runs `customElements.define('emoji-picker', …)`.
+      void (await loadPickerModule()).Picker;
+      // #327 review: a 404 or an HTML fallback counts as unavailable. GET
+      // (not HEAD): only GET is answered by the service worker offline.
+      const response = await fetch(dataSource);
+      if (
+        !response.ok ||
+        !(response.headers.get('content-type') ?? '').includes('json')
+      )
+        throw new Error('emoji data unavailable');
+      const i18n = (
+        await (language === 'de'
+          ? import('emoji-picker-element/i18n/de.js')
+          : import('emoji-picker-element/i18n/en.js'))
+      ).default;
+      if (sequence !== this.openSequence) return;
+      Object.assign(el, { i18n });
+      this.pickerState.set('ready');
+    } catch {
+      if (sequence !== this.openSequence) return;
+      this.pickerState.set('error');
+    }
   }
 
   private pickerResize: ResizeObserver | null = null;
@@ -341,9 +335,10 @@ export class StreamIconDialog {
     const apply = () => {
       const width = wrap.clientWidth;
       el.style.setProperty('--num-columns', String(emojiPickerColumns(width)));
-      // The category tabs (one per emoji group) form a fixed row too and
-      // were clipped on phones; shrink their padding so all fit.
-      const tabs = el.shadowRoot?.querySelectorAll('.nav-button').length || 10;
+      // The category tabs (one per emoji group, nine without custom emoji)
+      // form a fixed row too and were clipped on phones; shrink them to fit.
+      // Before the picker rendered there are none to count yet.
+      const tabs = el.shadowRoot?.querySelectorAll('.nav-button').length || 9;
       const tab = emojiPickerTab(width, tabs);
       el.style.setProperty('--category-emoji-size', `${tab.size}px`);
       el.style.setProperty('--category-emoji-padding', `${tab.padding}px`);
@@ -506,7 +501,8 @@ export class StreamIconDialog {
       | 'notFound'
       | 'tooLarge'
       | 'unsupportedFormat'
-      | 'quota',
+      | 'quota'
+      | 'conflict',
   ): string {
     if (reason === 'forbidden') return this.i18n.t('streams.icon.forbidden');
     // ADR-38 §7: everyday wording, reusing the existing entry-image wording
@@ -515,6 +511,7 @@ export class StreamIconDialog {
     if (reason === 'unsupportedFormat')
       return this.i18n.t('streams.icon.unsupportedFormat');
     if (reason === 'quota') return this.i18n.t('streams.icon.quota');
+    if (reason === 'conflict') return this.i18n.t('streams.icon.conflict');
     return this.i18n.t('streams.icon.genericFailed');
   }
 }

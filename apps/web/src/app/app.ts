@@ -27,6 +27,8 @@ import { SharedMarker } from './shared-marker';
 import { OfflineCache } from './offline-cache';
 import { NotificationJump } from './notification-jump';
 import { PushDevice } from './push-device';
+import { ReleaseNotesDialog } from './release-notes-dialog';
+import { ReleaseNotesState } from './release-notes-state';
 import { SessionState } from './session-state';
 import { ItemTransferState } from './item-transfer-state';
 import { SettingsDialog } from './settings-dialog';
@@ -77,6 +79,7 @@ function createScrollSpikeRecords(i18n: I18n): readonly VirtualStreamRecord[] {
     InvitationPanel,
     ShareView,
     SettingsDialog,
+    ReleaseNotesDialog,
     ConfirmDialogHost,
     StreamAvatar,
   ],
@@ -116,6 +119,8 @@ export class App {
   /** #262: this device's push subscription and reminder taps (app lifetime). */
   private readonly push = inject(PushDevice);
   protected readonly notificationJump = inject(NotificationJump);
+  /** #389: created with the app, before the device language is cached. */
+  protected readonly releaseNotes = inject(ReleaseNotesState);
   /** A newer app version is installed and becomes active after a reload. */
   protected readonly updateReady = this.appUpdate.ready;
   /** Banner text while the visible data comes from the offline cache. */

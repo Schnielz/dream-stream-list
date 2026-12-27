@@ -1,10 +1,14 @@
+import { DeletedEntriesDialog } from './deleted-entries-dialog';
 import { SharingSection } from './sharing-section';
 import { SharingState } from './sharing-state';
 import { Snackbar } from './snackbar';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -24,7 +28,13 @@ import { I18n } from './i18n/i18n';
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
   selector: 'app-stream-manager',
-  imports: [Snackbar, SharingSection, StreamAvatar, StreamIconDialog],
+  imports: [
+    Snackbar,
+    SharingSection,
+    StreamAvatar,
+    StreamIconDialog,
+    DeletedEntriesDialog,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-manager.html',
   styleUrl: './stream-manager.css',
@@ -38,6 +48,8 @@ export class StreamManager {
   private readonly folderState = inject(FolderStateService);
   private readonly sharing = inject(SharingState);
   private readonly share = inject(ShareHandoff);
+  private readonly injector = inject(Injector);
+  private readonly changes = inject(ChangeDetectorRef);
   /**
    * #271 D2 / #328: opened in a stream, the dialog is „Stream bearbeiten“
    * with only this stream's actions (rename, share, delete; #293: no
@@ -70,6 +82,27 @@ export class StreamManager {
   /** The sharing section is created (lazily) only once the dialog opened. */
   protected readonly opened = signal(false);
   private releaseRefresh: (() => void) | null = null;
+  /** ADR-42 (#189): counts openings; the first one loads the dialog. */
+  protected readonly deletedRequests = signal(0);
+  private readonly deletedButton =
+    viewChild<ElementRef<HTMLButtonElement>>('deletedButton');
+  /** Owner and editors (the server checks too). */
+  protected readonly canRestore = computed(
+    () => !!this.current() && this.current()!.role !== 'viewer',
+  );
+  /**
+   * Restoring needs live server data. Unlike the other actions a new-entry
+   * draft does not lock it: the reload afterwards keeps the draft.
+   */
+  protected readonly restoreLocked = computed(
+    () =>
+      this.admin.pending() ||
+      !this.session.ready() ||
+      !!this.session.offlineSince() ||
+      this.session.offlineUnconfirmed() ||
+      this.session.saving() ||
+      !!this.session.uncertain(),
+  );
   private readonly members = computed(
     () => this.sharing.sharing(this.session.selected())?.members ?? [],
   );
@@ -108,6 +141,9 @@ export class StreamManager {
     this.confirmingDelete.set(false);
     this.renameValue.set(this.current()?.name ?? '');
     this.createValue.set('');
+    // #380: write the fields before they can be typed into; a later render
+    // would mix the prefill with input that already arrived.
+    this.changes.detectChanges();
     this.dialog().nativeElement.showModal();
   }
   protected close(): void {
@@ -124,8 +160,15 @@ export class StreamManager {
   protected closed(): void {
     this.confirmingDelete.set(false);
     this.opened.set(false);
+    this.deletedRequests.set(0);
     this.releaseRefresh?.();
     this.releaseRefresh = null;
+  }
+  protected openDeletedEntries(): void {
+    this.deletedRequests.update((count) => count + 1);
+  }
+  protected focusDeletedButton(): void {
+    this.deletedButton()?.nativeElement.focus();
   }
   protected askDelete(): void {
     // Freeze the state the user is shown; a later reload demands a new confirmation.
@@ -159,7 +202,20 @@ export class StreamManager {
       }
       // #293: land in the new stream's view, not in its edit dialog.
       this.close();
+      // #297: the dialog hands the focus back to its opener, which the new
+      // view removes. The title button, not the composer (phone keyboard).
+      const restored = document.activeElement;
       this.nav.show();
+      afterNextRender(
+        () => {
+          const active = document.activeElement;
+          if (active !== document.body && active !== restored) return;
+          document
+            .querySelector<HTMLElement>('.title-button')
+            ?.focus({ preventScroll: true });
+        },
+        { injector: this.injector },
+      );
     }
   }
   protected async rename(event: Event): Promise<void> {

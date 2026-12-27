@@ -62,6 +62,7 @@ describe('settings dialog and profile menu (#271)', () => {
     expect(labels(panel)).toEqual([
       'Einstellungen',
       'Agenten-Tokens',
+      'Was ist neu?',
       'Abmelden',
     ]);
     expect(panel.querySelector('input[type="radio"]')).toBeNull();
@@ -138,6 +139,7 @@ describe('settings dialog and profile menu (#271)', () => {
     expect(labels(panel)).toEqual([
       'Einstellungen',
       'Agenten-Tokens',
+      'Was ist neu?',
       'Abmelden',
     ]);
   });
