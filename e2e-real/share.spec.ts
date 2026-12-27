@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './open.js';
 
 // #216: Web Share Target against the real API and SQLite. The share URL is
 // opened like the Android share sheet does (GET /share?title&text&url).
@@ -26,6 +27,7 @@ test('shared link becomes one confirmed entry in the chosen stream', async ({
 }) => {
   await register(page, 'ShareReal');
   await login(page, 'ShareReal');
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
@@ -42,6 +44,7 @@ test('shared link becomes one confirmed entry in the chosen stream', async ({
   await expect(page.getByText('Kuchenrezept')).toBeVisible();
   // Reload: no share view, no second entry.
   await page.reload();
+  await openOnlyStream(page);
   await expect(page.getByText('Kuchenrezept')).toHaveCount(1);
   await expect(
     page.getByRole('heading', { name: 'Geteilter Inhalt' }),

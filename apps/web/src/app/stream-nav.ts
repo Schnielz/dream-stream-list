@@ -131,7 +131,6 @@ export class StreamNav {
   /** #262: entry of a tapped reminder, taken over by the stream view. */
   readonly entryHandoff = signal<EntryHandoff | null>(null);
   private pushed = false;
-  private decided = false;
   /** Open layers, oldest first; each owns one history entry. */
   private layers: OpenLayer[] = [];
   /** Popstates caused by our own `history.back()` of a closed layer. */
@@ -271,6 +270,15 @@ export class StreamNav {
         const entry = this.entryHandoff();
         if (entry && current && entry.streamId !== current)
           this.entryHandoff.set(null);
+        // ADR-44: the open stream is gone (deleted, left, removed): back to
+        // the overview. A reconnect clears the selection only for a moment.
+        if (
+          !current &&
+          this.view() === 'stream' &&
+          this.session.account() &&
+          !this.session.reconnecting()
+        )
+          this.toList();
       });
     });
     effect(() => {
@@ -278,12 +286,10 @@ export class StreamNav {
       if (this.session.canSwitch()) this.notice.set('');
     });
     effect(() => {
-      const account = this.session.account();
-      const streams = this.session.streams();
-      if (!account) {
+      // ADR-44: the app starts on the list; only direct jumps open a stream.
+      if (!this.session.account()) {
         // A reconnect re-checks the session; keep the open stream view.
         if (this.session.reconnecting()) return;
-        this.decided = false;
         this.pushed = false;
         this.stopAnchorWatch();
         this.resetLayers();
@@ -296,19 +302,15 @@ export class StreamNav {
         this.overviewQuery.set('');
         this.searchHandoff.set(null);
         this.entryHandoff.set(null);
-        return;
-      }
-      if (!this.decided && streams.length) {
-        this.decided = true;
-        // Nothing to choose from with a single stream: open it directly.
-        if (streams.length === 1) this.show();
       }
     });
   }
 
   /** Opens a stream from the list; false if switching is currently locked. */
   async open(streamId: string): Promise<boolean> {
-    if (!this.session.canSwitch()) return false;
+    // The selected stream may hold the draft that locks switching.
+    if (!this.session.canSwitch() && this.session.selected() !== streamId)
+      return false;
     // A normal open never takes over an old, unused search hit.
     this.searchHandoff.set(null);
     return this.openStream(streamId);

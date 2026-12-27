@@ -7,6 +7,7 @@ import {
 import { readSessionAccount, type SessionAccount } from './agent-tokens.js';
 import type { DatabaseConnection } from './index.js';
 import { OnlineAccessError } from './online.js';
+import { deletePinOfMember, deletePinsOfFolder } from './pinned-streams.js';
 
 /**
  * ADR-36 (#283 part 2): personal, account-scoped stream folders. Every
@@ -178,6 +179,8 @@ export function deleteFolderForSession(
       const existing = state.folders.find((f) => f.folderId === folderId);
       if (!existing) return { ok: true, state };
       if (state.revision !== revision) return { ok: false, state };
+      // ADR-44 §1: the contained streams change level, so their pins end.
+      deletePinsOfFolder(db, folderId, account.userId);
       db.prepare(
         'DELETE FROM folder_assignments WHERE folder_id = ? AND user_id = ?',
       ).run(folderId, account.userId);
@@ -245,6 +248,8 @@ export function putFolderAssignmentForSession(
          ON CONFLICT (user_id, stream_id) DO UPDATE SET folder_id = excluded.folder_id`,
         ).run(account.userId, streamId, folderId);
       }
+      // ADR-44 §1: only reached when the level really changes.
+      deletePinOfMember(db, streamId, account.userId);
       bumpRevision(db, account.userId);
       return { ok: true, state: readState(db, account.userId) };
     })

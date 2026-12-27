@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const direction of ['down', 'up'] as const) {
   for (const shiftAtRelease of [false, true]) {
@@ -51,6 +52,7 @@ for (const direction of ['down', 'up'] as const) {
         route.fulfill({ status: 503, json: {} }),
       );
       await page.goto('/');
+      await openOnlyStream(page);
       const viewport = page.getByLabel('Stream-Scrollbereich');
       await expect(viewport.locator('li')).toHaveCount(40);
       await viewport.evaluate((el, direction) => {

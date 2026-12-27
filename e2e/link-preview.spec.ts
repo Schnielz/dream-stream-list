@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 const article = 'https://www.chefkoch.de/rezepte/123/Apfelkuchen.html';
 const second = 'https://www.ikea.com/de/de/p/billy-00263850/';
@@ -83,6 +84,7 @@ for (const width of [390, 1200]) {
     const previews: string[] = [];
     await mock(page, previews);
     await page.goto('/');
+    await openOnlyStream(page);
     const row = page.locator('li[data-entry-id="link"]');
     const card = row.getByRole('link', {
       name: `Link öffnen: Apfelkuchen vom Blech (${article})`,
@@ -110,6 +112,7 @@ test('the composer previews a pasted link at once and a typed one after 2 s', as
   const previews: string[] = [];
   await mock(page, previews);
   await page.goto('/');
+  await openOnlyStream(page);
   const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
   const zone = page.locator('.composer-zone');
 
@@ -149,6 +152,7 @@ test('without a connection only the link chip is shown and nothing is asked', as
   const previews: string[] = [];
   await mock(page, previews);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(
     page.locator('li[data-entry-id="link"] .preview-card'),
   ).toBeVisible();

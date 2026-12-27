@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { tokenColor } from './theme.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const width of [390, 1200]) {
   test(`item text edits without checking at ${width}px`, async ({ page }) => {
@@ -48,6 +49,7 @@ for (const width of [390, 1200]) {
       return route.abort();
     });
     await page.goto('/');
+    await openOnlyStream(page);
     const row = page.locator('li[data-entry-id="open"]');
     await row.locator('.text-action').click();
     // #271: a modal dialog with its title focused (no keyboard).
@@ -116,6 +118,7 @@ for (const width of [390, 1200]) {
       }),
     );
     await page.goto('/');
+    await openOnlyStream(page);
     const row = page.locator('li[data-entry-id="open"]');
     const trigger = row.getByRole('button', { name: 'Menü für Offen' });
     await expect(row.getByRole('button', { name: 'Bearbeiten' })).toHaveCount(

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 test('profile button shows the first two letters of the user name and headings are #195 chips', async ({
   page,
@@ -50,6 +51,7 @@ test('profile button shows the first two letters of the user name and headings a
     }),
   );
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.getByRole('button', { name: 'Konto öffnen' })).toHaveText(
     'NI',
   );

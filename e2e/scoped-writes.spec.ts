@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 // ADR-30 §4 Phase 2 (#223), mocked API: the app reads `scoped-entries` and
 // writes over `scoped-mutations` with the narrow precondition of that read;
@@ -69,6 +70,8 @@ async function mockServer(page: Page, scoped: boolean) {
       return route.fulfill({ json: { icons: [] } });
     if (path === '/v1/preferences')
       return route.fulfill({ json: { language: 'de' } });
+    if (path === '/v1/pinned-streams')
+      return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/archived-streams')
       return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/folders')
@@ -165,6 +168,7 @@ test('writes with the narrow precondition of the scoped read, without console er
   });
   const { requested, posted } = await mockServer(page, true);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.getByText('Milch')).toBeVisible();
   await createAndCheck(page);
   expect(posted.map(({ path }) => path)).toEqual([
@@ -186,6 +190,7 @@ test('falls back to the classic routes against an older server (404)', async ({
 }) => {
   const { requested, posted } = await mockServer(page, false);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.getByText('Milch')).toBeVisible();
   await createAndCheck(page);
   expect(posted.map(({ path }) => path)).toEqual([

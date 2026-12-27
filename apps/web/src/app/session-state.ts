@@ -1683,10 +1683,7 @@ export class SessionState {
     this.streamsFromCache = true;
     this.offlineSince.set(cached.savedAt);
     this.message.set('');
-    const stream =
-      cached.streams.find((item) => item.streamId === owner.defaultStreamId) ??
-      cached.streams[0];
-    if (stream) await this.loadEntries(stream.streamId);
+    await this.preloadCached(cached.streams);
     return true;
   }
   /** Confirmed account, but the stream list is unreachable: use its cache. */
@@ -1706,12 +1703,33 @@ export class SessionState {
     this.streamsFromCache = true;
     this.offlineSince.set(cached.savedAt);
     this.message.set('');
-    const stream =
-      cached.streams.find(
-        (item) => item.streamId === account.defaultStreamId,
-      ) ?? cached.streams[0];
-    if (stream) await this.loadEntries(stream.streamId);
+    await this.preloadCached(cached.streams);
     return true;
+  }
+  /**
+   * ADR-44 (#391): the app starts on the overview. One stream is read in the
+   * background so it is at hand (the one a kept draft belongs to, else the
+   * oldest); until the user opens it, it counts as not opened.
+   */
+  private unopenedId: string | null = null;
+  private startStream(streams: readonly Stream[]): Stream | undefined {
+    return (
+      streams.find((s) => s.streamId === this.stashedDraft?.streamId) ??
+      streams[0]
+    );
+  }
+  private async preloadCached(streams: readonly Stream[]): Promise<void> {
+    const stream = this.startStream(streams);
+    if (!stream) return;
+    this.unopenedId = stream.streamId;
+    await this.loadEntries(stream.streamId);
+  }
+  private async preload(streams: readonly Stream[]): Promise<void> {
+    const stream = this.startStream(streams);
+    if (!stream) return;
+    const loaded = this.select(stream.streamId);
+    this.unopenedId = stream.streamId;
+    await loaded;
   }
   /**
    * Makes a server-confirmed account the cache owner before anything else is
@@ -1913,17 +1931,10 @@ export class SessionState {
       )
         return;
       this.setConfirmedStreams(result.streams, ticket);
-      if (this.ready()) this.offlineSince.set(null);
-      const account = this.account();
-      if (
-        account &&
-        !result.streams.some((s) => s.streamId === this.selected())
-      ) {
-        const next =
-          result.streams.find((s) => s.streamId === account.defaultStreamId) ??
-          result.streams[0];
-        if (next) await this.select(next.streamId);
-      }
+      if (this.ready() || !this.selected()) this.offlineSince.set(null);
+      const selected = this.selected();
+      if (selected && !result.streams.some((s) => s.streamId === selected))
+        this.deselect();
     } catch {
       // Stays marked as offline copy; the next reconnect tries again.
     }
@@ -1963,18 +1974,19 @@ export class SessionState {
   async reconnect(): Promise<void> {
     if (this.offlineUnconfirmed()) {
       const previous = this.selected();
+      const unopened = this.unopenedId;
       this.reconnecting.set(true);
       try {
         this.clear();
         await this.restore();
         // Stay in the stream that was open offline, if it is still ours.
-        if (
-          this.account() &&
-          previous &&
-          previous !== this.selected() &&
-          this.streams().some((stream) => stream.streamId === previous)
-        )
-          await this.select(previous);
+        // Gone meanwhile: back to the overview, never into another stream.
+        if (this.account() && previous && previous !== this.selected()) {
+          if (this.streams().some((stream) => stream.streamId === previous)) {
+            await this.select(previous);
+            this.unopenedId = unopened;
+          } else this.deselect();
+        }
       } finally {
         this.reconnecting.set(false);
       }
@@ -2020,12 +2032,8 @@ export class SessionState {
         return;
       }
       this.setConfirmedStreams(result.streams, listTicket);
-      const stream =
-        result.streams.find(
-          (item) => item.streamId === account.defaultStreamId,
-        ) ?? result.streams[0];
-      if (stream) await this.select(stream.streamId);
-      else this.message.set('');
+      this.message.set('');
+      await this.preload(result.streams);
       void this.prefetch(generation);
       void this.flushOutbox();
     } catch (error) {
@@ -2122,10 +2130,7 @@ export class SessionState {
       )
         return;
       this.setConfirmedStreams(result.streams, listTicket);
-      const stream =
-        result.streams.find((s) => s.streamId === account.defaultStreamId) ??
-        result.streams[0];
-      if (stream) await this.select(stream.streamId);
+      await this.preload(result.streams);
       void this.prefetch(generation);
       void this.flushOutbox();
     } catch (error) {
@@ -2154,8 +2159,31 @@ export class SessionState {
     // Same gate as the picker: never leave a draft, a pending or unclear
     // write or an unreviewed rejection behind by switching streams.
     if (!this.canSwitch()) return;
+    this.unopenedId = null;
     this.resetUndo();
     await this.loadEntries(id);
+  }
+  /** ADR-44: no stream is open any more; the overview takes over. */
+  deselect(): void {
+    if (this.canSwitch()) this.dropSelection();
+  }
+  private dropSelection(): void {
+    this.resetUndo();
+    this.selection++;
+    this.listSeq++;
+    this.unopenedId = null;
+    this.precondition = null;
+    this.scopedTokens = null;
+    this.loadedRevision = null;
+    this.refreshDeferred = false;
+    this.ready.set(false);
+    this.showNoEntries();
+    this.composerImageIds.set([]);
+    this.composerImagesPending.set(false);
+    this.composerImagesNext.set('send');
+    this.generatedImageCaption = null;
+    this.message.set('');
+    this.selected.set('');
   }
   /** Changes whenever the session is cleared (logout, 401, login, account switch). */
   sessionGeneration(): number {
@@ -2202,8 +2230,11 @@ export class SessionState {
   readonly canSwitch = this.idle;
   async reloadEntries(): Promise<void> {
     if (this.offlineUnconfirmed()) await this.reconnect();
-    else if (!this.saving() && !this.uncertain())
-      await this.loadEntries(this.selected());
+    else if (!this.saving() && !this.uncertain()) {
+      // Without an open stream only the list can be read again.
+      if (this.selected()) await this.loadEntries(this.selected());
+      else await this.refreshStreams(this.generation);
+    }
   }
   /**
    * #273: a confirmed multi-stream write invalidates source and targets before
@@ -2582,7 +2613,7 @@ export class SessionState {
     }
     const gone = this.missingStreams(result.streams);
     this.setConfirmedStreams(result.streams, ticket);
-    if (this.offlineSince() !== null && this.ready())
+    if (this.offlineSince() !== null && (this.ready() || !this.selected()))
       this.offlineSince.set(null);
     // ADR-30 §7: queued changes of a stream that is gone are sorted into
     // „Nicht übernommen“ (never sent) and „Ausgang unklar“ (sent).
@@ -2593,7 +2624,7 @@ export class SessionState {
     if (!id) return;
     const open = result.streams.find((stream) => stream.streamId === id);
     if (!open) {
-      await this.loseAccess(id, account, generation);
+      this.loseAccess(id, account, generation);
       return;
     }
     const seen = this.loadedRevision;
@@ -2617,17 +2648,19 @@ export class SessionState {
   }
 
   /** ADR-30 §6: the open stream is gone (left, removed, deleted). */
-  private async loseAccess(
+  private loseAccess(
     id: string,
     account: AuthResponse,
     generation: number,
-  ): Promise<void> {
+  ): void {
     if (this.saving() || this.uncertain()) return;
     const name =
       this.knownNames.get(id) ?? this.i18n.t('shell.fallbackThisStream');
     const draft = this.draft();
     const text = draft?.content.text.trim() ? draft.content.text : null;
-    this.lostAccess.set({ streamName: name, draftText: text });
+    // A stream only read in the background was never open for the user.
+    const opened = this.unopenedId !== id;
+    if (opened) this.lostAccess.set({ streamName: name, draftText: text });
     // Nothing can be saved there any more; the text stays visible above.
     this.draft.set(null);
     this.actionDraft.set(null);
@@ -2637,15 +2670,8 @@ export class SessionState {
     this.resetUndo();
     this.settleLocalOrder(false);
     void this.cache.removeStream(account.accountId, id);
-    const next =
-      this.streams().find((s) => s.streamId === account.defaultStreamId) ??
-      this.streams()[0];
-    if (next) await this.loadEntries(next.streamId);
-    else {
-      this.selected.set('');
-      this.showNoEntries();
-    }
-    if (this.current(generation))
+    this.dropSelection();
+    if (opened && this.current(generation))
       this.message.set(`Kein Zugriff mehr auf ‚${name}‘`);
   }
 

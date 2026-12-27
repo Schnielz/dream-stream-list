@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const width of [390, 1200]) {
   test(`composer switches draft mode and adds with focus at ${width}px`, async ({
@@ -52,6 +53,7 @@ for (const width of [390, 1200]) {
       });
     });
     await page.goto('/');
+    await openOnlyStream(page);
     const composer = page.getByRole('region', { name: 'Composer' });
     const input = composer.locator('textarea');
     await composer

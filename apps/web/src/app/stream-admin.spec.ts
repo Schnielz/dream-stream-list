@@ -156,14 +156,7 @@ it('refuses deleting a stream with a retained image operation but leaves other s
   session.imageOperations.clear();
   finish();
 });
-it('never deletes the default stream', async () => {
-  const deleteStream = vi.fn();
-  const { admin } = await setup({ deleteStream });
-  expect(await admin.deleteSelected('p-home')).toBe(false);
-  expect(deleteStream).not.toHaveBeenCalled();
-});
-
-it('deletes with the precondition last read and returns to the default stream', async () => {
+it('deletes with the precondition last read and leaves no stream open', async () => {
   const deleteStream = vi
     .fn()
     .mockResolvedValue({ deleted: true, streamId: 'other' });
@@ -172,7 +165,7 @@ it('deletes with the precondition last read and returns to the default stream', 
   expect(await admin.deleteSelected('p-other')).toBe(true);
   expect(deleteStream).toHaveBeenCalledWith('other', 'p-other');
   expect(session.streams().map((s) => s.streamId)).toEqual(['home']);
-  expect(session.selected()).toBe('home');
+  expect(session.selected()).toBe('');
 });
 
 it('reloads and asks again when the stream changed since confirmation (409)', async () => {
@@ -220,7 +213,7 @@ it('re-reads the list after a 403 on delete and leaves the vanished stream', asy
   expect(await admin.deleteSelected('p-other')).toBe(false);
   expect(streams).toHaveBeenCalledTimes(1);
   expect(session.streams().map((s) => s.streamId)).toEqual(['home']);
-  expect(session.selected()).toBe('home');
+  expect(session.selected()).toBe('');
   expect(admin.pending()).toBe(false);
 });
 

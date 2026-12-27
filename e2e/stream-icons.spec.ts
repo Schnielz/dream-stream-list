@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { openStreamEditor } from './helpers/stream-editor.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 interface MockStream {
   streamId: string;
@@ -196,6 +197,7 @@ test('the round remove button clears a chosen emoji back to colour-only (#339)',
     { streamId: 'home', emoji: '🛒', color: 'green', imageId: null },
   ]);
   await page.goto('/');
+  await openOnlyStream(page);
   const { iconDialog } = await openIconDialog(page);
 
   const remove = iconDialog.getByRole('button', { name: 'Emoji entfernen' });
@@ -287,6 +289,7 @@ test('a member (non-owner) sees the icon but no „Icon ändern“', async ({
     { streamId: 'home', emoji: '🛒', color: 'green', imageId: null },
   ]);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.locator('.stream-title')).toHaveText('Einkauf');
   // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
   await openStreamEditor(page);

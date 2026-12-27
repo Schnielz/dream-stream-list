@@ -107,21 +107,6 @@ describe('ADR-40 personal stream archive', () => {
     expect(await f.get(ben)).toEqual([streamId]);
   });
 
-  it('refuses to archive the own standard stream with 409', async () => {
-    const f = archiveFixture();
-    const anna = await f.member('anna');
-    const refused = await f.put(anna, anna.defaultId, true);
-    expect(refused.statusCode, refused.body).toBe(409);
-    expect(refused.json()).toEqual({
-      error: {
-        code: 'CONFLICT',
-        message: 'The standard stream cannot be archived.',
-      },
-    });
-    expect(await f.set(anna, anna.defaultId, false)).toEqual([]);
-    expect(f.rowCount()).toBe(0);
-  });
-
   it('answers 404 alike for foreign, unknown and deleted streams', async () => {
     const f = archiveFixture();
     const anna = await f.member('anna');

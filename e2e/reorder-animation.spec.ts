@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 interface MockEntry {
   entryId: string;
@@ -193,6 +194,7 @@ for (const width of [390, 1200]) {
   }) => {
     const { orders } = await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     await page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }).uncheck();
     await expect
       .poll(() => rowIds(page))
@@ -245,6 +247,7 @@ for (const width of [390, 1200]) {
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     const handle = page.getByRole('button', {
       name: 'Äpfel kaufen verschieben',
     });
@@ -290,6 +293,7 @@ for (const width of [390, 1200]) {
       await page.emulateMedia({ reducedMotion });
       const { orders } = await setup(page, width, longList());
       await page.goto('/');
+      await openOnlyStream(page);
       const handle = page.getByRole('button', {
         name: 'Eintrag 20 verschieben',
       });
@@ -360,6 +364,7 @@ for (const width of [390, 1200]) {
       await page.emulateMedia({ reducedMotion });
       const { orders } = await setup(page, width, longList());
       await page.goto('/');
+      await openOnlyStream(page);
       await expect(
         page.getByRole('button', { name: 'Eintrag 39 verschieben' }),
       ).toBeEnabled();
@@ -455,6 +460,7 @@ test('a delete Undo expands the row back instead of a second glide', async ({
 }) => {
   await setup(page, 1200);
   await page.goto('/');
+  await openOnlyStream(page);
   const handle = page.getByRole('button', { name: 'Äpfel kaufen verschieben' });
   await handle.focus();
   await page.keyboard.press('Delete');
@@ -496,6 +502,7 @@ test('reduced motion moves rows without any glide', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await setup(page, 390);
   await page.goto('/');
+  await openOnlyStream(page);
   const handle = page.getByRole('button', {
     name: 'Birnen kaufen verschieben',
   });

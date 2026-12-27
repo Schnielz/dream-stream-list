@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { longPress } from './followup-mock.js';
 import { openStreamEditor } from './helpers/stream-editor.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #271: edit dialog, Back order, chip taps, × for the due, settings dialog
@@ -387,20 +388,16 @@ test.describe('cold start inside a stream (AC 4)', () => {
     expect(new URL(page.url()).origin).toBe(start);
   });
 
-  test('a reload with a single stream: Back shows the list', async ({
+  // ADR-44: no single-stream shortcut; start and reload show the overview.
+  test('a reload inside the only stream shows the overview', async ({
     page,
   }) => {
     await mock(page, [STREAMS[0]!]);
     await page.goto('/');
-    await expect(page.locator('.stream-title')).toHaveText('Einkauf');
+    await openStream(page, 'Einkauf');
     await page.reload();
-    await expect(page.locator('.stream-title')).toHaveText('Einkauf');
-    // A first tap re-anchors the list below the stream (Chrome skips
-    // entries pushed without a gesture); Back still lands on the list.
-    // #340: the title opens „Stream bearbeiten“; tap a neutral spot.
-    await page.locator('main > h1').click();
-    await page.goBack();
     await expect(overview(page)).toBeVisible();
+    await expect(page.locator('.stream-title')).toHaveCount(0);
   });
 
   for (const lateImageError of [false, true]) {
@@ -601,6 +598,7 @@ for (const bubble of ['own', 'foreign'] as const)
           return route.fallback();
         });
         await page.goto('/');
+        await openOnlyStream(page);
         await expect(row(page, 'link').locator('.preview-card')).toBeVisible();
         if (bubble === 'foreign')
           await expect(row(page, 'link')).toHaveClass(/\bforeign\b/u);

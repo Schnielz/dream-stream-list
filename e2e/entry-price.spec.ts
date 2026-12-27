@@ -9,6 +9,7 @@ import {
   relativeLuminance,
 } from '../apps/web/src/app/accent.js';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #202: price chip in the bubble (geometry, accessibility, done state,
@@ -266,6 +267,7 @@ test('explicit price clear survives concurrent removal and conflict/review', asy
     item('milk', text, { price: eur(299) }),
   ]);
   await page.goto('/');
+  await openOnlyStream(page);
   await openEditor(page, 'milk');
   await expandEditRow(page, 'Preis');
   await page.getByLabel('Preis', { exact: true }).fill('');
@@ -301,6 +303,7 @@ for (const width of [320, 390, 1200]) {
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(row(page, 'milk')).toBeVisible();
     // AC 10: de-DE format, tabular digits, read as part of the entry.
     const milkChip = row(page, 'milk').getByTestId('price-chip');
@@ -463,6 +466,7 @@ function chipLineTest(width: number, touch: boolean): void {
       item('big', 'Wirklich teuer', { price: eur(99_999_999) }),
     ]);
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(row(page, 'priced').getByTestId('price-chip')).toBeVisible();
     await expect(row(page, 'recipe').locator('.entry-preview')).toBeVisible();
     // A single-line entry with a price is exactly as tall as one without.
@@ -515,6 +519,7 @@ test('a waiting entry places the chip exactly like a saved one (#211)', async ({
 }) => {
   await setup(page, 390, [item('priced', 'Kaffee', { price: eur(500) })]);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(row(page, 'priced').getByTestId('price-chip')).toBeVisible();
   // The request outcome stays unclear: the create moves into the queue.
   await page.route('**/v1/streams/s/mutations', (route) =>
@@ -545,6 +550,7 @@ test('done entries show the chip muted and stay readable in every accent colour'
 }) => {
   await setup(page, 390);
   await page.goto('/');
+  await openOnlyStream(page);
   const bread = row(page, 'bread');
   const chip = bread.getByTestId('price-chip');
   await expect(chip).toBeVisible();
@@ -572,6 +578,7 @@ test('done entries show the chip muted and stay readable in every accent colour'
       accent.id,
     );
     await page.reload();
+    await openOnlyStream(page);
     await expect(chip).toBeVisible();
     // The rendered tokens equal the mirrored constants (unit-tested ≥ 4.5:1).
     const doneInk = await chip.evaluate((el) => getComputedStyle(el).color);
@@ -613,6 +620,7 @@ test('adds an entry with the price lifted out of the text, only on add', async (
 }) => {
   const { posts } = await setup(page, 390);
   await page.goto('/');
+  await openOnlyStream(page);
   const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
   // Typed before the stream is ready, text is cleared on purpose (#134);
   // the composer is aria-busy until then.
@@ -646,6 +654,7 @@ test('the editor has a price field: set, change, clear, invalid is rejected clea
 }) => {
   const { posts } = await setup(page, 1200);
   await page.goto('/');
+  await openOnlyStream(page);
   await openEditor(page, 'plain');
   await expandEditRow(page, 'Preis');
   const price = page.getByLabel('Preis', { exact: true });
@@ -726,6 +735,7 @@ test('editing never detects a price: the amount stays text, the price field deci
     item('b', 'Gesetzt', { price: eur(500) }),
   ]);
   await page.goto('/');
+  await openOnlyStream(page);
   await openEditor(page, 'a');
   await page
     .getByRole('textbox', { name: 'Text bearbeiten' })
@@ -759,6 +769,7 @@ test('ticking an entry keeps its price and never converts text amounts', async (
     item('b', 'Preis', { price: eur(250) }),
   ]);
   await page.goto('/');
+  await openOnlyStream(page);
   await page.getByRole('checkbox', { name: 'Text 2,00 €' }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]!.command.content).toEqual({
@@ -777,6 +788,7 @@ test('ticking an entry keeps its price and never converts text amounts', async (
 test('the details dialog shows the price', async ({ page }) => {
   await setup(page, 390);
   await page.goto('/');
+  await openOnlyStream(page);
   await row(page, 'milk').locator('.menu-trigger').click({ force: true });
   await page.getByRole('button', { name: 'Details anzeigen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Eintragsdetails' });
@@ -801,6 +813,7 @@ test('long text at 320px keeps the chip inside the bubble (no overflow)', async 
     item('y', recipe, { price: eur(1) }),
   ]);
   await page.goto('/');
+  await openOnlyStream(page);
   const chip = row(page, 'x').getByTestId('price-chip');
   await expect(chip).toBeVisible();
   const bubble = await box(row(page, 'x').locator('.bubble'));
@@ -818,6 +831,7 @@ test('the real IndexedDB read cache retains the price across an unreachable-API 
 }) => {
   await setup(page, 390, [item('milk', 'Milch', { price: eur(199) })]);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(row(page, 'milk').getByTestId('price-chip')).toBeVisible();
   await expect
     .poll(() =>
@@ -846,6 +860,7 @@ test('the real IndexedDB read cache retains the price across an unreachable-API 
   // Only the API becomes unreachable; the built shell still loads normally.
   await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
   await page.reload();
+  await openOnlyStream(page);
   await expect(
     page.getByRole('status').filter({ hasText: 'Offline' }),
   ).toContainText('Stand von');
@@ -869,6 +884,7 @@ test.describe('price on touch devices (emulated)', () => {
         item('milk', 'Milch', { price: eur(199) }),
       ]);
       await page.goto('/');
+      await openOnlyStream(page);
       const milk = row(page, 'milk');
       const chip = milk.getByTestId('price-chip');
       await expect(chip).toBeVisible();
@@ -934,6 +950,7 @@ for (const width of [320, 390]) {
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     await openEditor(page, 'milk');
     await expandEditRow(page, 'Preis');
     const price = page.getByLabel('Preis', { exact: true });

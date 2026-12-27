@@ -198,7 +198,7 @@ export class SharingAdmin {
     }
   }
 
-  /** Leaves a joined stream and goes to the standard stream. */
+  /** Leaves a joined stream; the overview takes over. */
   async leave(streamId: string): Promise<boolean> {
     if (this.session.imageOperations.hasForStream(streamId)) {
       this.admin.message.set(this.i18n.t('shell.imageOperationsOpenInStream'));
@@ -206,16 +206,15 @@ export class SharingAdmin {
     }
     const generation = this.begin();
     if (generation === null) return false;
-    const account = this.session.account();
     try {
       await this.api.leaveStream(streamId);
-      if (!this.current(generation) || !account) return false;
+      if (!this.current(generation)) return false;
       // Also forgets the stream's cached entries (ADR-30 §7).
       this.session.setConfirmedStreams(
         this.session.streams().filter((stream) => stream.streamId !== streamId),
       );
       this.pending.set(false);
-      await this.session.select(account.defaultStreamId);
+      this.session.deselect();
       this.admin.message.set(this.i18n.t('shell.leftStream'));
       return true;
     } catch (error) {

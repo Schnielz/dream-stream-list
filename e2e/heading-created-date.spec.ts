@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const width of [320, 1200]) {
   for (const [length, text] of [
@@ -60,6 +61,7 @@ for (const width of [320, 1200]) {
         }),
       );
       await page.goto('/');
+      await openOnlyStream(page);
       const heading = page.locator('li[data-entry-id="heading"]');
       const item = page.locator('li[data-entry-id="item"]');
       const date = heading.locator('time');

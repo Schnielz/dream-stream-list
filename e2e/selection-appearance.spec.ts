@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { tokenColor } from './theme.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const width of [390, 1200]) {
   test(`completion and selection remain distinct at ${width}px`, async ({
@@ -52,6 +53,7 @@ for (const width of [390, 1200]) {
       }),
     );
     await page.goto('/');
+    await openOnlyStream(page);
     const done = page.locator('li[data-entry-id="done"]');
     const open = page.locator('li[data-entry-id="open"]');
     const rowHeight = await open.evaluate(
