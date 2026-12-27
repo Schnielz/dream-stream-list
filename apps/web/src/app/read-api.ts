@@ -6,6 +6,7 @@ import type {
   AuthResponse,
   FolderState,
   ArchivedStreamsResponse,
+  PinnedStreamsResponse,
   DeletedEntriesResponse,
   RestoreEntryRequest,
   RestoreEntryResponse,
@@ -280,6 +281,22 @@ export class ReadApi {
       'PUT',
       `/v1/archived-streams/${encodeURIComponent(streamId)}`,
       { archived },
+    );
+  }
+  /** ADR-44 (#391): personal stream pins (validated by the caller). */
+  pinnedStreams(): Promise<PinnedStreamsResponse> {
+    return this.request('/v1/pinned-streams', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  putPinnedStream(
+    streamId: string,
+    pinned: boolean,
+  ): Promise<PinnedStreamsResponse> {
+    return this.csrfRequest(
+      'PUT',
+      `/v1/pinned-streams/${encodeURIComponent(streamId)}`,
+      { pinned },
     );
   }
   /** ADR-42 (#189): deleted entries of a stream (validated by the caller). */

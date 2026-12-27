@@ -35,6 +35,13 @@ export class TransferCacheDouble {
   saveArchivedStreams = vi.fn<OfflineCache['saveArchivedStreams']>(() =>
     Promise.resolve(),
   );
+  /** ADR-44 (#391): pin state read cache. */
+  readPinnedStreams = vi.fn<OfflineCache['readPinnedStreams']>(() =>
+    Promise.resolve(null),
+  );
+  savePinnedStreams = vi.fn<OfflineCache['savePinnedStreams']>(() =>
+    Promise.resolve(),
+  );
   /** ADR-38 (#282 PR 1): shared stream icons read cache. */
   readStreamIcons = vi.fn<OfflineCache['readStreamIcons']>(() =>
     Promise.resolve(null),
