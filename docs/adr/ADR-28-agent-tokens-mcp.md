@@ -111,6 +111,8 @@ Das Issue verlangt: „Ein Agent kann nichts endgültig entfernen, was ein Mensc
 
 **Entscheidung (Nils, 12. November 2026) – Variante A:** Agenten dürfen löschen; das Recht wird aber zurückhaltend vergeben. Konkret: `delete` ist beim Anlegen **standardmäßig nicht ausgewählt**. Wer es auswählt, sieht vor dem Anlegen eine ausdrückliche Warnung („Was dieser Agent löscht, kannst du in der App nicht wiederherstellen. Nur der Agent selbst kann eine Löschung innerhalb von 5 Sekunden rückgängig machen.“) und muss sie bestätigen. _UI-Text nach Telefontest 13.11. angepasst: Ein Backup-Restore steht normalen Nutzern nicht zur Verfügung und wird in der Warnung daher nicht genannt; die Entscheidung bleibt unverändert._ Die Tokenliste kennzeichnet Tokens mit `delete` deutlich. `restore_entry` im MCP-Server ist das 5-s-Undo desselben Tokens; der Smoke „löschen und wiederherstellen“ läuft innerhalb dieser Frist. Ein akteursunabhängiger Wiederherstellungsweg (z. B. Ansicht „Gelöscht“ je Stream) bleibt sinnvoll und wird als eigenes Issue geführt, ist aber keine Voraussetzung für `delete`.
 
+_Nachtrag 26.12.2026 (#189): Diese Lücke ist geschlossen. Mitglieder mit Schreibrecht stellen Gelöschtes – auch von Agenten Gelöschtes – 7 Tage lang unter „Stream bearbeiten → Gelöschte Einträge“ wieder her; die Warnung nennt das jetzt. Siehe [ADR-42](ADR-42-restore-deleted-entries.md)._
+
 ### 6. Verwaltung der Tokens
 
 - Nur mit Cookie-Sitzung, CSRF und Origin, unter `/v1/account/agent-tokens`: `GET` (Liste), `POST` (anlegen, Antwort mit Klartext einmalig), `DELETE /:tokenId` (widerrufen, idempotent), `POST /revoke-all` („Alle Tokens widerrufen“, ohne Passwort, idempotent). Bearer-Tokens erreichen diese Routen nicht (Abschnitt 2) und können daher keine Tokens anlegen.

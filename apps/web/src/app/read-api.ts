@@ -6,6 +6,9 @@ import type {
   AuthResponse,
   FolderState,
   ArchivedStreamsResponse,
+  DeletedEntriesResponse,
+  RestoreEntryRequest,
+  RestoreEntryResponse,
   SearchArchiveMode,
   LinkPreviewResponse,
   ScopedStreamEntriesResponse,
@@ -277,6 +280,23 @@ export class ReadApi {
       'PUT',
       `/v1/archived-streams/${encodeURIComponent(streamId)}`,
       { archived },
+    );
+  }
+  /** ADR-42 (#189): deleted entries of a stream (validated by the caller). */
+  deletedEntries(streamId: string): Promise<DeletedEntriesResponse> {
+    return this.request(
+      `/v1/streams/${encodeURIComponent(streamId)}/deleted-entries`,
+      { signal: AbortSignal.timeout(10000) },
+    );
+  }
+  restoreDeletedEntry(
+    streamId: string,
+    body: RestoreEntryRequest,
+  ): Promise<RestoreEntryResponse> {
+    return this.csrfRequest(
+      'POST',
+      `/v1/streams/${encodeURIComponent(streamId)}/deleted-entries/restore`,
+      body,
     );
   }
   /**

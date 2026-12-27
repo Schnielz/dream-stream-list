@@ -12,28 +12,30 @@
 
 ## Routenkatalog
 
-| ID                      | Methode / Pfad                                           | Status                                         |
-| ----------------------- | -------------------------------------------------------- | ---------------------------------------------- |
-| `health`                | `GET /health`                                            | implementiert: nur Bootstrap-Status            |
-| `auth.register`         | `POST /v1/auth/register`                                 | implementiert: Konto-/Standardstream-Bootstrap |
-| `auth.login`            | `POST /v1/auth/login`                                    | implementiert: opaque Cookie-Sitzung           |
-| `auth.logout`           | `POST /v1/auth/logout`                                   | implementiert: aktuelle Sitzung widerrufen     |
-| `auth.password-reset`   | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze                  |
-| `streams.list`          | `GET /v1/streams`                                        | contract-only                                  |
-| `search.entries`        | `GET /v1/search?q=`                                      | implementiert: Inhaltssuche, ADR-27            |
-| `agentTokens.list`      | `GET /v1/account/agent-tokens`                           | implementiert: Cookie-Sitzung, ADR-28          |
-| `agentTokens.create`    | `POST /v1/account/agent-tokens`                          | implementiert: Passwort, CSRF/Origin, ADR-28   |
-| `agentTokens.revoke`    | `DELETE /v1/account/agent-tokens/:tokenId`               | implementiert: idempotent, ADR-28              |
-| `agentTokens.revokeAll` | `POST /v1/account/agent-tokens/revoke-all`               | implementiert: „Alle Tokens widerrufen“        |
-| `agent.whoami`          | `GET /v1/agent/whoami`                                   | implementiert: Bearer, ADR-28                  |
-| `agent.streams`         | `GET /v1/agent/streams`                                  | implementiert: Bearer, erlaubte Streams        |
-| `agent.entries`         | `GET /v1/agent/streams/:streamId/entries`                | implementiert: Bearer, Recht `read`            |
-| `agent.search`          | `GET /v1/agent/search?q=`                                | implementiert: Bearer, Recht `read`            |
-| `agent.state`           | `GET /v1/agent/streams/:streamId/state`                  | implementiert: Bearer, textlos, ADR-28 §3      |
-| `agent.mutate`          | `POST /v1/agent/streams/:streamId/mutations`             | implementiert: Bearer, Recht je Befehl         |
-| `agent.resolve`         | `POST /v1/agent/streams/:streamId/mutations/resolve`     | implementiert: Bearer, ein Schreibrecht        |
-| `sync.push`             | `POST /v1/sync/push`                                     | contract-only                                  |
-| `sync.pull`             | `POST /v1/sync/pull`                                     | contract-only                                  |
+| ID                       | Methode / Pfad                                           | Status                                         |
+| ------------------------ | -------------------------------------------------------- | ---------------------------------------------- |
+| `health`                 | `GET /health`                                            | implementiert: nur Bootstrap-Status            |
+| `auth.register`          | `POST /v1/auth/register`                                 | implementiert: Konto-/Standardstream-Bootstrap |
+| `auth.login`             | `POST /v1/auth/login`                                    | implementiert: opaque Cookie-Sitzung           |
+| `auth.logout`            | `POST /v1/auth/logout`                                   | implementiert: aktuelle Sitzung widerrufen     |
+| `auth.password-reset`    | `POST /v1/operations/accounts/:accountId/password-reset` | contract-only, Wartungsgrenze                  |
+| `streams.list`           | `GET /v1/streams`                                        | contract-only                                  |
+| `search.entries`         | `GET /v1/search?q=`                                      | implementiert: Inhaltssuche, ADR-27            |
+| `agentTokens.list`       | `GET /v1/account/agent-tokens`                           | implementiert: Cookie-Sitzung, ADR-28          |
+| `agentTokens.create`     | `POST /v1/account/agent-tokens`                          | implementiert: Passwort, CSRF/Origin, ADR-28   |
+| `agentTokens.revoke`     | `DELETE /v1/account/agent-tokens/:tokenId`               | implementiert: idempotent, ADR-28              |
+| `agentTokens.revokeAll`  | `POST /v1/account/agent-tokens/revoke-all`               | implementiert: „Alle Tokens widerrufen“        |
+| `agent.whoami`           | `GET /v1/agent/whoami`                                   | implementiert: Bearer, ADR-28                  |
+| `agent.streams`          | `GET /v1/agent/streams`                                  | implementiert: Bearer, erlaubte Streams        |
+| `agent.entries`          | `GET /v1/agent/streams/:streamId/entries`                | implementiert: Bearer, Recht `read`            |
+| `agent.search`           | `GET /v1/agent/search?q=`                                | implementiert: Bearer, Recht `read`            |
+| `agent.state`            | `GET /v1/agent/streams/:streamId/state`                  | implementiert: Bearer, textlos, ADR-28 §3      |
+| `agent.mutate`           | `POST /v1/agent/streams/:streamId/mutations`             | implementiert: Bearer, Recht je Befehl         |
+| `agent.resolve`          | `POST /v1/agent/streams/:streamId/mutations/resolve`     | implementiert: Bearer, ein Schreibrecht        |
+| `deletedEntries.list`    | `GET /v1/streams/:streamId/deleted-entries`              | implementiert: Cookie-Sitzung, ADR-42          |
+| `deletedEntries.restore` | `POST /v1/streams/:streamId/deleted-entries/restore`     | implementiert: CSRF/Origin, ADR-42             |
+| `sync.push`              | `POST /v1/sync/push`                                     | contract-only                                  |
+| `sync.pull`              | `POST /v1/sync/pull`                                     | contract-only                                  |
 
 Jeder Eintrag hat Request-, Erfolgs- und gemeinsamen Fehlervertrag. Ein Schema registriert keine Route und ersetzt keine Autorisierungs-, Mutations- oder Persistenzimplementierung.
 
