@@ -17,7 +17,8 @@ export type StreamIconWriteResult =
         | 'notFound'
         | 'tooLarge'
         | 'unsupportedFormat'
-        | 'quota';
+        | 'quota'
+        | 'conflict';
     };
 
 function toMap(icons: readonly StreamIcon[]): ReadonlyMap<string, StreamIcon> {
@@ -206,7 +207,9 @@ export class StreamIconState {
     }
   }
 
-  private static resultOf(error: unknown): StreamIconWriteResult {
+  private static resultOf(
+    error: unknown,
+  ): StreamIconWriteResult | Promise<StreamIconWriteResult> {
     if (error instanceof NetworkFailure)
       return { ok: false, reason: 'offline' };
     if (error instanceof ApiFailure) {
@@ -216,7 +219,12 @@ export class StreamIconState {
         return { ok: false, reason: 'invalid' };
       // ADR-38 §7 (#282 PR 2): the upload step reuses the entry-image API,
       // whose quota/size/format errors need their own short message.
-      if (error.status === 409) return { ok: false, reason: 'quota' };
+      // Only a 409 needs the body, which is read asynchronously.
+      if (error.status === 409)
+        return error.code().then((code) => ({
+          ok: false,
+          reason: code === 'QUOTA_EXCEEDED' ? 'quota' : 'conflict',
+        }));
       if (error.status === 413) return { ok: false, reason: 'tooLarge' };
       if (error.status === 415)
         return { ok: false, reason: 'unsupportedFormat' };

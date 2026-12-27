@@ -501,7 +501,8 @@ export class StreamIconDialog {
       | 'notFound'
       | 'tooLarge'
       | 'unsupportedFormat'
-      | 'quota',
+      | 'quota'
+      | 'conflict',
   ): string {
     if (reason === 'forbidden') return this.i18n.t('streams.icon.forbidden');
     // ADR-38 §7: everyday wording, reusing the existing entry-image wording
@@ -510,6 +511,7 @@ export class StreamIconDialog {
     if (reason === 'unsupportedFormat')
       return this.i18n.t('streams.icon.unsupportedFormat');
     if (reason === 'quota') return this.i18n.t('streams.icon.quota');
+    if (reason === 'conflict') return this.i18n.t('streams.icon.conflict');
     return this.i18n.t('streams.icon.genericFailed');
   }
 }

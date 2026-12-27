@@ -57,7 +57,9 @@ export const editor = defineMessages(
     'editor.imagesUncertainArrived':
       'Unklar, ob die Bilder angekommen sind. Bitte „Uploads prüfen“ tippen.',
     'editor.imagesSaveFailedStorage':
-      'Die Bilder konnten nicht gespeichert werden. Vielleicht ist dein Speicherplatz voll. Bitte erneut speichern.',
+      'Der Speicherplatz für Bilder ist voll. Die Bilder wurden nicht gespeichert.',
+    'editor.imagesSaveConflict':
+      'Die Bilder konnten nicht gespeichert werden. Bitte erneut speichern.',
     'editor.imageTooLarge': 'Das Bild ist zu groß.',
     'editor.imageFormatUnsupported':
       'Dieses Dateiformat wird nicht unterstützt.',
@@ -296,7 +298,9 @@ export const editor = defineMessages(
     'editor.imagesUncertainArrived':
       'Not sure if the images arrived. Please tap "Check uploads".',
     'editor.imagesSaveFailedStorage':
-      "The images couldn't be saved. Maybe your storage is full. Please save again.",
+      "Image storage is full. The images weren't saved.",
+    'editor.imagesSaveConflict':
+      "The images couldn't be saved. Please save again.",
     'editor.imageTooLarge': 'The image is too large.',
     'editor.imageFormatUnsupported': 'This file format is not supported.',
     'editor.imageUnusable':

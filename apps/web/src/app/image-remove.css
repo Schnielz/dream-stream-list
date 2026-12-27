@@ -32,8 +32,8 @@ button.remove {
 :is(figure, li):focus-within > button.remove {
   opacity: 1;
 }
-/* Touch (no hover): always visible. */
-@media (hover: none) {
+/* Touch: always visible, also on a laptop with a mouse and a touchscreen. */
+@media (hover: none), (any-pointer: coarse) {
   button.remove {
     opacity: 1;
   }
