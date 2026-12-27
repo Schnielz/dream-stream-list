@@ -2067,6 +2067,57 @@ export type ArchivedStreamPutRequest = Static<
 >;
 
 /**
+ * ADR-44 (#391): the account's personal stream pins. Its own routes only;
+ * `StreamSummary` stays byte-identical. Both routes answer with the complete
+ * list.
+ */
+export const PINNED_STREAM_LIMITS = {
+  /** Pins per account and level (top level or one folder). */
+  maxPerLevel: 5,
+} as const;
+export const pinnedStreamsResponseSchema = withMetadata(
+  'pinned-streams-response',
+  Type.Object(
+    { streamIds: Type.Array(identifierSchema, { uniqueItems: true }) },
+    { additionalProperties: false },
+  ),
+);
+export type PinnedStreamsResponse = Static<typeof pinnedStreamsResponseSchema>;
+export function isPinnedStreamsResponse(
+  value: unknown,
+): value is PinnedStreamsResponse {
+  return Value.Check(pinnedStreamsResponseSchema, value);
+}
+/** `PUT /v1/pinned-streams/:streamId` body: the target state. */
+export const pinnedStreamPutRequestSchema = withMetadata(
+  'pinned-stream-put-request',
+  Type.Object({ pinned: Type.Boolean() }, { additionalProperties: false }),
+);
+export type PinnedStreamPutRequest = Static<
+  typeof pinnedStreamPutRequestSchema
+>;
+/** The folder route codes plus `PIN_LIMIT` (409: the level is full). */
+export const pinnedStreamApiErrorSchema = withMetadata(
+  'pinned-stream-api-error',
+  Type.Object(
+    {
+      error: Type.Object(
+        {
+          code: Type.Union([
+            ...folderApiErrorSchema.properties.error.properties.code.anyOf,
+            Type.Literal('PIN_LIMIT'),
+          ]),
+          message: Type.String({ minLength: 1, maxLength: 256 }),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type PinnedStreamApiError = Static<typeof pinnedStreamApiErrorSchema>;
+
+/**
  * ADR-42 (#189): entries and headings of one stream deleted within the
  * retention window. Its own routes; `byAgent` never names a token. Both
  * routes use `folderApiErrorSchema`.
@@ -2897,6 +2948,8 @@ export type RouteId =
   | 'preferences.put'
   | 'archivedStreams.list'
   | 'archivedStreams.put'
+  | 'pinnedStreams.list'
+  | 'pinnedStreams.put'
   | 'deletedEntries.list'
   | 'deletedEntries.restore';
 
@@ -2914,6 +2967,7 @@ export interface RouteContract<Id extends RouteId = RouteId> {
     | typeof imageApiErrorSchema
     | typeof itemTransferApiErrorSchema
     | typeof folderApiErrorSchema
+    | typeof pinnedStreamApiErrorSchema
     | typeof streamIconApiErrorSchema;
 }
 
@@ -3693,6 +3747,33 @@ export const routeContracts = [
     ),
     responseSchema: archivedStreamsResponseSchema,
     errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'pinnedStreams.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/pinned-streams',
+    requestSchema: withMetadata(
+      'pinned-streams-list-request',
+      emptyObjectSchema,
+    ),
+    responseSchema: pinnedStreamsResponseSchema,
+    errorResponseSchema: pinnedStreamApiErrorSchema,
+  },
+  {
+    id: 'pinnedStreams.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/pinned-streams/:streamId',
+    requestSchema: withMetadata(
+      'pinned-streams-put-request',
+      Type.Object(
+        { streamId: identifierSchema, pinned: Type.Boolean() },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: pinnedStreamsResponseSchema,
+    errorResponseSchema: pinnedStreamApiErrorSchema,
   },
   {
     id: 'deletedEntries.list',
