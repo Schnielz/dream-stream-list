@@ -219,6 +219,7 @@ export type StorageTable =
   | 'entries'
   | 'entry_images'
   | 'archived_streams'
+  | 'pinned_streams'
   | 'folder_assignments'
   | 'folder_state'
   | 'folders'
