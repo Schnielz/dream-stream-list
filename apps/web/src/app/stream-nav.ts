@@ -24,10 +24,15 @@ export type NavLayer =
   | 'picker'
   | 'image'
   /** #273: the „Verschieben“ dialog on top of the selection. */
-  | 'transfer';
+  | 'transfer'
+  /** #389: „Was ist neu?“, may open by itself. */
+  | 'release-notes';
 
 /** Layers that may also open on the stream list (no stream entry below). */
-const ANY_VIEW_LAYERS: ReadonlySet<NavLayer> = new Set(['settings']);
+const ANY_VIEW_LAYERS: ReadonlySet<NavLayer> = new Set([
+  'settings',
+  'release-notes',
+]);
 
 /** Events that give the page a user activation (HTML spec). */
 const ACTIVATION_EVENTS = [
@@ -155,6 +160,9 @@ export class StreamNav {
   private closeWatcher: CloseWatcherLike | null = null;
   private readonly onActivation = () => {
     if (!hasUserActivation()) return;
+    // A dialog that opened by itself (#389) owns the newest entry and there
+    // is nothing to re-anchor below it: wait for a gesture after it closed.
+    if (this.layers.length) return;
     this.stopAnchorWatch();
     this.reanchor();
   };

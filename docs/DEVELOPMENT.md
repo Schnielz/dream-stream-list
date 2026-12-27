@@ -77,6 +77,15 @@ npm run start -w @dream-stream/web
 # Angular-Entwicklungsserver auf 127.0.0.1:4200.
 ```
 
+## Release Notes pflegen
+
+Die App zeigt unter „Was ist neu?“ nur den neuesten Release, ohne Verlauf. Jeder Release-PR:
+
+1. **ersetzt** die Punkte in `apps/web/src/app/release-notes-data.ts`,
+2. erhöht dort die `id` um eins und ebenso `LATEST_RELEASE` in `release-notes-version.ts`.
+
+Nur für Nutzer sichtbare Änderungen, in Alltagssprache, immer Deutsch und Englisch. Geräte sehen den Dialog nach dem Update einmal von selbst, danach über das Kontomenü.
+
 ## Mitarbeit
 
 Vor Änderungen [AGENTS.md](../AGENTS.md), [development-state.md](../development-state.md) und das betreffende GitHub-Issue samt Kommentaren lesen. Pro vertikalem Funktionsblock einen eigenen Branch/Worktree verwenden, Verträge zuerst ändern, risikobasiert testen und ein unabhängiges Review einholen (reine Statusdocs ausgenommen). Keine Secrets, privaten Roh-Notion-Exporte, `node_modules`, `dist`, `.env` oder temporären Screenshots einchecken.

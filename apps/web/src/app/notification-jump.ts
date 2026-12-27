@@ -45,6 +45,8 @@ export class NotificationJump {
   private readonly nav = inject(StreamNav);
   private readonly pending = signal<PendingJump | null>(null);
   private last: { key: string; at: number } | null = null;
+  /** A reminder was tapped in this app run (#389: then nothing else pops up). */
+  requested = false;
 
   constructor() {
     const start = entryTargetFromUrl(
@@ -54,7 +56,10 @@ export class NotificationJump {
     const query = new URLSearchParams(window.location.search);
     if (query.has('open-stream') || query.has('open-entry'))
       window.history.replaceState(window.history.state, '', '/');
-    if (start) this.pending.set({ target: start, owner: '' });
+    if (start) {
+      this.requested = true;
+      this.pending.set({ target: start, owner: '' });
+    }
 
     const destroy = inject(DestroyRef);
     const swPush = inject(SwPush, { optional: true });
@@ -122,6 +127,7 @@ export class NotificationJump {
   clicked(data: unknown): void {
     const target = entryTargetOf(data);
     if (!target) return;
+    this.requested = true;
     const jump = { target, owner: this.identityOf(this.session.account()) };
     if (document.visibilityState === 'visible' && document.hasFocus())
       this.pending.set(jump);

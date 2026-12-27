@@ -96,6 +96,9 @@ test.describe('(b) signed-in account menu, en-US browser', () => {
       panel.getByRole('button', { name: 'Agent tokens', exact: true }),
     ).toBeVisible();
     await expect(
+      panel.getByRole('button', { name: "What's new?", exact: true }),
+    ).toBeVisible();
+    await expect(
       panel.getByRole('button', { name: 'Sign out', exact: true }),
     ).toBeVisible();
     await expect(panel.getByText('Konto', { exact: true })).toHaveCount(0);

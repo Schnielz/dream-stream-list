@@ -695,6 +695,22 @@ describe('cold start inside a stream (#271 AC 4)', () => {
     expect(watchers).toHaveLength(0);
   });
 
+  it('#389: a gesture inside a self-opened dialog re-anchors after it closed', async () => {
+    let active = false;
+    stubActivation(() => active);
+    const { nav } = setup(2);
+    await nav.open('two');
+    nav.openLayer('release-notes', () => {});
+    active = true;
+    window.dispatchEvent(new Event('pointerdown'));
+    vi.spyOn(history, 'back').mockImplementation(() => {});
+    nav.closeLayer('release-notes');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    const replace = vi.spyOn(history, 'replaceState');
+    window.dispatchEvent(new Event('click'));
+    expect(replace.mock.lastCall?.[0]).toMatchObject({ dreamStream: 'list' });
+  });
+
   it('forgets the pending re-anchor once the stream was left', async () => {
     let active = false;
     stubActivation(() => active);
