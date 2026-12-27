@@ -13,6 +13,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { FolderStateService } from './folder-state';
@@ -114,9 +115,6 @@ export class StreamManager {
     if (names.length === 1) return names[0]!;
     return `${names.slice(0, -1).join(', ')} ${this.i18n.t('streams.and')} ${names.at(-1)!}`;
   });
-  protected readonly isDefault = computed(
-    () => this.session.account()?.defaultStreamId === this.session.selected(),
-  );
   protected readonly disabled = computed(
     () => this.admin.pending() || !this.session.streamsEditable(),
   );
@@ -129,6 +127,15 @@ export class StreamManager {
     // The dialog must not stay modal over the login after the session ended.
     effect(() => {
       if (!this.session.account()) this.close();
+    });
+    // ADR-44: the edited stream is gone, the dialog goes with it.
+    let selected = this.session.selected();
+    effect(() => {
+      const current = this.session.selected();
+      untracked(() => {
+        if (selected && !current && this.opened()) this.close();
+        selected = current;
+      });
     });
   }
 

@@ -148,8 +148,7 @@ export class StreamAdmin {
     }
     const account = this.session.account();
     const precondition = this.session.selectedPrecondition();
-    if (!account || !streamId || streamId === account.defaultStreamId)
-      return false;
+    if (!account || !streamId) return false;
     if (!precondition) {
       this.message.set(this.i18n.t('streams.admin.notLoadedYet'));
       return false;
@@ -169,7 +168,7 @@ export class StreamAdmin {
       this.session.updateStreams((list) =>
         list.filter((s) => s.streamId !== streamId),
       );
-      await this.session.select(account.defaultStreamId);
+      this.session.deselect();
       this.message.set(this.i18n.t('streams.admin.deleted'));
       return true;
     } catch (error) {
@@ -212,10 +211,9 @@ export class StreamAdmin {
       if (this.identity() !== identity) return;
       this.session.setConfirmedStreams(result.streams);
       this.needsRefresh.set(false);
-      const account = this.session.account();
       const selected = this.session.selected();
-      if (account && !result.streams.some((s) => s.streamId === selected))
-        await this.session.select(account.defaultStreamId);
+      if (selected && !result.streams.some((s) => s.streamId === selected))
+        this.session.deselect();
       this.message.set(this.i18n.t('streams.admin.listRefreshed'));
     } catch {
       if (this.identity() === identity)

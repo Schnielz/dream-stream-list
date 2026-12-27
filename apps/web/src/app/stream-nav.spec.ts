@@ -66,8 +66,18 @@ it('starts on the list when there are several streams and opens one on tap', asy
   expect(session.selected()).toBe('two');
 });
 
-it('opens the only stream directly', () => {
+it('starts on the list with a single stream, too (ADR-44)', () => {
   const { nav } = setup(1);
+  expect(nav.view()).toBe('list');
+});
+
+it('opens the selected stream although its kept draft locks switching', async () => {
+  const { session, nav } = setup(2);
+  await session.select('one');
+  session.beginCreate('item');
+  session.setDraftText('x');
+  expect(await nav.open('two')).toBe(false);
+  expect(await nav.open('one')).toBe(true);
   expect(nav.view()).toBe('stream');
 });
 

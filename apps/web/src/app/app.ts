@@ -23,6 +23,7 @@ import { resolveLanguage } from './i18n/resolve-language';
 import { ConfirmDialog, ConfirmDialogHost } from './confirm-dialog';
 import { InvitationInbox } from './invitation-inbox';
 import { InvitationPanel } from './invitation-panel';
+import { LostAccessNotice } from './lost-access-notice';
 import { SharedMarker } from './shared-marker';
 import { OfflineCache } from './offline-cache';
 import { NotificationJump } from './notification-jump';
@@ -77,6 +78,7 @@ function createScrollSpikeRecords(i18n: I18n): readonly VirtualStreamRecord[] {
     Snackbar,
     SharedMarker,
     InvitationPanel,
+    LostAccessNotice,
     ShareView,
     SettingsDialog,
     ReleaseNotesDialog,

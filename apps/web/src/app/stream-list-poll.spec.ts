@@ -178,7 +178,7 @@ describe('stale poll answer (review #212, P2-1)', () => {
     lists.auto = true;
     await session.pollStreams();
     expect(lists.streams).toHaveBeenCalledTimes(2);
-    expect(session.selected()).toBe('home');
+    expect(session.selected()).toBe('');
     expect(session.lostAccess()?.streamName).toBe('shared');
     expect(session.message()).toBe('Kein Zugriff mehr auf ‚shared‘');
     expect(cache.removeStream).toHaveBeenCalledWith('a', 'shared');
