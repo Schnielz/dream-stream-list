@@ -460,6 +460,22 @@ for (const width of [320, 360, 384, 390, 1200]) {
     setupIconBackend(page, streams, [
       { streamId: 'home', emoji: '🛒', color: 'green', imageId: null },
     ]);
+    // #388: hold the emoji data back, so the picker is measured while it
+    // still loads – the state a slow connection shows.
+    let releaseData = () => {};
+    const dataReleased = new Promise<void>(
+      (resolve) => (releaseData = resolve),
+    );
+    await page.route('**/emoji/*/data.json', async (route) => {
+      await dataReleased;
+      await route.continue();
+    });
+    const foreignRequests: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.protocol.startsWith('http') && url.hostname !== '127.0.0.1')
+        foreignRequests.push(url.href);
+    });
     await page.goto('/');
     const list = page.getByRole('list', { name: 'Streams' });
     await expect(list.getByText('Einkauf')).toBeVisible();
@@ -488,27 +504,47 @@ for (const width of [320, 360, 384, 390, 1200]) {
     );
     expect(fitsClosed).toBe(true);
     await openEmojiPicker(iconDialog);
-    // #333: measure the dialog's OWN content after the picker has loaded
-    // (the page itself never scrolled; the dialog did).
+    // #333: measure the dialog's OWN content (the page itself never scrolled;
+    // the dialog did).
     await expect(
       page.locator('emoji-picker').getByRole('combobox'),
     ).toBeVisible();
-    const inside = await iconDialog.evaluate((dialog) => {
-      const right = dialog.getBoundingClientRect().right;
-      const picker = dialog.querySelector('emoji-picker');
-      const nodes = [
-        ...dialog.querySelectorAll('*'),
-        ...(picker?.shadowRoot?.querySelectorAll('*') ?? []),
-      ];
-      return {
-        scroll: dialog.scrollWidth - dialog.clientWidth,
-        sticking: nodes
-          .filter((node) => node.getBoundingClientRect().right > right + 1)
-          .map((node) => `${node.tagName}.${String(node.className)}`),
-      };
-    });
-    expect(inside.scroll).toBeLessThanOrEqual(0);
-    expect(inside.sticking).toEqual([]);
+    const measure = () =>
+      iconDialog.evaluate((dialog) => {
+        const right = dialog.getBoundingClientRect().right;
+        const picker = dialog.querySelector('emoji-picker');
+        const nodes = [
+          ...dialog.querySelectorAll('*'),
+          ...(picker?.shadowRoot?.querySelectorAll('*') ?? []),
+        ];
+        return {
+          scroll: dialog.scrollWidth - dialog.clientWidth,
+          sticking: nodes
+            .filter((node) => node.getBoundingClientRect().right > right + 1)
+            .map((node) => `${node.tagName}.${String(node.className)}`),
+        };
+      });
+    const loading = await measure();
+    expect(loading.scroll).toBeLessThanOrEqual(0);
+    expect(loading.sticking).toEqual([]);
+
+    releaseData();
+    await expect(
+      page.locator('emoji-picker').locator('.emoji-menu button').first(),
+    ).toBeVisible();
+    const loaded = await measure();
+    expect(loaded.scroll).toBeLessThanOrEqual(0);
+    expect(loaded.sticking).toEqual([]);
+    // A second opening creates the element with the module already defined.
+    const toggle = iconDialog.getByRole('button', { name: 'Emoji wählen' });
+    await toggle.click();
+    await expect(page.locator('emoji-picker')).toHaveCount(0);
+    await toggle.click();
+    await expect(
+      page.locator('emoji-picker').locator('.emoji-menu button').first(),
+    ).toBeVisible();
+    // ADR-38 §5: the picker's data is self-hosted, never fetched elsewhere.
+    expect(foreignRequests).toEqual([]);
   });
 }
 

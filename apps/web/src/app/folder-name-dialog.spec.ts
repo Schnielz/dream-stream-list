@@ -72,6 +72,18 @@ describe('FolderNameDialog (ADR-36, #283 part 2)', () => {
     expect(revision).toBe('0');
   });
 
+  // #380: typing before the next render must not mix with a late prefill.
+  it('has the final field value as soon as it is opened', () => {
+    const t = setup();
+    const input = () => t.host.querySelector<HTMLInputElement>('input')!;
+    t.fixture.componentInstance.openRename('f1', 'Alter Name');
+    expect(input().value).toBe('Alter Name');
+    t.fixture.componentInstance.openRename('f2', 'Zweiter');
+    expect(input().value).toBe('Zweiter');
+    t.fixture.componentInstance.openCreate();
+    expect(input().value).toBe('');
+  });
+
   it('pre-fills the name and keeps the folder ID when renaming', async () => {
     const t = setup();
     t.fixture.componentInstance.openRename('f1', 'Alter Name');
