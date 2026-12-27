@@ -22,6 +22,7 @@ export const streams = defineMessages(
     'streams.list.pin': 'Anpinnen',
     'streams.list.unpin': 'Lösen',
     'streams.list.pinned': 'angepinnt',
+    'streams.list.unpinAria': 'Pin von {name} lösen',
     'streams.list.pinLimit':
       'Hier sind schon 5 Streams angepinnt. Löse zuerst einen.',
     'streams.list.pinFailed': 'Anpinnen fehlgeschlagen.',
@@ -331,6 +332,7 @@ export const streams = defineMessages(
     'streams.list.pin': 'Pin',
     'streams.list.unpin': 'Unpin',
     'streams.list.pinned': 'pinned',
+    'streams.list.unpinAria': 'Unpin {name}',
     'streams.list.pinLimit':
       '5 streams are already pinned here. Unpin one first.',
     'streams.list.pinFailed': 'Pinning failed.',

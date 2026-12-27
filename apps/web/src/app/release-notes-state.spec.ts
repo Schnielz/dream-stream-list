@@ -230,12 +230,12 @@ describe('release notes dialog (#389)', () => {
     expect(title.textContent.trim()).toBe('Was ist neu?');
     expect(document.activeElement).toBe(title);
     expect(dialog()!.querySelectorAll('li')).toHaveLength(3);
-    expect(dialog()!.textContent).toContain('Gelöschte Einträge');
+    expect(dialog()!.textContent).toContain('anpinnen');
     TestBed.inject(I18n).setLanguage('en');
     await settle();
     expect(title.textContent.trim()).toBe("What's new?");
-    expect(dialog()!.textContent).toContain('Deleted entries');
-    expect(dialog()!.textContent).not.toContain('Gelöschte Einträge');
+    expect(dialog()!.textContent).toContain('Pin up to 5 streams');
+    expect(dialog()!.textContent).not.toContain('anpinnen');
     dialog()!
       .querySelector<HTMLButtonElement>(
         'button[aria-label="Close \\"What\'s new?\\""]',
