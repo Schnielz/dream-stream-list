@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openOnlyStream } from './open.js';
 
 /**
  * #202 against the real API and a real SQLite file: the price is detected at
@@ -16,6 +17,7 @@ async function enter(page: Page, username: string) {
   );
   await page.getByLabel('Passwort').fill('test password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
@@ -41,6 +43,7 @@ test('detects, shows, edits and removes a price on the real server', async ({
 
   // Persisted on the server: a reload shows the same chip.
   await page.reload();
+  await openOnlyStream(page);
   const reloaded = page
     .getByRole('list', { name: 'Bestätigte Einträge' })
     .getByRole('listitem')
@@ -79,6 +82,7 @@ test('detects, shows, edits and removes a price on the real server', async ({
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(reloaded.getByTestId('price-chip')).toHaveCount(0);
   await page.reload();
+  await openOnlyStream(page);
   await expect(
     page
       .getByRole('list', { name: 'Bestätigte Einträge' })
@@ -95,6 +99,7 @@ test('detects a whole amount without decimals on the real server (#211)', async 
   await composer.locator('.composer-add').click();
   await expect(page.getByTestId('write-status')).toContainText('Gespeichert');
   await page.reload();
+  await openOnlyStream(page);
   const row = page
     .getByRole('list', { name: 'Bestätigte Einträge' })
     .getByRole('listitem')

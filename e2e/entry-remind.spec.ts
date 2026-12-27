@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #262 (ADR-33 §7): reminder rows in the inline editor and the bell on the
@@ -172,6 +173,7 @@ test('shared stream at 390px: both rows, edit first, then the personal reminder;
     }),
   ]);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(row(page, 'doc')).toBeVisible();
   await expect(row(page, 'doc').getByTestId('reminder-bell')).toHaveCount(0);
   await openEditor(page, 'doc');
@@ -230,6 +232,7 @@ for (const role of ['owner', 'editor'] as const) {
       item('doc', 'Arzt', { due: { date: '2026-11-20' } }),
     ]);
     await page.goto('/');
+    await openOnlyStream(page);
     await openEditor(page, 'doc');
     const dialog = page.locator('dialog.edit-dialog');
     await expect(dialog).toBeVisible();
@@ -303,6 +306,7 @@ for (const timezoneId of ['Europe/Berlin', 'UTC']) {
         };
       });
       await page.goto('/');
+      await openOnlyStream(page);
       const dialog = page.locator('dialog.edit-dialog');
       for (const [id, expected] of [
         ['day', '14:00'],
@@ -362,6 +366,7 @@ for (const width of [320, 1200]) {
         item('today', 'Müll', { due: { date: '2026-11-17' } }),
       ]);
       await page.goto('/');
+      await openOnlyStream(page);
       await openEditor(page, 'plain');
       const form = page.locator('dialog.edit-dialog');
       const group = form.getByRole('group', { name: 'Erinnerung' });

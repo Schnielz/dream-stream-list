@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 // #197: storage that throws (SecurityError in blocked or private modes) must
 // not leave the app empty; only the memory across reloads is lost.
@@ -84,6 +85,7 @@ test('the list renders although every localStorage access throws', async ({
   });
 
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.getByText('Milch')).toBeVisible();
   await expect(page.locator('li[data-entry-id="e1"]')).toBeVisible();
   expect(errors).toEqual([]);

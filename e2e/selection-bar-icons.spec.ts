@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { tokenColor } from './theme.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /** Mock API with three items (#187). */
 async function setup(page: Page, width: number) {
@@ -48,6 +49,7 @@ for (const width of [320, 390, 1200]) {
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     const row = page.locator('li[data-entry-id="a"]');
     await row.locator('.menu-trigger').click();
     await row.getByRole('button', { name: 'Auswählen', exact: true }).click();
@@ -176,6 +178,7 @@ for (const { width, gap } of [
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     const row = page.locator('li[data-entry-id="a"]');
     await row.locator('.menu-trigger').click();
     await row.getByRole('button', { name: 'Auswählen', exact: true }).click();

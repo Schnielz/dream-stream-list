@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import type { Entry, PersonalRemindersResponse } from '@dream-stream/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openOnlyStream } from './open.js';
 
 // #273 (ADR-34) against the real API/SQLite with two browser contexts (two
 // accounts) and a shared stream: „Verschieben“ of selected items into the
@@ -46,6 +47,7 @@ async function account(
   );
   await page.getByLabel('Passwort').fill('test password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();

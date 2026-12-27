@@ -150,7 +150,7 @@ async function setup(page: Page, width = 390) {
   );
   await page.goto('/');
   await page
-    .getByRole('button', { name: 'Testabschnitte Standard', exact: true })
+    .getByRole('button', { name: 'Testabschnitte', exact: true })
     .click();
   await expect(page.locator('.composer-input textarea')).toBeEnabled();
   await expect(page.locator('li[data-entry-id="a0"]')).toHaveCount(1);
@@ -385,7 +385,7 @@ test('sticky heading works from the offline read cache without retained DOM', as
   await api.disconnect();
   await page.reload();
   await page
-    .getByRole('button', { name: 'Testabschnitte Standard', exact: true })
+    .getByRole('button', { name: 'Testabschnitte', exact: true })
     .click();
   await expect(page.locator('li[data-entry-id="a3"]')).toHaveCount(1);
   await align(page, 'a3');

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { tokenColor } from './theme.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const width of [390, 1200]) {
   test(`completion and selection remain distinct at ${width}px`, async ({
@@ -52,6 +53,7 @@ for (const width of [390, 1200]) {
       }),
     );
     await page.goto('/');
+    await openOnlyStream(page);
     const composer = page.getByRole('region', { name: 'Composer' });
     const scroll = page.getByLabel('Stream-Scrollbereich');
     const input = composer.getByRole('textbox', { name: 'Neuer Eintrag' });

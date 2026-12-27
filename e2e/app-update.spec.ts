@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 // #207/#341: returning to the app checks for a new app version, which the
 // header banner offers („Neue Version verfügbar“ → „Neu laden“). The real
@@ -176,11 +177,13 @@ async function openOnV1(page: Page) {
   emptyStream = false;
   const api = await mockApi(page);
   await page.goto(origin + '/');
+  await openOnlyStream(page);
   await expect(page.getByText('Milch', { exact: true })).toBeVisible();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
   await page.reload();
+  await openOnlyStream(page);
   await expect
     .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), {
       timeout: 40_000,

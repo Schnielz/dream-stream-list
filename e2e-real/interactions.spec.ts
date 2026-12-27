@@ -3,6 +3,7 @@ import {
   attachComposerCapture,
   startComposerCapture,
 } from './composer-capture.js';
+import { openOnlyStream } from './open.js';
 
 test.afterEach(async ({ page }, info) => {
   if (info.status !== info.expectedStatus)
@@ -19,6 +20,7 @@ async function enter(page: Page, username: string) {
   );
   await page.getByLabel('Passwort').fill('synthetic test password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
@@ -445,6 +447,7 @@ test('keyboard block reorder and selected delete undo persist after reload', asy
     .press('ArrowDown');
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
   await page.reload();
+  await openOnlyStream(page);
   await expect(
     page.getByRole('button', { name: 'Konto öffnen' }),
   ).toBeVisible();
@@ -458,6 +461,7 @@ test('keyboard block reorder and selected delete undo persist after reload', asy
   await page.getByRole('button', { name: /^Rückgängig/ }).click();
   await expect.poll(() => texts(page)).toEqual(['Last', 'First', 'Middle']);
   await page.reload();
+  await openOnlyStream(page);
   await expect(
     page.getByRole('button', { name: 'Konto öffnen' }),
   ).toBeVisible();

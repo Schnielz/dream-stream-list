@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #352 (ADR-39 §4, leaf C): the stream editor (composer, entry rows, edit
@@ -103,6 +104,7 @@ test('composer, due badge and edit dialog show English texts', async ({
 }) => {
   await mock(page);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
   // Composer.

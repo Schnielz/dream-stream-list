@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #271: editing happens in a modal dialog. A tap beside it (backdrop), Back
@@ -25,6 +26,7 @@ test('explicit keyboard save returns focus to the edited row', async ({
     });
   });
   await page.goto('/');
+  await openOnlyStream(page);
   const row = page.locator('li[data-entry-id="one"]');
   await row.getByRole('button', { name: 'Menü für Original' }).click();
   await row.getByRole('button', { name: 'Bearbeiten' }).click();
@@ -101,6 +103,7 @@ test('a tap beside the dialog saves the edit once and preserves its content', as
     });
   });
   await page.goto('/');
+  await openOnlyStream(page);
   const row = page.locator('li[data-entry-id="one"]');
   await row.getByRole('button', { name: 'Menü für Original' }).click();
   await row.getByRole('button', { name: 'Bearbeiten' }).click();
@@ -136,6 +139,7 @@ for (const status of ['rejected', 'uncertain'] as const) {
       else await route.abort('failed');
     });
     await page.goto('/');
+    await openOnlyStream(page);
     const row = page.locator('li[data-entry-id="one"]');
     await row.getByRole('button', { name: 'Menü für Original' }).click();
     await row.getByRole('button', { name: 'Bearbeiten' }).click();
@@ -188,6 +192,7 @@ test('Tab stays inside the dialog and never saves; Escape saves a change (D1)', 
     });
   });
   await page.goto('/');
+  await openOnlyStream(page);
   const row = page.locator('li[data-entry-id="one"]');
   await row.getByRole('button', { name: 'Menü für Original' }).click();
   await row.getByRole('button', { name: 'Bearbeiten' }).click();

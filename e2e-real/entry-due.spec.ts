@@ -7,6 +7,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openOnlyStream } from './open.js';
 
 /**
  * #125 (ADR-32, E1 = B, E2/E3 = A) against the real API and a real SQLite
@@ -57,6 +58,7 @@ async function login(page: Page, username: string, open = true) {
   }
   await page.getByLabel('Passwort').fill(PASSWORD);
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(page.getByRole('region', { name: 'Composer' })).toBeVisible();
 }
 
@@ -135,6 +137,7 @@ test('sets, changes and removes a due date by typing and via the picker; it surv
     await expect(badge(page, 'Arzttermin')).toContainText('Morgen 14:30');
 
     await page.reload();
+    await openOnlyStream(page);
     await expect(badge(page, 'Arzttermin')).toContainText('Morgen 14:30');
     await expect(badge(page, 'Brot')).toHaveCount(0);
 
@@ -168,6 +171,7 @@ test('sets, changes and removes a due date by typing and via the picker; it surv
     await save(page);
     await expect(badge(page, 'Arzttermin')).toHaveCount(0);
     await page.reload();
+    await openOnlyStream(page);
     await expect(row(page, 'Arzttermin')).toBeVisible();
     await expect(
       page
@@ -306,6 +310,7 @@ test('waits for a delayed initial entry read before composing', async ({
     expect(busyInputs).toEqual([]);
     await expect(row(page, 'Kein verlorener Entwurf')).toBeVisible();
     await page.reload();
+    await openOnlyStream(page);
     await expect(row(page, 'Kein verlorener Entwurf')).toBeVisible();
   } finally {
     await ctx.close();
@@ -351,6 +356,7 @@ test('shows a timed due in each device zone and names the original zone', async 
     await newYork.page.getByLabel('Text bearbeiten').fill('Videoanruf Team');
     await save(newYork.page);
     await berlin.page.reload();
+    await openOnlyStream(berlin.page);
     await expect(badge(berlin.page, 'Videoanruf Team')).toContainText(
       'Morgen 14:30',
     );
@@ -384,6 +390,7 @@ test('detects a time without a date typed in the composer, „15 Uhr“ and „3
     );
     // Stored by the real API and SQLite.
     await page.reload();
+    await openOnlyStream(page);
     await expect(badge(page, 'Termin').locator('.sr-only')).toHaveText(
       'Fällig heute, 15:00 Uhr',
     );
@@ -412,6 +419,7 @@ test('detects the due typed in the composer and lifts it out of the text (#247)'
     );
     // Stored by the real API and SQLite: the badge survives a reload.
     await page.reload();
+    await openOnlyStream(page);
     await expect(row(page, 'Zahnarzt').locator('.entry-text')).toHaveText(
       'Zahnarzt',
     );
@@ -432,6 +440,7 @@ test('detects the due typed in the composer and lifts it out of the text (#247)'
       .fill('Zahnarzt morgen 14 Uhr 20 €');
     await save(page);
     await page.reload();
+    await openOnlyStream(page);
     await expect(row(page, 'Zahnarzt').locator('.entry-text')).toHaveText(
       'Zahnarzt morgen 14 Uhr 20 €',
     );

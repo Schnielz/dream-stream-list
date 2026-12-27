@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openOnlyStream } from './open.js';
 
 async function account(browser: Browser, username: string) {
   const context = await browser.newContext({
@@ -19,6 +20,7 @@ async function account(browser: Browser, username: string) {
   );
   await page.getByLabel('Passwort').fill('synthetic password');
   await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
@@ -286,6 +288,7 @@ test('real two-account image create/attach/read/detach, keyboard/back, layouts a
     await anna.getByLabel('Benutzername').fill('BenImages');
     await anna.getByLabel('Passwort').fill('synthetic password');
     await anna.getByRole('button', { name: 'Anmelden', exact: true }).click();
+    await openOnlyStream(anna);
     await expect(
       anna.getByText('Keine Einträge.', { exact: true }),
     ).toBeVisible();
@@ -553,6 +556,7 @@ test('ACK loss resolves one image create, keeps selection, and cached thumbnails
       route.abort('internetdisconnected'),
     );
     await page.reload();
+    await openOnlyStream(page);
     await expect(rows(page).locator('.thumbnail img')).toHaveCount(1);
     await expect(
       composer(page).getByRole('button', {

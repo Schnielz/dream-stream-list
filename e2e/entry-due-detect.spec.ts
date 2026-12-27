@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #247: due date detected in the composer text (like the price; #250:
@@ -167,6 +168,7 @@ for (const width of [320, 390, 1200]) {
   }) => {
     await setup(page, width, dueSample());
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(row(page, 'plain')).toBeVisible();
     await shot(page, `due-chip-${width}`);
     for (const [id, label] of [
@@ -223,6 +225,7 @@ test('typing "Zahnarzt morgen 14 Uhr" in the composer lifts the due out of the t
 }) => {
   const { posts } = await setup(page, 390, [item('plain', 'Ohne Datum')]);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(row(page, 'plain')).toBeVisible();
   const composer = page.getByRole('region', { name: 'Composer' });
   await composer.locator('textarea').fill('Zahnarzt morgen 14 Uhr');
@@ -255,6 +258,7 @@ for (const [input, at, label] of [
   }) => {
     const { posts } = await setup(page, 390, [item('plain', 'Ohne Datum')]);
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(row(page, 'plain')).toBeVisible();
     const composer = page.getByRole('region', { name: 'Composer' });
     const textbox = composer.locator('textarea');
@@ -285,6 +289,7 @@ test('price and due are both detected in one text (#247 AC 3)', async ({
 }) => {
   const { posts } = await setup(page, 390, [item('plain', 'Ohne Datum')]);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(row(page, 'plain')).toBeVisible();
   const composer = page.getByRole('region', { name: 'Composer' });
   await composer.locator('textarea').fill('Arzt morgen 14 Uhr 20 €');
@@ -308,6 +313,7 @@ test('the editor saves „Kapitel morgen 14 Uhr 20 €“ as typed; chips stay a
     item('k', 'Kapitel', { due, price: { amountMinor: 500, currency: 'EUR' } }),
   ]);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(row(page, 'k')).toBeVisible();
   await row(page, 'k')
     .getByRole('button', { name: /^Menü für/ })
@@ -341,6 +347,7 @@ test('a waiting (queued) entry carries the detected due and shows only the chip'
 }) => {
   await setup(page, 390, [item('plain', 'Ohne Datum')]);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(row(page, 'plain')).toBeVisible();
   // The request outcome stays unclear: the create moves into the queue.
   await page.route('**/v1/streams/s/mutations', (route) =>
@@ -383,6 +390,7 @@ test.describe('English entry text in the composer (#353)', () => {
     }) => {
       const { posts } = await setup(page, 390, [item('plain', 'Ohne Datum')]);
       await page.goto('/');
+      await openOnlyStream(page);
       await expect(row(page, 'plain')).toBeVisible();
       const composer = page.getByRole('region', { name: 'Composer' });
       await composer.locator('textarea').fill(input);
@@ -399,6 +407,7 @@ test.describe('English entry text in the composer (#353)', () => {
   }) => {
     const { posts } = await setup(page, 390, [item('plain', 'Ohne Datum')]);
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(row(page, 'plain')).toBeVisible();
     const composer = page.getByRole('region', { name: 'Composer' });
     await composer.locator('textarea').fill('Milk €12.50');

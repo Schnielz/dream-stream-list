@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 test('sending keeps the composer focused and shows the new entry (390px)', async ({
   page,
@@ -67,6 +68,7 @@ test('sending keeps the composer focused and shows the new entry (390px)', async
     });
   });
   await page.goto('/');
+  await openOnlyStream(page);
   const composer = page.getByRole('region', { name: 'Composer' });
   const input = composer.getByRole('textbox', { name: 'Neuer Eintrag' });
   await expect(page.getByText('Eintrag 29')).toBeVisible();

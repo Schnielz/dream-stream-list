@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 test.use({
   hasTouch: true,
@@ -81,6 +82,7 @@ for (const via of ['tap send', 'enter'] as const) {
   }) => {
     await setup(page);
     await page.goto('/');
+    await openOnlyStream(page);
     const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
     // Typed before the stream is ready, text is cleared on purpose (#134);
     // the composer is aria-busy until then.

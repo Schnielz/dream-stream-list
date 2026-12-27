@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #386: markdown is shown formatted in rows, headings and details; names and
@@ -133,6 +134,7 @@ for (const width of [320, 1200]) {
   }) => {
     await setup(page, width, sample());
     await page.goto('/');
+    await openOnlyStream(page);
     const list = page.locator('li[data-entry-id="list"]');
     const text = list.locator('.entry-text');
     await expect(

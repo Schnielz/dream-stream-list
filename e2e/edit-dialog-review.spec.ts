@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #271 review findings, mocked API: write results inside the open dialog
@@ -146,6 +147,7 @@ test.describe('write results inside the open dialog (P2-1)', () => {
       return route.fulfill({ status: 500, json: {} });
     });
     await page.goto('/');
+    await openOnlyStream(page);
     await openEditor(page, 'doc');
     await editDialog(page).getByLabel('Text bearbeiten').fill('Arzt neu');
     await choosePersonal(page);
@@ -199,6 +201,7 @@ test.describe('write results inside the open dialog (P2-1)', () => {
       );
     });
     await page.goto('/');
+    await openOnlyStream(page);
     await openEditor(page, 'doc');
     await editDialog(page).getByLabel('Text bearbeiten').fill('Arzt neu');
     await choosePersonal(page);
@@ -223,6 +226,7 @@ test.describe('write results inside the open dialog (P2-1)', () => {
       item('doc', 'Arzt', '2026-11-20'),
     ]);
     await page.goto('/');
+    await openOnlyStream(page);
     await openEditor(page, 'doc');
     await choosePersonal(page);
     await editDialog(page)
@@ -247,6 +251,7 @@ test.describe('write results inside the open dialog (P2-1)', () => {
       route.fulfill({ status: 409, json: { error: 'stale' } }),
     );
     await page.goto('/');
+    await openOnlyStream(page);
     await openEditor(page, 'b');
     await editDialog(page).getByLabel('Text bearbeiten').fill('Brot neu');
     await editDialog(page)
@@ -275,6 +280,7 @@ test.describe('write results inside the open dialog (P2-1)', () => {
       return route.fulfill({ status: 500, json: {} });
     });
     await page.goto('/');
+    await openOnlyStream(page);
     const alert = editDialog(page).getByTestId('edit-write-alert');
     const save = editDialog(page).getByRole('button', {
       name: 'Speichern',
@@ -308,6 +314,7 @@ test.describe('write results inside the open dialog (P2-1)', () => {
       item('doc', 'Arzt', '2026-11-20'),
     ]);
     await page.goto('/');
+    await openOnlyStream(page);
     const alert = editDialog(page).getByTestId('edit-write-alert');
     const failure =
       'Nicht gespeichert. Eine Erinnerung braucht eine Fälligkeit.';
@@ -338,6 +345,7 @@ test('reminder section without any row says it is unavailable (P3-5)', async ({
     route.fulfill({ status: 404, json: {} }),
   );
   await page.goto('/');
+  await openOnlyStream(page);
   await openEditor(page, 'doc');
   await expandEditRow(page, 'Termin');
   const section = editDialog(page).getByTestId('edit-remind');
@@ -366,6 +374,7 @@ test('no second personal save while one runs: Speichern, Escape, Back, backdrop 
     },
   );
   await page.goto('/');
+  await openOnlyStream(page);
   await openEditor(page, 'doc');
   await choosePersonal(page);
   const save = editDialog(page).getByRole('button', {
@@ -400,6 +409,7 @@ test('the edited entry deleted meanwhile: focus goes to the draft notice (P3-3)'
     return route.fulfill({ status: 409, json: { error: 'stale' } });
   });
   await page.goto('/');
+  await openOnlyStream(page);
   await openEditor(page, 'b');
   await editDialog(page).getByLabel('Text bearbeiten').fill('Waise');
   await editDialog(page)
@@ -434,6 +444,7 @@ for (const kind of ['content', 'personal'] as const) {
     if (kind === 'content') await page.route('**/v1/streams/s/mutations', hold);
     else await page.route('**/v1/streams/s/entries/*/personal-reminder', hold);
     await page.goto('/');
+    await openOnlyStream(page);
     await openEditor(page, 'doc');
     if (kind === 'content')
       await editDialog(page).getByLabel('Text bearbeiten').fill('Arzt neu');
@@ -479,6 +490,7 @@ test('an unclear outcome is said once in the dialog, with its action (N3)', asyn
     route.abort('failed'),
   );
   await page.goto('/');
+  await openOnlyStream(page);
   await openEditor(page, 'doc');
   await editDialog(page).getByLabel('Text bearbeiten').fill('Arzt neu');
   await editDialog(page)

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #386: the live formatting layer behind the composer and the edit dialog
@@ -61,6 +62,7 @@ async function setup(page: Page) {
     }),
   );
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.locator('li[data-entry-id="e"]')).toBeVisible();
 }
 

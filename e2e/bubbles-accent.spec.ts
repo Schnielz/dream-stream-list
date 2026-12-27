@@ -6,6 +6,7 @@ import {
 } from '../apps/web/src/app/accent.js';
 import { closeSettings, openSettings } from './settings.js';
 import { tokenColor } from './theme.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #195: bubble rows, heading chips, hover/touch row controls, selection bar
@@ -238,6 +239,7 @@ for (const width of [320, 390, 1200]) {
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     const scroll = page.locator('.stream-scroll');
     const bike = page.locator('li[data-entry-id="bike"]');
     const bikeBubble = bike.locator('.bubble');
@@ -401,6 +403,7 @@ test('checking an entry keeps it a bubble and shows the tick', async ({
 }) => {
   await setup(page, 390);
   await page.goto('/');
+  await openOnlyStream(page);
   const bike = page.locator('li[data-entry-id="bike"]');
   await page.route('**/v1/streams/s/entries', (route) =>
     route.fulfill({
@@ -413,7 +416,8 @@ test('checking an entry keeps it a bubble and shows the tick', async ({
       },
     }),
   );
-  await page.getByRole('checkbox', { name: 'Fahrradlicht aufladen' }).check();
+  // click, not check(): the box is disabled and re-rendered while saving.
+  await page.getByRole('checkbox', { name: 'Fahrradlicht aufladen' }).click();
   await expect(bike).toHaveClass(/done/);
   await expect(bike.locator('.check-tick')).toBeVisible();
   // #187: no editor appears for a check (#271: no edit dialog).
@@ -431,6 +435,7 @@ test('„Zum neuesten Eintrag“ reaches the last bubble of a long, varied list'
   );
   await setup(page, 390, many);
   await page.goto('/');
+  await openOnlyStream(page);
   const scroll = page.locator('.stream-scroll');
   await expect(page.locator('li[data-entry-id="e39"]')).toBeAttached();
   await scroll.evaluate((element) => {
@@ -458,6 +463,7 @@ test.describe('desktop (hover)', () => {
   }) => {
     await setup(page, 1200);
     await page.goto('/');
+    await openOnlyStream(page);
     const bike = page.locator('li[data-entry-id="bike"]');
     const menu = bike.locator('.menu-trigger');
     const handle = bike.locator('.drag-handle');
@@ -497,6 +503,7 @@ test.describe('desktop (hover)', () => {
   }) => {
     await setup(page, 390);
     await page.goto('/');
+    await openOnlyStream(page);
     const home = page.locator('li[data-entry-id="home"]');
     await home.locator('h3').hover();
     const chip = await box(home.locator('.heading-content'));
@@ -517,6 +524,7 @@ test.describe('desktop (hover)', () => {
     }) => {
       await setup(page, width, geometryEntries());
       await page.goto('/');
+      await openOnlyStream(page);
       for (const id of ['long', 'recipe']) {
         const row = page.locator(`li[data-entry-id="${id}"]`);
         await expect(row.locator('.drag-handle')).toBeEnabled();
@@ -567,6 +575,7 @@ test.describe('desktop (hover)', () => {
   }) => {
     await setup(page, 320, geometryEntries());
     await page.goto('/');
+    await openOnlyStream(page);
     const trip = page.locator('li[data-entry-id="trip"]');
     await trip.locator('h3').hover();
     expect(await titleWidth(page)).toBeGreaterThanOrEqual(120);
@@ -600,6 +609,7 @@ test.describe('touch (no hover)', () => {
   }) => {
     const { orders } = await setup(page, 390);
     await page.goto('/');
+    await openOnlyStream(page);
     expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(
       true,
     );
@@ -664,6 +674,7 @@ test.describe('touch (no hover)', () => {
     }) => {
       await setup(page, width, geometryEntries());
       await page.goto('/');
+      await openOnlyStream(page);
       const recipeRow = page.locator('li[data-entry-id="recipe"]');
       await expect(recipeRow.locator('.preview-card')).toBeVisible();
       expect(await titleWidth(page)).toBeGreaterThanOrEqual(120);
@@ -707,6 +718,7 @@ for (const width of [320, 390, 1200]) {
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     const bike = page.locator('li[data-entry-id="bike"]');
     await bike.locator('.menu-trigger').click();
     await bike.getByRole('button', { name: 'Auswählen', exact: true }).click();
@@ -763,6 +775,7 @@ test.describe('accent colour (#195)', () => {
   }) => {
     await setup(page, 390);
     await page.goto('/');
+    await openOnlyStream(page);
     await openSettings(page);
     const group = page.getByRole('radiogroup', { name: 'Akzentfarbe' });
     await expect(group).toBeVisible();
@@ -810,6 +823,7 @@ test.describe('accent colour (#195)', () => {
       await page.evaluate(() => localStorage.getItem('dsl.accent.v1')),
     ).toBe('gruen');
     await page.reload();
+    await openOnlyStream(page);
     await expect(page.locator('li[data-entry-id="bike"]')).toBeVisible();
     expect(
       await page.evaluate(
@@ -834,6 +848,7 @@ test.describe('accent colour (#195)', () => {
   }) => {
     await setup(page, 390);
     await page.goto('/');
+    await openOnlyStream(page);
     const recipeRow = page.locator('li[data-entry-id="recipe"]');
     await expect(recipeRow.locator('.preview-site')).toBeVisible();
     /** sRGB hex of a token as the browser paints it (canvas, no rounding of oklch strings). */
@@ -940,6 +955,7 @@ test.describe('accent colour (#195)', () => {
     );
     await setup(page, 390);
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(page.locator('li[data-entry-id="bike"]')).toBeVisible();
     expect(
       await page.evaluate(() =>
