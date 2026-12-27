@@ -22,6 +22,11 @@ import {
   readArchivedStreamsForSession,
 } from './archived-streams.js';
 import {
+  deletePinsOfStream,
+  putPinnedStreamForSession,
+  readPinnedStreamsForSession,
+} from './pinned-streams.js';
+import {
   readDeletedEntriesForSession,
   restoreDeletedEntryForSession,
 } from './deleted-entries.js';
@@ -235,13 +240,6 @@ export class StorageSchemaError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'StorageSchemaError';
-  }
-}
-
-export class StandardStreamProtectedError extends Error {
-  constructor() {
-    super('The standard stream cannot be deleted.');
-    this.name = 'StandardStreamProtectedError';
   }
 }
 
@@ -870,6 +868,27 @@ const migrationFifteen: Migration = {
       CREATE INDEX archived_streams_by_stream ON archived_streams (stream_id);`);
   },
 };
+/**
+ * ADR-44 schema 16 (#391), additive: personal stream pins. Rows are removed
+ * explicitly in the transaction that changes a stream's level, archives or
+ * deletes it or ends a membership, so `ON DELETE RESTRICT` only guards
+ * against a bypass of that code. No pins for existing accounts. Production
+ * migration (release) only after Nils' release go.
+ */
+const migrationSixteen: Migration = {
+  version: 16,
+  name: 'stream-pins',
+  apply(database) {
+    database.exec(`
+      CREATE TABLE pinned_streams (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        stream_id TEXT NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
+        pinned_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, stream_id)
+      );
+      CREATE INDEX pinned_streams_by_stream ON pinned_streams (stream_id);`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -886,6 +905,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationThirteen,
   migrationFourteen,
   migrationFifteen,
+  migrationSixteen,
 ];
 
 export class Storage {
@@ -1069,6 +1089,25 @@ export class Storage {
   }
 
   // ADR-40 (#284): personal stream archive; cookie sessions only.
+
+  readPinnedStreamsForSession(sessionHash: string, now: string) {
+    return readPinnedStreamsForSession(this.database, sessionHash, now);
+  }
+
+  putPinnedStreamForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    pinned: boolean,
+  ) {
+    return putPinnedStreamForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      pinned,
+    );
+  }
 
   readArchivedStreamsForSession(sessionHash: string, now: string) {
     return readArchivedStreamsForSession(this.database, sessionHash, now);
@@ -2234,8 +2273,8 @@ export class Storage {
   }
 
   /**
-   * Soft-deletes a confirmed owned stream (owner only, ADR-30 §3). The standard stream is protected;
-   * the confirmed precondition must still be current, and rotating it makes
+   * Soft-deletes a confirmed owned stream (owner only, ADR-30 §3).
+   * The confirmed precondition must still be current, and rotating it makes
    * every in-flight entry write against the stream fail.
    */
   deleteStreamForSession(
@@ -2248,17 +2287,8 @@ export class Storage {
       .transaction(() => {
         this.requireOwnedLiveStream(sessionTokenHash, now, streamId);
         const row = this.database
-          .prepare(
-            `SELECT streams.precondition,
-            EXISTS (SELECT 1 FROM users WHERE users.standard_stream_id = streams.id) AS is_standard
-          FROM streams WHERE streams.id = ?`,
-          )
-          .get(streamId) as {
-          precondition: string;
-          is_standard: number;
-        };
-        // Protect every account's standard stream, not only the caller's.
-        if (row.is_standard === 1) throw new StandardStreamProtectedError();
+          .prepare('SELECT precondition FROM streams WHERE id = ?')
+          .get(streamId) as { precondition: string };
         if (row.precondition !== precondition)
           throw new OnlineConflict('Stale precondition');
         this.database
@@ -2275,6 +2305,8 @@ export class Storage {
         deleteFolderAssignmentsOfStream(this.database, streamId);
         // ADR-40 §1: likewise every account's archive row.
         deleteArchiveOfStream(this.database, streamId);
+        // ADR-44 §1: and every account's pin.
+        deletePinsOfStream(this.database, streamId);
         return { deleted: true as const, streamId };
       })
       .immediate();

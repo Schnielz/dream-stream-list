@@ -50,7 +50,7 @@ import {
   createCsrfToken,
   normalizeApplicationOrigin,
 } from './auth/security.js';
-import { StandardStreamProtectedError, type Storage } from './storage/index.js';
+import type { Storage } from './storage/index.js';
 import { AgentTokenLimitReachedError } from './storage/agent-tokens.js';
 import {
   AgentRateLimitedError,
@@ -76,10 +76,13 @@ import { registerFolderRoutes } from './folder-routes.js';
 import { FolderNotFoundError } from './storage/folders.js';
 import { registerArchivedStreamRoutes } from './archived-stream-routes.js';
 import { registerDeletedEntryRoutes } from './deleted-entry-routes.js';
+import { ArchivedStreamNotFoundError } from './storage/archived-streams.js';
+import { registerPinnedStreamRoutes } from './pinned-stream-routes.js';
 import {
-  ArchivedStreamNotFoundError,
-  StandardStreamNotArchivableError,
-} from './storage/archived-streams.js';
+  ArchivedStreamNotPinnableError,
+  PinLimitError,
+  PinnedStreamNotFoundError,
+} from './storage/pinned-streams.js';
 import {
   registerStreamIconRoutes,
   StreamIconInvalidError,
@@ -266,10 +269,12 @@ export function buildApp(options: BuildAppOptions) {
           message: 'State changed or operation unavailable. Reload required.',
         },
       });
-    if (
-      error instanceof StandardStreamProtectedError ||
-      error instanceof StandardStreamNotArchivableError
-    )
+    // ADR-44 (#391): a full level and an archived stream refuse a pin.
+    if (error instanceof PinLimitError)
+      return reply.code(409).send({
+        error: { code: 'PIN_LIMIT', message: error.message },
+      });
+    if (error instanceof ArchivedStreamNotPinnableError)
       return reply.code(409).send({
         error: { code: 'CONFLICT', message: error.message },
       });
@@ -295,10 +300,12 @@ export function buildApp(options: BuildAppOptions) {
         error: { code: 'NOT_FOUND', message: 'Entry not found.' },
       });
     // ADR-36 (#283 part 2): unknown/foreign stream or folder ID.
-    // ADR-40 (#284) answers the same way for the stream archive.
+    // ADR-40 (#284) and ADR-44 (#391) answer the same way for the stream
+    // archive and the pins.
     if (
       error instanceof FolderNotFoundError ||
-      error instanceof ArchivedStreamNotFoundError
+      error instanceof ArchivedStreamNotFoundError ||
+      error instanceof PinnedStreamNotFoundError
     )
       return reply.code(404).send({
         error: { code: 'NOT_FOUND', message: 'Not found.' },
@@ -936,6 +943,10 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
   });
   registerArchivedStreamRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
+  registerPinnedStreamRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
   });
