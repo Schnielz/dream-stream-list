@@ -138,7 +138,9 @@ describe('stream pins in the overview (ADR-44, #391)', () => {
     const pinned = [...t.host.querySelectorAll('button.row')].find((row) =>
       row.textContent.includes('Alt'),
     )!;
-    expect(pinned.querySelector('.pin-marker')).not.toBeNull();
+    expect(
+      pinned.closest('.row-wrap')!.querySelector('.pin-marker'),
+    ).not.toBeNull();
     expect(pinned.textContent.replace(/\s+/gu, ' ').trim()).toMatch(
       /Alt.*angepinnt$/u,
     );

@@ -122,6 +122,13 @@ li {
 }
 .pin-marker {
   flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--muted);
 }
 .pin-marker svg {

@@ -181,8 +181,14 @@ test('pins five streams per level, refuses the sixth, releases on a move (320px)
   await expect(names(page)).toHaveText(['Bauplan', 'Liste 1']);
   await expect(page.locator('.pin-marker')).toHaveCount(1);
 
-  await choose(page, 'Bauplan', 'Lösen');
+  // Tapping the pin unpins at once, without opening the stream or a menu.
+  await page
+    .getByRole('button', { name: 'Pin von Bauplan lösen', exact: true })
+    .click();
   await expect(page.locator('.pin-marker')).toHaveCount(0);
+  await expect(page.locator('.stream-title')).toHaveCount(0);
+  await expect(page.locator('.stream-menu')).toHaveCount(0);
+  expect(await fits(page)).toBe(true);
 });
 
 test('starts on the overview and deletes the former default stream (320px)', async ({

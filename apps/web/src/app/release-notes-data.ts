@@ -6,19 +6,19 @@ export const RELEASE_NOTES: {
   readonly id: number;
   readonly items: readonly { readonly de: string; readonly en: string }[];
 } = {
-  id: 1,
+  id: 2,
   items: [
     {
-      de: 'Gelöschte Einträge lassen sich 7 Tage lang wiederherstellen: auf den Streamnamen tippen, dann „Gelöschte Einträge“.',
-      en: 'Deleted entries can be restored for 7 days: tap the stream name, then "Deleted entries".',
+      de: 'Bis zu 5 Streams lassen sich anpinnen, oben und in jedem Ordner: über „⋮“ → „Anpinnen“. Ein Tipp auf die Nadel löst den Pin.',
+      en: 'Pin up to 5 streams, at the top level and in each folder: ⋮ → "Pin". Tap the pin to unpin.',
     },
     {
-      de: '„Was ist neu?“ zeigt dir nach einem Update die Neuerungen. Du findest es auch im Kontomenü.',
-      en: '"What\'s new?" shows you what changed after an update. You can also find it in the account menu.',
+      de: 'Die App startet jetzt immer in der Streamübersicht.',
+      en: 'The app now always starts on the stream overview.',
     },
     {
-      de: 'Klarere Hinweise, wenn ein Bild nicht gespeichert werden kann.',
-      en: "Clearer messages when an image can't be saved.",
+      de: 'Es gibt keinen Standardstream mehr: jeden eigenen Stream kannst du archivieren oder löschen.',
+      en: 'There is no default stream any more: you can archive or delete any stream you own.',
     },
   ],
 };
