@@ -56,7 +56,7 @@ Tabelle `pinned_streams(user_id, stream_id, pinned_at)` mit Primärschlüssel `(
 
 ## Konsequenzen
 
-Migration 16 ist vorwärts-only. Vor dem Produktiv-Release muss das Backup-Prüfskript Schema 16 kennen und der Checkout auf dem Pi aktualisiert werden.
+Migration 16 ist vorwärts-only. Vor dem Produktiv-Release braucht es ein frisches Backup ([BACKUP.md](../operations/BACKUP.md)).
 
 ## Verifikation
 
