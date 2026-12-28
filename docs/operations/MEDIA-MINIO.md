@@ -39,7 +39,7 @@ Der Releaseworkflow (`.github/workflows/container.yaml`, Schritt „Update deplo
 - **A – nach dem Merge (Standardweg laut COMPOSE-DEPLOYMENT):** Der erste Main-Lauf veröffentlicht die Images und scheitert dann geschlossen beim Deploy-Update (Lauf rot, `deploy` unverändert). Danach mit dem gerade veröffentlichten Digestpaar: `python3 scripts/update-deployment-compose.py ops/compose.production.yaml <deploy-checkout>/ops/compose.production.yaml sha256:<web> sha256:<api>`, normaler Commit/Push auf `deploy` (kein Force-Push). Portainer rollt Schema 8, nginx-Route und `media` zusammen aus.
 - **B – vor dem Merge (so bei ADR-25/#166):** `deploy` einmal auf die neue Vorlage mit den **aktuell ausgerollten** Digests bringen (Commit „Deploy template: media service“). Bis zum Publish läuft `media` mit dem alten Image ohne `media-server.js` und startet wiederholt neu (harmlos, `api` hängt nicht von `media` ab); der Publish-Job aktualisiert danach wie gewohnt nur die Digests.
 
-Danach in Portainer prüfen: `web`, `api`, `preview`, `media` healthy; `api` startet auch ohne erreichbares NAS. Weitere Releases laufen wieder automatisch. **Direkt danach Pi-Checkout aktualisieren** (`git -C /home/nils/dream-stream-list pull`), sonst lehnt das nächtliche Backup Schema 8 ab (fail-closed, wie bei Schema 6 und 7).
+Danach in Portainer prüfen: `web`, `api`, `preview`, `media` healthy; `api` startet auch ohne erreichbares NAS. Weitere Releases laufen wieder automatisch.
 
 ## Smoke nach dem Deploy (Nils)
 
