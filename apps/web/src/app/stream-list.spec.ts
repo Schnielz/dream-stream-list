@@ -537,7 +537,7 @@ describe('overview order (#283 part 1)', () => {
     expect(names(t)).toEqual(['Neueste Aktivität', 'Älteste Aktivität']);
   });
 
-  it('ties break by stream createdAt desc, then streamId, and the default stream is not pinned', () => {
+  it('ties break by stream createdAt desc, then streamId, and the former default stream is nothing special', () => {
     const t = setup({});
     t.session.account.set({
       accountId: 'a',
@@ -828,7 +828,7 @@ describe('folder overview (#307, follow-up to ADR-36/#283 part 2)', () => {
       .click();
     t.fixture.detectChanges();
     t.host
-      .querySelectorAll<HTMLButtonElement>('.stream-menu button')[0]!
+      .querySelectorAll<HTMLButtonElement>('.stream-menu button')[1]!
       .click();
     t.fixture.detectChanges();
     const dialog = t.host.querySelector('app-folder-move-dialog dialog')!;
@@ -1324,12 +1324,16 @@ describe('stream archive (ADR-40, #284)', () => {
     ).toBe('Keine Treffer.');
   });
 
-  it('offers the action per view, never for the default stream', async () => {
+  it('offers the action per view for every stream', async () => {
     const t = await archiveSetup(['work']);
     const texts = (label: string) =>
       t.menu(label).map((b) => b.textContent?.trim());
-    expect(texts('Garten')).toEqual(['In Ordner verschieben …', 'Archivieren']);
-    expect(texts('Einkauf')).toEqual(['In Ordner verschieben …']);
+    expect(texts('Garten')).toEqual([
+      'Anpinnen',
+      'In Ordner verschieben …',
+      'Archivieren',
+    ]);
+    expect(texts('Einkauf')).toContain('Archivieren');
     await t.showArchive();
     expect(texts('Arbeit')).toEqual(['Wiederherstellen']);
   });
@@ -1347,7 +1351,7 @@ describe('stream archive (ADR-40, #284)', () => {
     const t = await archiveSetup(['work']);
     t.session.offlineSince.set('2030-01-01T00:00:00Z');
     t.fixture.detectChanges();
-    expect(t.menu('Garten')[1]!.disabled).toBe(true);
+    expect(t.menu('Garten')[2]!.disabled).toBe(true);
     await t.showArchive();
     expect(t.menu('Arbeit')[0]!.disabled).toBe(true);
   });
@@ -1380,7 +1384,7 @@ describe('stream archive (ADR-40, #284)', () => {
       put: () => new Promise((resolve) => (finish = resolve)),
     });
     await t.choose('Garten', 'Archivieren');
-    const again = t.menu('Garten')[1]!;
+    const again = t.menu('Garten')[2]!;
     expect(again.disabled).toBe(true);
     again.click();
     await t.render();

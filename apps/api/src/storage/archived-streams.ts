@@ -1,6 +1,7 @@
 import { readSessionAccount } from './agent-tokens.js';
 import type { DatabaseConnection } from './index.js';
 import { OnlineAccessError } from './online.js';
+import { deletePinOfMember } from './pinned-streams.js';
 
 /**
  * ADR-40 (#284): the account's personal stream archive. A row means
@@ -14,14 +15,6 @@ export class ArchivedStreamNotFoundError extends Error {
   constructor() {
     super('Not found.');
     this.name = 'ArchivedStreamNotFoundError';
-  }
-}
-
-/** ADR-40 §2: the app falls back to the standard stream at start. */
-export class StandardStreamNotArchivableError extends Error {
-  constructor() {
-    super('The standard stream cannot be archived.');
-    this.name = 'StandardStreamNotArchivableError';
   }
 }
 
@@ -71,24 +64,22 @@ export function putArchivedStreamForSession(
       if (!account) throw new OnlineAccessError(401);
       const membership = db
         .prepare(
-          `SELECT users.standard_stream_id AS standard_stream_id
-           FROM stream_members
+          `SELECT 1 FROM stream_members
            JOIN streams ON streams.id = stream_members.stream_id
-           JOIN users ON users.id = stream_members.user_id
            WHERE stream_members.stream_id = ? AND stream_members.user_id = ?
              AND streams.deleted_at IS NULL`,
         )
-        .get(streamId, account.userId) as
-        { standard_stream_id: string | null } | undefined;
+        .get(streamId, account.userId);
       if (!membership) throw new ArchivedStreamNotFoundError();
       if (!archived) deleteArchiveOfMember(db, streamId, account.userId);
-      else if (membership.standard_stream_id === streamId)
-        throw new StandardStreamNotArchivableError();
-      else
+      else {
         db.prepare(
           `INSERT INTO archived_streams (user_id, stream_id, archived_at)
            VALUES (?, ?, ?) ON CONFLICT (user_id, stream_id) DO NOTHING`,
         ).run(account.userId, streamId, now);
+        // ADR-44 §1: archiving drops the pin; restoring never sets it again.
+        deletePinOfMember(db, streamId, account.userId);
+      }
       return readArchivedIds(db, account.userId);
     })
     .immediate();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './open.js';
 
 // ADR-40 (#284) against the real API/SQLite: the archive survives a reload
 // and can be undone. Isolated test account only; no real user data.
@@ -15,11 +16,12 @@ test('an archived stream stays archived after a reload until restored', async ({
   );
   await page.getByLabel('Passwort').fill('test password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
 
-  // The default stream cannot be archived: create a second one.
+  // A second stream stays on the overview beside the archived one.
   await page
     .getByRole('button', { name: 'Zurück zur Streamliste', exact: true })
     .click();

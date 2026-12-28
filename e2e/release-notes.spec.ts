@@ -48,7 +48,7 @@ test('an existing device gets the dialog once', async ({ page }) => {
     dialog(page).getByRole('heading', { name: 'Was ist neu?' }),
   ).toBeFocused();
   await expect(dialog(page).getByRole('listitem')).toHaveCount(3);
-  await expect(dialog(page)).toContainText('Gelöschte Einträge');
+  await expect(dialog(page)).toContainText('anpinnen');
   await dialog(page)
     .getByRole('button', { name: '„Was ist neu?“ schließen' })
     .click();
@@ -109,6 +109,6 @@ test.describe('English', () => {
     await expect(
       dialog(page).getByRole('heading', { name: "What's new?" }),
     ).toBeVisible();
-    await expect(dialog(page)).toContainText('Deleted entries');
+    await expect(dialog(page)).toContainText('Pin up to 5 streams');
   });
 });

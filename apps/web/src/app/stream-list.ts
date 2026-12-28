@@ -34,7 +34,8 @@ import { CrossSearch, type CrossSearchResult } from './cross-search';
 import { FolderMoveDialog } from './folder-move-dialog';
 import { FolderNameDialog } from './folder-name-dialog';
 import { FolderStateService } from './folder-state';
-import { NetworkFailure, type Stream } from './read-api';
+import { PinnedStreamsState } from './pinned-streams-state';
+import { ApiFailure, NetworkFailure, type Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
 import { SharedMarker } from './shared-marker';
@@ -65,7 +66,8 @@ interface ContentRow {
 export interface OverviewStreamRow {
   readonly stream: StreamSummary;
   readonly label: string;
-  readonly isDefault: boolean;
+  /** ADR-44: pinned by this account; never marked in search results. */
+  readonly pinned: boolean;
   /** `null` at the top level (or while inside the owning folder). */
   readonly folderId: string | null;
   /**
@@ -90,6 +92,12 @@ export interface OverviewFolderRow {
 }
 export type OverviewRow =
   OverviewFolderRow | ({ kind: 'stream' } & OverviewStreamRow);
+
+/** ADR-44: pinned streams lead their level; both parts keep their order. */
+function pinnedFirst(rows: OverviewRow[]): OverviewRow[] {
+  const leads = (row: OverviewRow) => row.kind === 'stream' && row.pinned;
+  return [...rows.filter(leads), ...rows.filter((row) => !leads(row))];
+}
 
 /**
  * Searchable list of the user's streams (chat-list style entry screen).
@@ -122,6 +130,7 @@ export class StreamList {
   protected readonly nav = inject(StreamNav);
   protected readonly folderState = inject(FolderStateService);
   private readonly archive = inject(ArchivedStreamsState);
+  private readonly pins = inject(PinnedStreamsState);
   private destroyed = false;
   protected readonly streamIconState = inject(StreamIconState);
   private readonly crossSearch = inject(CrossSearch);
@@ -171,6 +180,7 @@ export class StreamList {
   protected readonly titleKey = computed(() =>
     this.nav.archiveOpen() ? 'streams.archive.title' : 'streams.list.title',
   );
+  protected readonly pinnedIds = inject(PinnedStreamsState).pinnedIds;
   /** Streams with a running archive or restore write. */
   protected readonly archiving = signal<ReadonlySet<string>>(new Set());
   private readonly rawOverview = computed<FolderOverviewEntry[]>(() => {
@@ -202,7 +212,7 @@ export class StreamList {
     const searching = !!needle;
     const streams = this.session.streams();
     const labels = creationOrderLabels(streams);
-    const defaultId = this.session.account()?.defaultStreamId;
+    const pinnedIds = this.pins.pinnedIds();
     const matches = (label: string) =>
       label.toLocaleLowerCase(this.i18n.locale()).includes(needle);
     const toRow = (
@@ -212,7 +222,8 @@ export class StreamList {
     ): OverviewStreamRow => ({
       stream,
       label: labels.get(stream.streamId) ?? stream.name,
-      isDefault: stream.streamId === defaultId,
+      pinned:
+        !searching && !this.nav.archiveOpen() && pinnedIds.has(stream.streamId),
       folderId,
       folderName,
     });
@@ -241,10 +252,12 @@ export class StreamList {
         (e) => e.kind === 'folder' && e.folder.folderId === folderId,
       );
       if (!entry || entry.kind !== 'folder') return [];
-      return entry.streams
-        .map((s) => toRow(s, folderId))
-        .filter((row) => !searching || matches(row.label))
-        .map((row) => ({ kind: 'stream' as const, ...row }));
+      return pinnedFirst(
+        entry.streams
+          .map((s) => toRow(s, folderId))
+          .filter((row) => !searching || matches(row.label))
+          .map((row) => ({ kind: 'stream' as const, ...row })),
+      );
     }
     const out: OverviewRow[] = [];
     for (const entry of overview) {
@@ -279,7 +292,7 @@ export class StreamList {
         if (matches(row.label)) out.push({ kind: 'stream', ...row });
       }
     }
-    return out;
+    return pinnedFirst(out);
   });
   protected readonly content = signal<ContentState>({ kind: 'idle' });
   /** Query the shown content result belongs to (used for highlighting). */
@@ -514,6 +527,51 @@ export class StreamList {
     this.notice.set(text);
     clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => this.notice.set(''), 6_000);
+  }
+
+  // --- Stream pins (ADR-44) ---------------------------------------------
+
+  /** No success message: the row moves and shows its marker. */
+  protected async setPinned(row: OverviewStreamRow): Promise<void> {
+    const streamId = row.stream.streamId;
+    const key = `stream:${streamId}`;
+    const pinned = !this.pins.pinnedIds().has(streamId);
+    this.openStreamMenu.set(null);
+    this.focusTrigger(key);
+    const accountId = this.accountId();
+    if (!accountId || !this.session.streamsEditable()) return;
+    const generation = this.session.sessionGeneration();
+    const current = () =>
+      accountId === this.accountId() &&
+      generation === this.session.sessionGeneration();
+    try {
+      await this.pins.setPinned(accountId, streamId, pinned);
+    } catch (error) {
+      const full =
+        error instanceof ApiFailure && (await error.code()) === 'PIN_LIMIT';
+      if (current())
+        this.showNotice(
+          this.i18n.t(
+            full
+              ? 'streams.list.pinLimit'
+              : error instanceof NetworkFailure
+                ? 'streams.noConnection'
+                : pinned
+                  ? 'streams.list.pinFailed'
+                  : 'streams.list.unpinFailed',
+          ),
+        );
+      return;
+    }
+    // The row moved; keep the focus on it unless the user went elsewhere.
+    if (current() && !this.destroyed)
+      afterNextRender(
+        () => {
+          const active = document.activeElement;
+          if (!active || active === document.body) this.focusTrigger(key);
+        },
+        { injector: this.injector },
+      );
   }
 
   // --- Stream archive (ADR-40) ------------------------------------------

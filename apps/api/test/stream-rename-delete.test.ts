@@ -173,7 +173,7 @@ it('renames only owned live streams and keeps entry preconditions unchanged', as
   ]);
 });
 
-it('deletes a confirmed stream only with the current precondition and never the standard stream', async () => {
+it('deletes a confirmed stream only with the current precondition', async () => {
   const f = fixture();
   const a = await f.login('DeleteOwnerA');
   const b = await f.login('DeleteOtherB');
@@ -188,14 +188,6 @@ it('deletes a confirmed stream only with the current precondition and never the 
   expect(stale.statusCode).toBe(409);
   expect(stale.json<{ error: { code: string } }>().error.code).toBe('CONFLICT');
   expect((await f.list(a)).map((s) => s.streamId)).toContain(stream.streamId);
-
-  const standard = await f.remove(
-    a,
-    a.defaultId,
-    await f.precondition(a, a.defaultId),
-  );
-  expect(standard.statusCode).toBe(409);
-  expect((await f.list(a)).map((s) => s.streamId)).toContain(a.defaultId);
 
   const current = await f.precondition(a, stream.streamId);
   expect((await f.remove(b, stream.streamId, current)).statusCode).toBe(403);
@@ -278,34 +270,19 @@ it('rejects malformed deletes and foreign origins without changing the stream', 
   );
 });
 
-it('hides a deleted stream from other members and never deletes any standard stream', async () => {
+it('hides a deleted stream from other members', async () => {
   const f = fixture();
   const a = await f.login('CoOwnerA');
   const b = await f.login('CoOwnerB');
   const shared = await f.create(a, 'Geteilt');
   const db = new Database(f.path);
   try {
-    // Schema 6 allows exactly one owner per stream (ADR-30 §1): a second
-    // owner row is rejected, so A takes over B's standard stream as owner.
-    const add = db.prepare(
-      "INSERT INTO stream_members (stream_id, user_id, role, created_at) SELECT ?, id, ?, '2026-01-01' FROM users WHERE username_normalized = ?",
-    );
-    add.run(shared.streamId, 'editor', 'coownerb');
-    expect(() => add.run(b.defaultId, 'owner', 'coownera')).toThrow(/UNIQUE/u);
     db.prepare(
-      "UPDATE stream_members SET role = 'editor' WHERE stream_id = ?",
-    ).run(b.defaultId);
-    add.run(b.defaultId, 'owner', 'coownera');
+      "INSERT INTO stream_members (stream_id, user_id, role, created_at) SELECT ?, id, 'editor', '2026-01-01' FROM users WHERE username_normalized = 'coownerb'",
+    ).run(shared.streamId);
   } finally {
     db.close();
   }
-  const foreignStandard = await f.remove(
-    a,
-    b.defaultId,
-    await f.precondition(a, b.defaultId),
-  );
-  expect(foreignStandard.statusCode).toBe(409);
-  expect((await f.list(b)).map((s) => s.streamId)).toContain(b.defaultId);
 
   expect(
     (

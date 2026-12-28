@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openStreamEditor } from './helpers/stream-editor.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 interface MockStream {
   streamId: string;
@@ -71,15 +72,16 @@ test('streams can be created, renamed and deleted after confirmation', async ({
 
   await page.goto('/');
   const list = page.getByRole('list', { name: 'Streams' });
-  // A single stream opens directly.
+  await openOnlyStream(page);
   await expect(page.locator('.stream-title')).toHaveText('Standardstream');
   const title = page.locator('.stream-title');
   // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
   await openStreamEditor(page);
   const dialog = page.getByRole('dialog', { name: 'Stream bearbeiten' });
   await expect(dialog).toBeVisible();
+  // ADR-44: every owned stream can be deleted, also the first one.
   await expect(
-    dialog.getByText('Der Standardstream kann nicht gelöscht werden.'),
+    dialog.getByRole('button', { name: 'Stream löschen …' }),
   ).toBeVisible();
   // #293: no creating of another stream in „Stream bearbeiten“.
   await expect(

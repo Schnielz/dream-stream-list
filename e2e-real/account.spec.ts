@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { openOnlyStream } from './open.js';
 
 const password = 'test password';
 async function credentials(page: Page, username: string) {
@@ -31,6 +32,7 @@ async function login(page: Page, username: string) {
   await expect(
     page.getByRole('button', { name: 'Konto öffnen' }),
   ).toBeVisible();
+  await openOnlyStream(page);
 }
 function seed(username: string, text: string) {
   const db = new Database(
@@ -73,6 +75,7 @@ test('real registration, session, stream isolation and logout through HTTPS prox
   await login(page, 'TestAccountA');
   await expect(page.getByText('Nur Konto A')).toBeVisible();
   await page.reload();
+  await openOnlyStream(page);
   await expect(
     page.getByRole('button', { name: 'Konto öffnen' }),
   ).toBeVisible();

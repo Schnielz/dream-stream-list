@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * Production bug after #352: with the account language on English the entry
@@ -60,6 +61,7 @@ for (const language of ['de', 'en'] as const) {
   }) => {
     await mock(page, language);
     await page.goto('/');
+    await openOnlyStream(page);
 
     const section = page.locator('main > section.streams-section');
     await expect(section).toHaveCount(1);

@@ -252,7 +252,7 @@
         type="button"
         class="row"
         [attr.aria-current]="row.stream.streamId === session.selected() ? 'true' : null"
-        [disabled]="!session.canSwitch()"
+        [disabled]="!session.canSwitch() && row.stream.streamId !== session.selected()"
         (click)="open(row.stream.streamId)"
       >
         <app-stream-avatar
@@ -268,10 +268,23 @@
             }</span
           ><app-shared-marker [stream]="row.stream"
         /></span>
-        @if (row.isDefault) {
-        <span class="tag">{{ i18n.t('streams.list.default') }}</span>
+        @if (row.pinned) {
+        <span class="sr-only">{{ i18n.t('streams.list.pinned') }}</span>
         }
       </button>
+      @if (row.pinned) {
+      <button
+        type="button"
+        class="pin-marker"
+        [attr.aria-label]="i18n.t('streams.list.unpinAria', { name: row.label })"
+        [disabled]="!session.streamsEditable()"
+        (click)="setPinned(row)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6zM12 14v7" />
+        </svg>
+      </button>
+      }
       <button
         type="button"
         class="stream-menu-trigger"
@@ -298,10 +311,17 @@
           {{ i18n.t('streams.archive.restore') }}
         </button>
         } @else {
+        <button
+          type="button"
+          [disabled]="!session.streamsEditable()"
+          (click)="setPinned(row)"
+        >
+          {{ pinnedIds().has(row.stream.streamId) ? i18n.t('streams.list.unpin')
+          : i18n.t('streams.list.pin') }}
+        </button>
         <button type="button" (click)="openMoveDialog(row, moveDialog)">
           {{ i18n.t('streams.list.moveToFolderEllipsis') }}
         </button>
-        @if (!row.isDefault) {
         <button
           type="button"
           [disabled]="!session.streamsEditable() || archiving().has(row.stream.streamId)"
@@ -309,7 +329,7 @@
         >
           {{ i18n.t('streams.archive.action') }}
         </button>
-        } }
+        }
       </div>
       }
     </div>

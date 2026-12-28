@@ -19,7 +19,14 @@ export const streams = defineMessages(
     'streams.list.folderCountOther': '{count} Streams',
     'streams.list.folderMenuAria': 'Menü für Ordner {name}',
     'streams.list.folderActionsAria': 'Ordneraktionen {name}',
-    'streams.list.default': 'Standard',
+    'streams.list.pin': 'Anpinnen',
+    'streams.list.unpin': 'Lösen',
+    'streams.list.pinned': 'angepinnt',
+    'streams.list.unpinAria': 'Pin von {name} lösen',
+    'streams.list.pinLimit':
+      'Hier sind schon 5 Streams angepinnt. Löse zuerst einen.',
+    'streams.list.pinFailed': 'Anpinnen fehlgeschlagen.',
+    'streams.list.unpinFailed': 'Lösen fehlgeschlagen.',
     'streams.list.streamOptionsAria': 'Optionen für {name}',
     'streams.list.streamActionsAria': 'Aktionen für {name}',
     'streams.list.moveToFolderEllipsis': 'In Ordner verschieben …',
@@ -101,8 +108,6 @@ export const streams = defineMessages(
     'streams.manager.renameLabel': 'Name des aktiven Streams',
     'streams.manager.newStreamLabel': 'Neuer Stream',
     'streams.manager.namePlaceholder': 'Name',
-    'streams.manager.cannotDeleteDefault':
-      'Der Standardstream kann nicht gelöscht werden.',
     'streams.manager.deleteConfirmQuestion':
       'Stream „{name}“ mit {count} Einträgen wirklich löschen? Der Stream verschwindet sofort aus der Anwendung. Ein Wiederherstellen ist hier nicht möglich.',
     'streams.manager.deleteMembersOne':
@@ -324,7 +329,14 @@ export const streams = defineMessages(
     'streams.list.folderCountOther': '{count} streams',
     'streams.list.folderMenuAria': 'Menu for folder {name}',
     'streams.list.folderActionsAria': 'Actions for folder {name}',
-    'streams.list.default': 'Default',
+    'streams.list.pin': 'Pin',
+    'streams.list.unpin': 'Unpin',
+    'streams.list.pinned': 'pinned',
+    'streams.list.unpinAria': 'Unpin {name}',
+    'streams.list.pinLimit':
+      '5 streams are already pinned here. Unpin one first.',
+    'streams.list.pinFailed': 'Pinning failed.',
+    'streams.list.unpinFailed': 'Unpinning failed.',
     'streams.list.streamOptionsAria': 'Options for {name}',
     'streams.list.streamActionsAria': 'Actions for {name}',
     'streams.list.moveToFolderEllipsis': 'Move to folder …',
@@ -398,8 +410,6 @@ export const streams = defineMessages(
     'streams.manager.renameLabel': 'Name of the active stream',
     'streams.manager.newStreamLabel': 'New stream',
     'streams.manager.namePlaceholder': 'Name',
-    'streams.manager.cannotDeleteDefault':
-      "The default stream can't be deleted.",
     'streams.manager.deleteConfirmQuestion':
       'Really delete stream "{name}" with {count} entries? The stream disappears from the app immediately. It can\'t be restored from here.',
     'streams.manager.deleteMembersOne':

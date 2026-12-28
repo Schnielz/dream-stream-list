@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 test('account screen displays rejected login and ordered entries, then clears them on logout', async ({
   page,
@@ -64,6 +65,7 @@ test('account screen displays rejected login and ordered entries, then clears th
   await expect(page.getByRole('status')).toContainText('fehlgeschlagen');
   await page.getByLabel('Passwort').fill('correct');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(page.getByText('Testeintrag')).toBeVisible();
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).click();

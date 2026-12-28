@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 async function setup(page: Page, undoMs: number) {
   await page.route('**/v1/auth/session', (route) =>
@@ -64,6 +65,7 @@ test('the undo message disappears at the end of the period without an expiry hin
 }) => {
   await setup(page, 1_500);
   await page.goto('/');
+  await openOnlyStream(page);
   const row = page.locator('li[data-entry-id="one"]');
   await row.getByRole('button', { name: 'Menü für Weg damit' }).click();
   await row.getByRole('button', { name: 'Löschen' }).click();
@@ -90,6 +92,7 @@ test('a temporary message can be closed and the composer has no black focus ring
 }) => {
   await setup(page, 5_000);
   await page.goto('/');
+  await openOnlyStream(page);
   const composer = page.getByRole('textbox', { name: 'Neuer Eintrag' });
   await composer.focus();
   await expect(composer).toHaveCSS('outline-style', 'none');
@@ -116,6 +119,7 @@ test('errors stay in the snackbar until closed (review #169)', async ({
     }),
   );
   await page.goto('/');
+  await openOnlyStream(page);
   const row = page.locator('li[data-entry-id="one"]');
   await row.getByRole('button', { name: 'Menü für Weg damit' }).click();
   await row.getByRole('button', { name: 'Löschen' }).click();

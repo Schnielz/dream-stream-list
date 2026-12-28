@@ -120,13 +120,26 @@ li {
   white-space: nowrap;
   font-size: 16px;
 }
-.tag {
+.pin-marker {
   flex: none;
-  font-size: 11px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 2px 6px;
+}
+.pin-marker svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 .empty {
   padding: 24px 4px;
@@ -290,6 +303,10 @@ li {
 .stream-menu button:hover,
 .folder-menu button:hover {
   background: var(--surface-2);
+}
+.stream-menu button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .folder-menu button.danger {
   color: var(--danger);

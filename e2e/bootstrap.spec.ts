@@ -28,6 +28,9 @@ test('boots the production shell and the browser-safe contracts export', async (
   await page.route('**/v1/archived-streams', (route) =>
     route.fulfill({ json: { streamIds: [] } }),
   );
+  await page.route('**/v1/pinned-streams', (route) =>
+    route.fulfill({ json: { streamIds: [] } }),
+  );
   await page.route('**/v1/folders', (route) =>
     route.fulfill({ json: { revision: '0', folders: [], assignments: [] } }),
   );

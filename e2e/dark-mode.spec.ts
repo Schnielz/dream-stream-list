@@ -12,6 +12,7 @@ import {
   DARK_TONES,
   oklchToHex,
 } from '../apps/web/src/app/accent.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 const entry = (entryId: string, checked = false) => ({
   entryId,
@@ -123,6 +124,7 @@ async function mock(page: Page, signedIn = true) {
 
 async function openStream(page: Page) {
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(
     page.locator('li[data-entry-id="foreignDone"] .bubble'),
   ).toBeVisible();
@@ -426,6 +428,7 @@ for (const width of [320, 390, 1200]) {
     await page.emulateMedia({ colorScheme: 'dark' });
     await mock(page);
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -448,6 +451,7 @@ for (const width of [320, 390, 1200]) {
       page.getByRole('radio', { name: 'Dunkel', exact: true }),
     ).toBeChecked();
     await page.reload();
+    await openOnlyStream(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await openSettings(page);
     await page.getByRole('radio', { name: 'System', exact: true }).check();
@@ -455,6 +459,7 @@ for (const width of [320, 390, 1200]) {
     const other = await context.newPage();
     await mock(other);
     await other.goto('/');
+    await openOnlyStream(other);
     await other.evaluate(() => localStorage.setItem('dsl.theme.v1', 'light'));
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await other.evaluate(() => localStorage.setItem('dsl.theme.v1', 'broken'));
@@ -662,6 +667,7 @@ for (const mode of ['light', 'dark'] as const) {
       }),
     );
     await second.goto('/');
+    await openOnlyStream(second);
     await expect(second.locator('.offline-banner')).toBeVisible();
     await verifyVisible(second);
     await shot(second, `${mode}-offline`);

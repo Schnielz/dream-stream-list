@@ -48,6 +48,11 @@ export interface CachedArchivedStreams {
   readonly streamIds: readonly string[];
   readonly savedAt: string;
 }
+/** ADR-44 (#391): the account's last-known pinned stream IDs. */
+export interface CachedPinnedStreams {
+  readonly streamIds: readonly string[];
+  readonly savedAt: string;
+}
 /**
  * ADR-38 (#282 PR 1): the last-known shared stream icons of one account,
  * kept offline so the icon shows without a connection (§4 "online
@@ -125,6 +130,7 @@ const ALL_STORES = [
   'streams',
   'folders',
   'archivedStreams',
+  'pinnedStreams',
   'streamIcons',
   'entries',
   'outbox',
@@ -164,7 +170,7 @@ interface CachedThumbnail {
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 8;
+  private static readonly version = 9;
   private opening: Promise<IDBDatabase | null> | null = null;
 
   /** Notifications accelerate invalidation; transactions enforce correctness. */
@@ -239,6 +245,9 @@ export class OfflineCache {
         // Version 8 (ADR-40, #284): the account's archived streams.
         if (!db.objectStoreNames.contains('archivedStreams'))
           db.createObjectStore('archivedStreams');
+        // Version 9 (ADR-44, #391): the account's pinned streams.
+        if (!db.objectStoreNames.contains('pinnedStreams'))
+          db.createObjectStore('pinnedStreams');
         if (!db.objectStoreNames.contains('transferClock')) {
           const clock = db.createObjectStore('transferClock');
           clock.put(
@@ -602,6 +611,7 @@ export class OfflineCache {
       | 'imageIndexes'
       | 'folders'
       | 'archivedStreams'
+      | 'pinnedStreams'
       | 'streamIcons',
     key: string,
     value: unknown,
@@ -699,6 +709,41 @@ export class OfflineCache {
         ['archivedStreams'],
         'readonly',
         (tx) => tx.objectStore('archivedStreams').get(accountId),
+      )) ?? null
+    );
+  }
+
+  /** ADR-44 §4: pins stay visible without a connection. */
+  async savePinnedStreams(
+    accountId: string,
+    streamIds: readonly string[],
+    ticket?: CacheTicket | null | false,
+  ): Promise<void> {
+    const value: CachedPinnedStreams = {
+      streamIds,
+      savedAt: new Date().toISOString(),
+    };
+    await this.putOwned(
+      accountId,
+      'pinnedStreams',
+      accountId,
+      value,
+      '',
+      ticket,
+    );
+  }
+
+  async readPinnedStreams(
+    accountId: string,
+  ): Promise<CachedPinnedStreams | null> {
+    return (
+      (await this.guarded<CachedPinnedStreams>(
+        accountId,
+        '',
+        undefined,
+        ['pinnedStreams'],
+        'readonly',
+        (tx) => tx.objectStore('pinnedStreams').get(accountId),
       )) ?? null
     );
   }

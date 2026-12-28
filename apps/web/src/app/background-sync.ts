@@ -1,6 +1,7 @@
 import {
   DestroyRef,
   Injectable,
+  computed,
   effect,
   inject,
   untracked,
@@ -10,6 +11,7 @@ import { SessionState } from './session-state';
 import { SharingState } from './sharing-state';
 import { FolderStateService } from './folder-state';
 import { ArchivedStreamsState } from './archived-streams-state';
+import { PinnedStreamsState } from './pinned-streams-state';
 import { StreamIconState } from './stream-icon-state';
 import { LanguagePreferenceService } from './i18n/language-preference';
 
@@ -23,6 +25,8 @@ export const SHARING_INTERVAL_MS = 60_000;
 export const FOLDER_INTERVAL_MS = 60_000;
 /** ADR-40: the stream archive is read at the same cadence as folders. */
 export const ARCHIVE_INTERVAL_MS = 60_000;
+/** ADR-44: the pins are read at the same cadence as folders. */
+export const PIN_INTERVAL_MS = 60_000;
 /** ADR-38 §4: stream icons are read at the same cadence as folders. */
 export const STREAM_ICON_INTERVAL_MS = 60_000;
 
@@ -39,6 +43,7 @@ export class BackgroundSync {
   private readonly sharing = inject(SharingState);
   private readonly folderState = inject(FolderStateService);
   private readonly archivedState = inject(ArchivedStreamsState);
+  private readonly pinState = inject(PinnedStreamsState);
   private readonly streamIconState = inject(StreamIconState);
   private readonly languagePreference = inject(LanguagePreferenceService);
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,6 +55,7 @@ export class BackgroundSync {
   private lastFolder = 0;
   private lastStreamIcons = 0;
   private lastArchive = 0;
+  private lastPins = 0;
 
   /** Created once by the app root; wires listeners and effects. */
   constructor() {
@@ -88,6 +94,7 @@ export class BackgroundSync {
         this.lastFolder = 0;
         this.lastStreamIcons = 0;
         this.lastArchive = 0;
+        this.lastPins = 0;
         // #325: reset the "already handled this claim" guard below so an
         // account switch (or a relogin of the same account after a prior
         // claim) always waits for its own fresh `cacheAccountId` match
@@ -95,6 +102,7 @@ export class BackgroundSync {
         claimedAccountId = undefined;
         this.folderState.setAccount(current ?? null);
         this.archivedState.setAccount(current ?? null);
+        this.pinState.setAccount(current ?? null);
         this.streamIconState.setAccount(current ?? null);
         this.languagePreference.setAccount(current ?? null);
         if (current) this.schedule(POLL_INTERVAL_MS);
@@ -116,6 +124,7 @@ export class BackgroundSync {
         claimedAccountId = claimed;
         void this.folderState.loadFromCache(claimed);
         void this.archivedState.loadFromCache(claimed);
+        void this.pinState.loadFromCache(claimed);
         void this.streamIconState.loadFromCache(claimed);
         if (!this.session.offlineUnconfirmed()) {
           // #352 (ADR-39 §1): read once per confirmed account, not on every
@@ -127,8 +136,36 @@ export class BackgroundSync {
           this.lastFolder = Date.now();
           void this.archivedState.refresh(claimed);
           this.lastArchive = Date.now();
+          void this.pinState.refresh(claimed);
+          this.lastPins = Date.now();
           void this.streamIconState.refresh(claimed);
           this.lastStreamIcons = Date.now();
+        }
+      });
+    });
+    // ADR-44 §4: a new folder level or archive entry drops pins on the
+    // server, so read them again (confirmed writes and polled changes).
+    const levels = computed(() =>
+      JSON.stringify([
+        this.folderState.assignments(),
+        [...this.archivedState.archivedIds()].sort(),
+      ]),
+    );
+    let seenLevels: string | undefined;
+    effect(() => {
+      const next = levels();
+      untracked(() => {
+        const changed = seenLevels !== undefined && seenLevels !== next;
+        seenLevels = next;
+        const claimed = this.session.cacheAccountId();
+        if (
+          changed &&
+          claimed &&
+          claimed === this.session.account()?.accountId &&
+          !this.session.offlineUnconfirmed()
+        ) {
+          this.lastPins = Date.now();
+          void this.pinState.refresh(claimed);
         }
       });
     });
@@ -197,6 +234,14 @@ export class BackgroundSync {
       ) {
         this.lastArchive = Date.now();
         await this.archivedState.refresh(accountId);
+      }
+      if (
+        accountId &&
+        claimed &&
+        Date.now() - this.lastPins >= PIN_INTERVAL_MS
+      ) {
+        this.lastPins = Date.now();
+        await this.pinState.refresh(accountId);
       }
       if (
         accountId &&

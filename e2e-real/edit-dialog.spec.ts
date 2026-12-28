@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
+import { openOnlyStream } from './open.js';
 
 /**
  * #271 against the real API and SQLite: the modal edit dialog saves text,
@@ -17,6 +18,7 @@ async function enter(page: Page, username: string) {
   );
   await page.getByLabel('Passwort').fill('test password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
@@ -82,6 +84,7 @@ test('the edit dialog saves text, price and due; Back saves too; all survive a r
   await expect(bread.getByTestId('due-badge')).toHaveCount(0);
 
   await page.reload();
+  await openOnlyStream(page);
   const reloaded = row(page, 'Vollkornbrot');
   await expect(reloaded.getByTestId('price-chip')).toContainText('2,99');
   await expect(reloaded.getByTestId('due-badge')).toHaveCount(0);

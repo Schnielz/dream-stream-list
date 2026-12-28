@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { longPress, shot } from './followup-mock.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #240: sum of open amounts per heading (right of the date) and sum of the
@@ -129,6 +130,7 @@ async function setup(page: Page, width: number, initial = sample()) {
     });
   });
   await page.goto('/');
+  await openOnlyStream(page);
   await page.locator('li[data-entry-id="shop"]').waitFor();
   return { posts };
 }

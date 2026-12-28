@@ -6,6 +6,7 @@ import type {
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { openStreamEditor } from './helpers/stream-editor.js';
 import { reloadAndWaitComposerIdle } from './sync.js';
+import { openOnlyStream } from './open.js';
 // The app writes over `scoped-mutations` (ADR-30 Phase 2) and only
 // falls back to `mutations` against an older server; both are writes.
 const MUTATIONS = /\/v1\/streams\/[^/]+\/(?:scoped-)?mutations$/u;
@@ -19,6 +20,7 @@ async function enter(page: Page, username: string) {
   );
   await page.getByLabel('Passwort').fill('test password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
@@ -95,6 +97,7 @@ test('lost commit ACK is resolved by the queue exactly once; undo stays explicit
   await expect(row.getByText('wartet')).toHaveCount(0);
   await page.unroute(MUTATIONS);
   await page.reload();
+  await openOnlyStream(page);
   const reloaded = page
     .getByRole('list', { name: 'Bestätigte Einträge' })
     .getByRole('listitem')
@@ -168,6 +171,7 @@ test('offline entries and a loss before commit are sent exactly once after recon
   ).toHaveCount(1);
   await expect(waiting).toHaveCount(0);
   await page.reload();
+  await openOnlyStream(page);
   await expect(
     page
       .getByRole('list', { name: 'Bestätigte Einträge' })
@@ -526,6 +530,7 @@ test('a deletion is restored from „Gelöschte Einträge“ after the undo is o
     .filter({ hasText: 'Kommt zurück' });
   await expect(row).toBeVisible();
   await page.reload();
+  await openOnlyStream(page);
   await expect(row).toBeVisible();
 });
 
@@ -555,6 +560,7 @@ test('real API creates, edits, checks, deletes and undoes with reload persistenc
     edited.locator('input[type="checkbox"][aria-label]'),
   ).toBeChecked();
   await page.reload();
+  await openOnlyStream(page);
   await expect(
     page.getByRole('button', { name: 'Konto öffnen' }),
   ).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 interface MockEntry {
   entryId: string;
@@ -144,6 +145,7 @@ for (const width of [390, 1200]) {
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     const filter = page.getByRole('checkbox', { name: 'Abgehakte anzeigen' });
     await expect(filter).toBeChecked();
     await expect(rows(page)).toHaveCount(4);
@@ -174,6 +176,7 @@ for (const width of [390, 1200]) {
     await expect(page.locator('.view-filter')).toHaveText('Abgehakte anzeigen');
 
     await page.reload();
+    await openOnlyStream(page);
     await expect(
       page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }),
     ).not.toBeChecked();
@@ -200,6 +203,7 @@ for (const width of [390, 1200]) {
   }) => {
     await setup(page, width);
     await page.goto('/');
+    await openOnlyStream(page);
     await page.getByRole('button', { name: 'Suche öffnen' }).click();
     await page.getByRole('searchbox').fill('kaufen');
     await expect(page.getByTestId('match-count')).toHaveText('1/3');
@@ -216,6 +220,7 @@ test('reduced motion hides a checked row at once without animation', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await setup(page, 390);
   await page.goto('/');
+  await openOnlyStream(page);
   await page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }).uncheck();
   const left = await recordRowClass(page, 'row-leave');
   // The app shows the checkmark only after the server confirmed it.
@@ -233,6 +238,7 @@ test('reduced motion hides a checked row at once without animation', async ({
 test('turning the filter off hides checked rows at once', async ({ page }) => {
   await setup(page, 390);
   await page.goto('/');
+  await openOnlyStream(page);
   const left = await recordRowClass(page, 'row-leave');
   await page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }).uncheck();
   await expect(rows(page)).toHaveCount(3);
@@ -244,6 +250,7 @@ test('showing checked items during the collapse leaves exactly one row, checked'
 }) => {
   await setup(page, 390);
   await page.goto('/');
+  await openOnlyStream(page);
   await page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }).uncheck();
   const left = await recordRowClass(page, 'row-leave');
   // Turn the filter checkbox on as soon as the collapse starts: no timing
@@ -279,6 +286,7 @@ test('rapid successive checks hide both rows without ghosts', async ({
 }) => {
   await setup(page, 1200);
   await page.goto('/');
+  await openOnlyStream(page);
   await page.getByRole('checkbox', { name: 'Abgehakte anzeigen' }).uncheck();
   const apples = page.getByRole('checkbox', { name: 'Äpfel kaufen' });
   const pears = page.getByRole('checkbox', { name: 'Birnen kaufen' });
@@ -302,6 +310,7 @@ test('the filter fits below the header at 320px without wrapping it', async ({
 }) => {
   await setup(page, 320);
   await page.goto('/');
+  await openOnlyStream(page);
   const filter = page.getByRole('checkbox', { name: 'Abgehakte anzeigen' });
   await expect(filter).toBeVisible();
   const toggle = page.getByRole('button', { name: 'Suche öffnen' });
@@ -431,6 +440,7 @@ for (const width of [320, 390, 1200]) {
         await route.fallback();
       });
       await page.goto('/');
+      await openOnlyStream(page);
       const filter = page.getByRole('checkbox', { name: 'Abgehakte anzeigen' });
       if (!showChecked) await filter.uncheck();
       await expect(rows(page)).toHaveCount(showChecked ? 4 : 3);

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 // #180 / ADR-28: settings „Agenten-Tokens“ – create, copy the one-time
 // plaintext, revoke (Phase 1); write scopes and delete only with the
@@ -99,6 +100,7 @@ for (const width of [320, 390, 1200]) {
     await page.setViewportSize({ width, height: 800 });
     const api = await mockApi(page);
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(page.locator('.stream-title')).toHaveText('Einkauf');
 
     await page.getByRole('button', { name: 'Konto öffnen' }).click();
@@ -218,6 +220,7 @@ for (const width of [390, 1200]) {
     await page.setViewportSize({ width, height: 800 });
     const api = await mockApi(page);
     await page.goto('/');
+    await openOnlyStream(page);
     await expect(page.locator('.stream-title')).toHaveText('Einkauf');
     await page.getByRole('button', { name: 'Konto öffnen' }).click();
     await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
@@ -304,6 +307,7 @@ test('reports an empty name inline and sends nothing at 390 px', async ({
   await page.setViewportSize({ width: 390, height: 800 });
   const api = await mockApi(page);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.locator('.stream-title')).toHaveText('Einkauf');
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
@@ -358,6 +362,7 @@ test('offers photos only together with read, with the data notice at 390 px', as
   await page.setViewportSize({ width: 390, height: 800 });
   const api = await mockApi(page);
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.locator('.stream-title')).toHaveText('Einkauf');
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Agenten-Tokens' }).click();

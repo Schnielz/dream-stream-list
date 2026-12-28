@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { ArchivedStreamsState } from './archived-streams-state';
+import { PinnedStreamsState } from './pinned-streams-state';
 import { BackgroundSync } from './background-sync';
 import { FolderStateService } from './folder-state';
 import { StreamIconState } from './stream-icon-state';
@@ -30,6 +31,9 @@ function setup() {
     Promise.resolve<{ streamIds: string[] }>({ streamIds: [] }),
   );
   const streamIcons = vi.fn(() => Promise.resolve({ icons: [] }));
+  const pinnedStreams = vi.fn(() =>
+    Promise.resolve<{ streamIds: string[] }>({ streamIds: [] }),
+  );
   const streams = vi.fn(() => Promise.resolve({ streams: [] }));
   const sharing = vi.fn(() => Promise.resolve({ streams: [], joined: [] }));
   // #352: the language-preference load the background sync now triggers.
@@ -43,6 +47,7 @@ function setup() {
         useValue: {
           folders,
           archivedStreams,
+          pinnedStreams,
           streamIcons,
           streams,
           sharing,
@@ -57,6 +62,8 @@ function setup() {
   const folderState = TestBed.inject(FolderStateService);
   const streamIconState = TestBed.inject(StreamIconState);
   const archiveState = TestBed.inject(ArchivedStreamsState);
+  const pinState = TestBed.inject(PinnedStreamsState);
+  const pinLoadFromCacheSpy = vi.spyOn(pinState, 'loadFromCache');
   const archiveLoadFromCacheSpy = vi.spyOn(archiveState, 'loadFromCache');
   const refreshSpy = vi.spyOn(folderState, 'refresh');
   const loadFromCacheSpy = vi.spyOn(folderState, 'loadFromCache');
@@ -66,6 +73,9 @@ function setup() {
   void sync;
   return {
     session,
+    pinnedStreams,
+    pinState,
+    pinLoadFromCacheSpy,
     archivedStreams,
     archiveState,
     archiveLoadFromCacheSpy,
@@ -272,5 +282,81 @@ describe('BackgroundSync wires the stream archive (ADR-40)', () => {
     t.session.account.set(account('b'));
     await settle();
     expect([...t.archiveState.archivedIds()]).toEqual([]);
+  });
+});
+
+describe('ADR-44: background pin sync', () => {
+  const settle = async () => {
+    TestBed.tick();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  it('loads the cache and asks the server once the cache is claimed, then every 60 s', async () => {
+    const t = setup();
+    t.session.account.set(account('a'));
+    await settle();
+    expect(t.pinnedStreams).not.toHaveBeenCalled();
+    t.session.cacheAccountId.set('a');
+    await settle();
+    expect(t.pinLoadFromCacheSpy).toHaveBeenCalledExactlyOnceWith('a');
+    expect(t.pinnedStreams).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(55_000);
+    expect(t.pinnedStreams).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.pinnedStreams).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads only the cache on an offline start', async () => {
+    const t = setup();
+    t.session.offlineUnconfirmed.set(true);
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    await settle();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(t.pinLoadFromCacheSpy).toHaveBeenCalledWith('a');
+    expect(t.pinnedStreams).not.toHaveBeenCalled();
+  });
+
+  it('resets the pins on an account switch', async () => {
+    const t = setup();
+    t.pinnedStreams.mockResolvedValueOnce({ streamIds: ['s1'] });
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    await settle();
+    expect([...t.pinState.pinnedIds()]).toEqual(['s1']);
+    t.session.account.set(account('b'));
+    await settle();
+    expect([...t.pinState.pinnedIds()]).toEqual([]);
+  });
+
+  it('reloads the pins after a folder or archive change, not while offline', async () => {
+    const t = setup();
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    await settle();
+    expect(t.pinnedStreams).toHaveBeenCalledTimes(1);
+    t.folderState.state.set({
+      revision: '1',
+      folders: [],
+      assignments: [{ streamId: 's1', folderId: 'f' }],
+    });
+    await settle();
+    expect(t.pinnedStreams).toHaveBeenCalledTimes(2);
+    // The same levels under a newer revision are no change.
+    t.folderState.state.set({
+      revision: '2',
+      folders: [],
+      assignments: [{ streamId: 's1', folderId: 'f' }],
+    });
+    await settle();
+    expect(t.pinnedStreams).toHaveBeenCalledTimes(2);
+    t.archivedStreams.mockResolvedValueOnce({ streamIds: ['s2'] });
+    await t.archiveState.refresh('a');
+    await settle();
+    expect(t.pinnedStreams).toHaveBeenCalledTimes(3);
+    t.session.offlineUnconfirmed.set(true);
+    t.folderState.state.set({ revision: '3', folders: [], assignments: [] });
+    await settle();
+    expect(t.pinnedStreams).toHaveBeenCalledTimes(3);
   });
 });

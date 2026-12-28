@@ -90,20 +90,6 @@
      it is inert). -->
 @if (!editOpen()) {
 <ng-container [ngTemplateOutlet]="writeNotices" />
-} @if (state.lostAccess(); as lost) {
-<section class="notice" [attr.aria-label]="i18n.t('editor.noAccess')">
-  <h3>{{ i18n.t('editor.noAccessToStream', { name: lost.streamName }) }}</h3>
-  @if (lost.draftText !== null) {
-  <p>{{ i18n.t('editor.draftNotSaved') }}</p>
-  <label
-    >{{ i18n.t('editor.draftTextLabel') }}
-    <textarea readonly [value]="lost.draftText"></textarea>
-  </label>
-  }
-  <button type="button" (click)="state.dismissLostAccess()">
-    {{ i18n.t('editor.discard') }}
-  </button>
-</section>
 } @if (state.actionDraft(); as action) { @if (!state.saving()) {
 <!-- Hidden while the reorder/delete is being saved, so a normal drop does
      not flash it (Nils, 11.11.2026); shown when it stays unconfirmed

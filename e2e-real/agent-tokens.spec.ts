@@ -6,6 +6,7 @@ import type {
   StreamsListResponse,
 } from '@dream-stream/contracts';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { openOnlyStream } from './open.js';
 
 // #180 / ADR-28 Phase 2 against the real API: a token created in the
 // settings writes through /v1/agent/ and the app shows the result. The
@@ -47,6 +48,7 @@ test('a write token with confirmed delete creates, checks, deletes and undoes vi
   );
   await page.getByLabel('Passwort').fill('test password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
@@ -97,6 +99,7 @@ test('a write token with confirmed delete creates, checks, deletes and undoes vi
     content: { text: 'Vom Agenten', checked: false },
   });
   await page.reload();
+  await openOnlyStream(page);
   const confirmed = page.getByRole('list', { name: 'Bestätigte Einträge' });
   const row = confirmed
     .getByRole('listitem')
@@ -117,6 +120,7 @@ test('a write token with confirmed delete creates, checks, deletes and undoes vi
     content: { text: 'Vom Agenten', checked: true },
   });
   await page.reload();
+  await openOnlyStream(page);
   await expect(checkbox).toBeChecked();
 
   // Delete and the same token's undo within 5 s.
@@ -138,6 +142,7 @@ test('a write token with confirmed delete creates, checks, deletes and undoes vi
   });
   expect(undone.status()).toBe(200);
   await page.reload();
+  await openOnlyStream(page);
   await expect(row).toHaveCount(1);
   await expect(checkbox).toBeChecked();
 

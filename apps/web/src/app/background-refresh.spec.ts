@@ -400,13 +400,13 @@ describe('background refresh (ADR-30 §5)', () => {
     },
   );
 
-  it('ends a lost stream: default stream, message, draft text kept, cache dropped', async () => {
+  it('ends a lost stream: overview, message, draft text kept, cache dropped', async () => {
     const { session, server, cache } = await setup();
     session.beginCreate('item');
     session.setDraftText('Noch nicht gespeichert');
     server.listed = false;
     await session.pollStreams();
-    expect(session.selected()).toBe('home');
+    expect(session.selected()).toBe('');
     expect(session.message()).toBe('Kein Zugriff mehr auf ‚Einkauf‘');
     expect(session.lostAccess()).toEqual({
       streamName: 'Einkauf',

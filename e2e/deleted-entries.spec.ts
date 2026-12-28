@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openStreamEditor } from './helpers/stream-editor.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 /**
  * #189 (ADR-42): „Gelöschte Einträge“ against mocked routes. The restore
@@ -78,6 +79,7 @@ async function mockBackend(page: Page) {
     return route.fulfill({ json: { entryId, restored: true } });
   });
   await page.goto('/');
+  await openOnlyStream(page);
   await expect(page.getByText('Bleibt')).toBeVisible();
 }
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 test('focused edit dialog field and composer stay within a shifted visual viewport', async ({
   page,
@@ -53,6 +54,7 @@ test('focused edit dialog field and composer stay within a shifted visual viewpo
     }),
   );
   await page.goto('/');
+  await openOnlyStream(page);
   const resize = async (height: number, offsetTop: number) =>
     page.evaluate(
       ({ height, offsetTop }) => {

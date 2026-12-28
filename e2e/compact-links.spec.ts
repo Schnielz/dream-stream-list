@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 const longUrl =
   'https://www.amazon.de/Some-Very-Long-Product-Name-Here/dp/B0C1234567?tag=x&ref=y';
@@ -65,6 +66,7 @@ for (const width of [390, 1200]) {
       return route.abort();
     });
     await page.goto('/');
+    await openOnlyStream(page);
 
     const row = page.locator('li[data-entry-id="link"]');
     await expect(row.locator('.text-action')).toHaveText(

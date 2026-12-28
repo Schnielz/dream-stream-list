@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { tokenColor } from './theme.js';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const width of [390, 1200]) {
   test(`search toggle stays accessible at ${width}px`, async ({ page }) => {
@@ -50,6 +51,7 @@ for (const width of [390, 1200]) {
       }),
     );
     await page.goto('/');
+    await openOnlyStream(page);
     const toggle = page.getByRole('button', { name: 'Suche öffnen' });
     const title = page.locator('.stream-title');
     const profile = page.getByRole('button', { name: 'Konto öffnen' });

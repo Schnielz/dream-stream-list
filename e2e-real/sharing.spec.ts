@@ -8,6 +8,7 @@ import {
 import { composerIdle } from './sync.js';
 import { createStream } from './helpers/create-stream.js';
 import { openStreamEditor } from './helpers/stream-editor.js';
+import { openOnlyStream } from './open.js';
 
 // ADR-30 Phase 1 against the real API with two browser contexts (two
 // accounts): link, consent, parallel work, polling, roles, leave, remove.
@@ -33,6 +34,7 @@ async function account(browser: Browser, username: string) {
   );
   await page.getByLabel('Passwort').fill('test password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
@@ -286,7 +288,9 @@ test('owner shares a stream by link; both work in parallel; member leaves, owner
   await expect(
     ben.getByRole('heading', { name: 'Kein Zugriff mehr auf ‚Einkauf‘' }),
   ).toBeVisible(POLL);
-  await expect(ben.locator('.stream-title')).toHaveText('Standardstream');
+  // ADR-44: back on the overview, not in another stream.
+  await expect(ben.getByRole('list', { name: 'Streams' })).toBeVisible();
+  await expect(ben.locator('.stream-title')).toHaveCount(0);
 
   await anna.context().close();
   await ben.context().close();

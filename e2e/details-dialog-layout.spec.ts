@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const width of [320, 1440]) {
   test(`details remain usable with long content at ${width}px`, async ({
@@ -44,6 +45,7 @@ for (const width of [320, 1440]) {
       }),
     );
     await page.goto('/');
+    await openOnlyStream(page);
     const trigger = page
       .locator('li[data-entry-id="item"]')
       .getByRole('button', { name: /^Menü für/ });

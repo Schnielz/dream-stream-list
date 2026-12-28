@@ -62,6 +62,8 @@ Die bestehenden Entscheidungen ADR-01 bis ADR-14 wurden aus dem Entscheidungsreg
 - [ADR-16 – JSON-Schema-draft-07-Verträge mit Fastify-Ajv](ADR-16-json-schema-contract-dialect.md): Accepted nach zwei unabhängigen Reviewrunden und Nils' Entscheidung vom 25. Oktober 2026; gemeinsamer versionierter Vertragskatalog, keine Implementierungsbehauptung außer dem vorhandenen Bootstrap-Health-Check.
 - [ADR-21 – Einheitliche Node-26-Toolchain](ADR-21-node-26-toolchain.md): Accepted nach unabhängigem Review; löst nur den Node-/npm-Pin aus ADR-15 ab. Der finale CI-/ARM64-Nachweis steht vor Integration aus. 
 
+- [ADR-44 – Streams anpinnen statt Standardstream](ADR-44-stream-pins.md): Accepted (2026-12-27), Produktentscheidungen von Nils in #391; Migration 16, Produktivrelease nur mit Nils' Go.
+
 - [ADR-Template](template.md) verwenden und nächste freie ID wählen; bestehende IDs nicht ändern.
 - Proposed, Accepted, Superseded oder Rejected sowie Kontext, Alternativen, Konsequenzen, Verifikation und Referenzen ausdrücklich dokumentieren.
 - Entschiedene Inhalte nicht stillschweigend überschreiben. Ablösungen in beide Richtungen verknüpfen.

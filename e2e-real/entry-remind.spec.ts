@@ -9,6 +9,7 @@ import {
 import { expandEditRow } from './helpers/edit-dialog.js';
 import { createStream } from './helpers/create-stream.js';
 import { openStreamEditor } from './helpers/stream-editor.js';
+import { openOnlyStream } from './open.js';
 
 /**
  * #262 (ADR-33 §1, §3, §7) against the real API and a real SQLite file,
@@ -43,6 +44,7 @@ async function account(browser: Browser, username: string): Promise<Page> {
   );
   await page.getByLabel('Passwort').fill(PASSWORD);
   await page.getByRole('button', { name: 'Anmelden' }).click();
+  await openOnlyStream(page);
   await expect(
     page.getByText('Keine Einträge.', { exact: true }),
   ).toBeVisible();
