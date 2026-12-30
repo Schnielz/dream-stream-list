@@ -257,7 +257,7 @@ Die fünf Ziele sind fachlich bestätigt. Die konkrete Umsetzung und ihre Prüfu
 |---|---|---|
 | LATER-01 | Bilder mit Captions als Einträge | Bilder hochladen und mit zugehöriger Bildunterschrift im Stream verwenden. Die Erweiterbarkeit ist bereits bei der Modellplanung zu berücksichtigen; konkrete Upload- und Caption-Funktionen bleiben nach MVP. |
 | LATER-02 | Helle und dunkle Darstellung | Beide Modi später unterstützen; MVP bleibt hell. |
-| LATER-03 | Hintergrundbilder | Sehr dezent sichtbare Bilder, feste Auswahl und zufälliger Wechsel aus einer zentralen Bibliothek. Verwaltung, Wechselintervall und Zuordnung noch offen. |
+| LATER-03 | Hintergrundbilder | Umgesetzt mit #420 (ADR-45): mitgelieferte Motive, Wahl je Stream, pro Gerät gespeichert. Kein automatischer Wechsel. Eigene Fotos zurückgestellt. |
 | LATER-04 | KI-Vorschläge für den nächsten Eintrag | Nur bei konfiguriertem API-Schlüssel. Berücksichtigung jüngerer Daten, Historie und eines natürlichsprachlichen Steuerprompts, beispielsweise übliche Einkäufe des letzten Monats und „Never miss Milk!“. Anbieter, Schlüsselverwaltung und Datenübermittlung sind nicht entschieden. |
 | LATER-05 | Erinnerungen und Benachrichtigungen | Erinnerungen an einzelnen Listeneinträgen mit Benachrichtigung. Zeitpunkt, Wiederholung, Kanal und Verhalten bei abgehakten Einträgen noch offen. |
 | LATER-06 | Mehrere Streams je Benutzer | Später voraussichtlich mehrere Streams pro Benutzer. Bereits bei der Modellplanung berücksichtigen; Bedienung und Verwaltung mehrerer Streams bleiben außerhalb des MVP. |

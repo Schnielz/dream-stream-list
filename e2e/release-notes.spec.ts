@@ -47,8 +47,8 @@ test('an existing device gets the dialog once', async ({ page }) => {
   await expect(
     dialog(page).getByRole('heading', { name: 'Was ist neu?' }),
   ).toBeFocused();
-  await expect(dialog(page).getByRole('listitem')).toHaveCount(2);
-  await expect(dialog(page)).toContainText('mehrere Streams');
+  await expect(dialog(page).getByRole('listitem')).toHaveCount(3);
+  await expect(dialog(page)).toContainText('eigenen Hintergrund');
   await dialog(page)
     .getByRole('button', { name: '„Was ist neu?“ schließen' })
     .click();
