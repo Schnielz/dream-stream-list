@@ -1584,6 +1584,14 @@ export class Storage {
     return isTransferImageId(this.database, imageId);
   }
 
+  /** #410: one tiny real read for `/health`; throws if SQLite cannot serve it. */
+  checkReadable(): void {
+    const row = this.database
+      .prepare('SELECT schema_version FROM schema_meta WHERE id = 1')
+      .get();
+    if (row === undefined) throw new Error('Schema metadata is missing.');
+  }
+
   close(): void {
     this.database.close();
   }
