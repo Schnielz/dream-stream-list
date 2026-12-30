@@ -31,12 +31,15 @@ for (const mode of ['light', 'dark'] as const) {
       await open(page);
       // Open and close the account menu once (#271: the cross-tab accent
       // listener lives for the whole app, the picker is in the settings).
-      await page
-        .getByRole('button', { name: 'Konto öffnen', exact: true })
-        .click();
-      await page
-        .getByRole('button', { name: 'Konto schließen', exact: true })
-        .click();
+      // #420: phones have it in the overview only.
+      if (width > 600) {
+        await page
+          .getByRole('button', { name: 'Konto öffnen', exact: true })
+          .click();
+        await page
+          .getByRole('button', { name: 'Konto schließen', exact: true })
+          .click();
+      }
       const input = page.getByRole('textbox', {
         name: 'Neuer Eintrag',
         exact: true,

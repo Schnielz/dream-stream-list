@@ -10,7 +10,7 @@
   align-items: flex-end;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   border-radius: 26px;
   background: var(--bubble-open);
   box-shadow: 0 2px 12px oklch(20% 0.04 var(--accent-hue) / 0.09);
@@ -104,6 +104,10 @@
   width: 20px;
   height: 20px;
   color: var(--muted);
+}
+/* While dragging, the trash lies here: never over the list. */
+.chat:has(> .trash-drop) > .composer-zone {
+  min-height: 96px;
 }
 .composer-meta {
   display: flex;

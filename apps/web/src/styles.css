@@ -105,7 +105,7 @@
     oklch(21.7% 0.016 var(--accent-hue))
   );
   --bubble-own: light-dark(
-    oklch(90.5% 0.05 var(--accent-hue)),
+    oklch(91% 0.05 var(--accent-hue)),
     oklch(34% 0.055 var(--accent-hue))
   );
   --bubble-own-done: light-dark(

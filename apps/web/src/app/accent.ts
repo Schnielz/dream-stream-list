@@ -118,7 +118,7 @@ export interface ToneOf {
 export const BUBBLE_TONES = {
   bubbleOpen: { lightness: 1, chroma: 0 },
   bubbleDone: { lightness: 0.974, chroma: 0.009 },
-  bubbleOwn: { lightness: 0.905, chroma: 0.05 },
+  bubbleOwn: { lightness: 0.91, chroma: 0.05 },
   bubbleOwnDone: { lightness: 0.935, chroma: 0.028 },
   checkRing: { lightness: 0.58, chroma: 0.09 },
   muted: { lightness: 0.5, chroma: 0.015 },
