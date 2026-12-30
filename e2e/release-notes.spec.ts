@@ -109,6 +109,6 @@ test.describe('English', () => {
     await expect(
       dialog(page).getByRole('heading', { name: "What's new?" }),
     ).toBeVisible();
-    await expect(dialog(page)).toContainText('pick several streams');
+    await expect(dialog(page)).toContainText('its own background');
   });
 });
