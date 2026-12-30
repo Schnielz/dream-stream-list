@@ -61,6 +61,10 @@ const loaded = (image: HTMLImageElement) =>
 test('the app works under the deployed headers without a CSP violation', async ({
   page,
 }) => {
+  test.skip(
+    process.env['COMPOSER_DIAGNOSTIC_DEV_BUILD'] === '1',
+    'The development build registers no service worker.',
+  );
   test.setTimeout(120_000);
   const violations = await watchViolations(page);
   const response = await page.goto('/');
@@ -166,13 +170,18 @@ test('the app works under the deployed headers without a CSP violation', async (
     await closeSettings(page);
   });
 
+  let shareViolations: string[] = [];
   await test.step('share view', async () => {
-    await page.goto('/share?title=Kuchenrezept&text=&url=');
+    // A new tab, like Android's share target. Closing the settings above runs
+    // an asynchronous `history.back()` that could abort a navigation here.
+    const share = await page.context().newPage();
+    shareViolations = await watchViolations(share);
+    await share.goto('/share?title=Kuchenrezept&text=&url=');
     await expect(
-      page.getByRole('textbox', { name: 'Eintragstext' }),
+      share.getByRole('textbox', { name: 'Eintragstext' }),
     ).toHaveValue('Kuchenrezept');
     // Images arrive as a POST that the service worker takes over (form-action).
-    await page.evaluate(
+    await share.evaluate(
       (bytes) => {
         const form = document.createElement('form');
         form.method = 'POST';
@@ -195,11 +204,11 @@ test('the app works under the deployed headers without a CSP violation', async (
       [...image],
     );
     await expect
-      .poll(() => page.locator('app-share-view img').first().evaluate(loaded))
+      .poll(() => share.locator('app-share-view img').first().evaluate(loaded))
       .toBe(true);
   });
 
-  expect(violations).toEqual([]);
+  expect([...violations, ...shareViolations]).toEqual([]);
 });
 
 test('the policy is active: an injected inline script is blocked and reported', async ({
