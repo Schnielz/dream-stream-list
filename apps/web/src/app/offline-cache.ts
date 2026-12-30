@@ -6,6 +6,7 @@ import type {
   OnlineCommand,
   ImageIndexResponse,
   StreamIcon,
+  StreamPreview,
 } from '@dream-stream/contracts';
 import type { Stream } from './read-api';
 import {
@@ -51,6 +52,11 @@ export interface CachedArchivedStreams {
 /** ADR-44 (#391): the account's last-known pinned stream IDs. */
 export interface CachedPinnedStreams {
   readonly streamIds: readonly string[];
+  readonly savedAt: string;
+}
+/** ADR-45 (#420): the account's last-known stream previews. */
+export interface CachedStreamPreviews {
+  readonly previews: readonly StreamPreview[];
   readonly savedAt: string;
 }
 /**
@@ -131,6 +137,7 @@ const ALL_STORES = [
   'folders',
   'archivedStreams',
   'pinnedStreams',
+  'streamPreviews',
   'streamIcons',
   'entries',
   'outbox',
@@ -170,7 +177,7 @@ interface CachedThumbnail {
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 9;
+  private static readonly version = 10;
   private opening: Promise<IDBDatabase | null> | null = null;
 
   /** Notifications accelerate invalidation; transactions enforce correctness. */
@@ -248,6 +255,9 @@ export class OfflineCache {
         // Version 9 (ADR-44, #391): the account's pinned streams.
         if (!db.objectStoreNames.contains('pinnedStreams'))
           db.createObjectStore('pinnedStreams');
+        // Version 10 (ADR-45, #420): the account's stream previews.
+        if (!db.objectStoreNames.contains('streamPreviews'))
+          db.createObjectStore('streamPreviews');
         if (!db.objectStoreNames.contains('transferClock')) {
           const clock = db.createObjectStore('transferClock');
           clock.put(
@@ -505,6 +515,7 @@ export class OfflineCache {
         'streams',
         'imageIndexes',
         'thumbnails',
+        'streamPreviews',
       ],
       (tx) => {
         const fences = tx.objectStore('transferFences');
@@ -540,6 +551,7 @@ export class OfflineCache {
               );
             }
             tx.objectStore('streams').delete(accountId);
+            tx.objectStore('streamPreviews').delete(accountId);
             const thumbs = tx.objectStore('thumbnails');
             const keys = thumbs.getAllKeys();
             keys.onsuccess = () => {
@@ -612,6 +624,7 @@ export class OfflineCache {
       | 'folders'
       | 'archivedStreams'
       | 'pinnedStreams'
+      | 'streamPreviews'
       | 'streamIcons',
     key: string,
     value: unknown,
@@ -748,6 +761,62 @@ export class OfflineCache {
     );
   }
 
+  /** ADR-45 §2: previews stay visible without a connection. */
+  async saveStreamPreviews(
+    accountId: string,
+    previews: readonly StreamPreview[],
+    ticket?: CacheTicket | null | false,
+  ): Promise<void> {
+    const value: CachedStreamPreviews = {
+      previews,
+      savedAt: new Date().toISOString(),
+    };
+    await this.putOwned(
+      accountId,
+      'streamPreviews',
+      accountId,
+      value,
+      '',
+      ticket,
+    );
+  }
+
+  async readStreamPreviews(
+    accountId: string,
+  ): Promise<CachedStreamPreviews | null> {
+    return (
+      (await this.guarded<CachedStreamPreviews>(
+        accountId,
+        '',
+        undefined,
+        ['streamPreviews'],
+        'readonly',
+        (tx) => tx.objectStore('streamPreviews').get(accountId),
+      )) ?? null
+    );
+  }
+
+  /** Previews carry entry text: forget those of streams no longer readable. */
+  private static keepPreviews(
+    tx: IDBTransaction,
+    accountId: string,
+    keep: (streamId: string) => boolean,
+  ): void {
+    const store = tx.objectStore('streamPreviews');
+    const read = store.get(accountId);
+    read.onsuccess = () => {
+      const cached = read.result as CachedStreamPreviews | undefined;
+      if (cached)
+        store.put(
+          {
+            ...cached,
+            previews: cached.previews.filter((p) => keep(p.streamId)),
+          },
+          accountId,
+        );
+    };
+  }
+
   /** ADR-38 §4: offline-cached so the icon shows without a connection. */
   async saveStreamIcons(
     accountId: string,
@@ -826,8 +895,9 @@ export class OfflineCache {
   async removeStream(accountId: string, streamId: string): Promise<void> {
     await this.owned(
       accountId,
-      ['streams', 'entries', 'imageIndexes', 'thumbnails'],
+      ['streams', 'entries', 'imageIndexes', 'thumbnails', 'streamPreviews'],
       (tx) => {
+        OfflineCache.keepPreviews(tx, accountId, (id) => id !== streamId);
         tx.objectStore('entries').delete(
           OfflineCache.entriesKey(accountId, streamId),
         );
@@ -874,7 +944,8 @@ export class OfflineCache {
       streamIds.map((id) => OfflineCache.entriesKey(accountId, id)),
     );
     const prefix = OfflineCache.entriesKey(accountId, '');
-    await this.run(['entries'], 'readwrite', (tx) => {
+    await this.run(['entries', 'streamPreviews'], 'readwrite', (tx) => {
+      OfflineCache.keepPreviews(tx, accountId, (id) => streamIds.includes(id));
       const store = tx.objectStore('entries');
       const keys = store.getAllKeys();
       keys.onsuccess = () => {

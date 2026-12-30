@@ -403,6 +403,11 @@ export class SessionState {
   readonly ownCreatorName = signal<string | null>(null);
   readonly selected = signal('');
   /**
+   * #420: counts own writes the server confirmed. Except for a create, the
+   * stream list only shows them with the next poll.
+   */
+  readonly ownWrites = signal(0);
+  /**
    * Set while the visible entries come from the offline read cache: ISO time
    * of that copy. Writes stay impossible (no precondition) until a fresh read.
    */
@@ -1317,6 +1322,7 @@ export class SessionState {
       throw new Error('Unidentified result');
     this.uncertain.set(null);
     if (result.outcome === 'applied') {
+      this.ownWrites.update((count) => count + 1);
       if (!keepDraft) this.draft.set(null);
       this.actionDraft.set(null);
       this.actionPreview.set([]);
@@ -1809,6 +1815,7 @@ export class SessionState {
     const generation = this.generation;
     const applied = await this.outbox.flush();
     if (!applied || !this.current(generation)) return;
+    this.ownWrites.update((count) => count + 1);
     if (
       this.outbox.changedStreams().has(this.selected()) &&
       !this.draft() &&
@@ -2505,6 +2512,7 @@ export class SessionState {
    * A failed read stays pending for the background refresh.
    */
   async refreshAfterRestore(): Promise<void> {
+    this.ownWrites.update((count) => count + 1);
     try {
       await this.refreshInBackground(true);
     } catch {

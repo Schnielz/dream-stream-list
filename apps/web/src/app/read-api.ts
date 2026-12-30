@@ -7,6 +7,7 @@ import type {
   FolderState,
   ArchivedStreamsResponse,
   PinnedStreamsResponse,
+  StreamPreviewsResponse,
   DeletedEntriesResponse,
   RestoreEntryRequest,
   RestoreEntryResponse,
@@ -286,6 +287,12 @@ export class ReadApi {
   /** ADR-44 (#391): personal stream pins (validated by the caller). */
   pinnedStreams(): Promise<PinnedStreamsResponse> {
     return this.request('/v1/pinned-streams', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  /** ADR-45 (#420): stream previews (validated by the caller). */
+  streamPreviews(): Promise<StreamPreviewsResponse> {
+    return this.request('/v1/stream-previews', {
       signal: AbortSignal.timeout(10000),
     });
   }

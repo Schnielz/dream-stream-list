@@ -13,6 +13,7 @@ import { FolderStateService } from './folder-state';
 import { ArchivedStreamsState } from './archived-streams-state';
 import { PinnedStreamsState } from './pinned-streams-state';
 import { StreamIconState } from './stream-icon-state';
+import { StreamPreviewState } from './stream-preview-state';
 import { LanguagePreferenceService } from './i18n/language-preference';
 
 /** ADR-30 §5: poll every 5 s while the app is visible. */
@@ -45,6 +46,7 @@ export class BackgroundSync {
   private readonly archivedState = inject(ArchivedStreamsState);
   private readonly pinState = inject(PinnedStreamsState);
   private readonly streamIconState = inject(StreamIconState);
+  private readonly previewState = inject(StreamPreviewState);
   private readonly languagePreference = inject(LanguagePreferenceService);
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
@@ -83,6 +85,8 @@ export class BackgroundSync {
     // #325: guards the second effect below ("already handled this claim")
     // — declared here so the account-switch effect can reset it.
     let claimedAccountId: string | undefined;
+    /** ADR-45: what the previews were last asked for. */
+    let previewedKey: string | undefined;
     effect(() => {
       const current = this.session.account()?.accountId;
       untracked(() => {
@@ -100,10 +104,12 @@ export class BackgroundSync {
         // claim) always waits for its own fresh `cacheAccountId` match
         // instead of reusing a stale one.
         claimedAccountId = undefined;
+        previewedKey = undefined;
         this.folderState.setAccount(current ?? null);
         this.archivedState.setAccount(current ?? null);
         this.pinState.setAccount(current ?? null);
         this.streamIconState.setAccount(current ?? null);
+        this.previewState.setAccount(current ?? null);
         this.languagePreference.setAccount(current ?? null);
         if (current) this.schedule(POLL_INTERVAL_MS);
       });
@@ -126,6 +132,7 @@ export class BackgroundSync {
         void this.archivedState.loadFromCache(claimed);
         void this.pinState.loadFromCache(claimed);
         void this.streamIconState.loadFromCache(claimed);
+        void this.previewState.loadFromCache(claimed);
         if (!this.session.offlineUnconfirmed()) {
           // #352 (ADR-39 §1): read once per confirmed account, not on every
           // refresh — other devices' changes apply at the next start.
@@ -141,6 +148,39 @@ export class BackgroundSync {
           void this.streamIconState.refresh(claimed);
           this.lastStreamIcons = Date.now();
         }
+      });
+    });
+    // ADR-45 §2: previews are read once the list is there and then only when
+    // it or an own write says an entry changed. Never part of a poll, so a
+    // failure neither counts as one nor backs it off.
+    const previewKey = computed(() => {
+      const claimed = this.session.cacheAccountId();
+      const streams = this.session.streams();
+      if (
+        !claimed ||
+        claimed !== this.session.account()?.accountId ||
+        this.session.offlineUnconfirmed() ||
+        !streams.length
+      )
+        return null;
+      return JSON.stringify([
+        claimed,
+        this.session.ownWrites(),
+        streams.map((s) => [
+          s.streamId,
+          s.revision,
+          s.orderRevision,
+          s.lastActivityAt,
+        ]),
+      ]);
+    });
+    effect(() => {
+      const key = previewKey();
+      untracked(() => {
+        const claimed = this.session.cacheAccountId();
+        if (!claimed || !key || key === previewedKey) return;
+        previewedKey = key;
+        void this.previewState.refresh(claimed);
       });
     });
     // ADR-44 §4: a new folder level or archive entry drops pins on the

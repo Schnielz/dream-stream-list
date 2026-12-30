@@ -107,6 +107,8 @@ async function setup(
       return route.fulfill({ json: { streams: [], joined: [] } });
     if (path === '/v1/stream-icons')
       return route.fulfill({ json: { icons: [] } });
+    if (path === '/v1/stream-previews')
+      return route.fulfill({ json: { previews: [] } });
     if (path === '/v1/pinned-streams')
       return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/archived-streams')
