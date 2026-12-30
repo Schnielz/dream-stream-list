@@ -51,6 +51,7 @@ import {
   normalizeApplicationOrigin,
 } from './auth/security.js';
 import type { Storage } from './storage/index.js';
+import { describeSafeError } from './safe-error.js';
 import { AgentTokenLimitReachedError } from './storage/agent-tokens.js';
 import {
   AgentRateLimitedError,
@@ -138,6 +139,8 @@ export interface BuildAppOptions {
   /** ADR-33 push delivery; without it `GET /v1/push/config` is unavailable. */
   readonly push?: PushSender;
   readonly images?: ImageOptions;
+  /** #410: one JSON line per unexpected error; never request data. */
+  readonly logError?: (line: string) => void;
 }
 
 /** Previews per account and minute; a stream full of links stays well below. */
@@ -190,6 +193,24 @@ export function buildApp(options: BuildAppOptions) {
     authenticationAttemptLimiterOptions,
   );
 
+  // #410: the route pattern, never the URL (it carries IDs and queries).
+  const logServerError = (error: unknown, request: FastifyRequest) => {
+    try {
+      options.logError?.(
+        JSON.stringify({
+          error: {
+            time: sessionClock.now().toISOString(),
+            method: request.method,
+            route: request.routeOptions.url ?? '(unmatched)',
+            ...describeSafeError(error),
+          },
+        }),
+      );
+    } catch {
+      // A broken log sink must not change the answer to the client.
+    }
+  };
+
   void app.register(cookie);
 
   // ADR-28 §2: bearer tokens only below /v1/agent/, cookies and Origin never
@@ -235,7 +256,7 @@ export function buildApp(options: BuildAppOptions) {
     }
   });
 
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof ImageRouteError) {
       if (error.retryAfterSeconds !== undefined)
         reply.header('Retry-After', String(error.retryAfterSeconds));
@@ -377,15 +398,38 @@ export function buildApp(options: BuildAppOptions) {
         error: { code: 'INVALID_REQUEST', message: 'Invalid request.' },
       });
     }
+    logServerError(error, request);
     return reply.code(500).send({
       error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' },
     });
   });
 
+  // #410: only the database decides; media, push and preview are optional.
+  let readable = true;
   app.get(
     '/health',
-    { schema: { response: { 200: healthResponseSchema } } },
-    createHealthResponse,
+    {
+      schema: {
+        response: { 200: healthResponseSchema, 503: apiErrorSchema },
+      },
+    },
+    (request, reply) => {
+      try {
+        options.storage.checkReadable();
+      } catch (error: unknown) {
+        // Probes repeat every few seconds: log the change, not every probe.
+        if (readable) logServerError(error, request);
+        readable = false;
+        return reply
+          .code(503)
+          .header('Cache-Control', 'no-store')
+          .send({
+            error: { code: 'INTERNAL_ERROR', message: 'Service unavailable.' },
+          });
+      }
+      readable = true;
+      return createHealthResponse();
+    },
   );
 
   app.post<{ Body: RegisterRequest }>(

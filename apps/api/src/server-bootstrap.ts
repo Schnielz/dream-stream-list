@@ -95,6 +95,7 @@ export async function startServer(
         : {}),
       ...(push ? { push } : {}),
       images: { ...(media ? { media } : {}), reservations },
+      logError: (line) => output.error(line),
     });
     let stopCleaner = () => {};
     const cleaner = media
