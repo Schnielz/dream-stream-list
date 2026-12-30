@@ -513,3 +513,33 @@ Die seitenseitige Inbox (`share-inbox.ts`) stellt `readShare`, `deleteShare` und
 - **Status:** ohne `read` oder `images` `403`; Stream nicht ausgewählt, ohne Mitgliedschaft oder gelöscht `403` wie bei `…/entries`; unsichtbares Bild einheitlich `404`; Medienfehler wie auf der App-Route. Beide Routen zählen im Anfragelimit des Tokens.
 - **MCP:** nur bei `read` + `images` angeboten; Standard `thumb`, `full` auf Anfrage; höchstens 4 Bilder und je Aufruf 1 MB (`thumb`) bzw. 4 MB (`full`) Rohdaten. Ein Bild, das die Grenze überschreitet, wird samt den folgenden weggelassen und das im Text gesagt. Bilder sind als nicht vertrauenswürdige Daten gekennzeichnet.
 - **Ausrollen (Reihenfolge aus §5):** (1) Web-App und API ausrollen und alle genutzten Geräte aktualisieren, (2) MCP-Laufzeit neu bauen, (3) erst dann den ersten Token mit `images` anlegen.
+
+## Nachtrag 30. Dezember 2026 – S3-Schnittstelle anbieterneutral (#414)
+
+**Status:** Proposed. Die Richtung hat Nils am 30. Dezember 2026 vorgegeben: MinIO bleibt, solange nur die Familie die App nutzt, die Schnittstelle soll aber zu jedem S3-Anbieter passen ([#414](https://github.com/Schnielz/dream-stream-list/issues/414), [#266](https://github.com/Schnielz/dream-stream-list/issues/266)). Die Festlegungen unten warten auf seine Bestätigung, vorher entsteht kein Code.
+
+**Befund:** Port (`ObjectStore`), Signatur, Region, Bucket und Variablennamen sind bereits neutral. An den heutigen Aufbau gebunden sind nur zwei Stellen in `media`: Der Endpunkt muss eine IP-Adresse sein (§6), und der Bucket steht immer im Pfad.
+
+**Festlegungen:**
+
+1. **Endpunkt.** Erlaubt sind `http://` oder `https://` mit IP-Adresse (wie bisher) und neu `https://` mit Hostname. `http://` mit Hostname wird beim Start abgelehnt, weil eine gefälschte Namensauflösung Bilder sonst unbemerkt umleiten könnte. Das ersetzt den Satz „kein Hostname“ in §6.
+2. **Zertifikat.** Die Prüfung ist bei `https://` immer an, es gibt keinen Schalter dagegen. Eine eigene Zertifizierungsstelle lässt sich über die Node-Variable `NODE_EXTRA_CA_CERTS` ergänzen.
+3. **Namensauflösung.** Aufgelöst wird nur der Name, der sich aus der Konfiguration ergibt. Bei IP-Endpunkten bleibt die Auflösung gesperrt. Weiterleitungen, Umgebungs-Proxys und automatische Zugangsdaten bleiben ausgeschlossen.
+4. **Adressform.** Neue Variable `DREAM_STREAM_MEDIA_S3_ADDRESSING` mit `path` (Standard, wie bisher) oder `virtual` (Bucket als Teil des Hostnamens). `virtual` verlangt einen Hostnamen und einen Bucketnamen ohne Punkt, sonst passt das Zertifikat des Anbieters nicht. Unzulässige Kombinationen verhindern den Start mit einer Meldung, die nur die Variable nennt.
+5. **Bestand.** Ohne neue Variable verhält sich `media` wie heute. Compose, Secret-Dateien, Objektschlüssel, Datenbank, API und MCP ändern sich nicht. Die Secret-Dateien behalten ihre Namen, der Code kennt nur die Variablen.
+
+**Was ein Anbieter können muss** (kommt mit der Umsetzung als Checkliste in die Betriebsdoku):
+
+| Fähigkeit                                                              | Wofür                                                       | Wenn sie fehlt                                        |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------- |
+| `PutObject`, `GetObject`, `DeleteObject`, `ListObjectsV2`, Signatur V4 | Betrieb                                                     | nicht nutzbar                                         |
+| Privater Bucket, eigener Zugang nur für diesen Bucket                  | Datenschutz                                                 | nicht nutzbar                                         |
+| Versionierung und Ablauf alter Versionen nach 7 Tagen                  | Schutz vor versehentlichem Löschen, Frist von etwa 14 Tagen | Gelöschtes ist sofort endgültig weg; Nils entscheidet |
+| Versionslöschung und Bucket-Verwaltung für den Zugang gesperrt         | Schutz bei gestohlenem Zugang                               | schwächerer Schutz; Nils entscheidet                  |
+| Speichergrenze für den Bucket                                          | Schutz des gemeinsam genutzten Speichers                    | Verbrauch oder Kosten selbst überwachen               |
+
+**Folgen eines späteren Wechsels:** Er bleibt ein eigener Betriebsschritt von Nils: Objekte mit gleichen Schlüsseln kopieren, Konfiguration und Secrets tauschen, Netzregeln anpassen. Das Netz von `media` lässt laut §6 nur den Weg zum NAS zu und keine Namensauflösung; ein Anbieter mit Hostname braucht dort beides. Liegt der Speicher außerhalb des Heimnetzes, ist das zusätzlich eine neue Datenschutzentscheidung.
+
+**Alternativen:** AWS-SDK (viele Abhängigkeiten, automatische Zugangsdaten und Wiederholungen, schon in Phase 1 verworfen). Adressform automatisch erkennen (errät Verhalten, statt es festzulegen). `http://` mit Hostname erlauben (siehe 1.). Zwei Anbieter gleichzeitig (kein Bedarf).
+
+**Nachweise vor dem Merge der Umsetzung:** Signatur beider Adressformen gegen veröffentlichte AWS-Beispiele und die signaturprüfende S3-Attrappe; Hostname mit gültigem, fremdem und unbekanntem Zertifikat; jede unzulässige Kombination; bestehende Konfiguration unverändert. Der Contract-Test läuft per Umgebungsvariablen gegen jeden S3-Endpunkt. Ein Lauf gegen einen echten zweiten Anbieter ist nicht Teil davon.
