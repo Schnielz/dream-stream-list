@@ -1,6 +1,10 @@
 import cookie from '@fastify/cookie';
 import { OnlineAccessError, OnlineConflict } from './storage/online.js';
-import Fastify, { type FastifyError, type FastifyRequest } from 'fastify';
+import Fastify, {
+  type FastifyError,
+  type FastifyReply,
+  type FastifyRequest,
+} from 'fastify';
 import {
   IMAGE_LIMITS,
   SCOPED_ENTRIES_INCLUDE_CREATORS,
@@ -33,6 +37,7 @@ import {
 import {
   InvalidCredentialsError,
   SESSION_COOKIE_NAME,
+  SESSION_TTL_MILLISECONDS,
   SESSION_TTL_SECONDS,
   createLoginService,
   createLogoutService,
@@ -51,6 +56,7 @@ import {
   normalizeApplicationOrigin,
 } from './auth/security.js';
 import type { Storage } from './storage/index.js';
+import { describeSafeError } from './safe-error.js';
 import { AgentTokenLimitReachedError } from './storage/agent-tokens.js';
 import {
   AgentRateLimitedError,
@@ -139,6 +145,8 @@ export interface BuildAppOptions {
   /** ADR-33 push delivery; without it `GET /v1/push/config` is unavailable. */
   readonly push?: PushSender;
   readonly images?: ImageOptions;
+  /** #410: one JSON line per unexpected error; never request data. */
+  readonly logError?: (line: string) => void;
 }
 
 /** Previews per account and minute; a stream full of links stays well below. */
@@ -191,7 +199,64 @@ export function buildApp(options: BuildAppOptions) {
     authenticationAttemptLimiterOptions,
   );
 
+  // #410: the route pattern, never the URL (it carries IDs and queries).
+  const logServerError = (error: unknown, request: FastifyRequest) => {
+    try {
+      options.logError?.(
+        JSON.stringify({
+          error: {
+            time: sessionClock.now().toISOString(),
+            method: request.method,
+            route: request.routeOptions.url ?? '(unmatched)',
+            ...describeSafeError(error),
+          },
+        }),
+      );
+    } catch {
+      // A broken log sink must not change the answer to the client.
+    }
+  };
+
   void app.register(cookie);
+
+  // AUTH-04 (#411): call only after the session proved valid for this request.
+  // Returns the new expiry if it moved; then both cookies move with it.
+  const extendSession = (
+    token: string,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): string | undefined => {
+    const now = sessionClock.now();
+    let session;
+    try {
+      session = options.storage.authenticateAndExtendSession({
+        sessionTokenHash: hashSessionToken(token),
+        now: now.toISOString(),
+        expiresAt: new Date(
+          now.getTime() + SESSION_TTL_MILLISECONDS,
+        ).toISOString(),
+      });
+    } catch (error: unknown) {
+      // The read already succeeded; the next request tries again.
+      logServerError(error, request);
+      return undefined;
+    }
+    if (!session?.extended) return undefined;
+    reply.setCookie(
+      SESSION_COOKIE_NAME,
+      token,
+      cookieOptions(session.expiresAt),
+    );
+    // Same value, so that open tabs can keep writing.
+    const csrfToken = request.cookies[CSRF_COOKIE_NAME];
+    if (csrfToken)
+      reply.setCookie(
+        CSRF_COOKIE_NAME,
+        csrfToken,
+        csrfCookieOptions(session.expiresAt),
+      );
+    return session.expiresAt;
+  };
 
   // ADR-28 §2: bearer tokens only below /v1/agent/, cookies and Origin never
   // there, and no Authorization header anywhere else. The matched route
@@ -236,7 +301,7 @@ export function buildApp(options: BuildAppOptions) {
     }
   });
 
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof ImageRouteError) {
       if (error.retryAfterSeconds !== undefined)
         reply.header('Retry-After', String(error.retryAfterSeconds));
@@ -378,15 +443,38 @@ export function buildApp(options: BuildAppOptions) {
         error: { code: 'INVALID_REQUEST', message: 'Invalid request.' },
       });
     }
+    logServerError(error, request);
     return reply.code(500).send({
       error: { code: 'INTERNAL_ERROR', message: 'Internal server error.' },
     });
   });
 
+  // #410: only the database decides; media, push and preview are optional.
+  let readable = true;
   app.get(
     '/health',
-    { schema: { response: { 200: healthResponseSchema } } },
-    createHealthResponse,
+    {
+      schema: {
+        response: { 200: healthResponseSchema, 503: apiErrorSchema },
+      },
+    },
+    (request, reply) => {
+      try {
+        options.storage.checkReadable();
+      } catch (error: unknown) {
+        // Probes repeat every few seconds: log the change, not every probe.
+        if (readable) logServerError(error, request);
+        readable = false;
+        return reply
+          .code(503)
+          .header('Cache-Control', 'no-store')
+          .send({
+            error: { code: 'INTERNAL_ERROR', message: 'Service unavailable.' },
+          });
+      }
+      readable = true;
+      return createHealthResponse();
+    },
   );
 
   app.post<{ Body: RegisterRequest }>(
@@ -471,14 +559,17 @@ export function buildApp(options: BuildAppOptions) {
             sessionClock.now().toISOString(),
           )
         : undefined;
-      if (!identity)
+      if (!token || !identity)
         return reply.code(401).send({
           error: {
             code: 'UNAUTHENTICATED',
             message: 'Authentication is required.',
           },
         });
-      return reply.send(identity);
+      const sessionExpiresAt = extendSession(token, request, reply);
+      return reply.send(
+        sessionExpiresAt ? { ...identity, sessionExpiresAt } : identity,
+      );
     },
   );
 
@@ -500,13 +591,14 @@ export function buildApp(options: BuildAppOptions) {
               sessionClock.now().toISOString(),
             );
       reply.header('Cache-Control', 'no-store');
-      if (streams === undefined)
+      if (token === undefined || streams === undefined)
         return reply.code(401).send({
           error: {
             code: 'UNAUTHENTICATED',
             message: 'Authentication is required.',
           },
         });
+      extendSession(token, request, reply);
       return reply.send({ streams });
     },
   );

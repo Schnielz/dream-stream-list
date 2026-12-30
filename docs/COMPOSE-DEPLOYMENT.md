@@ -68,6 +68,8 @@ Die folgenden Testzahlen und der Lauf `40573853778` gehören zur früheren Compo
 
 ## Betrieb und Rückweg am freigegebenen Ziel
 
+**Fehlerlog und Health ([#410](https://github.com/Schnielz/dream-stream-list/issues/410)):** Jede Antwort `500` der API erzeugt im Containerlog eine JSON-Zeile `{"error":{…}}` mit Zeit, Methode, Routenmuster, Fehlerklasse, Fehlercode und Codestellen; Start-, Shutdown- und Planner-Fehler hängen dieselben Angaben an ihren festen Satz. Fehlermeldungstexte und Requestdaten stehen nie darin. `GET /health` liest einmal aus SQLite und antwortet mit `200 {"status":"ok"}`, sonst mit `503` ohne Details; geloggt wird nur der Wechsel von lesbar zu gestört. Bildspeicher, Push und Vorschau beeinflussen den Health-Status nicht.
+
 Start/Stop/Neuerstellung am bestätigten Portainer-Stack. Erst beide Container/Imagedigests prüfen, danach private HTTPS-Startseite, Login, B2-Schreiben/Reload und Neustartpersistenz. API erhält SIGTERM mit 30 Sekunden Frist. Nie `down -v`, keine Volumelöschung oder paralleler Writer.
 
 Vor Nutzdaten WAL-konsistentes Backup und **isolierten Restore in ein anderes Volume** nachweisen: Kontentrennung, gespeicherte Inhalte und alte Write-Token-Ablehnung prüfen. Keine rohe Kopie einer laufenden WAL-Datenbank. Konkrete Backup-/Restorebefehle erst nach bestätigter Zielkonfiguration erstellen und real ausführen.
