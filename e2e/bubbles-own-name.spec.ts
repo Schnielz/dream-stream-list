@@ -370,7 +370,7 @@ for (const touch of [false, true])
             );
             if (RUN_STARTS[id])
               await expect(item.locator('.run-author')).toHaveText(
-                RUN_STARTS[id]!,
+                RUN_STARTS[id],
               );
           }
         }

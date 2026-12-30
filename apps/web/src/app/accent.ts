@@ -137,7 +137,6 @@ export const DARK_TONES = {
   muted: { lightness: 0.78, chroma: 0.015 },
   ink: { lightness: 0.94, chroma: 0.01 },
   creator: { lightness: 0.75, chroma: 0.02 },
-  price: { lightness: 0.24, chroma: 0.016 },
 } as const satisfies Record<string, ToneOf>;
 
 type Rgb = readonly [number, number, number];
@@ -241,17 +240,6 @@ export function applyAccent(doc: Document, color: AccentColor): void {
   root.dataset['accentThemeColor'] = color.themeColor;
   updateBrowserTheme(doc);
 }
-
-/**
- * Price chip (#202), the values of `--price-bg` (open) and `--muted` (done)
- * in stream-editor-price.css / styles.css. Open: `--accent-strong` text on
- * `chipOpen`; done: `--muted` text on the done bubble. Unit-tested per colour
- * for at least 4.5:1.
- */
-export const PRICE_CHIP_TONES = {
-  chipOpen: { lightness: 0.975, chroma: 0.016 },
-  inkDone: { lightness: 0.5, chroma: 0.015 },
-} as const satisfies Record<string, ToneOf>;
 
 /**
  * #232: username of the creator in foreign bubbles, the colour of

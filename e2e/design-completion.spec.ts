@@ -96,8 +96,9 @@ for (const width of [390, 1200]) {
     const rowHeight = await open.evaluate(
       (row) => row.getBoundingClientRect().height,
     );
-    expect(rowHeight).toBeGreaterThanOrEqual(44);
-    expect(rowHeight).toBeLessThanOrEqual(45);
+    // #420: one-line cards are 48 px like the mock.
+    expect(rowHeight).toBeGreaterThanOrEqual(48);
+    expect(rowHeight).toBeLessThanOrEqual(49);
     for (const action of [
       open.locator('.menu-trigger'),
       open.locator('.drag-handle'),
@@ -112,7 +113,7 @@ for (const width of [390, 1200]) {
     const handle = open.locator('.drag-handle');
     await expect(handle).toHaveCSS(
       'background-color',
-      await tokenColor(page, '--bubble-own'),
+      await tokenColor(page, '--bubble-open'),
     );
     await expect(handle.locator('svg')).toBeVisible();
     await expect(done.getByRole('checkbox')).toBeChecked();
@@ -177,10 +178,7 @@ for (const width of [390, 1200]) {
       );
     });
     expect(contrast).toBeGreaterThanOrEqual(4.5);
-    await expect(doneBubble).toHaveCSS(
-      'box-shadow',
-      `${await tokenColor(page, '--line')} 0px 0px 0px 1px inset`,
-    );
+    await expect(doneBubble).toHaveCSS('box-shadow', 'none');
     await expect(done.locator('.entry-text')).toHaveCSS(
       'text-decoration-line',
       'line-through',
@@ -188,7 +186,7 @@ for (const width of [390, 1200]) {
     await expect(open.locator('.bubble')).toHaveCSS('outline-style', 'none');
     await expect(open.locator('.bubble')).toHaveCSS(
       'background-color',
-      await tokenColor(page, '--bubble-own'),
+      await tokenColor(page, '--bubble-open'),
     );
     await page.getByRole('button', { name: 'Auswahl beenden' }).click();
     await expect(done.getByRole('checkbox')).toBeChecked();

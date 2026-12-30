@@ -20,6 +20,10 @@
 .bubble .entry-content > .pending-tag {
   justify-self: start;
 }
+/* The waiting image row is its own content box: one column. */
+.bubble app-image-placeholder.entry-content {
+  grid-template-columns: minmax(0, 1fr);
+}
 .price-row {
   margin: 0;
 }

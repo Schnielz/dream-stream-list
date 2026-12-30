@@ -236,7 +236,6 @@ async function rendered(page: Page) {
         '--accent',
         '--accent-strong',
         '--creator-ink',
-        '--price-open-bg',
       ].map((token) => {
         probe.style.color = `var(${token})`;
         ctx.clearRect(0, 0, 1, 1);

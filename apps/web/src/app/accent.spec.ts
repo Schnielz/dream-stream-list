@@ -95,7 +95,6 @@ describe('dark accent contrast (#164)', () => {
         'bubbleDone',
         'bubbleOwn',
         'bubbleOwnDone',
-        'price',
       ] as const) {
         for (const foreground of ['ink', 'muted', 'creator', 'strong'] as const)
           expect(
