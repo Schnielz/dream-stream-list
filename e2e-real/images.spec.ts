@@ -732,7 +732,7 @@ test('real detached image create keeps its target across navigation, unrelated w
     ).toHaveCount(0);
     await page
       .getByRole('list', { name: 'Streams' })
-      .getByRole('button', { name: 'Nebenstrom', exact: true })
+      .getByRole('button', { name: /^Nebenstrom/u })
       .click();
     await composer(page).getByRole('textbox').fill('Parallel ohne Bild');
     await composer(page)
