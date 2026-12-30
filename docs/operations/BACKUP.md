@@ -9,6 +9,23 @@ In der Produktion sichert ein geplanter Job auf dem Server die Datenbank täglic
 
 **Releases mit Migration:** Migrationen sind vorwärts-only, ein älteres Image startet nicht gegen ein neueres Schema. Vor der Freigabe des Produktiv-Deploys ein frisches Backup von Hand erstellen und auf die Erfolgsmeldung prüfen. Ohne Migration reicht das nächtliche Backup.
 
+## Automatische Kopie vor jeder Migration
+
+Steht beim Start eine Migration einer vorhandenen Datenbank an, legt die API vorher eine geprüfte Kopie an (`integrity_check`, `foreign_key_check`, Schemaversion). Schlägt das fehl, wird nicht migriert und der Start bricht ab (`PreMigrationCopyError` im Log).
+
+- **Wo:** im Datenverzeichnis neben der Datenbank, nur für den Dienstnutzer lesbar (`0600`): `dream-stream.sqlite.pre-migration-v<alte Version>-<Zeit UTC>.sqlite`.
+- **Aufbewahrung:** Nach erfolgreicher Migration bleiben die letzten 3 Kopien; ältere und unfertige werden entfernt. Wiederholte fehlgeschlagene Starts legen bei unveränderter Datenbank keine weitere Kopie an.
+- **Kein Backup-Ersatz:** Die Kopie liegt auf derselben Platte. Vor Releases mit Migration bleibt das Backup von Hand nötig (oben).
+- **Vertraulich wie ein Backup** (siehe unten).
+
+**Rückweg** (mit Nils abzustimmen; alle Änderungen seit der Kopie gehen verloren):
+
+1. Stack stoppen.
+2. Die migrierte Datei `dream-stream.sqlite` beiseitelegen (umbenennen, nicht löschen), zusammen mit ihren `-wal`- und `-shm`-Dateien; an ihrem Platz dürfen keine bleiben.
+3. Die Kopie als `dream-stream.sqlite` an deren Platz kopieren (Eigentümer Dienstnutzer, `0600`).
+4. Das **alte** Image starten (das neue würde erneut migrieren).
+5. Danach die Pflichtschritte nach jedem Produktiv-Restore ausführen (unten: Tokens widerrufen, Mitglieder und Links prüfen, Erinnerungen und Geräte).
+
 ## Vertraulichkeit und Umfang
 
 - Die Backups enthalten Nutzerdaten, Passwort-Hashes und die SHA-256-Hashes der Agenten-Tokens und Einladungslinks (nie deren Klartext, [ADR-28](../adr/ADR-28-agent-tokens-mcp.md), [ADR-30](../adr/ADR-30-stream-sharing.md)): Das Ziel darf nur für vertrauenswürdige Konten lesbar sein.

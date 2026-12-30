@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
+import { createPreMigrationCopy } from './pre-migration-copy.js';
 import {
   OnlineAccessError,
   OnlineConflict,
@@ -2569,12 +2570,26 @@ export function openStorage(options: OpenStorageOptions): Storage {
     validateMigrations(migrations);
     assertExpectedDatabaseShape(database, migrations);
     configureConnection(database);
+    const copy = copyBeforeMigration(database, migrations);
     runMigrations(database, migrations);
+    copy?.prune();
     return new Storage(database);
   } catch (error: unknown) {
     database.close();
     throw error;
   }
+}
+
+/** #413: only an existing database with pending migrations is copied. */
+function copyBeforeMigration(
+  database: DatabaseConnection,
+  migrations: readonly Migration[],
+) {
+  if (!hasSchemaMeta(database)) return undefined;
+  const version = readSchemaVersion(database);
+  if (version < 1 || version >= (migrations.at(-1)?.version ?? 0))
+    return undefined;
+  return createPreMigrationCopy(database, version);
 }
 
 function assertExpectedDatabaseShape(
