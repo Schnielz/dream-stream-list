@@ -124,6 +124,7 @@ import {
   type DisplayedStream,
 } from './image-operations';
 import { selectionTapEntry } from './selection-tap';
+import { groupBubbles } from './bubble-groups';
 
 interface RenderedSnapshot extends RenderedRows {
   readonly source: readonly Entry[];
@@ -177,6 +178,7 @@ const EMPTY_SNAPSHOT: RenderedSnapshot = {
     './stream-editor-form.css',
     './stream-editor-filter.css',
     './stream-editor-selection.css',
+    './stream-editor-composer.css',
     './stream-editor-bubbles.css',
     './stream-editor-rows.css',
     './stream-editor-price.css',
@@ -203,9 +205,6 @@ export class StreamEditor {
   protected readonly state = inject(SessionState);
   private readonly confirmDialog = inject(ConfirmDialog);
   protected readonly composerImagesOpen = signal(false);
-  private readonly composerImagesToggle = viewChild<
-    ElementRef<HTMLButtonElement>
-  >('composerImagesToggle');
   protected readonly imageTarget = signal<string | null>(null);
   protected readonly imageStore = inject(EntryImageStore);
   /** #286 AC1: the composer's local image selection (this stream). */
@@ -405,6 +404,40 @@ export class StreamEditor {
   protected readonly results = computed(() =>
     searchStream(this.visibleEntries(), this.query(), this.i18n.language()),
   );
+  /** #420: bubble runs of the visible rows. */
+  protected readonly bubbleGroups = computed(() =>
+    groupBubbles(
+      this.results().rows.map(({ entry }) => ({
+        id: entry.entryId,
+        heading: entry.type === 'heading',
+        author: this.foreignName(entry),
+      })),
+    ),
+  );
+  /** #420: the composer's „+“ menu (heading, images). */
+  protected readonly addMenuOpen = signal(false);
+  private readonly addMore =
+    viewChild<ElementRef<HTMLButtonElement>>('addMore');
+  protected toggleAddMenu(event: MouseEvent): void {
+    this.addMenuOpen.update((open) => !open);
+    // Keyboard activation only: a tap keeps the field and its keyboard.
+    if (!this.addMenuOpen() || event.detail !== 0) return;
+    const menu = (event.currentTarget as HTMLElement).nextElementSibling;
+    afterNextRender(
+      () =>
+        menu
+          ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+  private closeAddMenu(): void {
+    const active = document.activeElement;
+    this.addMenuOpen.set(false);
+    // Focus inside the menu would be lost with it; the composer keeps its own.
+    if (active instanceof Element && active.closest('.composer-menu'))
+      this.addMore()?.nativeElement.focus({ preventScroll: true });
+  }
   protected readonly activeHit = computed(() =>
     Math.min(this.hit(), Math.max(0, this.results().hits.length - 1)),
   );
@@ -450,6 +483,12 @@ export class StreamEditor {
     if (restore) this.menuTrigger?.focus({ preventScroll: true });
   }
   protected outsideMenu(event: PointerEvent): void {
+    if (
+      this.addMenuOpen() &&
+      event.target instanceof Element &&
+      !event.target.closest('.composer-menu, .add-more')
+    )
+      this.addMenuOpen.set(false);
     if (
       event.target instanceof Element &&
       !event.target.closest('.entry-actions, .menu-trigger')
@@ -1936,7 +1975,7 @@ export class StreamEditor {
     this.composerImagesOpen.set(false);
     afterNextRender(
       () =>
-        this.composerImagesToggle()?.nativeElement.focus({
+        this.addMore()?.nativeElement.focus({
           preventScroll: true,
         }),
       { injector: this.injector },
@@ -2164,14 +2203,6 @@ export class StreamEditor {
       ? `${badge.label} · ${this.i18n.t('editor.reminderLegend')} ${formatRemindBefore(before, language)}`
       : badge.label;
   }
-  /** Reserve text for badge (+ price) at the end of the entry text. */
-  protected dueSpace(
-    entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
-  ): string | null {
-    const badge = this.dueBadgeOf(entry);
-    if (!badge) return null;
-    return this.priceOf(entry) ? `${badge.label}\u2003\u2003` : badge.label;
-  }
   /** Details dialog: full day, local time, state and the original zone. */
   protected dueDetails(entry: Entry): string | null {
     const due = this.dueOf(entry);
@@ -2358,13 +2389,6 @@ export class StreamEditor {
       : this.dueTimeField()
     )?.nativeElement.focus({ preventScroll: true });
   }
-  /** #211: chip text kept free at the end of the entry text (CSS ::after). */
-  protected priceSpace(
-    entry: Entry | Extract<OnlineCommand, { kind: 'create' }>,
-  ): string | null {
-    const price = this.priceOf(entry);
-    return price ? this.formatPrice(price) : null;
-  }
   protected priceText(event: Event): void {
     if (event.target instanceof HTMLInputElement)
       this.state.setPriceText(event.target.value);
@@ -2437,6 +2461,8 @@ export class StreamEditor {
   }
   protected editKey(event: KeyboardEvent): void {
     if (event.isComposing) return;
+    // One step at a time: an open „+“ menu closes first (see shortcut()).
+    if (event.key === 'Escape' && this.addMenuOpen()) return;
     if (event.key === 'Escape' && this.shownDraft()?.kind !== 'edit') {
       event.preventDefault();
       event.stopPropagation();
@@ -2755,6 +2781,11 @@ export class StreamEditor {
       event.target.closest('dialog[open]')
     )
       return;
+    if (event.key === 'Escape' && this.addMenuOpen()) {
+      event.preventDefault();
+      this.closeAddMenu();
+      return;
+    }
     if (event.key === 'Escape' && this.menuId()) {
       event.preventDefault();
       this.closeMenu(true);

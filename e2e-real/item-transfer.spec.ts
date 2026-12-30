@@ -3,6 +3,7 @@ import type { Entry, PersonalRemindersResponse } from '@dream-stream/contracts';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { expandEditRow } from './helpers/edit-dialog.js';
 import { openOnlyStream } from './open.js';
+import { composerAction } from './composer.js';
 
 // #273 (ADR-34) against the real API/SQLite with two browser contexts (two
 // accounts) and a shared stream: „Verschieben“ of selected items into the
@@ -616,9 +617,7 @@ test('image transfer uses independent authorized thumbnails and fences a late so
   await owner.reload();
   await openStream(owner, /^Standardstream/u);
   const composer = owner.getByRole('region', { name: 'Composer' });
-  await composer
-    .getByRole('button', { name: 'Bilder auswählen', exact: true })
-    .click();
+  await (await composerAction(composer, 'Bilder auswählen')).click();
   const picker = composer.getByRole('dialog', { name: 'Bilder auswählen' });
   const image = await sharp({
     create: { width: 80, height: 40, channels: 3, background: '#9257bd' },

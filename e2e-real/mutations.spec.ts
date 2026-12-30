@@ -7,6 +7,7 @@ import { expect, test, type Page, type Locator } from '@playwright/test';
 import { openStreamEditor } from './helpers/stream-editor.js';
 import { reloadAndWaitComposerIdle } from './sync.js';
 import { openOnlyStream } from './open.js';
+import { composerAction } from './composer.js';
 // The app writes over `scoped-mutations` (ADR-30 Phase 2) and only
 // falls back to `mutations` against an older server; both are writes.
 const MUTATIONS = /\/v1\/streams\/[^/]+\/(?:scoped-)?mutations$/u;
@@ -28,9 +29,7 @@ async function enter(page: Page, username: string) {
 async function create(page: Page, text: string, heading = false) {
   const composer = page.getByRole('region', { name: 'Composer' });
   if (heading) {
-    await composer
-      .getByRole('button', { name: 'Überschrift hinzufügen' })
-      .click();
+    await (await composerAction(composer, 'Überschrift hinzufügen')).click();
   }
   const input = composer.locator('textarea');
   await input.fill(text);

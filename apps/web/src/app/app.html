@@ -188,6 +188,7 @@
             ><button
               type="button"
               class="title-button"
+              [attr.aria-describedby]="'stream-subtitle'"
               [attr.aria-label]="i18n.t('shell.editStream', { name: currentStreamName() })"
               [disabled]="session.busy()"
               (click)="streamManager.open()"
@@ -197,17 +198,24 @@
                 [streamId]="stream.streamId"
                 [icon]="streamIconState.icons().get(stream.streamId)"
                 [imageUrl]="streamIconState.iconImageUrl(stream.streamId)"
-                style="--avatar-size: 24px"
-              />}<span class="stream-title"
-                >{{ currentStreamName() }}</span
+                style="--avatar-size: 38px"
+              />}<span class="title-text"
+                ><span class="stream-title">{{ currentStreamName() }}</span>
+                <span class="stream-subtitle" id="stream-subtitle"
+                  >@if (openCount() !== null) {<span class="open-count"
+                    >{{ openCount() === 0 ? i18n.t('shell.allDone') :
+                    i18n.t('streams.list.openCount', { count: openCount()! })
+                    }}</span
+                  >} @if (currentStream(); as stream) {<app-shared-marker
+                    [stream]="stream"
+                  />}</span
+                ></span
               ></button
-            >@if (currentStream(); as stream) {<app-shared-marker
-              [stream]="stream"
-            />}@if (currentStreamArchived()) {<span class="archived-tag"
+            >@if (currentStreamArchived()) {<span class="archived-tag"
               >{{ i18n.t('shell.archivedTag') }}</span
             >}</span
-          ></span
-        >
+          >
+        </span>
       </div>
       <div profile>
         <ng-container *ngTemplateOutlet="profileTemplate" />

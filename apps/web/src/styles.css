@@ -87,30 +87,30 @@
   );
 
   /*
-   * #195 bubbles: tinted stream background, own and checked bubbles, the
-   * open check ring (≥ 3:1 on --bubble-own). #199: done bubbles are a
-   * lighter tone of the open ones, not white. Mirrored in BUBBLE_TONES
-   * (src/app/accent.ts), which the contrast tests use.
+   * #195/#420 bubbles: tinted chat background, near white cards (open),
+   * cards blended into the background (done), tinted own bubbles in shared
+   * streams; the open check ring (≥ 3:1). Mirrored in BUBBLE_TONES and
+   * DARK_TONES (src/app/accent.ts), which the contrast tests use.
    */
   --chat-bg: light-dark(
-    oklch(95.2% 0.012 var(--accent-hue)),
-    oklch(19% 0.012 var(--accent-hue))
+    oklch(95.5% 0.016 var(--accent-hue)),
+    oklch(17.5% 0.014 var(--accent-hue))
   );
-  --bubble-own: light-dark(
-    oklch(92.8% 0.04 var(--accent-hue)),
-    oklch(32% 0.04 var(--accent-hue))
+  --bubble-open: light-dark(
+    oklch(100% 0 0),
+    oklch(27.5% 0.018 var(--accent-hue))
   );
   --bubble-done: light-dark(
-    oklch(96.5% 0.02 var(--accent-hue)),
-    oklch(27% 0.02 var(--accent-hue))
+    oklch(97.4% 0.009 var(--accent-hue)),
+    oklch(21.7% 0.016 var(--accent-hue))
   );
-  --bubble-foreign: light-dark(
-    oklch(97.2% 0.014 var(--accent-hue)),
-    oklch(25% 0.014 var(--accent-hue))
+  --bubble-own: light-dark(
+    oklch(90.5% 0.05 var(--accent-hue)),
+    oklch(34% 0.055 var(--accent-hue))
   );
-  --bubble-foreign-done: light-dark(
-    oklch(99.3% 0.003 var(--accent-hue)),
-    oklch(21% 0.003 var(--accent-hue))
+  --bubble-own-done: light-dark(
+    oklch(93.5% 0.028 var(--accent-hue)),
+    oklch(24% 0.025 var(--accent-hue))
   );
   --check-ring: light-dark(
     oklch(58% 0.09 var(--accent-hue)),

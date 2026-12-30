@@ -882,8 +882,8 @@ test.describe('accent colour (#195)', () => {
       for (const [token, tone] of [
         ['--bubble-own', BUBBLE_TONES.bubbleOwn],
         ['--bubble-done', BUBBLE_TONES.bubbleDone],
-        ['--bubble-foreign', BUBBLE_TONES.bubbleForeign],
-        ['--bubble-foreign-done', BUBBLE_TONES.bubbleForeignDone],
+        ['--bubble-open', BUBBLE_TONES.bubbleOpen],
+        ['--bubble-own-done', BUBBLE_TONES.bubbleOwnDone],
         ['--check-ring', BUBBLE_TONES.checkRing],
         ['--muted', BUBBLE_TONES.muted],
       ] as const) {

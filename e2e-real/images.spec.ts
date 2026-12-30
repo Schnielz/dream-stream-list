@@ -2,6 +2,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { expandEditRow } from './helpers/edit-dialog.js';
 import { openOnlyStream } from './open.js';
+import { composerAction } from './composer.js';
 
 async function account(browser: Browser, username: string) {
   const context = await browser.newContext({
@@ -63,9 +64,7 @@ const composer = (page: Page) => page.getByRole('region', { name: 'Composer' });
 const placeholders = (page: Page) =>
   page.getByRole('list', { name: 'Einträge mit Bildern in Arbeit' });
 async function choose(page: Page, buffer: Buffer, mimeType = 'image/png') {
-  await composer(page)
-    .getByRole('button', { name: 'Bilder auswählen', exact: true })
-    .click();
+  await (await composerAction(composer(page), 'Bilder auswählen')).click();
   const picker = composer(page).getByRole('dialog', {
     name: 'Bilder auswählen',
   });
@@ -419,17 +418,13 @@ test('generated image captions retain their date as text, not a detected due dat
     await expect(picker).toBeHidden();
     await expect.poll(height).toBeLessThanOrEqual(closed + 1);
     // Its own close control works too, focus back on the toggle.
-    const toggle = composer(page).getByRole('button', {
-      name: 'Bilder auswählen',
-      exact: true,
-    });
-    await toggle.click();
+    await (await composerAction(composer(page), 'Bilder auswählen')).click();
     await expect(
       picker.getByRole('button', { name: /Galerie/u }),
     ).toBeFocused();
     await picker.getByRole('button', { name: 'Bildauswahl schließen' }).click();
     await expect(picker).toBeHidden();
-    await expect(toggle).toBeFocused();
+    await expect(composer(page).locator('.add-more')).toBeFocused();
     await expect.poll(height).toBeLessThanOrEqual(closed + 1);
     const session = (await api(page, '/v1/auth/session')) as {
       defaultStreamId: string;
@@ -559,10 +554,7 @@ test('ACK loss resolves one image create, keeps selection, and cached thumbnails
     await openOnlyStream(page);
     await expect(rows(page).locator('.thumbnail img')).toHaveCount(1);
     await expect(
-      composer(page).getByRole('button', {
-        name: 'Bilder auswählen',
-        exact: true,
-      }),
+      await composerAction(composer(page), 'Bilder auswählen'),
     ).toBeDisabled();
   } finally {
     await page.context().close();
@@ -579,9 +571,7 @@ test('synthetic transport errors preserve files; uncertain uploads are checked, 
     })
       .png()
       .toBuffer();
-    await composer(page)
-      .getByRole('button', { name: 'Bilder auswählen', exact: true })
-      .click();
+    await (await composerAction(composer(page), 'Bilder auswählen')).click();
     const picker = composer(page).getByRole('dialog', {
       name: 'Bilder auswählen',
     });

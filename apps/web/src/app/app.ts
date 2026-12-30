@@ -338,6 +338,13 @@ export class App {
       .streams()
       .find((item) => item.streamId === this.session.selected()),
   );
+  /** #420: header subtitle; unknown (nothing shown) without entries. */
+  protected readonly openCount = computed(() => {
+    const items = this.session.entries().filter((e) => e.type === 'item');
+    return items.length
+      ? items.filter((e) => e.type === 'item' && !e.content.checked).length
+      : null;
+  });
   private readonly archivedState = inject(ArchivedStreamsState);
   /** ADR-40: the header marks an archived stream. */
   protected readonly currentStreamArchived = computed(() =>

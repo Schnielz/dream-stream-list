@@ -18,27 +18,38 @@
         <circle cx="10.5" cy="10.5" r="6.5" />
         <path d="m16 16 4.5 4.5" />
         }
-      </svg></button
-    ><ng-content select="[profile]" />
+      </svg>
+    </button>
+    <!-- #184/#420: view filter as an eye; still a native checkbox. -->
+    <div class="view-filter">
+      <label class="filter-toggle" [title]="i18n.t('editor.showChecked')"
+        ><input
+          #filterCheckbox
+          type="checkbox"
+          [checked]="filter().showChecked"
+          (change)="setShowChecked($event)"
+        /><svg viewBox="0 0 24 24" aria-hidden="true">
+          @if (filter().showChecked) {
+          <path
+            d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"
+          />
+          <circle cx="12" cy="12" r="2.8" />
+          } @else {
+          <path
+            d="M4 4l16 16M9.5 6a9 9 0 0 1 2.5-.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6 8a16 16 0 0 0-3.5 4S6 18.5 12 18.5a9 9 0 0 0 4-1"
+          />
+          }</svg
+        ><span class="sr-only">{{ i18n.t('editor.showChecked') }}</span></label
+      >
+    </div>
+    <div class="profile-slot"><ng-content select="[profile]" /></div>
   </div>
 </div>
-<!-- #184: view filter, directly visible below the header (no panel). -->
-<div class="view-filter">
-  <label class="filter-toggle"
-    ><input
-      #filterCheckbox
-      type="checkbox"
-      [checked]="filter().showChecked"
-      (change)="setShowChecked($event)"
-    />{{ i18n.t('editor.showChecked') }}</label
-  >
-  @if (filterSuspended()) {
-  <span class="filter-hint" data-testid="filter-hint"
-    >{{ i18n.t('editor.filterSuspendedHint') }}</span
-  >
-  }
-</div>
-@if (searchOpen()) {
+@if (filterSuspended()) {
+<p class="filter-hint" data-testid="filter-hint">
+  {{ i18n.t('editor.filterSuspendedHint') }}
+</p>
+} @if (searchOpen()) {
 <div class="search-bar">
   <label
     >{{ i18n.t('editor.searchEntriesHeadings') }}
@@ -201,642 +212,702 @@
 <p id="transfer-block" class="selection-hint" role="status">{{ reason }}</p>
 } }
 <p class="sr-only" id="drag-help">{{ i18n.t('editor.dragHelp') }}</p>
-<div
-  #scroll
-  class="stream-scroll"
-  (scroll)="onScroll()"
-  tabindex="0"
-  [attr.aria-label]="i18n.t('editor.streamScrollArea')"
->
-  @if (imageStore.notice()) {
-  <p role="status">{{ imageStore.notice() }}</p>
-  }
-  <app-sticky-section-heading
-    [viewport]="scroll"
-    [entries]="visibleEntries()"
-    [sums]="sectionSumViews()"
-  />
-  @if (state.entries().length === 0 && !state.message() &&
-  !imagePlaceholders().length) {
-  <p>{{ i18n.t('editor.noEntries') }}</p>
-  }
-  <!-- #195: items are bubbles (mockups/list-bubbles-v2.html), headings
+<div class="chat">
+  <div
+    #scroll
+    class="stream-scroll"
+    (scroll)="onScroll()"
+    tabindex="0"
+    [attr.aria-label]="i18n.t('editor.streamScrollArea')"
+  >
+    @if (imageStore.notice()) {
+    <p role="status">{{ imageStore.notice() }}</p>
+    }
+    <app-sticky-section-heading
+      [viewport]="scroll"
+      [entries]="visibleEntries()"
+      [sums]="sectionSumViews()"
+    />
+    @if (state.entries().length === 0 && !state.message() &&
+    !imagePlaceholders().length) {
+    <p class="empty-chip">{{ i18n.t('editor.noEntries') }}</p>
+    }
+    <!-- #195: items are bubbles (mockups/list-bubbles-v2.html), headings
        centred chips. ⋮ and the handle show on hover/focus (desktop); on touch
        the handle shows in selection mode. -->
-  <ul
-    [attr.aria-label]="i18n.t('editor.confirmedEntries')"
-    [class.selecting]="selecting()"
-  >
-    @for (row of results().rows; track row.entry.entryId) {
-    <li
-      (animate.leave)="leaveRow($event, row.entry.entryId)"
-      (animate.enter)="enterRow($event, row.entry.entryId)"
-      [attr.data-entry-id]="row.entry.entryId"
-      [class.heading]="row.entry.type === 'heading'"
-      [class.selected]="selection().has(row.entry.entryId)"
-      [class.done]="row.entry.type === 'item' && checkedOf(row.entry)"
-      [class.pending]="isPending(row.entry.entryId)"
-      [class.foreign]="foreignName(row.entry) !== null"
-      [class.own-named]="ownName(row.entry) !== null"
-      [class.dragging]="dragging().has(row.entry.entryId)"
-      [class.drop-before]="drop()?.id === row.entry.entryId && !drop()?.after"
-      [class.drop-after]="drop()?.id === row.entry.entryId && drop()?.after"
+    <ul
+      [attr.aria-label]="i18n.t('editor.confirmedEntries')"
+      [class.selecting]="selecting()"
+      [class.shared]="sharedStream()"
     >
-      <div
-        class="entry-line"
-        [class.bubble]="row.entry.type === 'item'"
-        (click)="lineTap($event, row.entry)"
+      @for (row of results().rows; track row.entry.entryId) {
+      <li
+        (animate.leave)="leaveRow($event, row.entry.entryId)"
+        (animate.enter)="enterRow($event, row.entry.entryId)"
+        [attr.data-entry-id]="row.entry.entryId"
+        [class.heading]="row.entry.type === 'heading'"
+        [class.selected]="selection().has(row.entry.entryId)"
+        [class.done]="row.entry.type === 'item' && checkedOf(row.entry)"
+        [class.pending]="isPending(row.entry.entryId)"
+        [class.foreign]="foreignName(row.entry) !== null"
+        [class.own-named]="ownName(row.entry) !== null"
+        [class.dragging]="dragging().has(row.entry.entryId)"
+        [class.group-first]="bubbleGroups().get(row.entry.entryId)?.first"
+        [class.group-last]="bubbleGroups().get(row.entry.entryId)?.last"
+        [class.drop-before]="drop()?.id === row.entry.entryId && !drop()?.after"
+        [class.drop-after]="drop()?.id === row.entry.entryId && drop()?.after"
       >
-        @if (row.entry.type === 'item' && row.links.length) {
-        <!-- Inside the bubble, above the text, bubble width (#195). -->
-        <app-link-preview-card
-          class="entry-preview"
-          [link]="row.links[0]!"
-          [offline]="previewsOffline()"
-        />
+        @if (bubbleGroups().get(row.entry.entryId)?.first &&
+        foreignName(row.entry); as author) {
+        <!-- #420: once per run; each entry keeps its own description. -->
+        <span class="run-author" aria-hidden="true">{{ author }}</span>
         }
         <div
-          class="entry-content"
-          [class.heading-content]="row.entry.type === 'heading'"
+          class="entry-line"
+          [class.bubble]="row.entry.type === 'item'"
+          (click)="lineTap($event, row.entry)"
         >
-          @if (row.entry.type === 'heading') {
-          <h3
-            class="entry-text"
-            (pointerdown)="press($event, row.entry.entryId)"
-            (pointermove)="movePress($event)"
-            (pointerup)="cancelPress()"
-            (touchend)="finishTouchPress($event)"
-            (pointercancel)="cancelPress()"
-            (pointerleave)="cancelPress()"
-            (contextmenu)="$event.preventDefault()"
-            (click)="activate($event, row.entry)"
-            (dblclick)="beginEdit(row.entry, '[data-edit]')"
-          >
-            <app-markdown-text [parts]="row.parts" [activeHit]="activeHit()" />
-          </h3>
-          <time
-            class="created-date"
-            [attr.datetime]="row.entry.createdAt"
-            [attr.aria-label]="i18n.t('editor.createdOn') + ' ' + (row.entry.createdAt | date:(i18n.locale() === 'de-DE' ? 'dd.MM.yyyy' : 'dd/MM/yyyy'):'':(i18n.locale() === 'de-DE' ? 'de' : 'en-GB'))"
-            >@for (part of row.dateParts; track $index) { @if (part.hit >= 0)
-            {<mark [class.active-match]="part.hit === activeHit()"
-              >{{ part.text }}</mark
-            >} @else {<span>{{ part.text }}</span>} }</time
-          >
-          @if (sectionSumView(row.entry.entryId); as sum) {
-          <span class="section-sum" data-testid="section-sum"
-            ><span aria-hidden="true">{{ sum.text }}</span
-            ><span class="sr-only"
-              >{{ i18n.t('editor.sumOfOpenAmounts', { sum: sum.spoken })
-              }}</span
-            ></span
-          >
-          } } @else {
-          <button
-            type="button"
-            class="entry-text text-action"
-            [disabled]="blocked() || isPending(row.entry.entryId)"
-            [attr.data-price]="priceSpace(row.entry)"
-            [attr.data-due]="dueSpace(row.entry)"
-            [attr.aria-describedby]="foreignName(row.entry) !== null ? 'creator-' + row.entry.entryId : null"
-            [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
-            (pointerdown)="press($event, row.entry.entryId)"
-            (pointermove)="movePress($event)"
-            (pointerup)="cancelPress()"
-            (touchend)="finishTouchPress($event)"
-            (pointercancel)="cancelPress()"
-            (pointerleave)="cancelPress()"
-            (contextmenu)="$event.preventDefault()"
-            (click)="activate($event, row.entry)"
-          >
-            <app-markdown-text [parts]="row.parts" [activeHit]="activeHit()" />
-          </button>
-          @if (isPending(row.entry.entryId)) {
-          <span class="pending-tag">{{ i18n.t('editor.pendingTag') }}</span>
-          } } @if (row.links.length > (row.entry.type === 'heading' ? 0 : 1)) {
-          <span class="entry-links">
-            @for (link of row.entry.type === 'item' ? row.links.slice(1) :
-            row.links; track link.href) {
-            <a
-              class="entry-link"
-              [href]="link.href"
-              target="_blank"
-              rel="noopener noreferrer"
-              referrerpolicy="no-referrer"
-              [attr.aria-label]="i18n.t('editor.openLinkPlain', { href: link.href })"
-              [title]="link.href"
-              >{{ link.host }}<span class="entry-link-arrow" aria-hidden="true"
-                >↗</span
-              ></a
-            >
-            }
-          </span>
-          } @if (priceOf(row.entry) || dueOf(row.entry)) {
-          <!-- #271: tapping a chip opens the edit dialog at its field (in
-               selection mode it selects). Due date before price. -->
-          <p class="price-row">
-            @if (dueBadgeOf(row.entry); as badge) {
-            <button
-              type="button"
-              class="due-badge"
-              data-testid="due-badge"
-              [class.overdue]="badge.overdue"
-              [disabled]="blocked() || isPending(row.entry.entryId)"
-              [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
-              [attr.aria-label]="badge.spoken + (reminderBell(row.entry) ? ', ' + reminderBell(row.entry) : '') + (selecting() ? '' : i18n.t('editor.dueEditSuffix'))"
-              (click)="chipTap($event, row.entry, 'due')"
-            >
-              @if (badge.overdue) {<svg
-                class="due-icon"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <circle cx="8" cy="8" r="6.5" />
-                <path d="M8 4.5v4.2M8 11.2v.3" /></svg
-              >} @else if (badge.timed) {<svg
-                class="due-icon"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <circle cx="8" cy="8" r="6.5" />
-                <path d="M8 4.5V8l2.5 1.5" /></svg
-              >} @else {<svg
-                class="due-icon"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <rect x="2" y="3" width="12" height="11" rx="2" />
-                <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" /></svg
-              >}<span aria-hidden="true">{{ badge.label }}</span
-              ><span class="sr-only">{{ badge.spoken }}</span>@if
-              (reminderBell(row.entry); as bell) {<svg
-                class="due-icon bell-icon"
-                data-testid="reminder-bell"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1.2 1.2H2.8z" />
-                <path d="M6.6 14.2a1.5 1.5 0 0 0 2.8 0" /></svg
-              ><span class="sr-only">, {{ bell }}</span>}
-            </button>
-            } @if (priceOf(row.entry); as price) {
-            <button
-              type="button"
-              class="price-chip"
-              data-testid="price-chip"
-              [disabled]="blocked() || isPending(row.entry.entryId)"
-              [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
-              [attr.aria-label]="i18n.t('editor.pricePrefix') + formatPriceSpoken(price) + (selecting() ? '' : i18n.t('editor.priceEditSuffix'))"
-              (click)="chipTap($event, row.entry, 'price')"
-            >
-              <span aria-hidden="true">{{ formatPrice(price) }}</span
-              ><span class="sr-only"
-                >{{ i18n.t('editor.pricePrefix') + formatPriceSpoken(price)
-                }}</span
-              >
-            </button>
-            }
-          </p>
-          } @if (row.entry.type === 'item') {
-          <app-entry-images
-            [entry]="row.entry"
-            [requested]="imageTarget() === row.entry.entryId"
-            (closed)="imageTarget.set(null)"
+          @if (row.entry.type === 'item' && row.links.length) {
+          <!-- Inside the bubble, above the text, bubble width (#195). -->
+          <app-link-preview-card
+            class="entry-preview"
+            [link]="row.links[0]!"
+            [offline]="previewsOffline()"
           />
-          } @if (foreignName(row.entry); as name) {
-          <!-- #232: who added a foreign item, bottom left; the text button
-               and the checkbox name it as their description, so the span
-               itself is hidden (read once, not again as its own line). -->
-          <span
-            class="creator-name"
-            aria-hidden="true"
-            [id]="'creator-' + row.entry.entryId"
-            ><span class="sr-only">{{ i18n.t('editor.byPrefix') }}</span>{{ name
-            }}</span
-          >
-          } @if (ownName(row.entry); as name) {
-          <!-- #237: own name bottom right in shared streams; decorative, own
-               entries need no hint for screen readers. -->
-          <span class="own-name" aria-hidden="true">{{ name }}</span>
           }
-        </div>
-        @if (selecting()) {
-        <button
-          type="button"
-          class="select-toggle"
-          [disabled]="blocked()"
-          [attr.aria-label]="i18n.t('editor.selectEntry', { text: plain(row.entry.content.text) })"
-          [attr.aria-pressed]="selection().has(row.entry.entryId)"
-          (click)="selectEntry(row.entry.entryId)"
-        >
-          <span class="selection-box" aria-hidden="true">
-            @if (selection().has(row.entry.entryId)) { ✓ }
-          </span>
-        </button>
-        } @else if (row.entry.type === 'item') {
-        <!-- #195: a real checkbox (name = entry text), drawn as a thin ring
-             (open) or a single tick (done), 44 × 44 px; #237: top right. -->
-        <label class="check-target">
-          <input
-            type="checkbox"
-            [attr.aria-label]="plain(row.entry.content.text)"
-            [attr.aria-describedby]="foreignName(row.entry) !== null ? 'creator-' + row.entry.entryId : null"
-            [checked]="checkedOf(row.entry)"
-            [disabled]="checkDisabled(row.entry)"
-            (change)="toggle($event, row.entry)"
-          />
-          <span class="check-ring" aria-hidden="true"></span>
-          <svg class="check-tick" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          </svg>
-        </label>
-        }
-        <div class="row-tools">
-          <button
-            type="button"
-            class="menu-trigger"
-            data-edit
-            [attr.aria-label]="i18n.t('editor.menuForEntry', { text: plain(row.entry.content.text) })"
-            [attr.aria-expanded]="menuId() === row.entry.entryId"
-            (click)="toggleMenu(row.entry.entryId, $event)"
+          <div
+            class="entry-content"
+            [class.heading-content]="row.entry.type === 'heading'"
           >
-            ⋮
-          </button>
-          <button
-            class="drag-handle"
-            type="button"
-            [disabled]="blocked() || isPending(row.entry.entryId)"
-            [attr.aria-label]="i18n.t('editor.moveEntry', { text: plain(row.entry.content.text) })"
-            aria-describedby="drag-help"
-            (pointerdown)="startDrag($event, row.entry.entryId)"
-            (keydown)="keyboardMove($event, row.entry.entryId)"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path
-                d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01"
-              />
-            </svg>
-          </button>
-        </div>
-      </div>
-      @if (menuId() === row.entry.entryId) {
-      <div
-        class="entry-actions"
-        role="group"
-        [attr.aria-label]="i18n.t('editor.entryActionsGroup')"
-        [style.left.px]="menuPosition().left"
-        [style.top.px]="menuPosition().top"
-      >
-        <button
-          type="button"
-          [disabled]="blocked() || isPending(row.entry.entryId)"
-          (click)="closeMenu(false); beginEdit(row.entry, '[data-edit]')"
-        >
-          {{ i18n.t('editor.edit') }}
-        </button>
-        <button type="button" (click)="openDetails(row.entry, $event)">
-          {{ i18n.t('editor.showDetails') }}
-        </button>
-        <button
-          type="button"
-          [disabled]="blocked() || isPending(row.entry.entryId)"
-          (click)="closeMenu(true); selectEntry(row.entry.entryId)"
-        >
-          {{ i18n.t('editor.selectAction') }}
-        </button>
-        <button
-          class="danger"
-          type="button"
-          [disabled]="blocked() || isPending(row.entry.entryId)"
-          (click)="closeMenu(true); state.deleteEntry(row.entry)"
-        >
-          {{ i18n.t('editor.delete') }}
-        </button>
-      </div>
-      }
-    </li>
-    }
-  </ul>
-  @if (visibleWaitingCreates().length) {
-  <ul class="waiting-list" [attr.aria-label]="i18n.t('editor.waitingEntries')">
-    @for (row of visibleWaitingCreates(); track row.item.seq) {
-    <li
-      (animate.leave)="leaveQueued($event, queuedKey(row))"
-      (animate.enter)="enterQueued($event, queuedKey(row))"
-      [attr.data-queued-key]="queuedKey(row)"
-      class="pending"
-      [class.heading]="row.item.kind === 'create' && row.item.command.type === 'heading'"
-      [class.done]="row.item.kind === 'create' && row.item.command.type === 'item' && row.item.command.content.checked"
-    >
-      @if (row.item.kind === 'create') {
-      <div class="entry-line" [class.bubble]="row.item.command.type === 'item'">
-        <div
-          class="entry-content"
-          [class.heading-content]="row.item.command.type === 'heading'"
-        >
-          <span
-            class="entry-text"
-            [attr.data-price]="priceSpace(row.item.command)"
-            [attr.data-due]="dueSpace(row.item.command)"
-            ><app-markdown-text [text]="row.item.command.content.text"
-          /></span>
-          <span class="pending-tag"
-            >{{ row.sent ? i18n.t('editor.sentTag') : row.item.phase ===
-            'inflight' ? i18n.t('editor.checkingTag') :
-            i18n.t('editor.pendingTag') }}</span
-          >
-          @if (priceOf(row.item.command) || dueOf(row.item.command)) {
-          <p class="price-row">
-            @if (dueBadgeOf(row.item.command); as badge) {
-            <span
-              class="due-badge"
-              data-testid="due-badge"
-              [class.overdue]="badge.overdue"
-              >@if (badge.overdue) {<svg
-                class="due-icon"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <circle cx="8" cy="8" r="6.5" />
-                <path d="M8 4.5v4.2M8 11.2v.3" /></svg
-              >} @else if (badge.timed) {<svg
-                class="due-icon"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <circle cx="8" cy="8" r="6.5" />
-                <path d="M8 4.5V8l2.5 1.5" /></svg
-              >} @else {<svg
-                class="due-icon"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <rect x="2" y="3" width="12" height="11" rx="2" />
-                <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" /></svg
-              >}<span aria-hidden="true">{{ badge.label }}</span
-              ><span class="sr-only">{{ badge.spoken }}</span></span
+            @if (row.entry.type === 'heading') {
+            <h3
+              class="entry-text"
+              (pointerdown)="press($event, row.entry.entryId)"
+              (pointermove)="movePress($event)"
+              (pointerup)="cancelPress()"
+              (touchend)="finishTouchPress($event)"
+              (pointercancel)="cancelPress()"
+              (pointerleave)="cancelPress()"
+              (contextmenu)="$event.preventDefault()"
+              (click)="activate($event, row.entry)"
+              (dblclick)="beginEdit(row.entry, '[data-edit]')"
             >
-            } @if (priceOf(row.item.command); as price) {
-            <span class="price-chip" data-testid="price-chip"
-              ><span aria-hidden="true">{{ formatPrice(price) }}</span
+              <app-markdown-text
+                [parts]="row.parts"
+                [activeHit]="activeHit()"
+              />
+            </h3>
+            <time
+              class="created-date"
+              [attr.datetime]="row.entry.createdAt"
+              [attr.aria-label]="i18n.t('editor.createdOn') + ' ' + (row.entry.createdAt | date:(i18n.locale() === 'de-DE' ? 'dd.MM.yyyy' : 'dd/MM/yyyy'):'':(i18n.locale() === 'de-DE' ? 'de' : 'en-GB'))"
+              >@for (part of row.dateParts; track $index) { @if (part.hit >= 0)
+              {<mark [class.active-match]="part.hit === activeHit()"
+                >{{ part.text }}</mark
+              >} @else {<span>{{ part.text }}</span>} }</time
+            >
+            @if (sectionSumView(row.entry.entryId); as sum) {
+            <span class="section-sum" data-testid="section-sum"
+              ><span aria-hidden="true">{{ sum.text }}</span
               ><span class="sr-only"
-                >{{ i18n.t('editor.pricePrefix') + formatPriceSpoken(price)
+                >{{ i18n.t('editor.sumOfOpenAmounts', { sum: sum.spoken })
                 }}</span
               ></span
             >
+            } } @else {
+            <button
+              type="button"
+              class="entry-text text-action"
+              [disabled]="blocked() || isPending(row.entry.entryId)"
+              [attr.aria-describedby]="foreignName(row.entry) !== null ? 'creator-' + row.entry.entryId : null"
+              [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
+              (pointerdown)="press($event, row.entry.entryId)"
+              (pointermove)="movePress($event)"
+              (pointerup)="cancelPress()"
+              (touchend)="finishTouchPress($event)"
+              (pointercancel)="cancelPress()"
+              (pointerleave)="cancelPress()"
+              (contextmenu)="$event.preventDefault()"
+              (click)="activate($event, row.entry)"
+            >
+              <app-markdown-text
+                [parts]="row.parts"
+                [activeHit]="activeHit()"
+              />
+            </button>
+            @if (isPending(row.entry.entryId)) {
+            <span class="pending-tag">{{ i18n.t('editor.pendingTag') }}</span>
+            } } @if (row.links.length > (row.entry.type === 'heading' ? 0 : 1))
+            {
+            <span class="entry-links">
+              @for (link of row.entry.type === 'item' ? row.links.slice(1) :
+              row.links; track link.href) {
+              <a
+                class="entry-link"
+                [href]="link.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                referrerpolicy="no-referrer"
+                [attr.aria-label]="i18n.t('editor.openLinkPlain', { href: link.href })"
+                [title]="link.href"
+                >{{ link.host }}<span
+                  class="entry-link-arrow"
+                  aria-hidden="true"
+                  >↗</span
+                ></a
+              >
+              }
+            </span>
+            } @if (priceOf(row.entry) || dueOf(row.entry)) {
+            <!-- #271: tapping a chip opens the edit dialog at its field (in
+               selection mode it selects). Due date before price. -->
+            <p class="price-row">
+              @if (dueBadgeOf(row.entry); as badge) {
+              <button
+                type="button"
+                class="due-badge"
+                data-testid="due-badge"
+                [class.overdue]="badge.overdue"
+                [disabled]="blocked() || isPending(row.entry.entryId)"
+                [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
+                [attr.aria-label]="badge.spoken + (reminderBell(row.entry) ? ', ' + reminderBell(row.entry) : '') + (selecting() ? '' : i18n.t('editor.dueEditSuffix'))"
+                (click)="chipTap($event, row.entry, 'due')"
+              >
+                @if (badge.overdue) {<svg
+                  class="due-icon"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <circle cx="8" cy="8" r="6.5" />
+                  <path d="M8 4.5v4.2M8 11.2v.3" /></svg
+                >} @else if (badge.timed) {<svg
+                  class="due-icon"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <circle cx="8" cy="8" r="6.5" />
+                  <path d="M8 4.5V8l2.5 1.5" /></svg
+                >} @else {<svg
+                  class="due-icon"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="3" width="12" height="11" rx="2" />
+                  <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" /></svg
+                >}<span aria-hidden="true">{{ badge.label }}</span
+                ><span class="sr-only">{{ badge.spoken }}</span>@if
+                (reminderBell(row.entry); as bell) {<svg
+                  class="due-icon bell-icon"
+                  data-testid="reminder-bell"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1.2 1.2H2.8z" />
+                  <path d="M6.6 14.2a1.5 1.5 0 0 0 2.8 0" /></svg
+                ><span class="sr-only">, {{ bell }}</span>}
+              </button>
+              } @if (priceOf(row.entry); as price) {
+              <button
+                type="button"
+                class="price-chip"
+                data-testid="price-chip"
+                [disabled]="blocked() || isPending(row.entry.entryId)"
+                [attr.aria-pressed]="selecting() ? selection().has(row.entry.entryId) : null"
+                [attr.aria-label]="i18n.t('editor.pricePrefix') + formatPriceSpoken(price) + (selecting() ? '' : i18n.t('editor.priceEditSuffix'))"
+                (click)="chipTap($event, row.entry, 'price')"
+              >
+                <span aria-hidden="true">{{ formatPrice(price) }}</span
+                ><span class="sr-only"
+                  >{{ i18n.t('editor.pricePrefix') + formatPriceSpoken(price)
+                  }}</span
+                >
+              </button>
+              }
+            </p>
+            } @if (row.entry.type === 'item') {
+            <app-entry-images
+              [entry]="row.entry"
+              [requested]="imageTarget() === row.entry.entryId"
+              (closed)="imageTarget.set(null)"
+            />
+            } @if (foreignName(row.entry); as name) {
+            <!-- #232: who added a foreign item; the text button and the
+               checkbox name it as their description, so the span itself is
+               hidden (read once, not again as its own line). -->
+            <span
+              class="creator-name sr-only"
+              aria-hidden="true"
+              [id]="'creator-' + row.entry.entryId"
+              ><span class="sr-only">{{ i18n.t('editor.byPrefix') }}</span>{{
+              name }}</span
+            >
             }
-          </p>
+          </div>
+          @if (selecting()) {
+          <button
+            type="button"
+            class="select-toggle"
+            [disabled]="blocked()"
+            [attr.aria-label]="i18n.t('editor.selectEntry', { text: plain(row.entry.content.text) })"
+            [attr.aria-pressed]="selection().has(row.entry.entryId)"
+            (click)="selectEntry(row.entry.entryId)"
+          >
+            <span class="selection-box" aria-hidden="true">
+              @if (selection().has(row.entry.entryId)) { ✓ }
+            </span>
+          </button>
+          } @else if (row.entry.type === 'item') {
+          <!-- #195: a real checkbox (name = entry text), drawn as a thin ring
+             (open) or a single tick (done), 44 × 44 px; #237: top right. -->
+          <label class="check-target">
+            <input
+              type="checkbox"
+              [attr.aria-label]="plain(row.entry.content.text)"
+              [attr.aria-describedby]="foreignName(row.entry) !== null ? 'creator-' + row.entry.entryId : null"
+              [checked]="checkedOf(row.entry)"
+              [disabled]="checkDisabled(row.entry)"
+              (change)="toggle($event, row.entry)"
+            />
+            <span class="check-ring" aria-hidden="true"></span>
+            <svg class="check-tick" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </label>
+          }
+          <div class="row-tools">
+            <button
+              type="button"
+              class="menu-trigger"
+              data-edit
+              [attr.aria-label]="i18n.t('editor.menuForEntry', { text: plain(row.entry.content.text) })"
+              [attr.aria-expanded]="menuId() === row.entry.entryId"
+              (click)="toggleMenu(row.entry.entryId, $event)"
+            >
+              ⋮
+            </button>
+            <button
+              class="drag-handle"
+              type="button"
+              [disabled]="blocked() || isPending(row.entry.entryId)"
+              [attr.aria-label]="i18n.t('editor.moveEntry', { text: plain(row.entry.content.text) })"
+              aria-describedby="drag-help"
+              (pointerdown)="startDrag($event, row.entry.entryId)"
+              (keydown)="keyboardMove($event, row.entry.entryId)"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  d="M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+        @if (menuId() === row.entry.entryId) {
+        <div
+          class="entry-actions"
+          role="group"
+          [attr.aria-label]="i18n.t('editor.entryActionsGroup')"
+          [style.left.px]="menuPosition().left"
+          [style.top.px]="menuPosition().top"
+        >
+          <button
+            type="button"
+            [disabled]="blocked() || isPending(row.entry.entryId)"
+            (click)="closeMenu(false); beginEdit(row.entry, '[data-edit]')"
+          >
+            {{ i18n.t('editor.edit') }}
+          </button>
+          <button type="button" (click)="openDetails(row.entry, $event)">
+            {{ i18n.t('editor.showDetails') }}
+          </button>
+          <button
+            type="button"
+            [disabled]="blocked() || isPending(row.entry.entryId)"
+            (click)="closeMenu(true); selectEntry(row.entry.entryId)"
+          >
+            {{ i18n.t('editor.selectAction') }}
+          </button>
+          <button
+            class="danger"
+            type="button"
+            [disabled]="blocked() || isPending(row.entry.entryId)"
+            (click)="closeMenu(true); state.deleteEntry(row.entry)"
+          >
+            {{ i18n.t('editor.delete') }}
+          </button>
+        </div>
+        }
+      </li>
+      }
+    </ul>
+    @if (visibleWaitingCreates().length) {
+    <ul
+      class="waiting-list"
+      [attr.aria-label]="i18n.t('editor.waitingEntries')"
+    >
+      @for (row of visibleWaitingCreates(); track row.item.seq) {
+      <li
+        (animate.leave)="leaveQueued($event, queuedKey(row))"
+        (animate.enter)="enterQueued($event, queuedKey(row))"
+        [attr.data-queued-key]="queuedKey(row)"
+        class="pending"
+        [class.heading]="row.item.kind === 'create' && row.item.command.type === 'heading'"
+        [class.done]="row.item.kind === 'create' && row.item.command.type === 'item' && row.item.command.content.checked"
+      >
+        @if (row.item.kind === 'create') {
+        <div
+          class="entry-line"
+          [class.bubble]="row.item.command.type === 'item'"
+        >
+          <div
+            class="entry-content"
+            [class.heading-content]="row.item.command.type === 'heading'"
+          >
+            <span class="entry-text"
+              ><app-markdown-text [text]="row.item.command.content.text"
+            /></span>
+            <span class="pending-tag"
+              >{{ row.sent ? i18n.t('editor.sentTag') : row.item.phase ===
+              'inflight' ? i18n.t('editor.checkingTag') :
+              i18n.t('editor.pendingTag') }}</span
+            >
+            @if (priceOf(row.item.command) || dueOf(row.item.command)) {
+            <p class="price-row">
+              @if (dueBadgeOf(row.item.command); as badge) {
+              <span
+                class="due-badge"
+                data-testid="due-badge"
+                [class.overdue]="badge.overdue"
+                >@if (badge.overdue) {<svg
+                  class="due-icon"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <circle cx="8" cy="8" r="6.5" />
+                  <path d="M8 4.5v4.2M8 11.2v.3" /></svg
+                >} @else if (badge.timed) {<svg
+                  class="due-icon"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <circle cx="8" cy="8" r="6.5" />
+                  <path d="M8 4.5V8l2.5 1.5" /></svg
+                >} @else {<svg
+                  class="due-icon"
+                  viewBox="0 0 16 16"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="3" width="12" height="11" rx="2" />
+                  <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" /></svg
+                >}<span aria-hidden="true">{{ badge.label }}</span
+                ><span class="sr-only">{{ badge.spoken }}</span></span
+              >
+              } @if (priceOf(row.item.command); as price) {
+              <span class="price-chip" data-testid="price-chip"
+                ><span aria-hidden="true">{{ formatPrice(price) }}</span
+                ><span class="sr-only"
+                  >{{ i18n.t('editor.pricePrefix') + formatPriceSpoken(price)
+                  }}</span
+                ></span
+              >
+              }
+            </p>
+            }
+          </div>
+          @if (row.item.command.type === 'item') {
+          <label class="check-target">
+            <input
+              type="checkbox"
+              [attr.aria-label]="plain(row.item.command.content.text)"
+              [checked]="row.item.command.content.checked"
+              [disabled]="row.sent || row.item.phase !== 'pending'"
+              (change)="setQueuedChecked($event, row)"
+            />
+            <span class="check-ring" aria-hidden="true"></span>
+            <svg class="check-tick" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </label>
+          } @if (!row.sent && row.item.phase === 'pending') {
+          <button
+            type="button"
+            class="discard-waiting"
+            [attr.aria-label]="i18n.t('editor.discardEntry', { text: plain(row.item.command.content.text) })"
+            (click)="state.outbox.discard(row.item)"
+          >
+            ×
+          </button>
           }
         </div>
-        @if (row.item.command.type === 'item') {
-        <label class="check-target">
-          <input
-            type="checkbox"
-            [attr.aria-label]="plain(row.item.command.content.text)"
-            [checked]="row.item.command.content.checked"
-            [disabled]="row.sent || row.item.phase !== 'pending'"
-            (change)="setQueuedChecked($event, row)"
+        }
+      </li>
+      }
+    </ul>
+    } @if (imagePlaceholders().length) {
+    <!-- #286 AC6: where the new entry will appear, until it is displayed. -->
+    <ul
+      class="image-placeholders"
+      [attr.aria-label]="i18n.t('editor.imagesInProgress')"
+    >
+      @for (item of imagePlaceholders(); track item.id) {
+      <li class="pending" [attr.data-image-placeholder]="item.id">
+        <div class="entry-line bubble">
+          <app-image-placeholder
+            class="entry-content"
+            [op]="item.op"
+            [confirmed]="item.confirmed"
           />
-          <span class="check-ring" aria-hidden="true"></span>
-          <svg class="check-tick" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          </svg>
-        </label>
-        } @if (!row.sent && row.item.phase === 'pending') {
-        <button
-          type="button"
-          class="discard-waiting"
-          [attr.aria-label]="i18n.t('editor.discardEntry', { text: plain(row.item.command.content.text) })"
-          (click)="state.outbox.discard(row.item)"
+        </div>
+      </li>
+      }
+    </ul>
+    }
+  </div>
+  @if (streamNotices().length) {
+  <section
+    class="notice rejected"
+    [attr.aria-label]="i18n.t('editor.notTakenOver')"
+  >
+    <h3>{{ i18n.t('editor.notTakenOver') }}</h3>
+    <ul>
+      @for (notice of streamNotices(); track notice.id) {
+      <li>
+        <span
+          >{{ plain(notice.text) }} – {{ noticeReason(notice.reason) }}</span
         >
-          ×
+        @if (notice.command) {
+        <button type="button" (click)="state.outbox.readdNotice(notice)">
+          {{ i18n.t('editor.readdEntry') }}
         </button>
         }
-      </div>
+        <button type="button" (click)="state.outbox.dismissNotice(notice)">
+          {{ i18n.t('editor.discard') }}
+        </button>
+      </li>
       }
-    </li>
-    }
-  </ul>
-  } @if (imagePlaceholders().length) {
-  <!-- #286 AC6: where the new entry will appear, until it is displayed. -->
-  <ul
-    class="image-placeholders"
-    [attr.aria-label]="i18n.t('editor.imagesInProgress')"
+    </ul>
+  </section>
+  } @if (unclearNotices().length) {
+  <section
+    class="notice rejected"
+    [attr.aria-label]="i18n.t('editor.outcomeUnclearSection')"
   >
-    @for (item of imagePlaceholders(); track item.id) {
-    <li class="pending" [attr.data-image-placeholder]="item.id">
-      <div class="entry-line bubble">
-        <app-image-placeholder
-          class="entry-content"
-          [op]="item.op"
-          [confirmed]="item.confirmed"
-        />
-      </div>
-    </li>
-    }
-  </ul>
-  }
-</div>
-@if (streamNotices().length) {
-<section
-  class="notice rejected"
-  [attr.aria-label]="i18n.t('editor.notTakenOver')"
->
-  <h3>{{ i18n.t('editor.notTakenOver') }}</h3>
-  <ul>
-    @for (notice of streamNotices(); track notice.id) {
-    <li>
-      <span>{{ plain(notice.text) }} – {{ noticeReason(notice.reason) }}</span>
-      @if (notice.command) {
-      <button type="button" (click)="state.outbox.readdNotice(notice)">
-        {{ i18n.t('editor.readdEntry') }}
-      </button>
+    <h3>{{ i18n.t('editor.outcomeUnclearSection') }}</h3>
+    <ul>
+      @for (notice of unclearNotices(); track notice.id) {
+      <li>
+        <span
+          >{{ plain(notice.text) }} – {{ noticeReason(notice.reason) }}</span
+        >
+        <button type="button" (click)="state.outbox.dismissNotice(notice)">
+          {{ i18n.t('editor.discard') }}
+        </button>
+      </li>
       }
-      <button type="button" (click)="state.outbox.dismissNotice(notice)">
-        {{ i18n.t('editor.discard') }}
-      </button>
-    </li>
-    }
-  </ul>
-</section>
-} @if (unclearNotices().length) {
-<section
-  class="notice rejected"
-  [attr.aria-label]="i18n.t('editor.outcomeUnclearSection')"
->
-  <h3>{{ i18n.t('editor.outcomeUnclearSection') }}</h3>
-  <ul>
-    @for (notice of unclearNotices(); track notice.id) {
-    <li>
-      <span>{{ plain(notice.text) }} – {{ noticeReason(notice.reason) }}</span>
-      <button type="button" (click)="state.outbox.dismissNotice(notice)">
-        {{ i18n.t('editor.discard') }}
-      </button>
-    </li>
-    }
-  </ul>
-</section>
-} @if (dragging().size) {
-<div
-  data-trash
-  class="trash-drop"
-  [class.over-trash]="overTrash()"
-  role="status"
->
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-  </svg>
-  <span
-    >{{ dragging().size === 1 ? i18n.t('editor.trashDeleteOne', { count:
-    dragging().size }) : i18n.t('editor.trashDeleteOther', { count:
-    dragging().size }) }}</span
-  >
-</div>
-} @if (orphanedDraft(); as draft) {
-<section
-  class="notice"
-  [attr.aria-label]="i18n.t('editor.orphanDraftTitle')"
-  data-orphan-notice
-  tabindex="-1"
->
-  <h3>{{ i18n.t('editor.orphanDraftTitle') }}</h3>
-  <p>{{ i18n.t('editor.orphanDraftBody') }}</p>
-  <label
-    >{{ i18n.t('editor.draftTextLabel') }}
-    <textarea readonly [value]="draft.content.text"></textarea>
-  </label>
-  @if (draft.type === 'item') {
-  <label
-    ><input type="checkbox" disabled [checked]="draft.content.checked" />{{
-    i18n.t('editor.doneInDraft') }}</label
-  >
-  @if (draft.content.price; as price) {
-  <p>{{ i18n.t('editor.priceInDraft', { price: formatPrice(price) }) }}</p>
-  } } @else {
-  <p>{{ i18n.t('editor.visualHeadingHint') }}</p>
-  }
-  <button
-    type="button"
-    [disabled]="state.saving() || !!state.uncertain()"
-    (click)="state.discardDraft()"
-  >
-    {{ i18n.t('editor.discardDraftButton') }}
-  </button>
-</section>
-}
-<section #composerZone aria-label="Composer" class="composer-zone">
-  @if (awayFromBottom() && !dragging().size && !jumpBlocked() && jumpFits()) {
-  <button
-    class="jump-bottom"
-    type="button"
-    [attr.aria-label]="i18n.t('editor.jumpToLatest')"
-    [title]="i18n.t('editor.jumpToLatest')"
-    (click)="bottom()"
+    </ul>
+  </section>
+  } @if (dragging().size) {
+  <div
+    data-trash
+    class="trash-drop"
+    [class.over-trash]="overTrash()"
+    role="status"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 3v12m-5-5 5 5 5-5M5 20h14" />
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
     </svg>
-  </button>
-  } @if (shownDraft()?.kind !== 'edit') {
-  <div class="composer-input">
-    <textarea
-      #editor
-      appMarkdownField
-      [attr.aria-label]="composerType() === 'heading' ? i18n.t('editor.newHeadingAria') : i18n.t('editor.newEntryAria')"
-      [placeholder]="composerType() === 'heading' ? i18n.t('editor.headingPlaceholder') : i18n.t('editor.entryPlaceholder')"
-      rows="1"
-      [disabled]="composerDisabled()"
-      [attr.aria-busy]="composerBusy() ? 'true' : null"
-      [maxLength]="composerType() === 'heading' ? 200 : 2000"
-      [value]="shownDraft()?.content?.text ?? ''"
-      (beforeinput)="composerBeforeInput($event)"
-      (paste)="composerPaste($event)"
-      (input)="composerInput($event)"
-      (compositionend)="composerCompositionEnd($event)"
-      (keydown)="editKey($event)"
-    ></textarea>
-    @if (shownDraft()?.kind === 'create' && shownDraft()?.content?.text?.length)
-    {
+    <span
+      >{{ dragging().size === 1 ? i18n.t('editor.trashDeleteOne', { count:
+      dragging().size }) : i18n.t('editor.trashDeleteOther', { count:
+      dragging().size }) }}</span
+    >
+  </div>
+  } @if (orphanedDraft(); as draft) {
+  <section
+    class="notice"
+    [attr.aria-label]="i18n.t('editor.orphanDraftTitle')"
+    data-orphan-notice
+    tabindex="-1"
+  >
+    <h3>{{ i18n.t('editor.orphanDraftTitle') }}</h3>
+    <p>{{ i18n.t('editor.orphanDraftBody') }}</p>
+    <label
+      >{{ i18n.t('editor.draftTextLabel') }}
+      <textarea readonly [value]="draft.content.text"></textarea>
+    </label>
+    @if (draft.type === 'item') {
+    <label
+      ><input type="checkbox" disabled [checked]="draft.content.checked" />{{
+      i18n.t('editor.doneInDraft') }}</label
+    >
+    @if (draft.content.price; as price) {
+    <p>{{ i18n.t('editor.priceInDraft', { price: formatPrice(price) }) }}</p>
+    } } @else {
+    <p>{{ i18n.t('editor.visualHeadingHint') }}</p>
+    }
     <button
       type="button"
-      class="composer-clear"
-      [attr.aria-label]="i18n.t('editor.clearInput')"
-      [title]="i18n.t('editor.clearInput')"
-      (mousedown)="$event.preventDefault()"
       [disabled]="state.saving() || !!state.uncertain()"
-      (click)="clearComposer()"
+      (click)="state.discardDraft()"
+    >
+      {{ i18n.t('editor.discardDraftButton') }}
+    </button>
+  </section>
+  }
+  <section #composerZone aria-label="Composer" class="composer-zone">
+    @if (awayFromBottom() && !dragging().size && !jumpBlocked() && jumpFits()) {
+    <button
+      class="jump-bottom"
+      type="button"
+      [attr.aria-label]="i18n.t('editor.jumpToLatest')"
+      [title]="i18n.t('editor.jumpToLatest')"
+      (click)="bottom()"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="m6 6 12 12M18 6 6 18" />
+        <path d="M12 3v12m-5-5 5 5 5-5M5 20h14" />
       </svg>
     </button>
+    } @if (shownDraft()?.kind !== 'edit') {
+    <div class="composer-input">
+      @if (composerType() === 'heading') {
+      <button
+        type="button"
+        class="heading-toggle composer-more"
+        aria-pressed="true"
+        [attr.aria-label]="i18n.t('editor.backToListEntry')"
+        [title]="i18n.t('editor.backToListEntry')"
+        (mousedown)="$event.preventDefault()"
+        [disabled]="shownDraft() ? state.saving() || !!state.uncertain() || state.needsReview() : composerBlocked()"
+        (click)="toggleComposerMode()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      </button>
+      } @else {
+      <button
+        #addMore
+        type="button"
+        class="composer-more add-more"
+        [attr.aria-label]="i18n.t('editor.addMore')"
+        [title]="i18n.t('editor.addMore')"
+        [attr.aria-expanded]="addMenuOpen()"
+        (mousedown)="$event.preventDefault()"
+        (click)="toggleAddMenu($event)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
+      <div class="composer-menu" [hidden]="!addMenuOpen()">
+        <button
+          type="button"
+          class="heading-toggle"
+          (mousedown)="$event.preventDefault()"
+          [disabled]="shownDraft() ? state.saving() || !!state.uncertain() || state.needsReview() : composerBlocked()"
+          (click)="addMenuOpen.set(false); toggleComposerMode()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 5v14M18 5v14M6 12h12" />
+          </svg>
+          {{ i18n.t('editor.addHeading') }}
+        </button>
+        <button
+          type="button"
+          class="images-toggle"
+          (mousedown)="$event.preventDefault()"
+          [disabled]="!state.online() || !state.ready() || state.queueMode() || !!state.offlineSince() || state.offlineUnconfirmed() || state.imagesOpen() || !!state.actionDraft() || state.draft()?.kind === 'edit' || state.saving() || !!state.uncertain() || state.needsReview()"
+          [attr.aria-expanded]="composerImagesOpen()"
+          (click)="addMenuOpen.set(false); composerImagesOpen.set(true)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="14" rx="3" />
+            <path d="M4 16.5 8.5 12l4 4 2.5-2.5 5 4.5" />
+            <circle cx="15.5" cy="9.5" r="1.2" />
+          </svg>
+          {{ i18n.t('editor.imagePickerTitle') }}
+        </button>
+      </div>
+      }
+      <textarea
+        #editor
+        appMarkdownField
+        [attr.aria-label]="composerType() === 'heading' ? i18n.t('editor.newHeadingAria') : i18n.t('editor.newEntryAria')"
+        [placeholder]="composerType() === 'heading' ? i18n.t('editor.headingPlaceholder') : i18n.t('editor.entryPlaceholder')"
+        rows="1"
+        [disabled]="composerDisabled()"
+        [attr.aria-busy]="composerBusy() ? 'true' : null"
+        [maxLength]="composerType() === 'heading' ? 200 : 2000"
+        [value]="shownDraft()?.content?.text ?? ''"
+        (beforeinput)="composerBeforeInput($event)"
+        (paste)="composerPaste($event)"
+        (input)="composerInput($event)"
+        (compositionend)="composerCompositionEnd($event)"
+        (keydown)="editKey($event)"
+      ></textarea>
+      @if (shownDraft()?.kind === 'create' &&
+      shownDraft()?.content?.text?.length) {
+      <button
+        type="button"
+        class="composer-clear"
+        [attr.aria-label]="i18n.t('editor.clearInput')"
+        [title]="i18n.t('editor.clearInput')"
+        (mousedown)="$event.preventDefault()"
+        [disabled]="state.saving() || !!state.uncertain()"
+        (click)="clearComposer()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      </button>
+      }
+      <button
+        type="button"
+        class="composer-add"
+        (mousedown)="$event.preventDefault()"
+        [attr.aria-label]="composerType() === 'heading' ? i18n.t('editor.addHeading') : i18n.t('editor.addEntry')"
+        [disabled]="!shownDraft() || state.saving() || !!state.uncertain() || state.needsReview() || !composerReady() || !shownDraft()?.content?.text?.trim() || (composerType() === 'heading' && (shownDraft()?.content?.text?.length ?? 0) > 200)"
+        (click)="state.saveDraft()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
+        </svg>
+      </button>
+    </div>
+    @if (composerType() === 'item' && composerSelection(); as selection) {
+    <!-- #286 AC1: the unposted entry's images; tap reopens, × removes. -->
+    <app-image-draft-strip
+      class="composer-images"
+      [label]="i18n.t('editor.imagesForNewEntry')"
+      [files]="selection.files()"
+      [disabled]="state.saving() || !!state.uncertain() || state.imagesOpen()"
+      (opened)="composerImagesOpen.set(true)"
+      (removed)="removeComposerImage($event)"
+    />
+    } @if (composerPreview(); as link) {
+    <app-link-preview-card
+      class="composer-preview"
+      [link]="link"
+      [showLoading]="true"
+      [offline]="previewsOffline()"
+    />
     }
-    <button
-      type="button"
-      class="composer-add"
-      (mousedown)="$event.preventDefault()"
-      [attr.aria-label]="composerType() === 'heading' ? i18n.t('editor.addHeading') : i18n.t('editor.addEntry')"
-      [disabled]="!shownDraft() || state.saving() || !!state.uncertain() || state.needsReview() || !composerReady() || !shownDraft()?.content?.text?.trim() || (composerType() === 'heading' && (shownDraft()?.content?.text?.length ?? 0) > 200)"
-      (click)="state.saveDraft()"
-    >
-      ↑
-    </button>
-  </div>
-  @if (composerType() === 'item' && composerSelection(); as selection) {
-  <!-- #286 AC1: the unposted entry's images; tap reopens, × removes. -->
-  <app-image-draft-strip
-    class="composer-images"
-    [label]="i18n.t('editor.imagesForNewEntry')"
-    [files]="selection.files()"
-    [disabled]="state.saving() || !!state.uncertain() || state.imagesOpen()"
-    (opened)="composerImagesOpen.set(true)"
-    (removed)="removeComposerImage($event)"
-  />
-  } @if (composerPreview(); as link) {
-  <app-link-preview-card
-    class="composer-preview"
-    [link]="link"
-    [showLoading]="true"
-    [offline]="previewsOffline()"
-  />
-  }
-  <div class="composer-meta">
-    <button
-      type="button"
-      class="heading-toggle"
-      [attr.aria-pressed]="composerType() === 'heading'"
-      [disabled]="shownDraft() ? state.saving() || !!state.uncertain() || state.needsReview() : composerBlocked()"
-      (click)="toggleComposerMode()"
-    >
-      {{ composerType() === 'heading' ? i18n.t('editor.backToListEntry') :
-      i18n.t('editor.addHeading') }}
-    </button>
-    @if (composerType() === 'item') {
-    <button
-      #composerImagesToggle
-      type="button"
-      class="heading-toggle"
-      [disabled]="!state.online() || !state.ready() || state.queueMode() || !!state.offlineSince() || state.offlineUnconfirmed() || state.imagesOpen() || !!state.actionDraft() || state.draft()?.kind === 'edit' || state.saving() || !!state.uncertain() || state.needsReview()"
-      [attr.aria-expanded]="composerImagesOpen()"
-      (click)="composerImagesOpen.set(true)"
-    >
-      {{ i18n.t('editor.imagePickerTitle') }}
-    </button>
-    }
-    <span class="input-hint"
-      ><kbd>Enter</kbd> {{ i18n.t('editor.hintAdd') }} · <kbd>⇧ Enter</kbd> {{
-      i18n.t('editor.hintNewLine') }}</span
-    >
-  </div>
-  <!-- #272 review: @defer (when) loads once and stays; the @if lets the
+    <div class="composer-meta">
+      <span class="input-hint"
+        ><kbd>Enter</kbd> {{ i18n.t('editor.hintAdd') }} · <kbd>⇧ Enter</kbd> {{
+        i18n.t('editor.hintNewLine') }}</span
+      >
+    </div>
+    <!-- #272 review: @defer (when) loads once and stays; the @if lets the
        picker close (button, confirmed create, cleared draft). -->
-  @if (composerType() === 'item' && composerImagesOpen()) { @defer (when
-  composerImagesOpen()) {
-  <app-image-picker (closed)="closeComposerImages()" />
-  } @error {
-  <p>{{ i18n.t('editor.imagePickerLoadFailed') }}</p>
-  } } }
-</section>
+    @if (composerType() === 'item' && composerImagesOpen()) { @defer (when
+    composerImagesOpen()) {
+    <app-image-picker (closed)="closeComposerImages()" />
+    } @error {
+    <p>{{ i18n.t('editor.imagePickerLoadFailed') }}</p>
+    } } }
+  </section>
+</div>
 <!-- #271: the editor is a modal dialog (showModal: native focus trap, the
      list behind stays unchanged). It preserves unconfirmed text and checkbox
      state on failed writes; saving and unclear states keep it open. No field

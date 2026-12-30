@@ -179,7 +179,7 @@ describe('foreign bubbles (#232)', () => {
     expect(description(host, check)).toBe('von Anna');
   });
 
-  it('gives own items no foreign marking and no description (#237: only the hidden own name)', async () => {
+  it('gives own items no foreign marking, no description and no name (#420)', async () => {
     const host = await setup([item('mine', 'Milch'), item('theirs', 'Brot')], {
       mine: self,
       theirs: anna,
@@ -187,12 +187,11 @@ describe('foreign bubbles (#232)', () => {
     const mine = row(host, 'mine');
     expect(mine.className).not.toContain('foreign');
     expect(mine.querySelector('.creator-name')).toBeNull();
-    // #237: the stream shows a foreign entry, so it is shared: own name
-    // bottom right, hidden from screen readers.
-    const own = mine.querySelector('.own-name')!;
-    expect(own.textContent?.trim()).toBe('nils');
-    expect(own.getAttribute('aria-hidden')).toBe('true');
-    expect(own.hasAttribute('id')).toBe(false);
+    // #420: the stream shows a foreign entry, so it is shared: side and
+    // tone mark the own entry, the own name is not shown.
+    expect(mine.classList).toContain('own-named');
+    expect(mine.querySelector('.own-name')).toBeNull();
+    expect(mine.textContent).not.toContain('nils');
     // Text button and checkbox carry no description (the drag handle keeps
     // its existing `drag-help`).
     for (const element of mine.querySelectorAll(
@@ -257,28 +256,25 @@ describe('foreign bubbles (#232)', () => {
   });
 });
 
-describe('own name in shared streams (#237)', () => {
-  const ownNames = (host: HTMLElement) =>
-    [...host.querySelectorAll('li.own-named')].map((li) => [
+describe('own entries in shared streams (#237, #420)', () => {
+  // #420: own entries of a shared stream are marked (side and tone); the
+  // name itself is not shown any more.
+  const ownNames = (host: HTMLElement) => {
+    expect(host.querySelector('.own-name')).toBeNull();
+    return [...host.querySelectorAll('li.own-named')].map((li) =>
       li.getAttribute('data-entry-id'),
-      li.querySelector('.own-name')?.textContent?.trim(),
-    ]);
+    );
+  };
 
-  it('names own items in an own stream shared with someone', async () => {
+  it('marks own items in an own stream shared with someone', async () => {
     const host = await setup(
       [item('mine', 'Milch'), item('done', 'Brot', true)],
       { mine: self, done: self },
       { members: ['Anna'] },
     );
-    expect(ownNames(host)).toEqual([
-      ['mine', 'nils'],
-      ['done', 'nils'],
-    ]);
+    expect(ownNames(host)).toEqual(['mine', 'done']);
     const mine = row(host, 'mine');
-    // Screen readers: nothing added (no description, hidden name).
-    expect(mine.querySelector('.own-name')?.getAttribute('aria-hidden')).toBe(
-      'true',
-    );
+    // Screen readers: nothing added (no description).
     for (const element of mine.querySelectorAll(
       'button.entry-text, input[type="checkbox"]',
     ))
@@ -288,7 +284,7 @@ describe('own name in shared streams (#237)', () => {
     ).toBe('Milch');
   });
 
-  it('names own items in a joined stream of someone else', async () => {
+  it('marks own items in a joined stream of someone else', async () => {
     const host = await setup(
       [item('mine', 'Milch')],
       { mine: self },
@@ -296,10 +292,10 @@ describe('own name in shared streams (#237)', () => {
         role: 'editor',
       },
     );
-    expect(ownNames(host)).toEqual([['mine', 'nils']]);
+    expect(ownNames(host)).toEqual(['mine']);
   });
 
-  it('names nobody in a private stream (no members, no foreign entries)', async () => {
+  it('marks nothing in a private stream (no members, no foreign entries)', async () => {
     const host = await setup(
       [item('mine', 'Milch'), item('done', 'Brot', true)],
       { mine: self, done: self },
@@ -324,10 +320,7 @@ describe('own name in shared streams (#237)', () => {
       sharing.streams.set([{ streamId: 's', ownerName: 'nils', members }]);
       await settle();
     };
-    const named = [
-      ['mine', 'nils'],
-      ['done', 'nils'],
-    ];
+    const named = ['mine', 'done'];
     const nothingNamed = () => {
       expect(ownNames(host)).toEqual([]);
       expect(host.querySelector('li.own-named, .own-name')).toBeNull();

@@ -12,11 +12,11 @@
   justify-content: center;
   align-items: center;
   column-gap: 6px;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper);
-  color: var(--ink-2);
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--bubble-open) 94%, transparent);
+  color: var(--muted);
   box-shadow: 0 2px 5px oklch(20% 0.03 var(--accent-hue) / 0.14);
   font-size: 12.5px;
   line-height: 30px;
@@ -26,6 +26,7 @@
 }
 .sticky-title {
   min-width: 0;
+  color: var(--ink);
   font-weight: 650;
   overflow: hidden;
   text-overflow: ellipsis;

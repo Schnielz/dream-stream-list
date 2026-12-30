@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { ACCENT_COLORS } from '../apps/web/src/app/accent.js';
 import { longPress, mockStreams, openStream } from './followup-mock.js';
+import { composerAction } from './helpers/composer.js';
 
 const shots = process.env['SHOTS_DIR'] ?? '.t/composer-ui-shots';
 async function open(page: Page) {
@@ -281,9 +282,7 @@ test('composer clear, Escape and header back preserve draft intent without write
   );
   await clear.click();
   await expect(input).toBeFocused();
-  await page
-    .getByRole('button', { name: 'Überschrift hinzufügen', exact: true })
-    .click();
+  await (await composerAction(page, 'Überschrift hinzufügen')).click();
   const heading = page.getByRole('textbox', { name: 'Neue Überschrift' });
   await heading.fill('   ');
   await clear.click();

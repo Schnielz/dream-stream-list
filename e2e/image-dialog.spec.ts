@@ -6,6 +6,7 @@ import type {
   ImageMutationRequest,
   OnlineCommand,
 } from '@dream-stream/contracts';
+import { composerAction } from './helpers/composer.js';
 
 /** Deliberately mocked API fixture. Real API/storage coverage is e2e-real/images. */
 interface Seed {
@@ -167,9 +168,7 @@ const composer = (page: Page) => page.getByRole('region', { name: 'Composer' });
 const picker = (page: Page) =>
   page.getByRole('dialog', { name: 'Bilder auswählen' });
 const open = async (page: Page) => {
-  await composer(page)
-    .getByRole('button', { name: 'Bilder auswählen', exact: true })
-    .click();
+  await (await composerAction(composer(page), 'Bilder auswählen')).click();
   await expect(picker(page)).toBeVisible();
 };
 async function image(width = 160, height = 90, background = '#967c5a') {
@@ -273,12 +272,8 @@ for (const width of [320, 390, 1200])
       // #286 AC3: Escape applies the selection to the draft.
       await page.keyboard.press('Escape');
       await expect(picker(page)).toBeHidden();
-      await expect(
-        composer(page).getByRole('button', {
-          name: 'Bilder auswählen',
-          exact: true,
-        }),
-      ).toBeFocused();
+      // #420: the picker's opener is the „+“ button.
+      await expect(composer(page).locator('.add-more')).toBeFocused();
       // #286 AC1: the draft shows both previews with 44 px remove targets.
       await expect(strip(page).locator('img')).toHaveCount(2);
       const cross = strip(page)

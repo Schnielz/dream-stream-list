@@ -229,8 +229,8 @@ async function rendered(page: Page) {
       [
         '--bubble-own',
         '--bubble-done',
-        '--bubble-foreign',
-        '--bubble-foreign-done',
+        '--bubble-open',
+        '--bubble-own-done',
         '--muted',
         '--check-ring',
         '--accent',
@@ -276,9 +276,9 @@ async function rendered(page: Page) {
         '--accent-soft',
         '--accent-soft-2',
         '--bubble-own',
-        '--bubble-foreign',
+        '--bubble-open',
         '--bubble-done',
-        '--bubble-foreign-done',
+        '--bubble-own-done',
       ].flatMap((bg) => [
         ['--accent', bg, 3],
         ['--muted', bg, 4.5],
@@ -385,8 +385,8 @@ for (const width of [320, 390, 1200]) {
         for (const [token, key] of [
           ['--bubble-own', 'bubbleOwn'],
           ['--bubble-done', 'bubbleDone'],
-          ['--bubble-foreign', 'bubbleForeign'],
-          ['--bubble-foreign-done', 'bubbleForeignDone'],
+          ['--bubble-open', 'bubbleOpen'],
+          ['--bubble-own-done', 'bubbleOwnDone'],
           ['--muted', 'muted'],
           ['--check-ring', 'checkRing'],
         ] as const) {
@@ -406,8 +406,8 @@ for (const width of [320, 390, 1200]) {
             [
               '--bubble-own',
               '--bubble-done',
-              '--bubble-foreign',
-              '--bubble-foreign-done',
+              '--bubble-open',
+              '--bubble-own-done',
             ].map((token) => result.tokens[token]),
           ).size,
         ).toBe(4);

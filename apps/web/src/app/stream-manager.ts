@@ -26,6 +26,12 @@ import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
 
+interface IconRequest {
+  readonly streamId: string;
+  readonly name: string;
+  readonly icon: Parameters<StreamIconDialog['open']>[2];
+}
+
 /** Dialog to create, rename and delete streams (MVP-S2, issue #138). */
 @Component({
   selector: 'app-stream-manager',
@@ -83,6 +89,13 @@ export class StreamManager {
   /** The sharing section is created (lazily) only once the dialog opened. */
   protected readonly opened = signal(false);
   private releaseRefresh: (() => void) | null = null;
+  /**
+   * The icon dialog loads with its first opening (initial bundle budget);
+   * the request waits until it exists.
+   */
+  protected readonly iconRequest = signal<IconRequest | null>(null);
+  protected readonly iconWanted = signal(false);
+  private readonly iconDialog = viewChild<StreamIconDialog>('iconDialog');
   /** ADR-42 (#189): counts openings; the first one loads the dialog. */
   protected readonly deletedRequests = signal(0);
   private readonly deletedButton =
@@ -124,6 +137,17 @@ export class StreamManager {
   );
 
   constructor() {
+    effect(() => {
+      const request = this.iconRequest();
+      if (!request) return;
+      this.iconWanted.set(true);
+      const dialog = this.iconDialog();
+      if (!dialog) return;
+      untracked(() => {
+        this.iconRequest.set(null);
+        dialog.open(request.streamId, request.name, request.icon);
+      });
+    });
     // The dialog must not stay modal over the login after the session ended.
     effect(() => {
       if (!this.session.account()) this.close();
@@ -244,13 +268,13 @@ export class StreamManager {
   }
 
   /** ADR-38 §4: owner-only sub-dialog to set/change/remove the icon. */
-  protected openIconDialog(dialog: StreamIconDialog): void {
+  protected openIconDialog(): void {
     const stream = this.current();
     if (!stream) return;
-    dialog.open(
-      stream.streamId,
-      stream.name,
-      this.streamIconState.icons().get(stream.streamId),
-    );
+    this.iconRequest.set({
+      streamId: stream.streamId,
+      name: stream.name,
+      icon: this.streamIconState.icons().get(stream.streamId),
+    });
   }
 }

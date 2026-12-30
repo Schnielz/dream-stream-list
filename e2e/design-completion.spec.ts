@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { tokenColor } from './theme.js';
 import { openOnlyStream } from './helpers/open-only-stream.js';
+import { composerAction } from './helpers/composer.js';
 
 for (const width of [390, 1200]) {
   test(`completion and selection remain distinct at ${width}px`, async ({
@@ -59,9 +60,7 @@ for (const width of [390, 1200]) {
     const input = composer.getByRole('textbox', { name: 'Neuer Eintrag' });
     await expect(input).toBeVisible();
     await expect(input).toHaveValue('');
-    await composer
-      .getByRole('button', { name: 'Überschrift hinzufügen' })
-      .click();
+    await (await composerAction(composer, 'Überschrift hinzufügen')).click();
     const headingInput = composer.getByRole('textbox', {
       name: 'Neue Überschrift',
     });

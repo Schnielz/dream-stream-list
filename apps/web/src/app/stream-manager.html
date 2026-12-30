@@ -22,7 +22,7 @@
         class="icon-edit"
         [attr.aria-label]="i18n.t('streams.manager.changeIconAria')"
         [disabled]="lockedForChange() || !session.streamsEditable()"
-        (click)="openIconDialog(iconDialog)"
+        (click)="openIconDialog()"
       >
         <app-stream-avatar
           [label]="current()?.name ?? ''"
@@ -145,8 +145,9 @@
     }
     <p class="sr-only" aria-live="polite">{{ admin.message() }}</p>
     <app-snackbar scope="dialog" class="in-dialog" />
+    @defer (when iconWanted()) {
     <app-stream-icon-dialog #iconDialog />
-    @defer (when deletedRequests() > 0) {
+    } @defer (when deletedRequests() > 0) {
     <app-deleted-entries-dialog
       [openRequest]="deletedRequests()"
       (dismissed)="focusDeletedButton()"

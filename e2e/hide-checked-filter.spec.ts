@@ -305,39 +305,40 @@ test('rapid successive checks hide both rows without ghosts', async ({
   ).toBeFocused();
 });
 
-test('the filter fits below the header at 320px without wrapping it', async ({
-  page,
-}) => {
+test('the filter is an eye in the header at 320px', async ({ page }) => {
   await setup(page, 320);
   await page.goto('/');
   await openOnlyStream(page);
   const filter = page.getByRole('checkbox', { name: 'Abgehakte anzeigen' });
   await expect(filter).toBeVisible();
   const toggle = page.getByRole('button', { name: 'Suche öffnen' });
-  const profile = page.getByRole('button', { name: 'Konto öffnen' });
   const back = page.getByRole('button', { name: 'Zurück zur Streamliste' });
-  const [toggleBox, profileBox, backBox, header] = await Promise.all([
+  const label = page.locator('label.filter-toggle');
+  const [toggleBox, backBox, header, labelBox] = await Promise.all([
     toggle.boundingBox(),
-    profile.boundingBox(),
     back.boundingBox(),
     page.locator('.titleline').boundingBox(),
+    label.boundingBox(),
   ]);
-  // One header line: back, search and profile share a row.
+  // #420: one header line with back, search and the eye; the account button
+  // is one step away in the overview.
   expect(Math.abs(toggleBox!.y - backBox!.y)).toBeLessThan(2);
-  expect(Math.abs(toggleBox!.y - profileBox!.y)).toBeLessThan(2);
-  expect(header!.height).toBeLessThanOrEqual(48);
-  const label = page.locator('label.filter-toggle');
-  const labelBox = (await label.boundingBox())!;
-  expect(labelBox.y).toBeGreaterThanOrEqual(header!.y + header!.height - 1);
-  expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(320);
-  expect(labelBox.height).toBeGreaterThanOrEqual(40);
-  // The label stays on one line and the page does not scroll sideways.
-  await expect(label).toHaveCSS('white-space', 'nowrap');
+  expect(Math.abs(toggleBox!.y - labelBox!.y)).toBeLessThan(2);
+  expect(header!.height).toBeLessThanOrEqual(56);
+  await expect(page.getByRole('button', { name: 'Konto öffnen' })).toHaveCount(
+    0,
+  );
+  expect(labelBox!.x + labelBox!.width).toBeLessThanOrEqual(320);
+  expect(labelBox!.width).toBeGreaterThanOrEqual(44);
+  expect(labelBox!.height).toBeGreaterThanOrEqual(44);
+  // The eye is crossed out while checked entries are hidden.
+  await expect(label.locator('circle')).toHaveCount(1);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
   await filter.uncheck();
   await expect(rows(page)).toHaveCount(3);
+  await expect(page.locator('label.filter-toggle circle')).toHaveCount(0);
   // #187: the filter row holds only the checkbox, no hint or reset button.
   await expect(page.locator('.view-filter')).toHaveText('Abgehakte anzeigen');
   await expect(

@@ -7,6 +7,14 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * keep working regardless of the active language.
  */
 export async function openSettings(page: Page): Promise<Locator> {
+  // #420: on phones the stream header has no account button; go through the
+  // overview and come back in closeSettings.
+  const account = page.locator('.profile .account');
+  await expect(account).toBeAttached();
+  if (!(await account.isVisible())) {
+    returnTo.set(page, await page.locator('.stream-title').innerText());
+    await page.locator('.back-button').click();
+  }
   // First button in the panel (Settings / Agent tokens / Sign out, in that
   // order) — language-independent, see `app.html`. A click right after the
   // first render can land before the profile button reacts; retry until
@@ -23,8 +31,21 @@ export async function openSettings(page: Page): Promise<Locator> {
   return dialog;
 }
 
+const returnTo = new WeakMap<Page, string>();
+
 /** Closes the settings dialog with Escape (focus back on the profile). */
 export async function closeSettings(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog.settings-dialog')).not.toBeVisible();
+  const stream = returnTo.get(page);
+  if (stream === undefined) return;
+  returnTo.delete(page);
+  await page
+    .locator('app-stream-list button.row')
+    .filter({ has: page.locator('.name', { hasText: stream }) })
+    .click();
+  await expect(page.locator('.stream-title')).toHaveText(stream);
+  await expect(
+    page.locator('app-stream-editor [aria-busy="true"]'),
+  ).toHaveCount(0);
 }

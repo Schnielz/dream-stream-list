@@ -310,29 +310,16 @@ const overlaps = (
   b.x < a.x + a.width &&
   a.y < b.y + b.height &&
   b.y < a.y + a.height;
-/** Which side the bubble tail sits on (`::after` 7 px outside) and the radii. */
-const tail = (item: Locator) =>
-  item.locator('.bubble').evaluate((bubble) => {
-    const after = getComputedStyle(bubble, '::after');
-    const side =
-      after.right === '-7px' ? 'right' : after.left === '-7px' ? 'left' : null;
-    return { side, radius: getComputedStyle(bubble).borderRadius };
-  });
-/** #245: the tail's painted colour, which equals its bubble's. */
-const tailColor = (item: Locator) =>
-  item
-    .locator('.bubble')
-    .evaluate((bubble) => getComputedStyle(bubble, '::after').backgroundColor);
-const OWN_TAIL = { side: 'right', radius: '16px 3px 16px 16px' };
 /** #237: the check sits 44 × 44 at the top right corner of every item bubble. */
 async function expectCheckTopRight(item: Locator) {
   const bubble = await box(item.locator('.bubble'));
   const check = await box(item.locator('.check-target'));
   expect(check.width).toBeGreaterThanOrEqual(44);
   expect(check.height).toBeGreaterThanOrEqual(44);
-  expect(Math.abs(check.y - bubble.y)).toBeLessThan(1);
+  // #420: 2 px inside the corner, like the mock.
+  expect(Math.abs(check.y - bubble.y - 2)).toBeLessThan(1);
   expect(
-    Math.abs(check.x + check.width - (bubble.x + bubble.width)),
+    Math.abs(bubble.x + bubble.width - (check.x + check.width) - 2),
   ).toBeLessThan(1);
 }
 /** Painted background of an item bubble. */
@@ -340,9 +327,17 @@ const background = (item: Locator) =>
   item
     .locator('.bubble')
     .evaluate((bubble) => getComputedStyle(bubble).backgroundColor);
-const FOREIGN_TAIL = { side: 'left', radius: '3px 16px 16px' };
+/** #420: own runs end at the list's right edge, foreign ones start left. */
+async function side(item: Locator): Promise<'left' | 'right' | 'full'> {
+  const list = await box(item.locator('xpath=..'));
+  const bubble = await box(item.locator('.bubble'));
+  const left = bubble.x - list.x;
+  const right = list.x + list.width - (bubble.x + bubble.width);
+  if (left < 1 && right < 1) return 'full';
+  return left > right ? 'right' : 'left';
+}
 
-test('#232/#237: foreign entries show the tail left, their creator and a lighter tone; own entries their own name in shared streams; checks top right, private streams unnamed', async ({
+test('#232/#420: foreign entries sit left as cards with the creator once above; own entries sit right and tinted in shared streams; private streams use the full width', async ({
   browser,
 }) => {
   test.setTimeout(180_000);
@@ -362,10 +357,11 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   const butter = row(anna, 'Butter');
   await expect(butter).toBeVisible(POLL);
 
-  // Anna: Ben's entry is foreign – tail top left, his name bottom left,
-  // named for screen readers; her own entry is unchanged.
+  // Anna: Ben's entry is foreign – left, his name above the run and as the
+  // entry's description; her own entry is on the right.
   await expect(butter).toHaveClass(/\bforeign\b/u);
-  expect(await tail(butter)).toEqual(FOREIGN_TAIL);
+  expect(await side(butter)).toBe('left');
+  await expect(butter.locator('.run-author')).toHaveText(longName);
   const name = butter.locator('.creator-name');
   await expect(name).toHaveText(`von ${longName}`);
   await expect(name).toHaveAttribute('aria-hidden', 'true');
@@ -378,23 +374,17 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   const milk = row(anna, 'Milch');
   await expect(milk).not.toHaveClass(/\bforeign\b/u);
   await expect(milk.locator('.creator-name')).toHaveCount(0);
-  expect(await tail(milk)).toEqual(OWN_TAIL);
+  expect(await side(milk)).toBe('right');
   await expect(milk.locator('input[type="checkbox"]')).not.toHaveAttribute(
     'aria-describedby',
   );
-  // #237: in the shared stream her own entry carries her name bottom right,
-  // hidden from screen readers; Ben's bubble has its own lighter tone.
-  const ownName = milk.locator('.own-name');
-  await expect(ownName).toHaveText('AnnaForeign');
-  await expect(ownName).toHaveAttribute('aria-hidden', 'true');
+  // #420: her own name is not shown; side and tinted tone mark her entry.
+  await expect(anna.locator('.own-name')).toHaveCount(0);
   await expect(
     milk.locator('input[type="checkbox"]'),
   ).toHaveAccessibleDescription('');
   const ownOpen = await background(milk);
   expect(await background(butter)).not.toBe(ownOpen);
-  // #245: own (right) and foreign (left) tails have their bubble's colour.
-  expect(await tailColor(milk)).toBe(ownOpen);
-  expect(await tailColor(butter)).toBe(await background(butter));
 
   // Checked (tinted) and at every width: the name is cut with an ellipsis
   // and never meets the check or the price chip.
@@ -402,55 +392,29 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await expect(check).toBeChecked();
   await expect(anna.getByTestId('write-status')).toContainText('Gespeichert');
   await expect(butter).toHaveClass(/\bdone\b/u);
-  expect(await tailColor(butter)).toBe(await background(butter));
+  const author = butter.locator('.run-author');
   for (const width of [320, 390, 1200]) {
     await anna.setViewportSize({ width, height: 800 });
-    const nameBox = await box(name);
+    const nameBox = await box(author);
     expect(overlaps(nameBox, await box(butter.locator('.check-target')))).toBe(
       false,
     );
     expect(overlaps(nameBox, await box(butter.getByTestId('price-chip')))).toBe(
       false,
     );
-    // #237: foreign name left, own name right, both checks top right.
     for (const item of [butter, milk]) await expectCheckTopRight(item);
-    // #239: the own name is the bottom line, its end under the check ring
-    // (14 px in from the bubble edge), entirely below the check.
-    const ownBox = await box(ownName);
-    const milkBubble = await box(milk.locator('.bubble'));
-    const ring = await box(milk.locator('.check-ring'));
-    const milkCheck = await box(milk.locator('.check-target'));
+    expect(await side(butter)).toBe('left');
+    expect(await side(milk)).toBe('right');
     expect(
-      Math.abs(
-        ownBox.x + ownBox.width - (milkBubble.x + milkBubble.width - 14),
-      ),
-    ).toBeLessThan(1);
-    expect(
-      Math.abs(ownBox.x + ownBox.width - (ring.x + ring.width)),
-    ).toBeLessThan(2);
-    expect(ownBox.y).toBeGreaterThanOrEqual(
-      milkCheck.y + milkCheck.height - 0.5,
-    );
-    expect(
-      milkBubble.y + milkBubble.height - (ownBox.y + ownBox.height),
-    ).toBeLessThan(1);
-    expect(nameBox.x).toBeCloseTo(
-      (await box(butter.locator('.entry-content'))).x,
-      0,
-    );
-    expect(overlaps(ownBox, await box(milk.locator('.check-target')))).toBe(
-      false,
-    );
-    expect(
-      await name.evaluate((element) => getComputedStyle(element).whiteSpace),
+      await author.evaluate((element) => getComputedStyle(element).whiteSpace),
     ).toBe('nowrap');
     await noHorizontalScroll(anna);
   }
   await anna.setViewportSize({ width: 320, height: 800 });
   expect(
-    await name.evaluate(
+    await author.evaluate(
       (element) =>
-        element.scrollWidth > element.clientWidth &&
+        element.scrollWidth <= element.parentElement!.clientWidth &&
         getComputedStyle(element).textOverflow === 'ellipsis',
     ),
   ).toBe(true);
@@ -466,11 +430,10 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
   await expect(details).toContainText(`Hinzugefügt von${longName}`);
   await details.getByRole('button', { name: 'Details schließen' }).click();
 
-  // Ben sees it the other way round (#237: his own name on his entry).
+  // Ben sees it the other way round.
   await expect(row(ben, 'Butter')).not.toHaveClass(/\bforeign\b/u);
-  expect(await tail(row(ben, 'Butter'))).toEqual(OWN_TAIL);
-  await expect(row(ben, 'Butter').locator('.own-name')).toHaveText(longName);
-  await expect(row(ben, 'Milch').locator('.own-name')).toHaveCount(0);
+  expect(await side(row(ben, 'Butter'))).toBe('right');
+  expect(await side(row(ben, 'Milch'))).toBe('left');
   await expect(row(ben, 'Milch').locator('.creator-name')).toHaveText(
     'von AnnaForeign',
   );
@@ -482,12 +445,12 @@ test('#232/#237: foreign entries show the tail left, their creator and a lighter
     .getByRole('button', { name: /^Standardstream/u })
     .click();
   await expect(row(anna, 'Privat')).toBeVisible();
-  expect(await tail(row(anna, 'Privat'))).toEqual(OWN_TAIL);
+  expect(await side(row(anna, 'Privat'))).toBe('full');
   await expect(
-    anna.locator('li.foreign, .creator-name, li.own-named, .own-name'),
+    anna.locator('li.foreign, .creator-name, li.own-named, .run-author'),
   ).toHaveCount(0);
-  // #237: the check is top right in private streams too, own colour.
-  expect(await background(row(anna, 'Privat'))).toBe(ownOpen);
+  // Private streams: plain cards, not the tinted tone.
+  expect(await background(row(anna, 'Privat'))).not.toBe(ownOpen);
   for (const width of [320, 390, 1200]) {
     await anna.setViewportSize({ width, height: 800 });
     await expectCheckTopRight(row(anna, 'Privat'));

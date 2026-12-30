@@ -2,37 +2,31 @@
  * #125 due badge (display only) next to the price chip, and the due fields
  * of the inline editor. Own stylesheet because of the 4 kB per file budget.
  */
-/* Reserve for badge + price at the end of the last text line (#211
-   mechanism); wins over the price-only rule by order, same specificity.
-   Padding = icon, gap and badge padding (34 px); with a price, `data-due`
-   ends in two em spaces (26 px) for the price padding and the row gap.
-   Hidden/inline-block come from the shared base in the price sheet. */
-.bubble .entry-text[data-due]::after {
-  content: attr(data-due) attr(data-price) / '';
-  padding: 0 10px 0 24px;
-}
-.price-row {
-  gap: 6px;
-}
 .due-badge {
-  /* Same tones as the price chip (PRICE_CHIP_TONES, contrast unit-tested). */
-  --due-bg: var(--price-open-bg);
-  --due-ink: var(--accent-strong);
+  --due-ink: var(--muted);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   max-width: 100%;
-  padding: 2px 8px;
+  padding: 0;
   overflow: hidden;
-  border-radius: 999px;
-  background: var(--due-bg);
+  background: transparent;
   color: var(--due-ink);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 400;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* 44 px to tap, without pushing the text apart. */
+button.due-badge {
+  justify-self: start;
+  margin: -12px 0 -4px;
+}
+span.due-badge {
+  justify-self: start;
+  margin: -8px 0 8px;
 }
 .due-badge > span[aria-hidden] {
   overflow: hidden;
@@ -49,14 +43,12 @@
 }
 /* Overdue: other icon (warning) plus warning colour, never colour alone. */
 .due-badge.overdue {
-  --due-bg: var(--danger-soft);
   --due-ink: var(--danger);
+  font-weight: 600;
 }
 li.done .due-badge {
-  --due-bg: transparent;
   --due-ink: var(--muted);
-  font-weight: 500;
-  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 400;
 }
 
 /* Date and time side by side where they fit (keeps the editor short,
