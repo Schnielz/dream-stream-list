@@ -119,9 +119,27 @@ try:
     assert request("/" + asset.lstrip("/"))[0] == 200
     assert request("/missing.js")[0] == 404
     assert request("/missing.json")[0] == 404
-    status, body, _ = request("/health")
+    status, body, health_headers = request("/health")
     assert status == 200 and json.loads(body) == {"status": "ok"}
-    assert request("/v1/streams")[0] == 401
+    status, _, api_headers = request("/v1/streams")
+    assert status == 401
+
+    # #412: every app and asset answer carries the headers of
+    # docker/security-headers.conf exactly once; API answers never the app CSP.
+    with open("docker/security-headers.conf", encoding="utf-8") as conf:
+        expected = dict(re.findall(r'^add_header ([A-Za-z-]+) "([^"]*)" always;$', conf.read(), re.MULTILINE))
+    assert len(expected) == 4, expected
+    for path, code in (("/", 200), ("/" + asset.lstrip("/"), 200), ("/sw.js", 200),
+                       ("/manifest.webmanifest", 200), ("/share", 200), ("/missing.js", 404)):
+        status, _, headers = request(path)
+        assert status == code, (path, status)
+        for name, value in expected.items():
+            assert headers.get_all(name) == [value], (path, name, headers.get_all(name))
+    for headers in (health_headers, api_headers):
+        assert expected["Content-Security-Policy"] not in headers.get_all("Content-Security-Policy", [])
+        for name in expected:
+            assert len(headers.get_all(name, [])) <= 1, (name, headers.get_all(name))
+
     credentials = {"username": "CI-Smoke", "password": "synthetic-ci-only"}
     assert request("/v1/auth/register", credentials, "https://wrong.invalid")[0] == 403
     assert request("/v1/auth/register", credentials)[0] == 201

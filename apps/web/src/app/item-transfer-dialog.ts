@@ -321,17 +321,18 @@ import { I18n } from './i18n/i18n';
       flex: 1 1 auto;
       min-height: 0;
       overflow: auto;
-      padding: 0 20px;
+      /* Top: room for the field's focus ring. */
+      padding: 4px 20px 0;
     }
     .transfer-filter input {
       box-sizing: border-box;
       width: 100%;
-      min-height: 44px;
-      padding: 0 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
+      min-height: 46px;
+      padding: 0 16px;
+      border: 1px solid transparent;
+      border-radius: 23px;
       color: var(--ink);
-      background: var(--paper);
+      background: var(--field);
       font: inherit;
       font-size: 16px;
     }
@@ -413,10 +414,11 @@ import { I18n } from './i18n/i18n';
       color: var(--on-accent, #fff);
       background: var(--accent);
     }
+    /* In the flow below the chat, whose background reaches into the page
+       padding (--page-b): never over the composer. */
     .transfer-pending {
-      position: fixed;
-      inset-inline: 12px;
-      bottom: max(12px, env(safe-area-inset-bottom));
+      position: relative;
+      margin-top: calc(var(--page-b, 0px) + 8px);
       z-index: 20;
       display: flex;
       align-items: center;

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { composerAction } from './helpers/composer.js';
 import { openOnlyStream } from './helpers/open-only-stream.js';
 
 for (const width of [390, 1200]) {
@@ -56,16 +57,12 @@ for (const width of [390, 1200]) {
     await openOnlyStream(page);
     const composer = page.getByRole('region', { name: 'Composer' });
     const input = composer.locator('textarea');
-    await composer
-      .getByRole('button', { name: 'Überschrift hinzufügen' })
-      .click();
+    await (await composerAction(composer, 'Überschrift hinzufügen')).click();
     await composer
       .getByRole('button', { name: 'Zurück zum Listeneintrag' })
       .click();
     await input.fill('Mein Entwurf');
-    const toggle = composer.getByRole('button', {
-      name: 'Überschrift hinzufügen',
-    });
+    const toggle = await composerAction(composer, 'Überschrift hinzufügen');
     await expect(toggle).toBeEnabled();
     await toggle.click();
     await expect(input).toHaveValue('Mein Entwurf');
@@ -103,9 +100,7 @@ for (const width of [390, 1200]) {
     );
     await expect(input).toHaveValue('');
     await expect(input).toBeFocused();
-    await composer
-      .getByRole('button', { name: 'Überschrift hinzufügen' })
-      .click();
+    await (await composerAction(composer, 'Überschrift hinzufügen')).click();
     await expect(
       composer.getByRole('button', { name: 'Zurück zum Listeneintrag' }),
     ).toHaveAttribute('aria-pressed', 'true');

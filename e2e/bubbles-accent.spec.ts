@@ -244,36 +244,28 @@ for (const width of [320, 390, 1200]) {
     const bike = page.locator('li[data-entry-id="bike"]');
     const bikeBubble = bike.locator('.bubble');
     await expect(bikeBubble).toBeVisible();
-    // AC 1: tinted area, no divider lines, about 7 px between bubbles.
-    await expect(scroll).toHaveCSS(
+    // AC 1: tinted area, no divider lines; #420: 3 px inside a run.
+    await expect(page.locator('.chat')).toHaveCSS(
       'background-color',
       await tokenColor(page, '--chat-bg'),
     );
     await expect(bike).toHaveCSS('border-bottom-width', '0px');
     const plantsBox = await box(page.locator('li[data-entry-id="plants"]'));
     const bikeBox = await box(bike);
-    expect(bikeBox.y - (plantsBox.y + plantsBox.height)).toBeCloseTo(7, 0);
-    // AC 2: own colour, 16 px corners, 3 px top right and a tail.
+    expect(bikeBox.y - (plantsBox.y + plantsBox.height)).toBeCloseTo(3, 0);
+    // AC 2 (#420): a card without tail; 7 px corners inside a run, 20 px at
+    // its ends.
     await expect(bikeBubble).toHaveCSS(
       'background-color',
-      await tokenColor(page, '--bubble-own'),
+      await tokenColor(page, '--bubble-open'),
     );
-    await expect(bikeBubble).toHaveCSS('border-top-left-radius', '16px');
-    await expect(bikeBubble).toHaveCSS('border-top-right-radius', '3px');
-    const tail = await bikeBubble.evaluate((element) => {
-      const after = getComputedStyle(element, '::after');
-      return {
-        content: after.content,
-        right: after.right,
-        background: after.backgroundColor,
-      };
-    });
-    // #245: the tail has the colour of its bubble again.
-    expect(tail).toEqual({
-      content: '""',
-      right: '-7px',
-      background: await tokenColor(page, '--bubble-own'),
-    });
+    await expect(bikeBubble).toHaveCSS('border-top-left-radius', '7px');
+    await expect(bikeBubble).toHaveCSS('border-top-right-radius', '7px');
+    expect(
+      await bikeBubble.evaluate(
+        (element) => getComputedStyle(element, '::after').content,
+      ),
+    ).toBe('none');
     // Full list width (inside the tinted area's padding).
     const scrollBox = await box(scroll);
     expect((await box(bikeBubble)).width).toBeGreaterThan(scrollBox.width - 40);
@@ -286,12 +278,13 @@ for (const width of [320, 390, 1200]) {
     expect(checkBox.width).toBeGreaterThanOrEqual(44);
     expect(checkBox.height).toBeGreaterThanOrEqual(44);
     const longBubble = await box(long.locator('.bubble'));
+    // #420: 2 px inside the corner, like the mock.
     expect(checkBox.x + checkBox.width).toBeCloseTo(
-      longBubble.x + longBubble.width,
+      longBubble.x + longBubble.width - 2,
       0,
     );
     // #237: the check sits top right (was bottom right in #195).
-    expect(checkBox.y).toBeCloseTo(longBubble.y, 0);
+    expect(checkBox.y).toBeCloseTo(longBubble.y + 2, 0);
     expect(longBubble.height).toBeGreaterThan(checkBox.height + 20);
     // Right edge of the visible glyphs (hanging spaces of pre-wrap excluded).
     const textRight = await text.evaluate((element) => {
@@ -326,10 +319,8 @@ for (const width of [320, 390, 1200]) {
       'background-color',
       await tokenColor(page, '--bubble-done'),
     );
-    await expect(plants.locator('.bubble')).toHaveCSS(
-      'box-shadow',
-      `${await tokenColor(page, '--line')} 0px 0px 0px 1px inset`,
-    );
+    // #420: the paler tone alone marks a done card.
+    await expect(plants.locator('.bubble')).toHaveCSS('box-shadow', 'none');
     await expect(plants.locator('.entry-text')).toHaveCSS(
       'color',
       await tokenColor(page, '--muted'),
@@ -338,12 +329,12 @@ for (const width of [320, 390, 1200]) {
       'text-decoration-line',
       'line-through',
     );
-    // AC 6: centred chip on paper, no „#“, title semi-bold, date muted.
+    // AC 6: centred chip on a card, no „#“, title semi-bold, date muted.
     const home = page.locator('li[data-entry-id="home"]');
     const chip = home.locator('.heading-content');
     await expect(chip).toHaveCSS(
       'background-color',
-      await tokenColor(page, '--paper'),
+      await tokenColor(page, '--bubble-open'),
     );
     expect(
       await chip.evaluate(
@@ -814,7 +805,7 @@ test.describe('accent colour (#195)', () => {
     // Derived tokens follow everywhere, e.g. the bubbles.
     await expect(page.locator('li[data-entry-id="bike"] .bubble')).toHaveCSS(
       'background-color',
-      await tokenColor(page, '--bubble-own'),
+      await tokenColor(page, '--bubble-open'),
     );
     // Click selects too; the choice survives a reload.
     await group.getByRole('radio', { name: 'Grün' }).click();
@@ -882,8 +873,8 @@ test.describe('accent colour (#195)', () => {
       for (const [token, tone] of [
         ['--bubble-own', BUBBLE_TONES.bubbleOwn],
         ['--bubble-done', BUBBLE_TONES.bubbleDone],
-        ['--bubble-foreign', BUBBLE_TONES.bubbleForeign],
-        ['--bubble-foreign-done', BUBBLE_TONES.bubbleForeignDone],
+        ['--bubble-open', BUBBLE_TONES.bubbleOpen],
+        ['--bubble-own-done', BUBBLE_TONES.bubbleOwnDone],
         ['--check-ring', BUBBLE_TONES.checkRing],
         ['--muted', BUBBLE_TONES.muted],
       ] as const) {

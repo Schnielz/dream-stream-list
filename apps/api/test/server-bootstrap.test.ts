@@ -1,11 +1,51 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { type Storage } from '../src/storage/index.js';
 import { startServer } from '../src/server-bootstrap.js';
 
+function expectStartupFailure(
+  error: Mock<(...data: unknown[]) => void>,
+  baits: readonly string[],
+) {
+  expect(error).toHaveBeenCalledOnce();
+  const [line, ...rest] = error.mock.calls[0] as [string, ...unknown[]];
+  expect(rest).toEqual([]);
+  expect(line.startsWith('Server startup failed. {"name":"')).toBe(true);
+  for (const bait of baits) expect(line).not.toContain(bait);
+}
+
 describe('executable server bootstrap', () => {
+  it('writes server error lines of the app to the error output', async () => {
+    const error = vi.fn();
+    let logError: ((line: string) => void) | undefined;
+    const directory = mkdtempSync(join(tmpdir(), 'dream-stream-server-'));
+
+    try {
+      await startServer({
+        console: { error, log: vi.fn() },
+        dependencies: {
+          openStorage: () => ({}) as Storage,
+          buildApp: (options) => {
+            logError = options.logError;
+            throw new Error('stop after wiring');
+          },
+        },
+        environment: {
+          DREAM_STREAM_DATABASE_PATH: join(directory, 'dream-stream.sqlite'),
+        },
+        setExitCode: vi.fn(),
+      });
+      error.mockClear();
+      logError?.('{"error":{}}');
+
+      expect(error).toHaveBeenCalledExactlyOnceWith('{"error":{}}');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     { DREAM_STREAM_PORT: 'invalid' },
     { DREAM_STREAM_HOST: 'host.example' },
@@ -22,7 +62,7 @@ describe('executable server bootstrap', () => {
         setExitCode: exit,
       });
       expect(openStorage).not.toHaveBeenCalled();
-      expect(error).toHaveBeenCalledExactlyOnceWith('Server startup failed.');
+      expectStartupFailure(error, ['host.example']);
       expect(exit).toHaveBeenCalledExactlyOnceWith(1);
     },
   );
@@ -45,7 +85,7 @@ describe('executable server bootstrap', () => {
       });
 
       expect(openStorage).not.toHaveBeenCalled();
-      expect(error).toHaveBeenCalledExactlyOnceWith('Server startup failed.');
+      expectStartupFailure(error, ['unsafe.example', 'storage must not open']);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -75,7 +115,7 @@ describe('executable server bootstrap', () => {
           setExitCode: vi.fn(),
         });
         expect(openStorage).not.toHaveBeenCalled();
-        expect(error).toHaveBeenCalledExactlyOnceWith('Server startup failed.');
+        expectStartupFailure(error, ['too-short', directory]);
         expect(
           JSON.stringify([error.mock.calls, log.mock.calls]),
         ).not.toContain('too-short');
@@ -112,7 +152,7 @@ describe('executable server bootstrap', () => {
       },
     ],
   ])(
-    'emits only the fixed startup message when %s fails',
+    'reports class and locations but no message when %s fails',
     async (_label, dependencies) => {
       const error = vi.fn();
       const setExitCode = vi.fn();
@@ -128,7 +168,12 @@ describe('executable server bootstrap', () => {
           setExitCode,
         });
 
-        expect(error).toHaveBeenCalledExactlyOnceWith('Server startup failed.');
+        expectStartupFailure(error, [
+          'correct horse',
+          'session-id',
+          'entry body',
+          directory,
+        ]);
         expect(setExitCode).toHaveBeenCalledExactlyOnceWith(1);
       } finally {
         rmSync(directory, { recursive: true, force: true });

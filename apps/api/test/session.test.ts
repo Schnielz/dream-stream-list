@@ -50,6 +50,8 @@ describe('session storage', () => {
       ).toEqual({
         userId: 'user-session',
         authenticationGeneration: 1,
+        extended: true,
+        expiresAt: '2027-01-30T00:00:00.000Z',
       });
       const database = new Database(fixture.databasePath, { readonly: true });
       try {
@@ -63,6 +65,38 @@ describe('session storage', () => {
       } finally {
         database.close();
       }
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('leaves a session seen less than 24 hours ago unchanged', () => {
+    const fixture = createStorageFixture();
+    try {
+      fixture.storage.createSession({
+        sessionId: 'session-1',
+        userId: 'user-session',
+        sessionTokenHash: 'token-hash-1',
+        authenticationGeneration: 1,
+        lastSeenAt: '2026-10-26T00:00:00.000Z',
+        expiresAt: '2027-01-24T00:00:00.000Z',
+        createdAt: '2026-10-26T00:00:00.000Z',
+      });
+      const extend = (now: string) =>
+        fixture.storage.authenticateAndExtendSession({
+          sessionTokenHash: 'token-hash-1',
+          now,
+          expiresAt: '2027-01-25T00:00:00.000Z',
+        });
+
+      expect(extend('2026-10-26T23:59:59.999Z')).toMatchObject({
+        extended: false,
+        expiresAt: '2027-01-24T00:00:00.000Z',
+      });
+      expect(extend('2026-10-27T00:00:00.000Z')).toMatchObject({
+        extended: true,
+        expiresAt: '2027-01-25T00:00:00.000Z',
+      });
     } finally {
       fixture.dispose();
     }

@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
+import { createPreMigrationCopy } from './pre-migration-copy.js';
 import {
   OnlineAccessError,
   OnlineConflict,
@@ -26,6 +27,7 @@ import {
   putPinnedStreamForSession,
   readPinnedStreamsForSession,
 } from './pinned-streams.js';
+import { readStreamPreviewsForSession } from './stream-previews.js';
 import {
   readDeletedEntriesForSession,
   restoreDeletedEntryForSession,
@@ -213,7 +215,12 @@ export interface AuthenticateAndExtendSessionInput {
 export interface AuthenticatedSession {
   readonly userId: string;
   readonly authenticationGeneration: number;
+  /** Whether this call moved the expiry. */
+  readonly extended: boolean;
+  readonly expiresAt: string;
 }
+
+const SESSION_EXTENSION_INTERVAL_MILLISECONDS = 24 * 60 * 60 * 1_000;
 
 export type StorageTable =
   | 'entries'
@@ -1095,6 +1102,10 @@ export class Storage {
     return readPinnedStreamsForSession(this.database, sessionHash, now);
   }
 
+  readStreamPreviewsForSession(sessionHash: string, now: string) {
+    return readStreamPreviewsForSession(this.database, sessionHash, now);
+  }
+
   putPinnedStreamForSession(
     sessionHash: string,
     now: string,
@@ -1582,6 +1593,14 @@ export class Storage {
 
   isTransferImageId(imageId: string): boolean {
     return isTransferImageId(this.database, imageId);
+  }
+
+  /** #410: one tiny real read for `/health`; throws if SQLite cannot serve it. */
+  checkReadable(): void {
+    const row = this.database
+      .prepare('SELECT schema_version FROM schema_meta WHERE id = 1')
+      .get();
+    if (row === undefined) throw new Error('Schema metadata is missing.');
   }
 
   close(): void {
@@ -2438,54 +2457,84 @@ export class Storage {
       .immediate();
   }
 
+  /**
+   * AUTH-04 (#411): slides the expiry of a valid session, at most once per
+   * `SESSION_EXTENSION_INTERVAL_MILLISECONDS`. Only a due extension opens a
+   * write transaction. It does not wait for the write lock (the synchronous
+   * driver would stall every request); `SQLITE_BUSY` is thrown.
+   */
   authenticateAndExtendSession(
     input: AuthenticateAndExtendSessionInput,
   ): AuthenticatedSession | undefined {
     requireNonEmptyFields({ ...input });
-    const authenticate = this.database.transaction(() => {
-      const session = this.database
-        .prepare(
-          `SELECT sessions.id, sessions.user_id, sessions.auth_generation
-           FROM sessions
-           INNER JOIN users ON users.id = sessions.user_id
-           WHERE sessions.session_token_hash = ?
-             AND sessions.revoked_at IS NULL
-             AND sessions.expires_at > ?
-             AND sessions.auth_generation = users.auth_generation`,
-        )
-        .get(input.sessionTokenHash, input.now) as
-        { id: string; user_id: string; auth_generation: number } | undefined;
-      if (session === undefined) {
-        return undefined;
-      }
+    const session = this.database
+      .prepare(
+        `SELECT sessions.id, sessions.user_id, sessions.auth_generation,
+           sessions.last_seen_at, sessions.expires_at
+         FROM sessions
+         INNER JOIN users ON users.id = sessions.user_id
+         WHERE sessions.session_token_hash = ?
+           AND sessions.revoked_at IS NULL
+           AND sessions.expires_at > ?
+           AND sessions.auth_generation = users.auth_generation`,
+      )
+      .get(input.sessionTokenHash, input.now) as
+      | {
+          id: string;
+          user_id: string;
+          auth_generation: number;
+          last_seen_at: string;
+          expires_at: string;
+        }
+      | undefined;
+    if (session === undefined) return undefined;
+    const authenticated = {
+      userId: session.user_id,
+      authenticationGeneration: session.auth_generation,
+    };
+    const unchanged = {
+      ...authenticated,
+      extended: false,
+      expiresAt: session.expires_at,
+    };
+    const dueBefore = new Date(
+      Date.parse(input.now) - SESSION_EXTENSION_INTERVAL_MILLISECONDS,
+    ).toISOString();
+    if (session.last_seen_at > dueBefore) return unchanged;
 
+    const previousTimeout = this.database.pragma('busy_timeout', {
+      simple: true,
+    }) as number;
+    this.database.pragma('busy_timeout = 0');
+    try {
       const update = this.database
-        .prepare(
-          `UPDATE sessions
-           SET last_seen_at = ?, expires_at = ?
-           WHERE id = ?
-             AND revoked_at IS NULL
-             AND expires_at > ?
-             AND auth_generation = (
-               SELECT auth_generation FROM users WHERE id = ?
-             )`,
+        .transaction(() =>
+          this.database
+            .prepare(
+              `UPDATE sessions
+               SET last_seen_at = ?, expires_at = ?
+               WHERE id = ?
+                 AND revoked_at IS NULL
+                 AND expires_at > ?
+                 AND auth_generation = (
+                   SELECT auth_generation FROM users WHERE id = ?
+                 )`,
+            )
+            .run(
+              input.now,
+              input.expiresAt,
+              session.id,
+              input.now,
+              session.user_id,
+            ),
         )
-        .run(
-          input.now,
-          input.expiresAt,
-          session.id,
-          input.now,
-          session.user_id,
-        );
-      if (update.changes !== 1) {
-        return undefined;
-      }
-      return {
-        userId: session.user_id,
-        authenticationGeneration: session.auth_generation,
-      };
-    });
-    return authenticate();
+        .immediate();
+      return update.changes === 1
+        ? { ...authenticated, extended: true, expiresAt: input.expiresAt }
+        : undefined;
+    } finally {
+      this.database.pragma(`busy_timeout = ${previousTimeout}`);
+    }
   }
 
   private insertOwnedStream(
@@ -2526,12 +2575,26 @@ export function openStorage(options: OpenStorageOptions): Storage {
     validateMigrations(migrations);
     assertExpectedDatabaseShape(database, migrations);
     configureConnection(database);
+    const copy = copyBeforeMigration(database, migrations);
     runMigrations(database, migrations);
+    copy?.prune();
     return new Storage(database);
   } catch (error: unknown) {
     database.close();
     throw error;
   }
+}
+
+/** #413: only an existing database with pending migrations is copied. */
+function copyBeforeMigration(
+  database: DatabaseConnection,
+  migrations: readonly Migration[],
+) {
+  if (!hasSchemaMeta(database)) return undefined;
+  const version = readSchemaVersion(database);
+  if (version < 1 || version >= (migrations.at(-1)?.version ?? 0))
+    return undefined;
+  return createPreMigrationCopy(database, version);
 }
 
 function assertExpectedDatabaseShape(

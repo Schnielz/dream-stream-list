@@ -1,0 +1,132 @@
+/* #420: a round bar on the chat background; „+“ opens heading and images. */
+.composer-zone {
+  position: relative;
+  flex: none;
+  padding-top: 6px;
+}
+.composer-input {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: 26px;
+  background: var(--bubble-open);
+  box-shadow: 0 2px 12px oklch(20% 0.04 var(--accent-hue) / 0.09);
+  transition: border-color 120ms ease;
+}
+/* No black focus frame inside the field (Nils, 11.11.): the whole field
+   shows focus with the accent border instead. */
+.composer-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft-2);
+}
+.composer-input textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 120px;
+  /* Grows with the text instead of showing a resize grip (Mock V3). */
+  field-sizing: content;
+  resize: none;
+  padding: 12px 6px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  font-size: 16px;
+  line-height: 22px;
+}
+.composer-more,
+.composer-add {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.composer-more {
+  color: var(--muted);
+}
+.composer-add {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.composer-add:hover:not(:disabled),
+.composer-add:active:not(:disabled) {
+  background: var(--accent-strong);
+}
+.composer-add:disabled {
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.6;
+}
+.composer-more svg,
+.composer-add svg,
+.composer-menu svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.composer-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  min-width: 230px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-overlay);
+}
+.composer-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 11px;
+  color: var(--ink);
+  font-weight: 500;
+}
+.composer-menu svg {
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+/* While dragging, the trash lies here: never over the list. */
+.chat:has(> .trash-drop) > .composer-zone {
+  min-height: 96px;
+}
+.composer-meta {
+  display: flex;
+  justify-content: flex-end;
+}
+.input-hint {
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: var(--chat-bg);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+@media (hover: none) {
+  .input-hint {
+    display: none;
+  }
+}
+.input-hint kbd {
+  font: inherit;
+}

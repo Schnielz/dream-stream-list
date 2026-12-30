@@ -9,7 +9,9 @@ main {
   flex-direction: column;
   overflow-y: auto;
   margin: 24px auto;
-  padding: 14px 28px 20px;
+  --page-x: 28px;
+  --page-b: 20px;
+  padding: 14px var(--page-x) var(--page-b);
   background: var(--paper);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -30,7 +32,9 @@ main {
     position: relative;
     top: var(--visual-offset, 0px);
     margin: 0;
-    padding: 12px 17px max(10px, env(safe-area-inset-bottom));
+    --page-x: 12px;
+    --page-b: max(10px, env(safe-area-inset-bottom));
+    padding: 8px var(--page-x) var(--page-b);
     border: 0;
     border-radius: 0;
     box-shadow: none;
@@ -59,30 +63,32 @@ main {
   white-space: pre-wrap;
 }
 
-.brand {
+/* Sign-in keeps its wider inset on phones. */
+@media (max-width: 600px) {
+  main:has(.brand-auth) {
+    --page-x: 17px;
+  }
+}
+.brand-auth {
   flex: none;
   width: fit-content;
   max-width: 100%;
-  margin: 0 0 6px;
+  margin: 4px 0 20px;
   line-height: 0;
 }
-.brand img {
+.brand-auth img {
   display: block;
   width: auto;
-  height: 32px;
+  height: 70px;
   max-width: 100%;
   object-fit: contain;
-}
-.brand-auth {
-  margin: 4px 0 20px;
-}
-.brand-auth img {
-  height: 70px;
 }
 .profile {
   position: relative;
 }
 .account {
+  border: 4px solid transparent;
+  background-clip: padding-box !important;
   padding: 0;
   font-size: 13px;
   font-weight: 600;
@@ -208,6 +214,7 @@ main > section.account-section p:empty {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+  border-radius: 14px;
 }
 .back-button:hover {
   background: var(--accent-soft);
@@ -224,6 +231,7 @@ main > section.account-section p:empty {
 
 .title-block {
   display: grid;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -233,16 +241,33 @@ main > section.account-section p:empty {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
   min-width: 0;
+  min-height: 46px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 14px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.title-text {
+  display: grid;
+  min-width: 0;
+}
+.stream-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 .title-button:disabled {
   cursor: default;
@@ -282,7 +307,8 @@ main > section.account-section p:empty {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 650;
+  line-height: 1.25;
   color: var(--ink);
 }
 

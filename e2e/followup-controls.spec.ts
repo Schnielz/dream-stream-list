@@ -105,6 +105,9 @@ for (const { width, touch } of [
   });
 }
 
+// #420: the stream header keeps the account button above 600 px only.
+const ACCOUNT_IN_HEADER = 700;
+
 test.describe('touch 390', () => {
   test.use({ hasTouch: true, isMobile: true });
 
@@ -223,7 +226,7 @@ test.describe('touch 390', () => {
   test('account menu closes on a tap outside without checking the entry below', async ({
     page,
   }) => {
-    const { mutations } = await start(page, 390, {
+    const { mutations } = await start(page, ACCOUNT_IN_HEADER, {
       height: 900,
       fillerRows: 9,
     });
@@ -259,7 +262,7 @@ test.describe('touch 390', () => {
   test('after an outside touch-scroll closed the menu, keyboard Enter still works', async ({
     page,
   }) => {
-    await start(page, 390, { height: 900, fillerRows: 9 });
+    await start(page, ACCOUNT_IN_HEADER, { height: 900, fillerRows: 9 });
     await page.evaluate(() => {
       const w = window as unknown as { cancels: number };
       w.cancels = 0;
@@ -302,7 +305,7 @@ test.describe('touch 390', () => {
   test('keyboard Enter works right after an outside tap closed the menu', async ({
     page,
   }) => {
-    await start(page, 390, { height: 900, fillerRows: 9 });
+    await start(page, ACCOUNT_IN_HEADER, { height: 900, fillerRows: 9 });
     await page.getByRole('button', { name: 'Konto öffnen' }).click();
     await expect(page.locator('#account-panel')).toBeVisible();
     const check = await box(

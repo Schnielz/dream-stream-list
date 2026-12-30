@@ -1,4 +1,14 @@
+/* #420: self-hosted, latin subset (OFL, see public/fonts). */
+@font-face {
+  font-family: Figtree;
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('/fonts/figtree.woff2') format('woff2');
+}
+
 :root {
+  --font: Figtree, system-ui, sans-serif;
   /* Native controls and light-dark() follow the OS until pre-bootstrap JS
      resolves the device preference. No script/CSP exception is needed. */
   color-scheme: light dark;
@@ -37,6 +47,10 @@
   --on-accent: light-dark(#fff, #14171e);
 
   /* Neutrals with a faint accent tint. */
+  --field: light-dark(
+    oklch(95.5% 0.012 var(--accent-hue)),
+    oklch(27% 0.015 var(--accent-hue))
+  );
   --paper: light-dark(#fff, #1c2029);
   --canvas: light-dark(oklch(97% 0.006 var(--accent-hue)), #14171e);
   --surface: light-dark(
@@ -73,30 +87,30 @@
   );
 
   /*
-   * #195 bubbles: tinted stream background, own and checked bubbles, the
-   * open check ring (≥ 3:1 on --bubble-own). #199: done bubbles are a
-   * lighter tone of the open ones, not white. Mirrored in BUBBLE_TONES
-   * (src/app/accent.ts), which the contrast tests use.
+   * #195/#420 bubbles: tinted chat background, near white cards (open),
+   * cards blended into the background (done), tinted own bubbles in shared
+   * streams; the open check ring (≥ 3:1). Mirrored in BUBBLE_TONES and
+   * DARK_TONES (src/app/accent.ts), which the contrast tests use.
    */
   --chat-bg: light-dark(
-    oklch(95.2% 0.012 var(--accent-hue)),
-    oklch(19% 0.012 var(--accent-hue))
+    oklch(95.5% 0.016 var(--accent-hue)),
+    oklch(17.5% 0.014 var(--accent-hue))
   );
-  --bubble-own: light-dark(
-    oklch(92.8% 0.04 var(--accent-hue)),
-    oklch(32% 0.04 var(--accent-hue))
+  --bubble-open: light-dark(
+    oklch(100% 0 0),
+    oklch(27.5% 0.018 var(--accent-hue))
   );
   --bubble-done: light-dark(
-    oklch(96.5% 0.02 var(--accent-hue)),
-    oklch(27% 0.02 var(--accent-hue))
+    oklch(97.4% 0.009 var(--accent-hue)),
+    oklch(21.7% 0.016 var(--accent-hue))
   );
-  --bubble-foreign: light-dark(
-    oklch(97.2% 0.014 var(--accent-hue)),
-    oklch(25% 0.014 var(--accent-hue))
+  --bubble-own: light-dark(
+    oklch(91% 0.05 var(--accent-hue)),
+    oklch(34% 0.055 var(--accent-hue))
   );
-  --bubble-foreign-done: light-dark(
-    oklch(99.3% 0.003 var(--accent-hue)),
-    oklch(21% 0.003 var(--accent-hue))
+  --bubble-own-done: light-dark(
+    oklch(93.5% 0.028 var(--accent-hue)),
+    oklch(24% 0.025 var(--accent-hue))
   );
   --check-ring: light-dark(
     oklch(58% 0.09 var(--accent-hue)),
@@ -105,10 +119,6 @@
   --creator-ink: light-dark(
     oklch(47% 0.02 var(--accent-hue)),
     oklch(75% 0.02 var(--accent-hue))
-  );
-  --price-open-bg: light-dark(
-    oklch(97.5% 0.016 var(--accent-hue)),
-    oklch(24% 0.016 var(--accent-hue))
   );
   --bubble-preview-bg: light-dark(
     oklch(100% 0 0 / 0.55),
@@ -144,7 +154,7 @@
   /* Compatibility names used before the theme tokens. */
   --green: var(--accent);
   --green-soft: var(--accent-soft);
-  --radius: 12px;
+  --radius: 14px;
 }
 
 :root[data-theme='light'] {
@@ -187,7 +197,7 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font);
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
 }
@@ -215,7 +225,7 @@ button {
   min-height: 40px;
   padding: 0 14px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 14px;
   background: transparent;
   color: var(--accent-strong);
   font-weight: 600;
@@ -253,7 +263,7 @@ input:not([type='checkbox']):not([type='radio']),
 textarea {
   padding: 8px 12px;
   border: 1px solid var(--control-border);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--paper);
   color: var(--ink);
 }
@@ -406,4 +416,47 @@ li.done .link-text {
 .heading-content .entry-links {
   padding-bottom: 0;
   margin-left: 8px;
+}
+
+/*
+ * #420: stream backgrounds (background.ts). The motifs are masks, painted in
+ * a quiet tone of the accent (about 1.08:1 on --chat-bg in both modes).
+ */
+.motif:not(.motif-ruhig, .motif-verlauf)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: light-dark(
+    oklch(92.6% 0.035 var(--accent-hue)),
+    oklch(21.5% 0.035 var(--accent-hue))
+  );
+  mask-repeat: repeat;
+}
+.motif-verlauf {
+  background-image: linear-gradient(
+    165deg,
+    light-dark(
+      oklch(94% 0.035 var(--accent-hue)),
+      oklch(21.5% 0.035 var(--accent-hue))
+    ),
+    light-dark(
+      oklch(97% 0.025 calc(var(--accent-hue) + 70)),
+      oklch(17.5% 0.02 calc(var(--accent-hue) + 70))
+    )
+  );
+}
+.motif-punkte::before {
+  mask-image: url('/backgrounds/punkte.svg');
+}
+.motif-wellen::before {
+  mask-image: url('/backgrounds/wellen.svg');
+}
+.motif-linien::before {
+  mask-image: url('/backgrounds/linien.svg');
+}
+.motif-blaetter::before {
+  mask-image: url('/backgrounds/blaetter.svg');
+}
+.motif-sterne::before {
+  mask-image: url('/backgrounds/sterne.svg');
 }

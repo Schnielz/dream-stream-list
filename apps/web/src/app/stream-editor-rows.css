@@ -9,6 +9,7 @@
   pointer-events: none;
 }
 .bubble > .row-tools {
+  margin-right: 2px;
   /* Bottom row beside the check/toggle, in the reserved right padding: never
      over the text or the link preview above it. */
   position: absolute;
@@ -137,16 +138,16 @@ li.heading .select-toggle {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 0 12px;
-  border-radius: 10px;
-  background: var(--paper);
-  color: var(--ink-2);
-  font-size: 12.5px;
-  box-shadow: 0 1px 1px oklch(20% 0.03 var(--accent-hue) / 0.06);
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--bubble-open);
+  color: var(--muted);
+  font-size: 13px;
 }
 .heading-content .entry-text {
   min-width: 0;
   padding: 0;
+  color: var(--ink);
   font-size: inherit;
   font-weight: 650;
   line-height: 30px;

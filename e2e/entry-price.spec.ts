@@ -2,11 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   ACCENT_COLORS,
   BUBBLE_TONES,
-  PRICE_CHIP_TONES,
   contrastRatio,
-  oklchToHex,
-  oklchToLinearSrgb,
-  relativeLuminance,
 } from '../apps/web/src/app/accent.js';
 import { expandEditRow } from './helpers/edit-dialog.js';
 import { openOnlyStream } from './helpers/open-only-stream.js';
@@ -393,12 +389,11 @@ for (const width of [320, 390, 1200]) {
   });
 }
 
-/** #211: chip on the text line, never under/over text or controls. */
-async function expectChipBesideText(
-  li: Locator,
-  label: string,
-  options: { ownLine?: boolean } = {},
-) {
+/**
+ * #211/#420: the price is a column of its own at the right, before the check,
+ * level with the first text line; never over or under text or controls.
+ */
+async function expectChipBesideText(li: Locator, label: string) {
   const chip = await box(li.getByTestId('price-chip'));
   const bubble = await box(li.locator('.bubble'));
   const content = await box(li.locator('.entry-content'));
@@ -412,20 +407,15 @@ async function expectChipBesideText(
   expect(chip.x + chip.width, label).toBeCloseTo(content.x + content.width, 0);
   for (const word of words) {
     expect(overlaps(chip, word), `${label}: chip over a word`).toBe(false);
-    // Text wraps before the chip, never runs beneath it.
-    expect(word.y, `${label}: word below the chip`).toBeLessThan(
-      chip.y + chip.height,
-    );
+    expect(
+      word.x + word.width,
+      `${label}: word beside chip`,
+    ).toBeLessThanOrEqual(chip.x + 0.5);
   }
-  // Vertically on the last text line (centre inside that line's box), or –
-  // only when that line is full – on one extra line right below it.
-  const last = words.reduce((a, b) => (b.y > a.y ? b : a));
+  const first = words.reduce((a, b) => (b.y < a.y ? b : a));
   const centre = chip.y + chip.height / 2;
-  const lineHeight = 16 * 1.42;
-  const shift =
-    centre > last.y + last.height && options.ownLine ? lineHeight : 0;
-  expect(centre, label).toBeGreaterThan(last.y + shift);
-  expect(centre, label).toBeLessThan(last.y + last.height + shift);
+  expect(centre, label).toBeGreaterThan(first.y);
+  expect(centre, label).toBeLessThan(first.y + first.height);
   for (const selector of [
     '.check-target',
     '.select-toggle',
@@ -445,11 +435,11 @@ async function expectChipBesideText(
       ).toBe(false);
     }
   }
-  return { chip, bubble, line: last };
+  return { chip, bubble, line: first };
 }
 
 function chipLineTest(width: number, touch: boolean): void {
-  test(`price chip shares the text line: no extra height and no overlaps at ${width}px${touch ? ' (touch)' : ''}`, async ({
+  test(`price column beside the text: no extra height and no overlaps at ${width}px${touch ? ' (touch)' : ''}`, async ({
     page,
   }) => {
     await setup(page, width, [
@@ -493,12 +483,7 @@ function chipLineTest(width: number, touch: boolean): void {
         await li.locator('.entry-text').hover();
         await expect(li.locator('.menu-trigger')).toBeVisible();
       }
-      // Single-line entries keep the chip on their line (heights above);
-      // when a last line is full (short URL, big amount at 320 px), the
-      // chip may take one extra line, still beside no words.
-      await expectChipBesideText(li, `${id}@${width}`, {
-        ownLine: !id.startsWith('priced'),
-      });
+      await expectChipBesideText(li, `${id}@${width}`);
     }
     await expectNoHorizontalOverflow(page);
     await page.mouse.move(0, 0);
@@ -589,26 +574,13 @@ test('done entries show the chip muted and stay readable in every accent colour'
       contrastRatio(await luminance(doneInk), await luminance(doneBubble)),
     ).toBeGreaterThanOrEqual(4.5);
     const openInk = await open.evaluate((el) => getComputedStyle(el).color);
-    const openChip = await open.evaluate(
-      (el) => getComputedStyle(el).backgroundColor,
-    );
+    // #420: no chip fill any more; the price stands on the bubble.
+    const openChip = await row(page, 'milk')
+      .locator('.bubble')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(
       contrastRatio(await luminance(openInk), await luminance(openChip)),
     ).toBeGreaterThanOrEqual(4.5);
-    const expectedChip = oklchToHex(
-      PRICE_CHIP_TONES.chipOpen.lightness,
-      PRICE_CHIP_TONES.chipOpen.chroma,
-      accent.hue,
-    );
-    const [er, eg, eb] = oklchToLinearSrgb(
-      PRICE_CHIP_TONES.chipOpen.lightness,
-      PRICE_CHIP_TONES.chipOpen.chroma,
-      accent.hue,
-    );
-    expect(
-      Math.abs((await luminance(openChip)) - relativeLuminance([er, eg, eb])),
-    ).toBeLessThan(0.01);
-    expect(expectedChip).toMatch(/^#[0-9A-F]{6}$/);
     expect(BUBBLE_TONES.bubbleDone.lightness).toBeGreaterThan(0.9);
     if (accent.id === 'orange' || accent.id === 'lila')
       await shot(page, `chip-accent-${accent.id}`);

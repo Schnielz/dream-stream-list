@@ -151,7 +151,7 @@ const overlaps = (a: Box, b: Box) =>
   a.y < b.y + b.height - 0.5 &&
   b.y < a.y + a.height - 0.5;
 
-/** The space reservation after the entry text, as the browser paints it. */
+/** #420: nothing is reserved or painted after the entry text any more. */
 const reservation = (text: Locator) =>
   text.evaluate((element) => {
     const style = getComputedStyle(element, '::after');
@@ -182,11 +182,8 @@ for (const width of [320, 390, 1200]) {
       const text = entry.locator('.entry-text');
       const badge = entry.getByTestId('due-badge');
       await expect(badge.locator('span[aria-hidden]')).toHaveText(label);
-      // The reservation keeps its width but is never painted.
-      const after = await reservation(text);
-      expect(after.content).toContain(label);
-      expect(after.visibility).toBe('hidden');
-      expect(after.display).toBe('inline-block');
+      // #420: the chip has its own line below the text, no invisible copy.
+      expect((await reservation(text)).content).toBe('none');
       // Screen reader text unchanged.
       await expect(badge.locator('.sr-only')).toHaveText(/^Fällig /u);
       // No word of the entry text runs under the chip.
@@ -203,15 +200,35 @@ for (const width of [320, 390, 1200]) {
       );
       for (const word of words) expect(overlaps(word, chip)).toBe(false);
     }
-    // The chip sits inside the text box: on the last line, or on the line
-    // the reservation wrapped to (narrow bubbles) – never below it.
+    // #420: the chip sits below the text.
     const short = row(page, 'today');
-    const textBox = (await short.locator('.entry-text').boundingBox())!;
-    const chipBox = (await short.getByTestId('due-badge').boundingBox())!;
-    expect(chipBox.y).toBeGreaterThanOrEqual(textBox.y - 0.5);
-    expect(chipBox.y + chipBox.height).toBeLessThanOrEqual(
-      textBox.y + textBox.height + 0.5,
+    // Both boxes in one frame: the list may still be scrolling.
+    const gap = await short.evaluate((element) => {
+      const box = (selector: string) =>
+        element.querySelector(selector)!.getBoundingClientRect();
+      const padding = getComputedStyle(
+        element.querySelector('.entry-text')!,
+      ).paddingBottom;
+      // The label itself; the tap target may reach into the text's padding.
+      return (
+        box('[data-testid="due-badge"] span[aria-hidden]').top -
+        (box('.entry-text').bottom - parseFloat(padding))
+      );
+    });
+    expect(gap).toBeGreaterThanOrEqual(-0.5);
+    // Inside the bubble, with room below.
+    const room = await short.evaluate(
+      (element) =>
+        element.querySelector('.bubble')!.getBoundingClientRect().bottom -
+        element
+          .querySelector('[data-testid="due-badge"]')!
+          .getBoundingClientRect().bottom,
     );
+    expect(room).toBeGreaterThanOrEqual(4);
+    // Left aligned with the text, not beside it.
+    const textLeft = await short.locator('.entry-text').boundingBox();
+    const chipLeft = await short.getByTestId('due-badge').boundingBox();
+    expect(Math.abs(chipLeft!.x - textLeft!.x)).toBeLessThan(1);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -364,7 +381,7 @@ test('a waiting (queued) entry carries the detected due and shows only the chip'
     waiting.getByTestId('due-badge').locator('span[aria-hidden]'),
   ).toHaveText('Do 19.11.');
   const after = await reservation(waiting.locator('.entry-text'));
-  expect(after.visibility).toBe('hidden');
+  expect(after.content).toBe('none');
   await shot(page, 'due-waiting-390');
 });
 

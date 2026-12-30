@@ -26,6 +26,23 @@ const address = app.server.address();
 if (!address || typeof address === 'string')
   throw new Error('Missing API address');
 const root = resolve('apps/web/dist/web/browser');
+// #412: the same header file nginx includes, so the browser tests run under
+// the deployed policy. A line this parser does not understand is an error.
+const headersFile = 'docker/security-headers.conf';
+const securityHeaders = Object.fromEntries(
+  (await readFile(headersFile, 'utf8'))
+    .split('\n')
+    .filter((line) => line.trim() && !line.startsWith('#'))
+    .map((line) => {
+      const match = /^add_header ([A-Za-z-]+) "([^"$\\]*)" always;$/u.exec(
+        line,
+      );
+      if (!match) throw new Error(`Cannot parse ${headersFile}: ${line}`);
+      return [match[1], match[2]];
+    }),
+);
+if (!securityHeaders['Content-Security-Policy'])
+  throw new Error(`No Content-Security-Policy in ${headersFile}`);
 // Local, one-shot test control: never exposed as an HTTP endpoint.
 const marker = (name) => `${dir}/auth-delay-${name}`;
 async function takeDelay(req) {
@@ -102,7 +119,7 @@ const server = createHttpsServer(
       `.${pathname === '/' || !extname(pathname) ? '/index.html' : pathname}`,
     );
     if (!file.startsWith(root + sep)) {
-      res.writeHead(403).end();
+      res.writeHead(403, securityHeaders).end();
       return;
     }
     try {
@@ -113,13 +130,17 @@ const server = createHttpsServer(
         '.css': 'text/css',
         '.svg': 'image/svg+xml',
         '.ico': 'image/x-icon',
+        '.png': 'image/png',
+        '.json': 'application/json',
+        '.webmanifest': 'application/manifest+json',
       };
       res.writeHead(200, {
+        ...securityHeaders,
         'content-type': mime[extname(file)] ?? 'application/octet-stream',
       });
       res.end(content);
     } catch {
-      res.writeHead(404).end();
+      res.writeHead(404, securityHeaders).end();
     }
   },
 );

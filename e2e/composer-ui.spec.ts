@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { ACCENT_COLORS } from '../apps/web/src/app/accent.js';
 import { longPress, mockStreams, openStream } from './followup-mock.js';
+import { composerAction } from './helpers/composer.js';
 
 const shots = process.env['SHOTS_DIR'] ?? '.t/composer-ui-shots';
 async function open(page: Page) {
@@ -30,12 +31,15 @@ for (const mode of ['light', 'dark'] as const) {
       await open(page);
       // Open and close the account menu once (#271: the cross-tab accent
       // listener lives for the whole app, the picker is in the settings).
-      await page
-        .getByRole('button', { name: 'Konto öffnen', exact: true })
-        .click();
-      await page
-        .getByRole('button', { name: 'Konto schließen', exact: true })
-        .click();
+      // #420: phones have it in the overview only.
+      if (width > 600) {
+        await page
+          .getByRole('button', { name: 'Konto öffnen', exact: true })
+          .click();
+        await page
+          .getByRole('button', { name: 'Konto schließen', exact: true })
+          .click();
+      }
       const input = page.getByRole('textbox', {
         name: 'Neuer Eintrag',
         exact: true,
@@ -281,9 +285,7 @@ test('composer clear, Escape and header back preserve draft intent without write
   );
   await clear.click();
   await expect(input).toBeFocused();
-  await page
-    .getByRole('button', { name: 'Überschrift hinzufügen', exact: true })
-    .click();
+  await (await composerAction(page, 'Überschrift hinzufügen')).click();
   const heading = page.getByRole('textbox', { name: 'Neue Überschrift' });
   await heading.fill('   ');
   await clear.click();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openOnlyStream } from './helpers/open-only-stream.js';
+import { composerAction } from './helpers/composer.js';
 
 async function setup(page: Page, undoMs: number) {
   await page.route('**/v1/auth/session', (route) =>
@@ -101,8 +102,11 @@ test('a temporary message can be closed and the composer has no black focus ring
   await row.getByRole('button', { name: 'Löschen' }).click();
   await expect(page.locator('app-snackbar .snackbar')).toBeVisible();
   // Flat buttons: no border, no shadow.
-  for (const name of ['Eintrag hinzufügen', 'Überschrift hinzufügen']) {
-    const button = page.getByRole('button', { name, exact: true });
+  const flat = [
+    page.getByRole('button', { name: 'Eintrag hinzufügen', exact: true }),
+    await composerAction(page, 'Überschrift hinzufügen'),
+  ];
+  for (const button of flat) {
     await expect(button).toHaveCSS('box-shadow', 'none');
     await expect(button).toHaveCSS('border-top-width', '0px');
   }

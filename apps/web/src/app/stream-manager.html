@@ -22,7 +22,7 @@
         class="icon-edit"
         [attr.aria-label]="i18n.t('streams.manager.changeIconAria')"
         [disabled]="lockedForChange() || !session.streamsEditable()"
-        (click)="openIconDialog(iconDialog)"
+        (click)="openIconDialog()"
       >
         <app-stream-avatar
           [label]="current()?.name ?? ''"
@@ -84,6 +84,9 @@
     } @if (editsStream() && current(); as stream) { @if (opened()) { @defer (on
     immediate) {
     <app-sharing-section [stream]="stream" />
+    } @defer (on immediate) {
+    <!-- #420: personal and local, so for every role and also offline. -->
+    <app-background-picker [streamId]="stream.streamId" />
     } } } @if (editsStream() && canRestore()) {
     <button
       #deletedButton
@@ -145,8 +148,9 @@
     }
     <p class="sr-only" aria-live="polite">{{ admin.message() }}</p>
     <app-snackbar scope="dialog" class="in-dialog" />
+    @defer (when iconWanted()) {
     <app-stream-icon-dialog #iconDialog />
-    @defer (when deletedRequests() > 0) {
+    } @defer (when deletedRequests() > 0) {
     <app-deleted-entries-dialog
       [openRequest]="deletedRequests()"
       (dismissed)="focusDeletedButton()"

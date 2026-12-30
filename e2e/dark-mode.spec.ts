@@ -229,14 +229,13 @@ async function rendered(page: Page) {
       [
         '--bubble-own',
         '--bubble-done',
-        '--bubble-foreign',
-        '--bubble-foreign-done',
+        '--bubble-open',
+        '--bubble-own-done',
         '--muted',
         '--check-ring',
         '--accent',
         '--accent-strong',
         '--creator-ink',
-        '--price-open-bg',
       ].map((token) => {
         probe.style.color = `var(${token})`;
         ctx.clearRect(0, 0, 1, 1);
@@ -276,9 +275,9 @@ async function rendered(page: Page) {
         '--accent-soft',
         '--accent-soft-2',
         '--bubble-own',
-        '--bubble-foreign',
+        '--bubble-open',
         '--bubble-done',
-        '--bubble-foreign-done',
+        '--bubble-own-done',
       ].flatMap((bg) => [
         ['--accent', bg, 3],
         ['--muted', bg, 4.5],
@@ -325,15 +324,13 @@ for (const width of [320, 390, 1200]) {
         'li[data-entry-id]:not([data-entry-id="head"]) > .bubble',
       );
       await expect(bubbles).toHaveCount(4);
-      for (const bubble of await bubbles.all()) {
+      // #420: cards without tails.
+      for (const bubble of await bubbles.all())
         expect(
           await bubble.evaluate(
-            (el) => getComputedStyle(el, '::after').backgroundColor,
+            (el) => getComputedStyle(el, '::after').content,
           ),
-        ).toBe(
-          await bubble.evaluate((el) => getComputedStyle(el).backgroundColor),
-        );
-      }
+        ).toBe('none');
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
       await expect(page.locator('html')).toHaveCSS('color-scheme', mode);
       await expect(page.locator('html')).toHaveAttribute(
@@ -385,8 +382,8 @@ for (const width of [320, 390, 1200]) {
         for (const [token, key] of [
           ['--bubble-own', 'bubbleOwn'],
           ['--bubble-done', 'bubbleDone'],
-          ['--bubble-foreign', 'bubbleForeign'],
-          ['--bubble-foreign-done', 'bubbleForeignDone'],
+          ['--bubble-open', 'bubbleOpen'],
+          ['--bubble-own-done', 'bubbleOwnDone'],
           ['--muted', 'muted'],
           ['--check-ring', 'checkRing'],
         ] as const) {
@@ -406,8 +403,8 @@ for (const width of [320, 390, 1200]) {
             [
               '--bubble-own',
               '--bubble-done',
-              '--bubble-foreign',
-              '--bubble-foreign-done',
+              '--bubble-open',
+              '--bubble-own-done',
             ].map((token) => result.tokens[token]),
           ).size,
         ).toBe(4);
@@ -492,8 +489,9 @@ for (const mode of ['light', 'dark'] as const) {
     test.slow(); // Multi-dialog visual tour, not a single interaction.
     await page.setViewportSize({ width: 390, height: 900 });
     await page.emulateMedia({ colorScheme: mode });
-    await mock(page);
-    await openStream(page);
+    // #420: the logo is on the sign-in screen only.
+    await mock(page, false);
+    await page.goto('/');
     const logo = page.locator('.brand img');
     await expect(logo).toHaveAttribute(
       'src',
@@ -512,6 +510,9 @@ for (const mode of ['light', 'dark'] as const) {
     expect(darkSvg.trim()).toBe(
       lightSvg.replace('fill="#1F1E26"', 'fill="#F5F4F9"').trim(),
     );
+    await mock(page);
+    await openStream(page);
+    await expect(logo).toHaveCount(0);
     await page
       .getByRole('button', { name: 'Suche öffnen', exact: true })
       .click();
@@ -566,6 +567,8 @@ for (const mode of ['light', 'dark'] as const) {
         .getByRole('button', { name: 'Abbrechen', exact: true })
         .click();
     await expect(editDialog).not.toBeVisible();
+    // #420: phones reach the account menu from the overview.
+    await page.locator('.back-button').click();
     await page
       .getByRole('button', { name: 'Konto öffnen', exact: true })
       .click();
@@ -583,6 +586,7 @@ for (const mode of ['light', 'dark'] as const) {
     await verifyVisible(page);
     await shot(page, `${mode}-tokens`);
     await page.keyboard.press('Escape');
+    await openOnlyStream(page);
     // #340: „Stream bearbeiten“ opens via a tap on the stream header now.
     await openStreamEditor(page);
     const manager = page.getByRole('dialog', { name: 'Stream bearbeiten' });
@@ -873,7 +877,8 @@ test.describe('compact account menu touch reachability', () => {
           )
             writes.push(request.url());
         });
-        await openStream(page);
+        // #420: phones reach the account menu from the overview.
+        await page.goto('/');
         await page
           .getByRole('button', { name: 'Konto öffnen', exact: true })
           .click();
@@ -935,9 +940,9 @@ test.describe('compact account menu touch reachability', () => {
           .getByRole('button', { name: 'Konto öffnen', exact: true })
           .click();
         await expect(panel).toBeVisible();
-        // Dismiss directly over entry text left of the panel: no edit, selection
-        // or mutation may leak through the account-menu back layer.
-        const target = page.locator('li[data-entry-id="foreign"] .entry-text');
+        // Dismiss directly over a stream row left of the panel: nothing opens
+        // and no mutation leaks through the account-menu back layer.
+        const target = page.locator('app-stream-list button.row .avatar');
         const r = (await target.boundingBox())!;
         const p = (await panel.boundingBox())!;
         const x = r.x + 4;
@@ -945,18 +950,10 @@ test.describe('compact account menu touch reachability', () => {
         expect(
           x < p.x || x > p.x + p.width || y < p.y || y > p.y + p.height,
         ).toBe(true);
-        expect(y).toBeGreaterThan(0);
-        expect(y).toBeLessThan(760);
         await page.touchscreen.tap(x, y);
         await expect(panel).toHaveCount(0);
-        await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
-        await expect(
-          page.getByRole('dialog', { name: 'Eintragsdetails' }),
-        ).not.toBeVisible();
-        await expect(
-          page.locator('li[data-entry-id="foreign"]'),
-        ).not.toHaveClass(/done/u);
-        await expect(page.locator('.selection-bar')).toHaveCount(0);
+        await expect(page.locator('.stream-title')).toHaveCount(0);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
         expect(writes).toEqual([]);
         // The same action remains genuinely reachable after dismissal.
         await page

@@ -7,6 +7,13 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * keep working regardless of the active language.
  */
 export async function openSettings(page: Page): Promise<Locator> {
+  // #420: on phones the stream header has no account button. Widen the view
+  // just long enough to open the dialog there, so the stream stays open.
+  const phone = page.viewportSize();
+  await expect(page.locator('.profile .account')).toBeAttached();
+  const hidden = !(await page.locator('.profile .account').isVisible());
+  if (hidden && phone)
+    await page.setViewportSize({ width: 700, height: phone.height });
   // First button in the panel (Settings / Agent tokens / Sign out, in that
   // order) — language-independent, see `app.html`. A click right after the
   // first render can land before the profile button reacts; retry until
@@ -20,6 +27,7 @@ export async function openSettings(page: Page): Promise<Locator> {
   await settings.click();
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog).toBeVisible();
+  if (hidden && phone) await page.setViewportSize(phone);
   return dialog;
 }
 

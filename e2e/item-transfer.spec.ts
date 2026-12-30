@@ -107,6 +107,8 @@ async function setup(
       return route.fulfill({ json: { streams: [], joined: [] } });
     if (path === '/v1/stream-icons')
       return route.fulfill({ json: { icons: [] } });
+    if (path === '/v1/stream-previews')
+      return route.fulfill({ json: { previews: [] } });
     if (path === '/v1/pinned-streams')
       return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/archived-streams')
@@ -458,6 +460,14 @@ test('keeps an unclear commit visible without retry and resolves on request', as
     hasText: 'Verschieben: Ausgang unklar',
   });
   await expect(pending).toBeVisible();
+  // #420: the status line takes its own room; it never covers the composer.
+  const field = (await page
+    .getByRole('region', { name: 'Composer' })
+    .locator('.composer-input')
+    .boundingBox())!;
+  const line = (await pending.boundingBox())!;
+  expect(line.y).toBeGreaterThanOrEqual(field.y + field.height);
+  expect(line.y + line.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   await expect(
     page.getByRole('button', { name: 'Auswahl verschieben' }),
   ).toBeDisabled();
