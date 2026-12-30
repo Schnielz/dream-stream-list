@@ -26,6 +26,7 @@ import {
   putPinnedStreamForSession,
   readPinnedStreamsForSession,
 } from './pinned-streams.js';
+import { readStreamPreviewsForSession } from './stream-previews.js';
 import {
   readDeletedEntriesForSession,
   restoreDeletedEntryForSession,
@@ -1093,6 +1094,10 @@ export class Storage {
 
   readPinnedStreamsForSession(sessionHash: string, now: string) {
     return readPinnedStreamsForSession(this.database, sessionHash, now);
+  }
+
+  readStreamPreviewsForSession(sessionHash: string, now: string) {
+    return readStreamPreviewsForSession(this.database, sessionHash, now);
   }
 
   putPinnedStreamForSession(

@@ -927,6 +927,20 @@ export const contractExamples = {
     invalidRequest: { streamId: 'stream-1', pinned: 'true' },
     validResponse: { streamIds: ['stream-1'] },
   },
+  'streamPreviews.list': {
+    validRequest: {},
+    invalidRequest: { accountId: 'account-1' },
+    validResponse: {
+      previews: [
+        {
+          streamId: 'stream-1',
+          openCount: 2,
+          last: { text: 'Milk', by: 'alex' },
+        },
+        { streamId: 'stream-2', openCount: 0, last: null },
+      ],
+    },
+  },
   'deletedEntries.list': {
     validRequest: { streamId: 'stream-1' },
     invalidRequest: { streamId: 'stream-1', limit: 10 },
