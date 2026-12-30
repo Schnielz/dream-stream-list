@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { closeSettings, openSettings } from '../e2e/settings.js';
+import { composerAction } from './composer.js';
 import { openStreamEditor } from './helpers/stream-editor.js';
 import { openOnlyStream } from './open.js';
 import { composerIdle } from './sync.js';
@@ -103,9 +104,7 @@ test('the app works under the deployed headers without a CSP violation', async (
 
   await test.step('image upload, thumbnail and viewer', async () => {
     await composerIdle(page);
-    await composer(page)
-      .getByRole('button', { name: 'Bilder auswählen', exact: true })
-      .click();
+    await (await composerAction(composer(page), 'Bilder auswählen')).click();
     const picker = composer(page).getByRole('dialog', {
       name: 'Bilder auswählen',
     });
