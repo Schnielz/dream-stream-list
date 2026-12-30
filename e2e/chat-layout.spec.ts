@@ -165,6 +165,45 @@ test('archive toggle stays beside the search field and works', async ({
   ).toBeVisible();
 });
 
+test('rows show the last entry and the open count, also offline', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const network = await mockServer(page);
+  await page.route('**/v1/stream-previews', (route) =>
+    network.down
+      ? route.abort('internetdisconnected')
+      : route.fulfill({
+          json: {
+            previews: [
+              {
+                streamId: 'home',
+                openCount: 128,
+                last: {
+                  text: 'Kartoffeln, festkochend, und noch vieles mehr vom Markt',
+                  by: 'Anna',
+                },
+              },
+              { streamId: 'work', openCount: 0, last: null },
+            ],
+          },
+        }),
+  );
+  await page.goto('/');
+  const row = page
+    .getByRole('list', { name: 'Streams' })
+    .getByRole('button', { name: /^Einkauf/u });
+  await expect(row).toContainText('Anna: Kartoffeln');
+  await expect(row).toContainText('128 offen');
+  await expect(page.locator('app-stream-list .count')).toHaveCount(1);
+  await noSidewaysScroll(page);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  network.down = true;
+  await page.reload();
+  await expect(row).toContainText('Anna: Kartoffeln');
+  await expect(row).toContainText('128 offen');
+});
+
 test('the pin of a shared stream sits beside the shared icon', async ({
   page,
 }) => {

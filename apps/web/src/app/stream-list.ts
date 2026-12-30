@@ -37,6 +37,7 @@ import { FolderMoveDialog } from './folder-move-dialog';
 import { FolderNameDialog } from './folder-name-dialog';
 import { FolderStateService } from './folder-state';
 import { PinnedStreamsState } from './pinned-streams-state';
+import { StreamPreviewState } from './stream-preview-state';
 import { ApiFailure, NetworkFailure, type Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
@@ -137,6 +138,7 @@ export class StreamList {
   protected readonly folderState = inject(FolderStateService);
   private readonly archive = inject(ArchivedStreamsState);
   private readonly pins = inject(PinnedStreamsState);
+  private readonly previewState = inject(StreamPreviewState);
   private destroyed = false;
   protected readonly streamIconState = inject(StreamIconState);
   private readonly crossSearch = inject(CrossSearch);
@@ -221,6 +223,7 @@ export class StreamList {
     const streams = this.session.streams();
     const labels = creationOrderLabels(streams);
     const pinnedIds = this.pins.pinnedIds();
+    const previews = this.previewState.previews();
     const matches = (label: string) =>
       label.toLocaleLowerCase(this.i18n.locale()).includes(needle);
     const toRow = (
@@ -234,9 +237,9 @@ export class StreamList {
         !searching && !this.nav.archiveOpen() && pinnedIds.has(stream.streamId),
       folderId,
       folderName,
-      lastText: null,
-      lastBy: null,
-      openCount: null,
+      lastText: previews.get(stream.streamId)?.last?.text ?? null,
+      lastBy: previews.get(stream.streamId)?.last?.by ?? null,
+      openCount: previews.get(stream.streamId)?.openCount ?? null,
     });
     const overview = this.rawOverview();
     if (this.nav.archiveOpen()) {
