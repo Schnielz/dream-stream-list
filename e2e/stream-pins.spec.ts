@@ -62,6 +62,8 @@ async function backend(page: Page, streams: MockStream[]) {
       revision++;
       return route.fulfill({ json: folderState() });
     }
+    if (path === '/v1/stream-previews')
+      return route.fulfill({ json: { previews: [] } });
     if (path === '/v1/pinned-streams')
       return route.fulfill({ json: { streamIds: [...pins] } });
     if (path.startsWith('/v1/pinned-streams/')) {

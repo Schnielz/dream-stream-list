@@ -56,6 +56,8 @@ test('the list renders although every localStorage access throws', async ({
     if (path === '/v1/sharing') return route.fulfill({ json: { streams: [] } });
     if (path === '/v1/stream-icons')
       return route.fulfill({ json: { icons: [] } });
+    if (path === '/v1/stream-previews')
+      return route.fulfill({ json: { previews: [] } });
     if (path === '/v1/pinned-streams')
       return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/archived-streams')

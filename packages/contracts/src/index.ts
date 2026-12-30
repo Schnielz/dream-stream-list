@@ -2118,6 +2118,54 @@ export const pinnedStreamApiErrorSchema = withMetadata(
 export type PinnedStreamApiError = Static<typeof pinnedStreamApiErrorSchema>;
 
 /**
+ * ADR-45 §1: what the overview shows per stream. Its own route only;
+ * `StreamSummary` stays byte-identical.
+ */
+export const STREAM_PREVIEW_LIMITS = {
+  /** Unicode code points of `last.text`. */
+  textCodePoints: 160,
+} as const;
+export const streamPreviewSchema = withMetadata(
+  'stream-preview',
+  Type.Object(
+    {
+      streamId: identifierSchema,
+      openCount: Type.Integer({ minimum: 0 }),
+      last: Type.Union([
+        Type.Object(
+          {
+            // TypeBox counts UTF-16 code units: two per code point at most.
+            text: Type.String({
+              maxLength: STREAM_PREVIEW_LIMITS.textCodePoints * 2,
+            }),
+            by: Type.Union([usernameSchema, Type.Null()]),
+          },
+          { additionalProperties: false },
+        ),
+        Type.Null(),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+);
+export type StreamPreview = Static<typeof streamPreviewSchema>;
+export const streamPreviewsResponseSchema = withMetadata(
+  'stream-previews-response',
+  Type.Object(
+    { previews: Type.Array(streamPreviewSchema) },
+    { additionalProperties: false },
+  ),
+);
+export type StreamPreviewsResponse = Static<
+  typeof streamPreviewsResponseSchema
+>;
+export function isStreamPreviewsResponse(
+  value: unknown,
+): value is StreamPreviewsResponse {
+  return Value.Check(streamPreviewsResponseSchema, value);
+}
+
+/**
  * ADR-42 (#189): entries and headings of one stream deleted within the
  * retention window. Its own routes; `byAgent` never names a token. Both
  * routes use `folderApiErrorSchema`.
@@ -2950,6 +2998,7 @@ export type RouteId =
   | 'archivedStreams.put'
   | 'pinnedStreams.list'
   | 'pinnedStreams.put'
+  | 'streamPreviews.list'
   | 'deletedEntries.list'
   | 'deletedEntries.restore';
 
@@ -3774,6 +3823,18 @@ export const routeContracts = [
     ),
     responseSchema: pinnedStreamsResponseSchema,
     errorResponseSchema: pinnedStreamApiErrorSchema,
+  },
+  {
+    id: 'streamPreviews.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/stream-previews',
+    requestSchema: withMetadata(
+      'stream-previews-list-request',
+      emptyObjectSchema,
+    ),
+    responseSchema: streamPreviewsResponseSchema,
+    errorResponseSchema: folderApiErrorSchema,
   },
   {
     id: 'deletedEntries.list',
