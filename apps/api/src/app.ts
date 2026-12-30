@@ -1,6 +1,10 @@
 import cookie from '@fastify/cookie';
 import { OnlineAccessError, OnlineConflict } from './storage/online.js';
-import Fastify, { type FastifyError, type FastifyRequest } from 'fastify';
+import Fastify, {
+  type FastifyError,
+  type FastifyReply,
+  type FastifyRequest,
+} from 'fastify';
 import {
   IMAGE_LIMITS,
   SCOPED_ENTRIES_INCLUDE_CREATORS,
@@ -33,6 +37,7 @@ import {
 import {
   InvalidCredentialsError,
   SESSION_COOKIE_NAME,
+  SESSION_TTL_MILLISECONDS,
   SESSION_TTL_SECONDS,
   createLoginService,
   createLogoutService,
@@ -212,6 +217,45 @@ export function buildApp(options: BuildAppOptions) {
   };
 
   void app.register(cookie);
+
+  // AUTH-04 (#411): call only after the session proved valid for this request.
+  // Returns the new expiry if it moved; then both cookies move with it.
+  const extendSession = (
+    token: string,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): string | undefined => {
+    const now = sessionClock.now();
+    let session;
+    try {
+      session = options.storage.authenticateAndExtendSession({
+        sessionTokenHash: hashSessionToken(token),
+        now: now.toISOString(),
+        expiresAt: new Date(
+          now.getTime() + SESSION_TTL_MILLISECONDS,
+        ).toISOString(),
+      });
+    } catch (error: unknown) {
+      // The read already succeeded; the next request tries again.
+      logServerError(error, request);
+      return undefined;
+    }
+    if (!session?.extended) return undefined;
+    reply.setCookie(
+      SESSION_COOKIE_NAME,
+      token,
+      cookieOptions(session.expiresAt),
+    );
+    // Same value, so that open tabs can keep writing.
+    const csrfToken = request.cookies[CSRF_COOKIE_NAME];
+    if (csrfToken)
+      reply.setCookie(
+        CSRF_COOKIE_NAME,
+        csrfToken,
+        csrfCookieOptions(session.expiresAt),
+      );
+    return session.expiresAt;
+  };
 
   // ADR-28 §2: bearer tokens only below /v1/agent/, cookies and Origin never
   // there, and no Authorization header anywhere else. The matched route
@@ -514,14 +558,17 @@ export function buildApp(options: BuildAppOptions) {
             sessionClock.now().toISOString(),
           )
         : undefined;
-      if (!identity)
+      if (!token || !identity)
         return reply.code(401).send({
           error: {
             code: 'UNAUTHENTICATED',
             message: 'Authentication is required.',
           },
         });
-      return reply.send(identity);
+      const sessionExpiresAt = extendSession(token, request, reply);
+      return reply.send(
+        sessionExpiresAt ? { ...identity, sessionExpiresAt } : identity,
+      );
     },
   );
 
@@ -543,13 +590,14 @@ export function buildApp(options: BuildAppOptions) {
               sessionClock.now().toISOString(),
             );
       reply.header('Cache-Control', 'no-store');
-      if (streams === undefined)
+      if (token === undefined || streams === undefined)
         return reply.code(401).send({
           error: {
             code: 'UNAUTHENTICATED',
             message: 'Authentication is required.',
           },
         });
+      extendSession(token, request, reply);
       return reply.send({ streams });
     },
   );
