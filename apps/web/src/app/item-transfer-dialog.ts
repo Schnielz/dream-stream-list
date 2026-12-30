@@ -321,7 +321,8 @@ import { I18n } from './i18n/i18n';
       flex: 1 1 auto;
       min-height: 0;
       overflow: auto;
-      padding: 0 20px;
+      /* Top: room for the field's focus ring. */
+      padding: 4px 20px 0;
     }
     .transfer-filter input {
       box-sizing: border-box;
