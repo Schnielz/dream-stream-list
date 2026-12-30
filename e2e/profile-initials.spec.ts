@@ -61,6 +61,6 @@ test('profile button shows the first two letters of the user name and headings a
     size: getComputedStyle(element).fontSize,
     weight: getComputedStyle(element).fontWeight,
   }));
-  // #195: a semi-bold 12–13 px title in the heading chip.
-  expect(style).toEqual({ size: '12.5px', weight: '650' });
+  // #195: a semi-bold 12–13 px title in the heading chip (#420: 13 px).
+  expect(style).toEqual({ size: '13px', weight: '650' });
 });

@@ -30,6 +30,10 @@
 .bubble .price-row {
   display: contents;
 }
+/* A grandchild of the grid: without this it lands in the price column. */
+.bubble .price-row > .due-badge {
+  grid-column: 1;
+}
 .price-chip {
   /* Contrast of the price on every bubble is unit-tested (accent.spec). */
   --price-ink: var(--ink);

@@ -326,6 +326,15 @@ for (const context of contexts) {
       await expect(account).toBeFocused();
 
       await openStream(page, 'Einkauf');
+      // #420: phones have no account button in the stream header; the same
+      // path is checked just above that breakpoint.
+      const size = page.viewportSize()!;
+      if (size.width <= 600) {
+        await expect(
+          page.getByRole('button', { name: 'Konto öffnen' }),
+        ).toHaveCount(0);
+        await page.setViewportSize({ width: 700, height: size.height });
+      }
       // #340: „Stream bearbeiten“ no longer lives in the account menu.
       await page.getByRole('button', { name: 'Konto öffnen' }).click();
       await expect(
@@ -612,7 +621,12 @@ for (const bubble of ['own', 'foreign'] as const)
           const after = box('li[data-entry-id="b"] .bubble');
           return {
             inset: card.top - bubble.top,
-            above: bubble.top - before.bottom,
+            // #420: the author's name stands between a foreign run and
+            // the entry before it.
+            above:
+              (document
+                .querySelector('li[data-entry-id="link"] .run-author')
+                ?.getBoundingClientRect().top ?? bubble.top) - before.bottom,
             below: after.top - bubble.bottom,
           };
         });

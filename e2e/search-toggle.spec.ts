@@ -53,18 +53,25 @@ for (const width of [390, 1200]) {
     await page.goto('/');
     await openOnlyStream(page);
     const toggle = page.getByRole('button', { name: 'Suche öffnen' });
-    const title = page.locator('.stream-title');
     const profile = page.getByRole('button', { name: 'Konto öffnen' });
-    await expect(profile).toBeVisible();
-    await expect(profile).toHaveAttribute('aria-expanded', 'false');
-    await profile.click();
-    await expect(page.getByRole('button', { name: 'Abmelden' })).toBeVisible();
-    await page.getByRole('button', { name: 'Konto schließen' }).click();
-    const titleBox = (await title.boundingBox())!;
+    // #420: the account button leaves the stream header below 600 px.
+    if (width > 600) {
+      await expect(profile).toBeVisible();
+      await expect(profile).toHaveAttribute('aria-expanded', 'false');
+      await profile.click();
+      await expect(
+        page.getByRole('button', { name: 'Abmelden' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Konto schließen' }).click();
+    } else await expect(profile).toHaveCount(0);
+    // Title and subtitle are one block, centred against the toggle.
+    const titleBox = (await page.locator('.stream-heading').boundingBox())!;
     const toggleBox = (await toggle.boundingBox())!;
-    const profileBox = (await profile.boundingBox())!;
-    expect(Math.abs(toggleBox.y - profileBox.y)).toBeLessThan(2);
-    expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(profileBox.x);
+    if (width > 600) {
+      const profileBox = (await profile.boundingBox())!;
+      expect(Math.abs(toggleBox.y - profileBox.y)).toBeLessThan(2);
+      expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(profileBox.x);
+    }
     expect(
       Math.abs(
         titleBox.y + titleBox.height / 2 - (toggleBox.y + toggleBox.height / 2),
