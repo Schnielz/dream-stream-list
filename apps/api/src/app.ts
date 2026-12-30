@@ -84,6 +84,7 @@ import { registerArchivedStreamRoutes } from './archived-stream-routes.js';
 import { registerDeletedEntryRoutes } from './deleted-entry-routes.js';
 import { ArchivedStreamNotFoundError } from './storage/archived-streams.js';
 import { registerPinnedStreamRoutes } from './pinned-stream-routes.js';
+import { registerStreamPreviewRoutes } from './stream-preview-routes.js';
 import {
   ArchivedStreamNotPinnableError,
   PinLimitError,
@@ -1039,6 +1040,10 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
   });
   registerPinnedStreamRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
+  registerStreamPreviewRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
   });

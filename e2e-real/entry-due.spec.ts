@@ -426,11 +426,11 @@ test('detects the due typed in the composer and lifts it out of the text (#247)'
     await expect(
       badge(page, 'Zahnarzt').locator('span[aria-hidden]'),
     ).toHaveText('Morgen 14:00');
-    // Only the chip shows the date: the space reservation is never painted.
-    const visibility = await row(page, 'Zahnarzt')
+    // Only the badge shows the date: the text has no hidden copy of it (#420).
+    const copy = await row(page, 'Zahnarzt')
       .locator('.entry-text')
-      .evaluate((element) => getComputedStyle(element, '::after').visibility);
-    expect(visibility).toBe('hidden');
+      .evaluate((element) => getComputedStyle(element, '::after').content);
+    expect(copy).toBe('none');
 
     // #250: the editor never detects. Writing the words back keeps them as
     // text, with the chip unchanged; also after a reload.

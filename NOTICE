@@ -10,3 +10,7 @@ file stating that the file was changed (Apache License 2.0, Section 4).
 This product includes unmodified Angular agent skill files in
 .agents/upstream/angular-skills (MIT License, Copyright Google LLC); their
 license is kept in that directory.
+
+This product includes the Figtree font (apps/web/public/fonts/figtree.woff2,
+Copyright 2022 The Figtree Project Authors), licensed under the SIL Open Font
+License 1.1; the license is kept beside the font (figtree-license.txt).

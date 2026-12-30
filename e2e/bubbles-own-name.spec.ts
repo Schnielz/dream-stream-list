@@ -1,13 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ACCENT_COLORS } from '../apps/web/src/app/accent.js';
-import { longPress } from './followup-mock.js';
 import { tokenColor } from './theme.js';
 
 /**
- * #237, mocked API: own name bottom right in shared streams, the check
- * always top right, foreign bubbles in their own lighter tone. #239: the
- * own name is the bottom line, right-aligned under the check. #245: the
- * tail has the colour of its bubble again. A shared
+ * #237/#420, mocked API: in shared streams own entries sit right in the
+ * tinted tone and foreign ones left as cards, the author's name once above
+ * each foreign run; the check is always top right, bubbles have no tail and
+ * the own name is not shown. A shared
  * stream „Einkauf“ (own, shared with Anna) and a private stream „Privat“.
  * The real two-account proof is `e2e-real/sharing.spec.ts`.
  * With SHOTS_DIR set, the tests also save screenshots there (not committed).
@@ -23,8 +22,6 @@ interface MockEntry {
 }
 
 const LONG_NAME = 'BenMitEinemSehrLangenNamen123456';
-/** 32 wide glyphs (contract maximum): overflows the name line. */
-const WIDE_NAME = 'W'.repeat(32);
 const recipe = 'https://www.chefkoch.de/rezepte/123/Ofengemuese.html';
 const shop = 'https://example.org/angebote/woche';
 const longText =
@@ -240,24 +237,7 @@ async function layout(item: Locator) {
         );
     });
     add('toggle', li.querySelector('.bubble > .select-toggle'));
-    // The visible name text (its box has 8 px bottom padding; the
-    // screen-reader prefix „von “ is a separate, clipped span).
-    const nameText = li.querySelector('.creator-name, .own-name')?.lastChild;
-    if (nameText) {
-      const range = document.createRange();
-      range.selectNodeContents(nameText);
-      const r = range.getBoundingClientRect();
-      const clip = nameText.parentElement!.getBoundingClientRect();
-      parts.push({
-        name: 'name',
-        r: {
-          x: Math.max(r.left, clip.left),
-          y: r.top,
-          right: Math.min(r.right, clip.right),
-          bottom: r.bottom,
-        },
-      });
-    }
+    add('author', li.querySelector('.run-author'));
     add('price', li.querySelector('.price-chip'));
     add('preview', li.querySelector('.entry-preview'));
     li.querySelectorAll('.entry-link').forEach((link, i) =>
@@ -301,27 +281,12 @@ async function layout(item: Locator) {
           hits.push(`${a.name}×${b.name}`);
       }
     const find = (name: string) => parts.find((p) => p.name === name)?.r;
-    const tail = getComputedStyle(bubble, '::after');
     return {
+      list: rect(li.parentElement)!,
       bubble: rect(bubble)!,
       content: rect(li.querySelector('.entry-content'))!,
       check: find('check'),
-      // The visible check glyph: ring (open) or tick (done).
-      glyph: rect(
-        [...li.querySelectorAll('.check-ring, .check-tick')].find(
-          (element) => getComputedStyle(element).display !== 'none',
-        ) ?? null,
-      ),
-      tail: {
-        side:
-          tail.right === '-7px'
-            ? 'right'
-            : tail.left === '-7px'
-              ? 'left'
-              : null,
-        color: tail.backgroundColor,
-      },
-      name: find('name'),
+      tail: getComputedStyle(bubble, '::after').content,
       words,
       hits,
       background: getComputedStyle(bubble).backgroundColor,
@@ -329,7 +294,7 @@ async function layout(item: Locator) {
   });
 }
 
-/** The check: 44 × 44 at the top right corner of the bubble. */
+/** #237/#420: the check sits 44 × 44, 2 px inside the top right corner. */
 function expectCheckTopRight(
   id: string,
   geometry: Awaited<ReturnType<typeof layout>>,
@@ -338,43 +303,24 @@ function expectCheckTopRight(
   expect(check, id).toBeTruthy();
   expect(check!.right - check!.x, id).toBeGreaterThanOrEqual(44);
   expect(check!.bottom - check!.y, id).toBeGreaterThanOrEqual(44);
-  expect(Math.abs(check!.y - bubble.y), `${id}: check top`).toBeLessThan(1);
+  expect(Math.abs(check!.y - bubble.y - 2), `${id}: check top`).toBeLessThan(1);
   expect(
-    Math.abs(check!.right - bubble.right),
+    Math.abs(bubble.right - check!.right - 2),
     `${id}: check right`,
   ).toBeLessThan(1);
-}
-
-/**
- * #239: the own name is the bottom line of the bubble, its text ends at the
- * right edge of the check glyph (ring or tick, 14 px in from the bubble
- * edge) and lies entirely below the 44 × 44 check.
- */
-function expectOwnNameUnderCheck(
-  id: string,
-  geometry: Awaited<ReturnType<typeof layout>>,
-) {
-  const { name, check, glyph, bubble } = geometry;
-  expect(name && check && glyph, id).toBeTruthy();
-  expect(Math.abs(name!.right - glyph!.right), `${id}: name end`).toBeLessThan(
-    2,
-  );
-  expect(Math.abs(name!.right - (bubble.right - 14)), id).toBeLessThan(1);
-  expect(name!.x, `${id}: never left of the text`).toBeGreaterThanOrEqual(
-    bubble.x + 14 - 0.5,
-  );
-  expect(name!.y, `${id}: below the check`).toBeGreaterThanOrEqual(
-    check!.bottom - 0.5,
-  );
-  // The last line of the bubble.
-  expect(bubble.bottom - name!.bottom, id).toBeLessThan(10);
 }
 
 const SHARED_ITEMS = sharedEntries
   .filter((entry) => entry.type === 'item')
   .map((entry) => entry.entryId);
 const OWN = ['mine', 'mineDone', 'long', 'links'];
-const FOREIGN = ['theirs', 'theirsDone', 'ben', 'benDone', 'theirLinks'];
+/** First entry of each foreign run: the name stands above these only. */
+const RUN_STARTS: Record<string, string> = {
+  theirs: 'Anna',
+  theirsDone: 'Anna',
+  ben: LONG_NAME,
+  theirLinks: 'Anna',
+};
 
 for (const touch of [false, true])
   test.describe(touch ? 'touch' : 'mouse', () => {
@@ -382,17 +328,19 @@ for (const touch of [false, true])
     for (const width of touch ? [320, 390] : [320, 390, 1200]) {
       const tag = `${width}${touch ? '-touch' : ''}`;
 
-      test(`shared stream: own name bottom right, foreign bottom left, check top right, no overlap at ${tag}`, async ({
+      test(`shared stream: own right and tinted, foreign left with the author once per run, no overlap at ${tag}`, async ({
         page,
       }) => {
         await setup(page, width);
         await open(page, 'Einkauf');
         await expect(row(page, 'theirs')).toHaveClass(/\bforeign\b/u);
-        const own = await tokenColor(page, '--bubble-own');
+        const open_ = await tokenColor(page, '--bubble-open');
         const done = await tokenColor(page, '--bubble-done');
-        const foreign = await tokenColor(page, '--bubble-foreign');
-        const foreignDone = await tokenColor(page, '--bubble-foreign-done');
-        expect(new Set([own, done, foreign, foreignDone]).size).toBe(4);
+        const own = await tokenColor(page, '--bubble-own');
+        const ownDone = await tokenColor(page, '--bubble-own-done');
+        expect(new Set([open_, done, own, ownDone]).size).toBe(4);
+        await expect(page.locator('.own-name')).toHaveCount(0);
+        const share = width > 600 ? 0.74 : 0.88;
         for (const id of SHARED_ITEMS) {
           const item = row(page, id);
           await item.scrollIntoViewIfNeeded();
@@ -400,73 +348,58 @@ for (const touch of [false, true])
           expect(geometry.hits, `${id} at ${tag}`).toEqual([]);
           expect(geometry.words, id).toBeGreaterThan(0);
           expectCheckTopRight(id, geometry);
-          const { name, bubble, content } = geometry;
-          expect(name, `${id}: name`).toBeTruthy();
-          expect(bubble.bottom - name!.bottom, id).toBeGreaterThanOrEqual(0);
+          const { bubble, list } = geometry;
+          expect(geometry.tail, id).toBe('none');
+          expect(
+            (bubble.right - bubble.x) / (list.right - list.x),
+            `${id}: width`,
+          ).toBeCloseTo(share, 1);
           const isDone = id.toLowerCase().includes('done');
           if (OWN.includes(id)) {
             await expect(item).toHaveClass(/\bown-named\b/u);
-            await expect(item.locator('.own-name')).toHaveText('nils');
-            expectOwnNameUnderCheck(id, geometry);
-            expect(geometry.background, id).toBe(isDone ? done : own);
-            // #245: the tail has the colour of its bubble.
-            expect(geometry.tail, id).toEqual({
-              side: 'right',
-              color: geometry.background,
-            });
+            expect(Math.abs(list.right - bubble.right), id).toBeLessThan(1);
+            expect(geometry.background, id).toBe(isDone ? ownDone : own);
+            await expect(item.locator('.run-author')).toHaveCount(0);
           } else {
-            expect(FOREIGN).toContain(id);
             await expect(item).toHaveClass(/\bforeign\b/u);
             await expect(item).not.toHaveClass(/\bown-named\b/u);
-            // Bottom row of the text (above link chips, if any).
-            if (!['links', 'theirLinks'].includes(id))
-              expect(bubble.bottom - name!.bottom, id).toBeLessThan(10);
-            expect(Math.abs(name!.x - content.x), id).toBeLessThan(1);
-            expect(geometry.background, id).toBe(
-              isDone ? foreignDone : foreign,
+            expect(Math.abs(bubble.x - list.x), id).toBeLessThan(1);
+            expect(geometry.background, id).toBe(isDone ? done : open_);
+            await expect(item.locator('.run-author')).toHaveCount(
+              RUN_STARTS[id] ? 1 : 0,
             );
-            expect(geometry.tail, id).toEqual({
-              side: 'left',
-              color: geometry.background,
-            });
+            if (RUN_STARTS[id])
+              await expect(item.locator('.run-author')).toHaveText(
+                RUN_STARTS[id],
+              );
           }
         }
-        // Screen readers: the own name is hidden and describes nothing.
-        const mine = row(page, 'mine');
-        await expect(mine.locator('.own-name')).toHaveAttribute(
-          'aria-hidden',
-          'true',
-        );
-        await expect(mine.getByRole('checkbox')).toHaveAccessibleName('Milch');
-        await expect(mine.getByRole('checkbox')).toHaveAccessibleDescription(
-          '',
-        );
+        // Screen readers: each foreign entry names its creator itself.
+        await expect(
+          row(page, 'mine').getByRole('checkbox'),
+        ).toHaveAccessibleName('Milch');
+        await expect(
+          row(page, 'mine').getByRole('checkbox'),
+        ).toHaveAccessibleDescription('');
         await expect(
           row(page, 'theirs').getByRole('checkbox'),
         ).toHaveAccessibleDescription('von Anna');
-        // The long name ends with an ellipsis and stays in its column (cut
-        // at 320 px with the hover reserve of mouse devices).
-        const cut = await row(page, 'ben')
-          .locator('.creator-name')
-          .evaluate(
-            (element) =>
-              element.scrollWidth > element.clientWidth &&
-              getComputedStyle(element).textOverflow === 'ellipsis',
-          );
-        if (width === 320 && !touch) expect(cut).toBe(true);
-        // Headings stay chips without names.
-        await expect(row(page, 'head').locator('.own-name')).toHaveCount(0);
+        await expect(
+          row(page, 'benDone').getByRole('checkbox'),
+        ).toHaveAccessibleDescription(`von ${LONG_NAME}`);
+        // Headings stay centred chips without side.
+        await expect(row(page, 'head')).not.toHaveClass(/own-named|foreign/u);
         await shot(page, `shared-${tag}`);
       });
 
-      test(`private stream: no names, own colours, check top right at ${tag}`, async ({
+      test(`private stream: full width cards, no names, check top right at ${tag}`, async ({
         page,
       }) => {
         await setup(page, width);
         await open(page, 'Privat');
-        await expect(page.locator('.own-name, .creator-name')).toHaveCount(0);
+        await expect(page.locator('.run-author, .creator-name')).toHaveCount(0);
         await expect(page.locator('li.foreign, li.own-named')).toHaveCount(0);
-        const own = await tokenColor(page, '--bubble-own');
+        const open_ = await tokenColor(page, '--bubble-open');
         const done = await tokenColor(page, '--bubble-done');
         for (const entry of privateEntries) {
           const item = row(page, entry.entryId);
@@ -474,199 +407,15 @@ for (const touch of [false, true])
           const geometry = await layout(item);
           expect(geometry.hits, `${entry.entryId} at ${tag}`).toEqual([]);
           expectCheckTopRight(entry.entryId, geometry);
-          expect(geometry.background).toBe(entry.content.checked ? done : own);
+          expect(geometry.bubble.right - geometry.bubble.x).toBeCloseTo(
+            geometry.list.right - geometry.list.x,
+            0,
+          );
+          expect(geometry.background).toBe(
+            entry.content.checked ? done : open_,
+          );
         }
         await shot(page, `private-${tag}`);
-      });
-
-      test(`long own name: ellipsis to the left, never under text, chips, ⋮, handle or toggle at ${tag}`, async ({
-        page,
-      }) => {
-        await setup(page, width, undefined, WIDE_NAME);
-        await open(page, 'Einkauf');
-        const check = async (mode: string) => {
-          for (const id of OWN) {
-            const item = row(page, id);
-            await item.scrollIntoViewIfNeeded();
-            const geometry = await layout(item);
-            expect(geometry.hits, `${id} ${mode} at ${tag}`).toEqual([]);
-            if (mode === 'selecting') expect(geometry.check, id).toBeFalsy();
-            else expectOwnNameUnderCheck(id, geometry);
-            await expect(item.locator('.own-name')).toHaveText(WIDE_NAME);
-            // 32 wide glyphs overflow the phone bubbles (320/390 px): cut
-            // with an ellipsis, the visible text starts at the content edge
-            // (14 px), never further left. 1200 px has room for all of it.
-            const cut = await item.locator('.own-name').evaluate((element) => ({
-              overflows: element.scrollWidth > element.clientWidth,
-              ellipsis: getComputedStyle(element).textOverflow === 'ellipsis',
-            }));
-            expect(cut, `${id}: name cut`).toEqual({
-              overflows: width < 1200,
-              ellipsis: true,
-            });
-            expect(geometry.name!.x, id).toBeGreaterThanOrEqual(
-              geometry.bubble.x + 14 - 0.5,
-            );
-            // Every visible control lies above the name line.
-            const controls = await item.evaluate((li) =>
-              [
-                ...li.querySelectorAll(
-                  '.bubble > .row-tools > button, .bubble > .select-toggle, .bubble > .check-target',
-                ),
-              ]
-                .filter((e) => getComputedStyle(e).pointerEvents !== 'none')
-                .map((e) => e.getBoundingClientRect().bottom),
-            );
-            expect(controls.length, id).toBeGreaterThan(0);
-            for (const bottom of controls)
-              expect(
-                bottom,
-                `${id}: control above the name`,
-              ).toBeLessThanOrEqual(geometry.name!.y + 0.5);
-          }
-        };
-        await check('normal');
-        // One line: no wrapping.
-        await expect(row(page, 'mine').locator('.own-name')).toHaveCSS(
-          'white-space',
-          'nowrap',
-        );
-        await shot(page, `long-own-${tag}`);
-        // Selection mode (long press): toggle and handle above the name.
-        await longPress(page, 'mine');
-        await expect(page.locator('ul.selecting')).toHaveCount(1);
-        await check('selecting');
-        await shot(page, `long-own-selecting-${tag}`);
-      });
-    }
-  });
-
-/**
- * Points on the own name line of a bubble: left of the name and on the name
- * itself (vertical centre of the name text).
- */
-async function nameLine(item: Locator) {
-  await item.scrollIntoViewIfNeeded();
-  const { name, bubble } = await layout(item);
-  expect(name).toBeTruthy();
-  const y = (name!.y + name!.bottom) / 2;
-  return { left: { x: bubble.x + 20, y }, onName: { x: name!.x + 4, y } };
-}
-
-for (const touch of [true, false])
-  test.describe(touch ? 'touch' : 'mouse', () => {
-    test.use(touch ? { hasTouch: true, isMobile: true } : {});
-    for (const width of touch ? [320, 390] : [1200]) {
-      const tag = `${width}${touch ? '-touch' : ''}`;
-
-      test(`own name line: tap and long press act like the text, no dead band at ${tag}`, async ({
-        page,
-      }) => {
-        await setup(page, width);
-        await open(page, 'Einkauf');
-        const tap = async (point: { x: number; y: number }) => {
-          if (touch) await page.touchscreen.tap(point.x, point.y);
-          else await page.mouse.click(point.x, point.y);
-        };
-        // Every point of the name line belongs to the text button, except
-        // the link chips (their own targets) and the visible controls.
-        for (const id of OWN) {
-          const item = row(page, id);
-          await item.scrollIntoViewIfNeeded();
-          // #252's floating jump intentionally overlays bubbles at the bottom.
-          // Test the name's own hit surface away from that separate control,
-          // rather than requiring click-through through the jump button.
-          await item.evaluate((li) =>
-            li.scrollIntoView({ block: 'center', behavior: 'instant' }),
-          );
-          const misses = await item.evaluate((li) => {
-            const bubble = li.querySelector('.bubble')!.getBoundingClientRect();
-            const text = li.querySelector('.own-name')!.lastChild!;
-            const range = document.createRange();
-            range.selectNodeContents(text);
-            const name = range.getBoundingClientRect();
-            const found: string[] = [];
-            for (const y of [name.top + 1, (name.top + name.bottom) / 2])
-              for (let x = bubble.left + 2; x < bubble.right - 2; x += 4) {
-                const hit = document.elementFromPoint(x, y);
-                const ok =
-                  hit?.closest('.text-action') ===
-                    li.querySelector('.text-action') ||
-                  hit?.closest(
-                    '.entry-link, .row-tools > button, .select-toggle, .check-target',
-                  );
-                if (!ok) found.push(`${Math.round(x)},${Math.round(y)}`);
-              }
-            // Bottom band of the bubble below the last content.
-            for (let x = bubble.left + 2; x < bubble.right - 2; x += 4) {
-              const hit = document.elementFromPoint(x, bubble.bottom - 3);
-              if (
-                hit?.closest('.text-action') !==
-                li.querySelector('.text-action')
-              )
-                found.push(`${Math.round(x)},bottom`);
-            }
-            return found;
-          });
-          expect(misses, `${id}: dead points on the name line`).toEqual([]);
-        }
-        // Link chips stay their own targets on the line above the name.
-        const chip = row(page, 'links').locator('.entry-link').first();
-        await chip.scrollIntoViewIfNeeded();
-        expect(
-          await chip.evaluate((a) => {
-            const r = a.getBoundingClientRect();
-            return (
-              document
-                .elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-                ?.closest('.entry-link') === a
-            );
-          }),
-        ).toBe(true);
-
-        // A tap on the name line opens the editor like a tap on the text.
-        for (const where of ['left', 'onName'] as const) {
-          const point = (await nameLine(row(page, 'mine')))[where];
-          await tap(point);
-          await expect(page.locator('dialog.edit-dialog textarea')).toHaveValue(
-            'Milch',
-          );
-          await page.keyboard.press('Escape');
-          await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
-        }
-
-        // A long press on the name line starts the selection with that item.
-        const point = (await nameLine(row(page, 'mine'))).left;
-        if (touch) {
-          const cdp = await page.context().newCDPSession(page);
-          await cdp.send('Input.dispatchTouchEvent', {
-            type: 'touchStart',
-            touchPoints: [point],
-          });
-          try {
-            await expect(page.locator('.selection-bar')).toBeVisible();
-          } finally {
-            await cdp.send('Input.dispatchTouchEvent', {
-              type: 'touchEnd',
-              touchPoints: [],
-            });
-            await cdp.detach();
-          }
-        } else {
-          await page.mouse.move(point.x, point.y);
-          await page.mouse.down();
-          await expect(page.locator('.selection-bar')).toBeVisible();
-          await page.mouse.up();
-        }
-        await expect(row(page, 'mine')).toHaveClass(/\bselected\b/u);
-        await expect(page.locator('dialog.edit-dialog')).not.toBeVisible();
-        // In selection mode a tap on the name line toggles like on the text.
-        const done = row(page, 'mineDone');
-        await tap((await nameLine(done)).left);
-        await expect(done).toHaveClass(/\bselected\b/u);
-        await tap((await nameLine(done)).onName);
-        await expect(done).not.toHaveClass(/\bselected\b/u);
-        await expect(row(page, 'mine')).toHaveClass(/\bselected\b/u);
       });
     }
   });
@@ -682,11 +431,11 @@ test('shared stream in every accent colour at 390px', async ({ page }) => {
       .toBe(color.id);
     await expect(row(page, 'theirs').locator('.bubble')).toHaveCSS(
       'background-color',
-      await tokenColor(page, '--bubble-foreign'),
+      await tokenColor(page, '--bubble-open'),
     );
-    await expect(row(page, 'theirsDone').locator('.bubble')).toHaveCSS(
+    await expect(row(page, 'mine').locator('.bubble')).toHaveCSS(
       'background-color',
-      await tokenColor(page, '--bubble-foreign-done'),
+      await tokenColor(page, '--bubble-own'),
     );
     await shot(page, `accent-${color.id}-390`);
     await page.unrouteAll({ behavior: 'ignoreErrors' });

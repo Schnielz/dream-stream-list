@@ -346,9 +346,12 @@ describe('image picker focus, close and back (#272 review)', () => {
 
 describe('composer image picker closes (#272 review)', () => {
   const composer = (host: HTMLElement) =>
-    host.querySelector<HTMLElement>('.composer-meta')!.parentElement!;
+    host.querySelector<HTMLElement>('.composer-zone')!;
   const toggle = (host: HTMLElement) =>
-    named(host.querySelector('.composer-meta')!, 'Bilder auswählen')!;
+    named(host.querySelector('.composer-menu')!, 'Bilder auswählen')!;
+  // #420: the picker's opener sits in the „+“ menu, which closes itself.
+  const addMore = (host: HTMLElement) =>
+    host.querySelector<HTMLElement>('.add-more')!;
 
   it('has a close control that returns the focus to its toggle', async () => {
     const { host } = await setup([], []);
@@ -358,7 +361,7 @@ describe('composer image picker closes (#272 review)', () => {
     named(pickerOf(composer(host))!, 'Bildauswahl schließen')!.click();
     await settle();
     expect(pickerOf(composer(host))).toBeNull();
-    expect(document.activeElement).toBe(toggle(host));
+    expect(document.activeElement).toBe(addMore(host));
     toggle(host).click();
     await settle();
     expect(pickerOf(composer(host))).not.toBeNull();

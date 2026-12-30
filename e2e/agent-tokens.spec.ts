@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { openAccountMenu } from './helpers/account.js';
 import { openOnlyStream } from './helpers/open-only-stream.js';
 
 // #180 / ADR-28: settings „Agenten-Tokens“ – create, copy the one-time
@@ -103,7 +104,7 @@ for (const width of [320, 390, 1200]) {
     await openOnlyStream(page);
     await expect(page.locator('.stream-title')).toHaveText('Einkauf');
 
-    await page.getByRole('button', { name: 'Konto öffnen' }).click();
+    await openAccountMenu(page);
     await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
     const dialog = page.getByRole('dialog', { name: 'Agenten-Tokens' });
     await expect(dialog).toBeVisible();
@@ -180,7 +181,7 @@ for (const width of [320, 390, 1200]) {
 
     // Reopening shows the list, never the plaintext again.
     await dialog.getByRole('button', { name: 'Schließen' }).click();
-    await page.getByRole('button', { name: 'Konto öffnen' }).click();
+    await openAccountMenu(page);
     await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
     await expect(list.getByRole('listitem')).toHaveCount(1);
     await expect(
@@ -222,7 +223,7 @@ for (const width of [390, 1200]) {
     await page.goto('/');
     await openOnlyStream(page);
     await expect(page.locator('.stream-title')).toHaveText('Einkauf');
-    await page.getByRole('button', { name: 'Konto öffnen' }).click();
+    await openAccountMenu(page);
     await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
     const dialog = page.getByRole('dialog', { name: 'Agenten-Tokens' });
     await dialog.getByRole('button', { name: 'Neuer Token' }).click();
@@ -309,7 +310,7 @@ test('reports an empty name inline and sends nothing at 390 px', async ({
   await page.goto('/');
   await openOnlyStream(page);
   await expect(page.locator('.stream-title')).toHaveText('Einkauf');
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await openAccountMenu(page);
   await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agenten-Tokens' });
   await dialog.getByRole('button', { name: 'Neuer Token' }).click();
@@ -364,7 +365,7 @@ test('offers photos only together with read, with the data notice at 390 px', as
   await page.goto('/');
   await openOnlyStream(page);
   await expect(page.locator('.stream-title')).toHaveText('Einkauf');
-  await page.getByRole('button', { name: 'Konto öffnen' }).click();
+  await openAccountMenu(page);
   await page.getByRole('button', { name: 'Agenten-Tokens' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agenten-Tokens' });
   await dialog.getByRole('button', { name: 'Neuer Token' }).click();

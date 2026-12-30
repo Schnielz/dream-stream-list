@@ -488,6 +488,9 @@ test('sticky heading clears on stream switch and logout without moving focus', a
     .click();
   await expect(page.getByText('Anderer Inhalt', { exact: true })).toBeVisible();
   await expect(sticky(page)).toHaveCount(0);
+  // #420: on phones the account menu is in the overview.
+  if ((page.viewportSize()?.width ?? 0) <= 600)
+    await page.getByRole('button', { name: 'Zur Streamliste' }).click();
   await page.getByRole('button', { name: 'Konto öffnen' }).click();
   await page.getByRole('button', { name: 'Abmelden' }).click();
   await expect(

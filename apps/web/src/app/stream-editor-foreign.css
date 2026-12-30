@@ -1,96 +1,50 @@
 /*
- * #232: items another account added (shared streams). Same bubble, tail top
- * left instead of top right, and the creator's username bottom left. Own
- * entries never get `li.foreign`; only the rules for `li.own-named` apply
- * to them.
- * #237: own items of a shared stream (`li.own-named`) carry the own name;
- * foreign bubbles are a lighter, more neutral tone of the accent
- * (`--bubble-foreign`, done: `--bubble-foreign-done`). The tail keeps the
- * bubble's colour (#245).
+ * #232/#420: shared streams. Own runs sit right in the tinted tone, foreign
+ * runs left as cards; side and tone mark who added an entry. The author's
+ * name stands once above a foreign run (each entry keeps an sr-only
+ * description).
  */
-li.foreign > .bubble {
-  --bubble-bg: var(--bubble-foreign);
-  border-radius: 3px 16px 16px 16px;
+ul.shared li.foreign,
+ul.shared li.own-named {
+  width: 88%;
 }
-li.foreign.done > .bubble {
-  --bubble-bg: var(--bubble-foreign-done);
+ul.shared li.own-named {
+  margin-left: auto;
 }
-li.foreign > .bubble::after {
-  right: auto;
-  left: -7px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
+@media (min-width: 601px) {
+  ul.shared li.foreign,
+  ul.shared li.own-named {
+    width: 74%;
+  }
 }
-/* Chip and preview card keep visible edges on the lighter bubble. */
-li.foreign:not(.done) .price-chip {
-  --price-bg: var(--bubble-own);
+li.own-named > .bubble {
+  --bubble-bg: var(--bubble-own);
 }
+li.own-named.done > .bubble {
+  --bubble-bg: var(--bubble-own-done);
+}
+/* The preview card keeps visible edges on the card bubble. */
 li.foreign .bubble > .entry-preview {
   --preview-border: var(--line);
 }
-/*
- * The name lies over the bottom of the text button (pointer-events: none),
- * so tapping, long-press and drag behave exactly as on own entries. The
- * button and the price chip keep 28 px free below the last text line
- * instead of 10 px: the chip stays on that line, the name never meets it,
- * and the check sits in its own reserved column.
- */
-li.foreign .bubble .entry-content > .entry-text,
-li.foreign .bubble .price-row {
-  padding-bottom: 28px;
-}
-/* Link chips start below the name line, not 4 px into it. */
-li.foreign .bubble .entry-links {
-  margin-top: 0;
-}
-.creator-name,
-.own-name {
-  grid-row: 1;
-  grid-column: 1;
-  align-self: end;
-  justify-self: start;
+.run-author {
+  display: inline-block;
   max-width: 100%;
-  padding-bottom: 8px;
+  margin: 0 0 4px 8px;
+  padding: 1px 8px;
   overflow: hidden;
-  /* Smaller, slightly lower contrast than the text; ≥ 4.5:1 on all bubble
-     tones in every accent colour (CREATOR_NAME_TONE, accent.ts). */
+  border-radius: 8px;
+  background: var(--chat-bg);
+  /* ≥ 4.5:1 on the chat background in every accent colour
+     (CREATOR_NAME_TONE, accent.ts). */
   color: var(--creator-ink);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 17px;
   text-overflow: ellipsis;
-  pointer-events: none;
+  white-space: nowrap;
+  vertical-align: top;
 }
-/*
- * #239: the own name is the bottom line of the bubble (its own grid row,
- * below text, price and link chips), right-aligned under the check: it
- * reaches into the reserve up to 14 px from the edge (the ring's right
- * edge). Controls of the bottom row (⋮ + handle, select toggle, discard)
- * sit just above that line, so the name never meets them; a long name
- * grows to the left and ends in an ellipsis.
- */
-.own-name {
-  grid-row: auto;
-  align-self: auto;
-  justify-self: end;
-  max-width: calc(100% + var(--reserve) - 14px);
-  margin-right: calc(14px - var(--reserve));
-}
-li.own-named > .bubble > :is(.row-tools, .select-toggle, .discard-waiting) {
-  bottom: 24px;
-}
-/*
- * The name line belongs to the text's tap area: an invisible part of the
- * text button (placed in the bubble) covers the bottom 40 px, i.e. the
- * name line and the gap above it, so tap, long press and the press cancel
- * by movement behave exactly as on the text. Link chips and the controls
- * (positioned, later in the bubble) stay their own targets above it.
- */
-li.own-named .bubble .text-action::before {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 40px;
-}
-li.own-named .bubble .entry-link {
-  position: relative;
+.run-author + .entry-line {
+  clear: both;
 }

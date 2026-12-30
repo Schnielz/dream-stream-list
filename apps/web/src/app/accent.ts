@@ -108,23 +108,18 @@ export interface ToneOf {
 
 /**
  * Bubble surfaces, the open check ring (#195) and the muted text of done
- * entries, in the accent hue. These are the values of `--bubble-own`,
- * `--bubble-done`, `--check-ring`, `--muted` and the other tokens named
- * below in styles.css; the unit test
- * checks their contrast per colour and the E2E test that the rendered tokens
- * equal them. #199: done bubbles are a lighter tone of the open ones (same
- * hue, some chroma) instead of near white.
+ * entries, in the accent hue. These are the values of `--bubble-open`,
+ * `--bubble-done`, `--bubble-own`, `--bubble-own-done`, `--check-ring`,
+ * `--muted` in styles.css; the unit test checks their contrast per colour
+ * and the E2E test that the rendered tokens equal them. #420: open entries
+ * are near white cards, done ones blend into the chat background, own ones
+ * in shared streams are tinted.
  */
 export const BUBBLE_TONES = {
-  bubbleOwn: { lightness: 0.928, chroma: 0.04 },
-  bubbleDone: { lightness: 0.965, chroma: 0.02 },
-  /**
-   * #237: bubbles another account added (`--bubble-foreign`,
-   * `--bubble-foreign-done`): same hue, lighter and more neutral (lower
-   * chroma) than own ones; done is lighter still, like own done bubbles.
-   */
-  bubbleForeign: { lightness: 0.972, chroma: 0.014 },
-  bubbleForeignDone: { lightness: 0.993, chroma: 0.003 },
+  bubbleOpen: { lightness: 1, chroma: 0 },
+  bubbleDone: { lightness: 0.974, chroma: 0.009 },
+  bubbleOwn: { lightness: 0.91, chroma: 0.05 },
+  bubbleOwnDone: { lightness: 0.935, chroma: 0.028 },
   checkRing: { lightness: 0.58, chroma: 0.09 },
   muted: { lightness: 0.5, chroma: 0.015 },
 } as const satisfies Record<string, ToneOf>;
@@ -134,15 +129,14 @@ export const BUBBLE_TONES = {
 export const DARK_TONES = {
   accent: { lightness: 0.78, chroma: 0.1 },
   strong: { lightness: 0.84, chroma: 0.08 },
-  bubbleOwn: { lightness: 0.32, chroma: 0.04 },
-  bubbleDone: { lightness: 0.27, chroma: 0.02 },
-  bubbleForeign: { lightness: 0.25, chroma: 0.014 },
-  bubbleForeignDone: { lightness: 0.21, chroma: 0.003 },
+  bubbleOpen: { lightness: 0.275, chroma: 0.018 },
+  bubbleDone: { lightness: 0.217, chroma: 0.016 },
+  bubbleOwn: { lightness: 0.34, chroma: 0.055 },
+  bubbleOwnDone: { lightness: 0.24, chroma: 0.025 },
   checkRing: { lightness: 0.73, chroma: 0.07 },
   muted: { lightness: 0.78, chroma: 0.015 },
   ink: { lightness: 0.94, chroma: 0.01 },
   creator: { lightness: 0.75, chroma: 0.02 },
-  price: { lightness: 0.24, chroma: 0.016 },
 } as const satisfies Record<string, ToneOf>;
 
 type Rgb = readonly [number, number, number];
@@ -246,17 +240,6 @@ export function applyAccent(doc: Document, color: AccentColor): void {
   root.dataset['accentThemeColor'] = color.themeColor;
   updateBrowserTheme(doc);
 }
-
-/**
- * Price chip (#202), the values of `--price-bg` (open) and `--muted` (done)
- * in stream-editor-price.css / styles.css. Open: `--accent-strong` text on
- * `chipOpen`; done: `--muted` text on the done bubble. Unit-tested per colour
- * for at least 4.5:1.
- */
-export const PRICE_CHIP_TONES = {
-  chipOpen: { lightness: 0.975, chroma: 0.016 },
-  inkDone: { lightness: 0.5, chroma: 0.015 },
-} as const satisfies Record<string, ToneOf>;
 
 /**
  * #232: username of the creator in foreign bubbles, the colour of

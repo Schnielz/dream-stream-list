@@ -207,7 +207,8 @@ for (const width of [390, 1200]) {
     await page.getByRole('button', { name: 'Auswahl beenden' }).click();
     await trigger.click();
     // #340: the title opens „Stream bearbeiten“; tap a neutral spot.
-    await page.locator('main > h1').click();
+    // #420: no logo when signed in; the page corner is the neutral spot.
+    await page.mouse.click(2, 2);
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await page.getByRole('textbox', { name: 'Neuer Eintrag' }).fill('Entwurf');
     await trigger.click();

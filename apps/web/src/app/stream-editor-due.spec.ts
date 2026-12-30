@@ -127,14 +127,15 @@ describe('due badge', () => {
     expect(badge(host, 'tomorrow')!.querySelector('rect')).not.toBeNull();
     expect(badge(host, 'lateDone')!.classList).not.toContain('overdue');
     expect(badge(host, 'plain')).toBeNull();
-    // Space for the badge is kept free at the end of the text (::after).
+    // #420: the badge has its own place below the text; nothing is kept
+    // free at the end of the text any more.
+    expect(
+      row(host, 'tomorrow').querySelector('.entry-text [data-testid]'),
+    ).toBeNull();
     expect(
       row(host, 'tomorrow')
         .querySelector('.entry-text')
-        ?.getAttribute('data-due'),
-    ).toBe('Morgen');
-    expect(
-      row(host, 'plain').querySelector('.entry-text')?.hasAttribute('data-due'),
+        ?.hasAttribute('data-due'),
     ).toBe(false);
   });
 

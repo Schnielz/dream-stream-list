@@ -29,12 +29,15 @@ import {
   type StreamSummary,
   stripMarkdown,
 } from '@dream-stream/contracts';
+import { activityLabel } from './activity-time';
 import { ArchivedStreamsState } from './archived-streams-state';
 import { CrossSearch, type CrossSearchResult } from './cross-search';
+import { DueClock } from './due-clock';
 import { FolderMoveDialog } from './folder-move-dialog';
 import { FolderNameDialog } from './folder-name-dialog';
 import { FolderStateService } from './folder-state';
 import { PinnedStreamsState } from './pinned-streams-state';
+import { StreamPreviewState } from './stream-preview-state';
 import { ApiFailure, NetworkFailure, type Stream } from './read-api';
 import { buildSnippet, type Snippet } from './search-snippet';
 import { SessionState } from './session-state';
@@ -75,6 +78,10 @@ export interface OverviewStreamRow {
    * folder, so the row can show the folder name as a suffix.
    */
   readonly folderName: string | null;
+  /** #420 (ADR-45): preview data; `null` renders nothing. */
+  readonly lastText: string | null;
+  readonly lastBy: string | null;
+  readonly openCount: number | null;
 }
 
 export interface OverviewFolderRow {
@@ -131,9 +138,12 @@ export class StreamList {
   protected readonly folderState = inject(FolderStateService);
   private readonly archive = inject(ArchivedStreamsState);
   private readonly pins = inject(PinnedStreamsState);
+  private readonly previewState = inject(StreamPreviewState);
   private destroyed = false;
   protected readonly streamIconState = inject(StreamIconState);
   private readonly crossSearch = inject(CrossSearch);
+  private readonly clock = inject(DueClock);
+  protected readonly plain = stripMarkdown;
   readonly create = output<void>();
   /** Longer queries would be rejected by the server contract (ADR-27). */
   protected readonly queryMaxLength = CONTRACT_LIMITS.search.queryMaxLength;
@@ -213,6 +223,7 @@ export class StreamList {
     const streams = this.session.streams();
     const labels = creationOrderLabels(streams);
     const pinnedIds = this.pins.pinnedIds();
+    const previews = this.previewState.previews();
     const matches = (label: string) =>
       label.toLocaleLowerCase(this.i18n.locale()).includes(needle);
     const toRow = (
@@ -226,6 +237,9 @@ export class StreamList {
         !searching && !this.nav.archiveOpen() && pinnedIds.has(stream.streamId),
       folderId,
       folderName,
+      lastText: previews.get(stream.streamId)?.last?.text ?? null,
+      lastBy: previews.get(stream.streamId)?.last?.by ?? null,
+      openCount: previews.get(stream.streamId)?.openCount ?? null,
     });
     const overview = this.rawOverview();
     if (this.nav.archiveOpen()) {
@@ -509,6 +523,15 @@ export class StreamList {
       return;
     this.searchedQuery.set(query);
     this.content.set(result);
+  }
+
+  /** Time of the last activity; relabelled when the day changes. */
+  protected activity(stream: StreamSummary): string {
+    return activityLabel(
+      stream.lastActivityAt ?? stream.createdAt,
+      this.clock.clock().today,
+      this.i18n.language(),
+    );
   }
 
   protected open(streamId: string): void {

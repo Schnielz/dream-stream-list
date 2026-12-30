@@ -69,11 +69,14 @@ test('product labels hide stream IDs while retaining selection', async ({
   for (const width of [320, 390, 1200]) {
     await page.setViewportSize({ width, height: 740 });
     const toolbarBox = (await page.locator('.titleline').boundingBox())!;
-    const profileBox = (await page
-      .getByRole('button', { name: 'Konto öffnen' })
-      .boundingBox())!;
     expect(toolbarBox.x).toBeGreaterThanOrEqual(0);
-    expect(profileBox.x + profileBox.width).toBeLessThanOrEqual(width);
+    expect(toolbarBox.x + toolbarBox.width).toBeLessThanOrEqual(width);
+    // #420: the account button is in the stream header above 600 px only.
+    const account = page.getByRole('button', { name: 'Konto öffnen' });
+    if (width > 600) {
+      const profileBox = (await account.boundingBox())!;
+      expect(profileBox.x + profileBox.width).toBeLessThanOrEqual(width);
+    } else await expect(account).toHaveCount(0);
     expect(toolbarBox.height).toBeGreaterThanOrEqual(44);
   }
   const composer = page.getByRole('region', { name: 'Composer' });

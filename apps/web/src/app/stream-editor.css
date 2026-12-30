@@ -40,8 +40,8 @@ ul {
   overflow-y: auto;
   padding: 4px;
   background: var(--paper);
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
   box-shadow: var(--shadow-overlay);
 }
 .entry-actions button {
@@ -79,7 +79,7 @@ button {
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 14px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -120,7 +120,7 @@ dialog {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 24px;
   color: var(--ink);
   background: var(--paper);
   box-shadow: var(--shadow-overlay);
@@ -219,7 +219,8 @@ dialog::backdrop {
 .titleline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  min-height: 54px;
 }
 .stream-heading {
   display: flex;
@@ -232,18 +233,43 @@ dialog::backdrop {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 0;
+}
+@media (max-width: 600px) {
+  /* #420: one step away in the overview; the header keeps the stream. */
+  .profile-slot {
+    display: none;
+  }
+}
+/* #420: header and list share the edge; the chat fills the rest. */
+.chat {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 4px calc(-1 * var(--page-x, 0px)) calc(-1 * var(--page-b, 0px));
+  padding: 0 var(--page-x, 0px) var(--page-b, 0px);
+  background: var(--chat-bg);
+  /* Own stacking context: the motif sits below everything in it. */
+  isolation: isolate;
+}
+.chat-background {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 .search-bar {
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;
   align-items: center;
-  padding: 0 10px;
-  min-height: 44px;
-  border: 1px solid var(--control-border);
-  border-radius: 10px;
-  background: var(--surface);
+  padding: 0 14px;
+  min-height: 46px;
+  border: 1px solid transparent;
+  border-radius: 23px;
+  background: var(--field);
 }
 .search-bar label {
   flex: 1;
@@ -292,89 +318,6 @@ dialog::backdrop {
   }
 }
 
-.composer-zone {
-  position: relative;
-  flex: none;
-  padding: 12px 0 0;
-  border-top: 1px solid var(--line);
-}
-.composer-input {
-  position: relative;
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--control-border);
-  border-radius: 14px;
-  padding: 4px 6px 4px 14px;
-  background: var(--paper);
-  transition: border-color 120ms ease;
-}
-/* No black focus frame inside the field (Nils, 11.11.): the whole field
-   shows focus with the accent border instead. */
-.composer-input:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft-2);
-}
-.composer-input textarea {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  max-height: 112px;
-  /* Grows with the text instead of showing a resize grip (Mock V3). */
-  field-sizing: content;
-  resize: none;
-  /* Placeholder/text sit optically centred (2 px lower, Nils 11.11.). */
-  padding: 14px 0 10px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  outline: none;
-  box-shadow: none;
-}
-.composer-add {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 18px;
-}
-.composer-add:hover:not(:disabled),
-.composer-add:active:not(:disabled) {
-  background: var(--accent-strong);
-}
-.composer-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-}
-.input-hint {
-  font-size: 10px;
-  color: var(--muted);
-  text-align: right;
-}
-@media (hover: none) {
-  .input-hint {
-    display: none;
-  }
-}
-.input-hint kbd {
-  font: inherit;
-}
-.heading-toggle {
-  background: transparent;
-  border: 0;
-  padding: 0 4px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.heading-toggle:hover:not(:disabled) {
-  text-decoration: underline;
-}
 .jump-bottom {
   position: absolute;
   bottom: calc(100% + 8px);

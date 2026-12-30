@@ -138,6 +138,17 @@ Das Suchfeld der Streamliste filtert Streamnamen sofort und sucht nach 250 ms Pa
 - Späte Antworten älterer Suchbegriffe, nach Logout/Kontowechsel oder nach Verlassen der Übersicht werden verworfen; Logout leert Suchbegriff und Übergabe. Die Übergabe verfällt außerdem beim Zurückgehen, bei normalem Öffnen eines Streams und beim Wechsel zu einem anderen Stream.
 - Ein `401` der Suche beendet die Sitzung wie jeder andere Read (`SessionState.rejectSession`), aber nur, wenn noch dieselbe Sitzung aktiv ist. Das Suchfeld ist auf die Vertragsgrenze von 200 Zeichen begrenzt; die Statuszeile (`role="status"`) bleibt dauerhaft im DOM und nennt auch offline die Trefferzahl.
 
+## Chat-Layout, Streamvorschau und Hintergründe (#420, ADR-45)
+
+Dieser Abschnitt ersetzt ältere Angaben weiter unten und oben zu Spitze, eigenem Namen, Preis-Chip-Zeile, Filterzeile und App-Logo.
+
+- **Übersicht:** Titel, Konto, Suchfeld mit „Archiv“ daneben. Eine Zeile zeigt Avatar, Name, Teilen- und Anpinn-Symbol, letzten Eintrag, Zeit (`activity-time.ts`) und offene Einträge. Daten liefert `StreamPreviewState` (`GET /v1/stream-previews`); `BackgroundSync` lädt nur nach Änderungen der Streamliste, nach eigenen bestätigten Schreibvorgängen und nach einem Fehlschlag. Ohne Vorschau bleibt die Zeile benutzbar. Das Logo steht nur auf der Anmeldeseite.
+- **Kopf:** Avatar, Name, offene Einträge, Teilen-Hinweis, Suche und das Auge (Checkbox „Abgehakte anzeigen“). Der Kontoknopf entfällt im Stream unter 600 px; er bleibt in der Übersicht.
+- **Blasen:** `bubble-groups.ts` bildet Gruppen; eine Überschrift oder ein anderer Autor beginnt eine neue. In geteilten Streams stehen eigene Gruppen getönt rechts und fremde links mit dem Namen darüber. Termin unter dem Text, Preis vor dem Haken.
+- **Eingabe:** „Mehr hinzufügen“ öffnet „Überschrift hinzufügen“ und „Bilder auswählen“.
+- **Hintergrund:** Wahl im Dialog „Stream bearbeiten“, für jede Rolle und offline (`background.ts`, `background-state.ts`, `background-picker.ts`); gespeichert in `dsl.background.v1`. Neues Motiv: SVG-Kachel in `public/backgrounds`, eine Regel in `styles.css`, ein Eintrag in `BACKGROUNDS`.
+- Tests: `e2e/chat-layout.spec.ts`, `stream-list-preview.spec.ts`, `stream-preview-*.spec.ts`, `background.spec.ts`.
+
 ## Ansichtsfilter „Abgehakte anzeigen“ (#184)
 
 Unter dem Streamkopf steht direkt die Checkbox „Abgehakte anzeigen“ (Standard: an, kein Filter-Button, kein Panel). Ist sie aus, blendet die Streamansicht abgehakte Items aus; Überschriften und offene Items bleiben, auch wartende Neuanlagen der Warteschlange. Als abgehakt gilt der Stand von `checkedOf()`, also inklusive wartender Haken-Änderungen (ADR-24); offline und mit Lesecache gilt dasselbe.
