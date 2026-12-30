@@ -35,6 +35,7 @@ CMD ["node", "apps/api/dist/server.js"]
 FROM nginx:1.30.6-alpine@sha256:47928bf67eb62a1863cb08d9ecb52d3e704304ba614eaee17884204677702951 AS web
 COPY --from=build /app/apps/web/dist/web/browser /usr/share/nginx/html
 COPY docker/nginx.conf /etc/nginx/nginx.conf
+COPY docker/security-headers.conf /etc/nginx/security-headers.conf
 USER 1000:1000
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -q -O - http://127.0.0.1:8080/ | grep -q '<app-root>' || exit 1
