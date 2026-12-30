@@ -268,12 +268,14 @@
         />
         <span class="name-block">
           <span class="name-line" [class.pinned]="row.pinned">
-            <span class="name"
-              >{{ row.label }}@if (row.folderName) {
-              <span class="folder-suffix">· {{ row.folderName }}</span>
-              }</span
-            >
-            <app-shared-marker [stream]="row.stream" [iconOnly]="true" />
+            <span class="name-group">
+              <span class="name"
+                >{{ row.label }}@if (row.folderName) {
+                <span class="folder-suffix">· {{ row.folderName }}</span>
+                }</span
+              >
+              <app-shared-marker [stream]="row.stream" [iconOnly]="true" />
+            </span>
           </span>
           @if (row.lastText !== null) {
           <span class="preview"

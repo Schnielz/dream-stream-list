@@ -216,6 +216,15 @@ for (const width of [320, 390, 1200]) {
       );
     });
     expect(gap).toBeGreaterThanOrEqual(-0.5);
+    // Inside the bubble, with room below.
+    const room = await short.evaluate(
+      (element) =>
+        element.querySelector('.bubble')!.getBoundingClientRect().bottom -
+        element
+          .querySelector('[data-testid="due-badge"]')!
+          .getBoundingClientRect().bottom,
+    );
+    expect(room).toBeGreaterThanOrEqual(4);
     // Left aligned with the text, not beside it.
     const textLeft = await short.locator('.entry-text').boundingBox();
     const chipLeft = await short.getByTestId('due-badge').boundingBox();

@@ -46,6 +46,12 @@ import { SharingState } from './sharing-state';
       font-weight: 500;
       overflow-wrap: anywhere;
     }
+    /* One line headers (nowrap) cut the text with an ellipsis. */
+    .shared > span:not(.sr-only) {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     svg {
       flex: none;
       width: 16px;

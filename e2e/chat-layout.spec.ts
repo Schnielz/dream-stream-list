@@ -66,7 +66,7 @@ async function mockServer(page: Page, only?: 'home') {
           e,
           e.endsWith('theirs')
             ? { self: false, name: 'Anna' }
-            : { self: true, name: 'nils' },
+            : { self: true, name: 'kim' },
         ]),
       ),
     };
@@ -79,7 +79,7 @@ async function mockServer(page: Page, only?: 'home') {
       return route.fulfill({
         json: {
           accountId: 'a',
-          username: 'nils',
+          username: 'kim',
           defaultStreamId: 'home',
           authenticationGeneration: '1',
           sessionExpiresAt: '2030-01-01T00:00:00Z',
@@ -94,8 +94,8 @@ async function mockServer(page: Page, only?: 'home') {
       return route.fulfill({
         json: {
           streams: [
-            { streamId: 'home', ownerName: 'nils', members: ['Anna'] },
-            { streamId: 'work', ownerName: 'Anna', members: ['nils'] },
+            { streamId: 'home', ownerName: 'kim', members: ['Anna'] },
+            { streamId: 'work', ownerName: 'Anna', members: ['kim'] },
           ],
         },
       });
@@ -163,6 +163,26 @@ test('archive toggle stays beside the search field and works', async ({
   await expect(
     page.getByRole('button', { name: /^Einkauf/u }).first(),
   ).toBeVisible();
+});
+
+test('the pin of a shared stream sits beside the shared icon', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockServer(page);
+  await page.route('**/v1/pinned-streams', (route) =>
+    route.fulfill({ json: { streamIds: ['home'] } }),
+  );
+  await page.goto('/');
+  const icon = page.locator(
+    'app-stream-list [data-testid="shared-marker"] svg',
+  );
+  const pin = page.locator('.pin-marker svg');
+  const [a, b] = [
+    (await icon.first().boundingBox())!,
+    (await pin.boundingBox())!,
+  ];
+  expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
 });
 
 test('the eye hides and shows checked entries', async ({ page }) => {

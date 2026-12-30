@@ -22,7 +22,7 @@
 /* 44 px to tap, without pushing the text apart. */
 button.due-badge {
   justify-self: start;
-  margin: -12px 0 -4px;
+  margin: -10px 0 8px;
 }
 span.due-badge {
   justify-self: start;

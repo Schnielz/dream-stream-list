@@ -63,6 +63,12 @@ main {
   white-space: pre-wrap;
 }
 
+/* Sign-in keeps its wider inset on phones. */
+@media (max-width: 600px) {
+  main:has(.brand-auth) {
+    --page-x: 17px;
+  }
+}
 .brand-auth {
   flex: none;
   width: fit-content;

@@ -418,7 +418,7 @@ test('hovering the „← Ordnername“ header while dragging out also gets the 
   await expect(page.getByText('Keine Streams in diesem Ordner.')).toBeVisible();
 });
 
-test('the stacked folder icon layers are 31×31 and the FAB icons are centred (#321)', async ({
+test('the stacked folder icon layers are 38×38 and the FAB icons are centred (#321)', async ({
   page,
 }) => {
   const streams = [stream('home', 'Einkauf'), stream('garden', 'Garten')];
@@ -440,8 +440,9 @@ test('the stacked folder icon layers are 31×31 and the FAB icons are centred (#
   );
   expect(layerSizes).toHaveLength(3);
   for (const size of layerSizes) {
-    expect(size.width).toBe('31px');
-    expect(size.height).toBe('31px');
+    // #420: the stack grew with the 48 px stream avatars.
+    expect(size.width).toBe('38px');
+    expect(size.height).toBe('38px');
   }
 
   const fabOffsets = await page.evaluate(() =>

@@ -134,6 +134,13 @@ ul {
   gap: 6px;
   min-width: 0;
 }
+/* Name plus shared icon: the pin follows both. */
+.name-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .name {
   min-width: 0;
   overflow: hidden;
@@ -183,7 +190,7 @@ ul {
   .name-line.pinned {
     padding-right: 30px;
   }
-  .name-line.pinned > .name {
+  .name-line.pinned > .name-group {
     anchor-name: --stream-name;
   }
   .row-wrap > button.pin-marker {

@@ -92,6 +92,11 @@ for (const width of [320, 390, 1440]) {
     await page.screenshot({
       path: testInfo.outputPath(`branding-editor-${width}.png`),
     });
+    // #420: phones have the account button in the overview only.
+    if (width <= 600)
+      await page
+        .getByRole('button', { name: 'Zurück zur Streamliste' })
+        .click();
     const profile = page.locator('button.account');
     for (let tap = 0; tap < 5; tap++) await profile.click();
     const surprise = page.getByRole('dialog', {
