@@ -516,7 +516,7 @@ Die seitenseitige Inbox (`share-inbox.ts`) stellt `readShare`, `deleteShare` und
 
 ## Nachtrag 30. Dezember 2026 – S3-Schnittstelle anbieterneutral (#414)
 
-**Status:** Proposed. Die Richtung hat Nils am 30. Dezember 2026 vorgegeben: MinIO bleibt, solange nur die Familie die App nutzt, die Schnittstelle soll aber zu jedem S3-Anbieter passen ([#414](https://github.com/Schnielz/dream-stream-list/issues/414), [#266](https://github.com/Schnielz/dream-stream-list/issues/266)). Die Festlegungen unten warten auf seine Bestätigung, vorher entsteht kein Code.
+**Status:** Accepted. Nils hat die Richtung und die Festlegungen unten am 30. Dezember 2026 bestätigt: MinIO bleibt, solange nur die Familie die App nutzt, die Schnittstelle soll aber zu jedem S3-Anbieter passen ([#414](https://github.com/Schnielz/dream-stream-list/issues/414), [#266](https://github.com/Schnielz/dream-stream-list/issues/266)).
 
 **Befund:** Port (`ObjectStore`), Signatur, Region, Bucket und Variablennamen sind bereits neutral. An den heutigen Aufbau gebunden sind nur zwei Stellen in `media`: Der Endpunkt muss eine IP-Adresse sein (§6), und der Bucket steht immer im Pfad.
 
