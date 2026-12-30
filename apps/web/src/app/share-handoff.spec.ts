@@ -90,6 +90,9 @@ function setup(
   return { session, share, nav, mutate };
 }
 
+const ids = (share: ShareHandoff) =>
+  share.targets().map((target) => target.streamId);
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -124,13 +127,13 @@ describe('ADR-40 (#284): archived streams are no share target', () => {
       stream('three', ''),
     ]);
     share.choose('two');
-    expect(share.target()).toBe('two');
+    expect(ids(share)).toEqual(['two']);
     await archive(session, ['two']);
     expect(share.choices().map((c) => c.label)).toEqual([
       'Einkauf',
       'Stream 3',
     ]);
-    expect(share.target()).toBe('');
+    expect(ids(share)).toEqual([]);
     expect(share.canConfirm()).toBe(false);
   });
 
@@ -164,14 +167,14 @@ describe('ShareHandoff (#216)', () => {
 
   it('preselects nothing among several streams, the only one otherwise', async () => {
     const { share, mutate } = setup();
-    expect(share.target()).toBe('');
+    expect(ids(share)).toEqual([]);
     expect(share.canConfirm()).toBe(false);
     await share.confirm();
     expect(mutate).not.toHaveBeenCalled();
     share.choose('two');
     expect(share.canConfirm()).toBe(true);
     const single = setup({ streams: 1 });
-    expect(single.share.target()).toBe('one');
+    expect(ids(single.share)).toEqual(['one']);
     expect(single.share.canConfirm()).toBe(true);
   });
 
@@ -191,7 +194,7 @@ describe('ShareHandoff (#216)', () => {
     });
   });
 
-  it('creates the entry only after confirming, once, and offers the stream', async () => {
+  it('creates the entry only after confirming, once, and opens the stream', async () => {
     const { share, session, nav, mutate } = setup();
     share.choose('two');
     share.setText('Kuchen backen\nhttps://example.com/kuchen');
@@ -211,11 +214,8 @@ describe('ShareHandoff (#216)', () => {
       type: 'item',
       content: { text: 'Kuchen backen\nhttps://example.com/kuchen' },
     });
-    expect(share.state()).toMatchObject({ kind: 'saved', streamId: 'two' });
-    expect(share.message()).toContain('Gespeichert in „Arbeit“');
     expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
     expect(session.draft()).toBeNull();
-    share.openTarget();
     expect(share.visible()).toBe(false);
     expect(nav.view()).toBe('stream');
     expect(session.selected()).toBe('two');
@@ -391,5 +391,113 @@ describe('ShareHandoff (#216)', () => {
     await share.confirm();
     expect(mutate).not.toHaveBeenCalled();
     expect(share.visible()).toBe(false);
+  });
+});
+
+describe('several targets (#404)', () => {
+  const posted = (mutate: ReturnType<typeof vi.fn>) =>
+    (mutate.mock.calls as [string, OnlineMutationRequest][]).map(([id]) => id);
+
+  it('creates one entry per chosen stream and shows the overview', async () => {
+    const { share, nav, mutate } = setup();
+    share.choose('one');
+    share.choose('two');
+    await share.confirm();
+    expect(posted(mutate)).toEqual(['one', 'two']);
+    expect(share.visible()).toBe(false);
+    expect(nav.view()).toBe('list');
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('opens the only chosen stream without a result view', async () => {
+    const { share, nav, session } = setup();
+    share.choose('two');
+    await share.confirm();
+    expect(share.visible()).toBe(false);
+    expect(nav.view()).toBe('stream');
+    expect(session.selected()).toBe('two');
+  });
+
+  it('lets a chosen stream be deselected again', async () => {
+    const { share, mutate } = setup();
+    share.choose('one');
+    share.choose('two');
+    share.choose('one');
+    await share.confirm();
+    expect(posted(mutate)).toEqual(['two']);
+  });
+
+  it('keeps the share for the missing stream only, so a retry never duplicates', async () => {
+    const { share, nav, mutate } = setup();
+    const entries = vi.spyOn(TestBed.inject(ReadApi), 'entries');
+    let broken = true;
+    entries.mockImplementation((id: string) =>
+      broken && id === 'two'
+        ? Promise.reject(new ApiFailure(500))
+        : Promise.resolve(page),
+    );
+    share.choose('one');
+    share.choose('two');
+    await share.confirm();
+    expect(posted(mutate)).toEqual(['one']);
+    expect(share.state()).toEqual({ kind: 'edit' });
+    expect(share.message()).toContain('Gespeichert in: Einkauf.');
+    expect(share.message()).toContain('Nicht gespeichert in: Arbeit.');
+    expect(nav.view()).toBe('list');
+    expect(sessionStorage.getItem(SHARE_STORAGE_KEY)).not.toBeNull();
+    broken = false;
+    await share.confirm();
+    expect(posted(mutate)).toEqual(['one', 'two']);
+    expect(share.visible()).toBe(false);
+  });
+
+  it('stops on a rejected write and names the streams not attempted', async () => {
+    const mutate = vi
+      .fn(applied)
+      .mockImplementationOnce(applied)
+      .mockImplementationOnce(() => Promise.reject(new ApiFailure(409)));
+    const { share, session, nav } = setup({ mutate });
+    session.streams.set([
+      stream('one', 'Einkauf'),
+      stream('two', 'Arbeit'),
+      stream('three', 'Garten'),
+    ]);
+    share.choose('one');
+    share.choose('two');
+    share.choose('three');
+    const [first, second, third] = share.targets();
+    await share.confirm();
+    expect(posted(mutate)).toEqual([first?.streamId, second?.streamId]);
+    expect(share.state()).toEqual({
+      kind: 'problem',
+      streamId: second?.streamId,
+    });
+    expect(share.message()).toContain(`Gespeichert in: ${first?.label}.`);
+    expect(share.message()).toContain(`${second?.label}: Nicht gespeichert.`);
+    expect(share.message()).toContain(`Noch nicht versucht: ${third?.label}.`);
+    expect(nav.view()).toBe('list');
+  });
+
+  it('stops silently when the account changes between two targets', async () => {
+    let release: (() => void) | undefined;
+    const mutate = vi.fn(
+      (id: string, input: OnlineMutationRequest) =>
+        new Promise((resolve) => {
+          release = () => resolve(applied(id, input));
+        }),
+    );
+    const { share, session, nav } = setup({ mutate });
+    share.choose('one');
+    share.choose('two');
+    const pending = share.confirm();
+    await vi.waitFor(() => expect(mutate).toHaveBeenCalled());
+    session.account.set(account('b'));
+    TestBed.tick();
+    release?.();
+    await pending;
+    expect(mutate).toHaveBeenCalledOnce();
+    expect(share.state()).toBeNull();
+    expect(share.message()).toBe('');
+    expect(nav.view()).toBe('list');
   });
 });

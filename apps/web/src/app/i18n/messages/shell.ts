@@ -354,13 +354,10 @@ export const shell = defineMessages(
       'Es gibt noch einen ungespeicherten Entwurf. Erst diesen abschließen.',
     'shell.savingEllipsis': 'Speichern …',
     'shell.streamLoadFailedNothingCreated':
-      'Der Stream konnte nicht geladen werden. Nichts wurde angelegt.',
-    'shell.openOperationNothingCreated':
-      'Es gibt noch einen offenen Vorgang. Nichts wurde angelegt.',
+      'Der Stream konnte nicht geladen werden.',
+    'shell.openOperationNothingCreated': 'Es gibt noch einen offenen Vorgang.',
     'shell.unexpectedErrorCheckStream':
       'Unerwarteter Fehler. Bitte im Stream prüfen, ob der Eintrag angelegt wurde.',
-    'shell.savedInNameConfirmed':
-      'Gespeichert in „{name}“ – vom Server bestätigt.',
     'shell.outcomeUnclearResolveDraftKeptInStream':
       'Ausgang unklar. Nicht erneut senden: Im Stream das Ergebnis klären; der Text bleibt dort als Entwurf erhalten.',
     'shell.notSavedTextKeptAsDraft':
@@ -369,7 +366,6 @@ export const shell = defineMessages(
     'shell.shareEmptyNothingCreated':
       'Aus dem Geteilten konnte kein Link und kein Text übernommen werden. Es wurde nichts angelegt.',
     'shell.toApp': 'Zur App',
-    'shell.openStream': 'Stream öffnen',
     'shell.openInStream': 'Im Stream öffnen',
     'shell.entryTextLabel': 'Eintragstext',
     'shell.sharedContentTruncated':
@@ -385,7 +381,11 @@ export const shell = defineMessages(
       'In diesem Stream sind noch Bilder offen. Bitte zuerst speichern oder verwerfen.',
     'shell.sharedPhotoAlt': 'Geteiltes Foto {index}',
     'shell.shareRemoveImage': 'Bild entfernen',
-    'shell.whichStreamLegend': 'In welchen Stream?',
+    'shell.whichStreamLegend': 'In welche Streams?',
+    'shell.shareChooseStream': 'Wähle einen Stream aus',
+    'shell.shareSavedIn': 'Gespeichert in: {names}.',
+    'shell.shareNotSavedIn': 'Nicht gespeichert in: {names}.',
+    'shell.shareNotAttempted': 'Noch nicht versucht: {names}.',
     'shell.noStreamYet': 'Noch kein Stream vorhanden.',
     'shell.noWriteAccessAnymore': 'Keine Schreibrechte mehr',
     'shell.entryNoLongerExists': 'Eintrag gibt es nicht mehr',
@@ -747,14 +747,10 @@ export const shell = defineMessages(
     'shell.unsavedDraftFinishFirst':
       "There's still an unsaved draft. Finish that first.",
     'shell.savingEllipsis': 'Saving …',
-    'shell.streamLoadFailedNothingCreated':
-      "The stream couldn't be loaded. Nothing was created.",
-    'shell.openOperationNothingCreated':
-      "There's still an operation in progress. Nothing was created.",
+    'shell.streamLoadFailedNothingCreated': "The stream couldn't be loaded.",
+    'shell.openOperationNothingCreated': 'There is still an open operation.',
     'shell.unexpectedErrorCheckStream':
       'Unexpected error. Please check in the stream whether the entry was created.',
-    'shell.savedInNameConfirmed':
-      'Saved in "{name}" – confirmed by the server.',
     'shell.outcomeUnclearResolveDraftKeptInStream':
       'Outcome unclear. Do not send again: resolve the result in the stream; the text stays there as a draft.',
     'shell.notSavedTextKeptAsDraft':
@@ -763,7 +759,6 @@ export const shell = defineMessages(
     'shell.shareEmptyNothingCreated':
       'No link or text could be taken from what was shared. Nothing was created.',
     'shell.toApp': 'Go to the app',
-    'shell.openStream': 'Open stream',
     'shell.openInStream': 'Open in stream',
     'shell.entryTextLabel': 'Entry text',
     'shell.sharedContentTruncated':
@@ -779,7 +774,11 @@ export const shell = defineMessages(
       'There are still photos open in this stream. Please save or discard them first.',
     'shell.sharedPhotoAlt': 'Shared photo {index}',
     'shell.shareRemoveImage': 'Remove photo',
-    'shell.whichStreamLegend': 'Which stream?',
+    'shell.whichStreamLegend': 'Which streams?',
+    'shell.shareChooseStream': 'Choose a stream',
+    'shell.shareSavedIn': 'Saved in: {names}.',
+    'shell.shareNotSavedIn': 'Not saved in: {names}.',
+    'shell.shareNotAttempted': 'Not tried yet: {names}.',
     'shell.noStreamYet': 'No stream yet.',
     'shell.noWriteAccessAnymore': 'No write access anymore',
     'shell.entryNoLongerExists': 'Entry no longer exists',

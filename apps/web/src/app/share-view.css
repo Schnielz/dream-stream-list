@@ -2,6 +2,8 @@
   display: block;
   min-height: 0;
   overflow-y: auto;
+  /* Keyboard focus never lands under the sticky action bar. */
+  scroll-padding-bottom: calc(130px + env(safe-area-inset-bottom));
 }
 .share-heading {
   display: flex;
@@ -99,6 +101,30 @@ legend {
 }
 app-stream-avatar {
   --avatar-size: 36px;
+}
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 8px 0 env(safe-area-inset-bottom);
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.bar .hint {
+  margin: 0 0 6px;
+}
+.bar .actions {
+  margin-top: 8px;
+}
+.selection {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selection.none {
+  color: var(--muted);
 }
 .name {
   flex: 1 1 auto;
