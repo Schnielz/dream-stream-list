@@ -8,6 +8,7 @@ export const streams = defineMessages(
   {
     // --- stream-list -----------------------------------------------------
     'streams.list.title': 'Streams',
+    'streams.list.openCount': '{count} offen',
     'streams.list.exitFolder': 'Ordner verlassen',
     'streams.list.renameFolderAria': 'Ordner umbenennen: {name}',
     'streams.list.searchInFolderSr': 'Streams in {name} durchsuchen',
@@ -318,6 +319,7 @@ export const streams = defineMessages(
   {
     // --- stream-list -----------------------------------------------------
     'streams.list.title': 'Streams',
+    'streams.list.openCount': '{count} open',
     'streams.list.exitFolder': 'Leave folder',
     'streams.list.renameFolderAria': 'Rename folder: {name}',
     'streams.list.searchInFolderSr': 'Search streams in {name}',

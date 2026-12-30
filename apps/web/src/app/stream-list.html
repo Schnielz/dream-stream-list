@@ -47,6 +47,10 @@
         i18n.t('streams.archive.search') : i18n.t('streams.list.searchAll')
         }}</span
       >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m16 16 4.5 4.5" />
+      </svg>
       <input
         type="search"
         [placeholder]="
@@ -164,7 +168,7 @@
                 [streamId]="topStream.streamId"
                 [icon]="streamIconState.icons().get(topStream.streamId)"
                 [imageUrl]="streamIconState.iconImageUrl(topStream.streamId)"
-                style="--avatar-size: 27px"
+                style="--avatar-size: 34px"
               />
             </span>
             } @else {
@@ -260,14 +264,36 @@
           [streamId]="row.stream.streamId"
           [icon]="streamIconState.icons().get(row.stream.streamId)"
           [imageUrl]="streamIconState.iconImageUrl(row.stream.streamId)"
+          style="--avatar-size: 48px"
         />
-        <span class="name-block"
-          ><span class="name"
-            >{{ row.label }}@if (row.folderName) {
-            <span class="folder-suffix">· {{ row.folderName }}</span>
-            }</span
-          ><app-shared-marker [stream]="row.stream"
-        /></span>
+        <span class="name-block">
+          <span class="name-line" [class.pinned]="row.pinned">
+            <span class="name"
+              >{{ row.label }}@if (row.folderName) {
+              <span class="folder-suffix">· {{ row.folderName }}</span>
+              }</span
+            >
+            <app-shared-marker [stream]="row.stream" [iconOnly]="true" />
+          </span>
+          @if (row.lastText !== null) {
+          <span class="preview"
+            >@if (row.lastBy !== null) {{{ row.lastBy }}: }{{
+            plain(row.lastText) }}</span
+          >
+          }
+        </span>
+        <span class="meta">
+          <span class="time">{{ activity(row.stream) }}</span>
+          @if (row.openCount) {
+          <span class="count"
+            ><span aria-hidden="true">{{ row.openCount }}</span
+            ><span class="sr-only"
+              >{{ i18n.t('streams.list.openCount', { count: row.openCount })
+              }}</span
+            ></span
+          >
+          }
+        </span>
         @if (row.pinned) {
         <span class="sr-only">{{ i18n.t('streams.list.pinned') }}</span>
         }

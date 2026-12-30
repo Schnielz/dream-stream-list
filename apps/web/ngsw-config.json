@@ -32,6 +32,14 @@
       }
     },
     {
+      "name": "fonts",
+      "installMode": "prefetch",
+      "updateMode": "prefetch",
+      "resources": {
+        "files": ["/fonts/figtree.woff2"]
+      }
+    },
+    {
       "name": "icons",
       "installMode": "prefetch",
       "updateMode": "prefetch",

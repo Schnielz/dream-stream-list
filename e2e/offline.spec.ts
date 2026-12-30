@@ -133,7 +133,15 @@ test('installable shell starts offline and shows the cached streams as stale', a
     page.getByRole('status').filter({ hasText: 'Offline' }),
   ).toContainText('Offline – Anmeldung nicht geprüft – Stand von');
   // Branding belongs to the prefetched app shell, not the private read cache.
-  await expect(page.locator('h1 img')).toHaveJSProperty('naturalWidth', 940);
+  // #420: the logo shows on the sign-in screen only; it stays prefetched.
+  expect(
+    await page.evaluate(async () => {
+      const logo = new Image();
+      logo.src = '/icons/dream-stream-list-logo-purple-v2.svg';
+      await logo.decode();
+      return logo.naturalWidth;
+    }),
+  ).toBe(940);
   // First ever opening, after installation and an offline reload: no warm image cache.
   await expect(page.locator('.santa-art')).toHaveCount(0);
   for (let tap = 0; tap < 5; tap++)

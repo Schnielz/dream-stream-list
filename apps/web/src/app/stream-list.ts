@@ -29,8 +29,10 @@ import {
   type StreamSummary,
   stripMarkdown,
 } from '@dream-stream/contracts';
+import { activityLabel } from './activity-time';
 import { ArchivedStreamsState } from './archived-streams-state';
 import { CrossSearch, type CrossSearchResult } from './cross-search';
+import { DueClock } from './due-clock';
 import { FolderMoveDialog } from './folder-move-dialog';
 import { FolderNameDialog } from './folder-name-dialog';
 import { FolderStateService } from './folder-state';
@@ -75,6 +77,10 @@ export interface OverviewStreamRow {
    * folder, so the row can show the folder name as a suffix.
    */
   readonly folderName: string | null;
+  /** #420 (ADR-45): preview data; `null` renders nothing. */
+  readonly lastText: string | null;
+  readonly lastBy: string | null;
+  readonly openCount: number | null;
 }
 
 export interface OverviewFolderRow {
@@ -134,6 +140,8 @@ export class StreamList {
   private destroyed = false;
   protected readonly streamIconState = inject(StreamIconState);
   private readonly crossSearch = inject(CrossSearch);
+  private readonly clock = inject(DueClock);
+  protected readonly plain = stripMarkdown;
   readonly create = output<void>();
   /** Longer queries would be rejected by the server contract (ADR-27). */
   protected readonly queryMaxLength = CONTRACT_LIMITS.search.queryMaxLength;
@@ -226,6 +234,9 @@ export class StreamList {
         !searching && !this.nav.archiveOpen() && pinnedIds.has(stream.streamId),
       folderId,
       folderName,
+      lastText: null,
+      lastBy: null,
+      openCount: null,
     });
     const overview = this.rawOverview();
     if (this.nav.archiveOpen()) {
@@ -509,6 +520,15 @@ export class StreamList {
       return;
     this.searchedQuery.set(query);
     this.content.set(result);
+  }
+
+  /** Time of the last activity; relabelled when the day changes. */
+  protected activity(stream: StreamSummary): string {
+    return activityLabel(
+      stream.lastActivityAt ?? stream.createdAt,
+      this.clock.clock().today,
+      this.i18n.language(),
+    );
   }
 
   protected open(streamId: string): void {

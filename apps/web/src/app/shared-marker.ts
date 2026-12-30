@@ -19,13 +19,16 @@ import { SharingState } from './sharing-state';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (label(); as text) {
-      <span class="shared" data-testid="shared-marker"
+      <span
+        class="shared"
+        data-testid="shared-marker"
+        [attr.title]="iconOnly() ? text : null"
         ><svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="9" cy="8" r="3.2" />
           <path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" />
           <circle cx="17" cy="9" r="2.6" />
           <path d="M15.5 13.7c3 .1 5.5 2 5.5 5.3" /></svg
-        >{{ text }}</span
+        ><span [class.sr-only]="iconOnly()">{{ text }}</span></span
       >
     }
   `,
@@ -56,6 +59,7 @@ import { SharingState } from './sharing-state';
 })
 export class SharedMarker {
   private readonly sharing = inject(SharingState);
+  readonly iconOnly = input(false);
   readonly stream = input.required<Pick<Stream, 'streamId' | 'role'>>();
   protected readonly label = computed(() => this.sharing.label(this.stream()));
 }

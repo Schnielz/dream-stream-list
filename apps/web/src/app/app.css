@@ -59,25 +59,19 @@ main {
   white-space: pre-wrap;
 }
 
-.brand {
+.brand-auth {
   flex: none;
   width: fit-content;
   max-width: 100%;
-  margin: 0 0 6px;
+  margin: 4px 0 20px;
   line-height: 0;
 }
-.brand img {
+.brand-auth img {
   display: block;
   width: auto;
-  height: 32px;
+  height: 70px;
   max-width: 100%;
   object-fit: contain;
-}
-.brand-auth {
-  margin: 4px 0 20px;
-}
-.brand-auth img {
-  height: 70px;
 }
 .profile {
   position: relative;

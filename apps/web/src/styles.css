@@ -1,4 +1,14 @@
+/* #420: self-hosted, latin subset (OFL, see public/fonts). */
+@font-face {
+  font-family: Figtree;
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('/fonts/figtree.woff2') format('woff2');
+}
+
 :root {
+  --font: Figtree, system-ui, sans-serif;
   /* Native controls and light-dark() follow the OS until pre-bootstrap JS
      resolves the device preference. No script/CSP exception is needed. */
   color-scheme: light dark;
@@ -37,6 +47,10 @@
   --on-accent: light-dark(#fff, #14171e);
 
   /* Neutrals with a faint accent tint. */
+  --field: light-dark(
+    oklch(95.5% 0.012 var(--accent-hue)),
+    oklch(27% 0.015 var(--accent-hue))
+  );
   --paper: light-dark(#fff, #1c2029);
   --canvas: light-dark(oklch(97% 0.006 var(--accent-hue)), #14171e);
   --surface: light-dark(
@@ -144,7 +158,7 @@
   /* Compatibility names used before the theme tokens. */
   --green: var(--accent);
   --green-soft: var(--accent-soft);
-  --radius: 12px;
+  --radius: 14px;
 }
 
 :root[data-theme='light'] {
@@ -187,7 +201,7 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font);
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
 }
@@ -215,7 +229,7 @@ button {
   min-height: 40px;
   padding: 0 14px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 14px;
   background: transparent;
   color: var(--accent-strong);
   font-weight: 600;
@@ -253,7 +267,7 @@ input:not([type='checkbox']):not([type='radio']),
 textarea {
   padding: 8px 12px;
   border: 1px solid var(--control-border);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--paper);
   color: var(--ink);
 }

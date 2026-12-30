@@ -492,8 +492,9 @@ for (const mode of ['light', 'dark'] as const) {
     test.slow(); // Multi-dialog visual tour, not a single interaction.
     await page.setViewportSize({ width: 390, height: 900 });
     await page.emulateMedia({ colorScheme: mode });
-    await mock(page);
-    await openStream(page);
+    // #420: the logo is on the sign-in screen only.
+    await mock(page, false);
+    await page.goto('/');
     const logo = page.locator('.brand img');
     await expect(logo).toHaveAttribute(
       'src',
@@ -512,6 +513,9 @@ for (const mode of ['light', 'dark'] as const) {
     expect(darkSvg.trim()).toBe(
       lightSvg.replace('fill="#1F1E26"', 'fill="#F5F4F9"').trim(),
     );
+    await mock(page);
+    await openStream(page);
+    await expect(logo).toHaveCount(0);
     await page
       .getByRole('button', { name: 'Suche öffnen', exact: true })
       .click();
