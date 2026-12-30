@@ -1,3 +1,4 @@
+import json
 import re
 import importlib.util
 from pathlib import Path
@@ -252,6 +253,76 @@ class DeploymentTests(unittest.TestCase):
         self.assertIn('add_header Cache-Control "no-cache";', share)
         self.assertLess(conf.index('location = /share {'), conf.index('location ~ /\\.'))
         self.assertLess(conf.index('location = /share {'), conf.index('location ~* \\.('))
+
+    def nginx_locations(self):
+        """Location header -> body for every location of the nginx server."""
+        conf = (ROOT / 'docker/nginx.conf').read_text()
+        blocks = {}
+        for match in re.finditer(r'^    location (.+?) \{(.*)$', conf, re.MULTILINE):
+            name, rest = match[1], match[2].rstrip()
+            blocks[name] = rest[:-1] if rest.endswith('}') else conf[match.end():].split('\n    }', 1)[0]
+        return conf, blocks
+
+    def security_headers(self):
+        headers = {}
+        for line in (ROOT / 'docker/security-headers.conf').read_text().splitlines():
+            if not line.strip() or line.startswith('#'):
+                continue
+            match = re.fullmatch(r'add_header ([A-Za-z-]+) "([^"$\\]*)" always;', line)
+            self.assertIsNotNone(match, line)
+            self.assertNotIn(match[1], headers)
+            headers[match[1]] = match[2]
+        return headers
+
+    def test_security_headers_on_every_app_location_and_never_on_the_api(self):
+        conf, blocks = self.nginx_locations()
+        include = 'include /etc/nginx/security-headers.conf;'
+        api = {'= /health', '/v1/', '~ ^/v1/streams/[^/]+/images/[^/]+$'}
+        self.assertEqual(len(blocks), 11)
+        self.assertLessEqual(api, set(blocks))
+        for name, body in blocks.items():
+            with self.subTest(location=name):
+                self.assertEqual(body.count(include), 0 if name in api else 1)
+        # An include on server level would leak the app policy into /health.
+        self.assertEqual(conf.count(include), len(blocks) - len(api))
+        for name in self.security_headers():
+            self.assertNotIn('add_header ' + name, conf)
+        self.assertIn('COPY docker/security-headers.conf /etc/nginx/security-headers.conf',
+                      (ROOT / 'Dockerfile').read_text())
+        self.assertIn('\n!docker/security-headers.conf\n', (ROOT / '.dockerignore').read_text())
+
+    def test_content_security_policy_allows_only_what_the_app_uses(self):
+        headers = self.security_headers()
+        self.assertEqual(set(headers), {'Content-Security-Policy', 'X-Content-Type-Options',
+                                        'Referrer-Policy', 'X-Frame-Options'})
+        self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(headers['Referrer-Policy'], 'no-referrer')
+        self.assertEqual(headers['X-Frame-Options'], 'DENY')
+        directives = {}
+        for part in headers['Content-Security-Policy'].split(';'):
+            name, *sources = part.split()
+            self.assertNotIn(name, directives)
+            directives[name] = sources
+        self.assertEqual(directives, {
+            'default-src': ["'none'"],
+            'script-src': ["'self'"],
+            'style-src': ["'self'", "'unsafe-inline'"],
+            'img-src': ["'self'", 'blob:'],
+            'font-src': ["'self'"],
+            'connect-src': ["'self'"],
+            'worker-src': ["'self'"],
+            'manifest-src': ["'self'"],
+            'object-src': ["'none'"],
+            'base-uri': ["'self'"],
+            'form-action': ["'self'"],
+            'frame-ancestors': ["'none'"],
+        })
+
+    def test_production_build_keeps_optimizations_without_inline_script(self):
+        angular = json.loads((ROOT / 'apps/web/angular.json').read_text())
+        production = angular['projects']['web']['architect']['build']['configurations']['production']
+        self.assertEqual(production['optimization'],
+                         {'scripts': True, 'styles': {'minify': True, 'inlineCritical': False}, 'fonts': True})
 
     def test_publish_queue_preserves_latest_when_builds_finish_out_of_order(self):
         workflow = (ROOT / ".github/workflows/container.yaml").read_text()

@@ -22,6 +22,7 @@
 !packages/contracts/src/**
 !docker/
 !docker/nginx.conf
+!docker/security-headers.conf
 **/.env*
 **/*secret*
 **/*credential*
