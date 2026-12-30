@@ -293,6 +293,11 @@ export class StreamIconDialog {
       // Using the export keeps the module from being tree-shaken away;
       // importing it runs `customElements.define('emoji-picker', …)`.
       void (await loadPickerModule()).Picker;
+      // #420: flat search field like everywhere else; the library offers no
+      // variable for its background.
+      const field = document.createElement('style');
+      field.textContent = 'input.search{background:var(--field)}';
+      el.shadowRoot?.append(field);
       // #327 review: a 404 or an HTML fallback counts as unavailable. GET
       // (not HEAD): only GET is answered by the service worker offline.
       const response = await fetch(dataSource);

@@ -204,6 +204,34 @@ test('rows show the last entry and the open count, also offline', async ({
   await expect(row).toContainText('128 offen');
 });
 
+test('search fields are flat and show their focus', async ({ page }) => {
+  await mockServer(page);
+  await page.goto('/');
+  const look = (selector: string) =>
+    page.locator(selector).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { border: style.borderTopColor, fill: style.backgroundColor };
+    });
+  const clear = 'rgba(0, 0, 0, 0)';
+  const field = page.locator('app-stream-list .search input');
+  await expect(field).toBeVisible();
+  const overview = await look('app-stream-list .search input');
+  expect(overview.border).toBe(clear);
+  expect(overview.fill).not.toBe(clear);
+  expect(await look('.archive-toggle')).toEqual(overview);
+  await field.focus();
+  await expect(field).not.toHaveCSS('border-top-color', clear);
+
+  await openStream(page, 'Einkauf');
+  await page.getByRole('button', { name: 'Suche öffnen' }).click();
+  const inStream = page.locator('.search-bar');
+  await expect(inStream.getByRole('searchbox')).toBeFocused();
+  await expect(inStream).not.toHaveCSS('border-top-color', clear);
+  await inStream.getByRole('searchbox').blur();
+  await expect(inStream).toHaveCSS('border-top-color', clear);
+  expect(await look('.search-bar')).toEqual(overview);
+});
+
 test('the pin of a shared stream sits beside the shared icon', async ({
   page,
 }) => {

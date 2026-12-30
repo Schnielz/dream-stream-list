@@ -326,12 +326,12 @@ import { I18n } from './i18n/i18n';
     .transfer-filter input {
       box-sizing: border-box;
       width: 100%;
-      min-height: 44px;
-      padding: 0 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
+      min-height: 46px;
+      padding: 0 16px;
+      border: 1px solid transparent;
+      border-radius: 23px;
       color: var(--ink);
-      background: var(--paper);
+      background: var(--field);
       font: inherit;
       font-size: 16px;
     }

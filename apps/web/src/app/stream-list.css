@@ -64,7 +64,8 @@ h2 {
   min-width: 0;
   height: 46px;
   padding: 0 14px 0 42px;
-  border: 1px solid var(--control-border);
+  /* Flat like the mockup (#420); the border still shows in forced colors. */
+  border: 1px solid transparent;
   border-radius: 23px;
   background: var(--field);
   color: var(--ink);
@@ -72,13 +73,16 @@ h2 {
   font-size: 15px;
   text-overflow: ellipsis;
 }
+.search input:focus {
+  border-color: var(--accent);
+}
 /* ADR-40: the archive filter beside the search field. */
 button.archive-toggle {
   box-sizing: border-box;
   flex: none;
   height: 46px;
   padding: 0 14px;
-  border: 1px solid var(--control-border);
+  border: 1px solid transparent;
   border-radius: 23px;
   background: var(--field);
   color: var(--ink);
