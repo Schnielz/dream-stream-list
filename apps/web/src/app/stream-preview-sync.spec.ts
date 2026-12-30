@@ -203,6 +203,20 @@ describe('ADR-45: background preview sync', () => {
     expect(t.api.streams).toHaveBeenCalledTimes(2);
   });
 
+  it('retries a failed read after the next good poll, then stops', async () => {
+    const t = setup();
+    t.streamPreviews.mockRejectedValueOnce(new NetworkFailure(undefined));
+    await t.claim();
+    expect(t.previews.previews().size).toBe(0);
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    await t.settle();
+    expect(t.streamPreviews).toHaveBeenCalledTimes(2);
+    expect(t.previews.previews().size).toBe(1);
+    await vi.advanceTimersByTimeAsync(3 * POLL_INTERVAL_MS);
+    await t.settle();
+    expect(t.streamPreviews).toHaveBeenCalledTimes(2);
+  });
+
   it('empties on logout and asks again for the next session', async () => {
     const t = setup();
     await t.claim();

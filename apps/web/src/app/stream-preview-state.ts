@@ -32,6 +32,11 @@ export class StreamPreviewState {
   /** Advanced by every account change; older answers are then dropped. */
   private sequence = 0;
   private answered = false;
+  private failed = false;
+  /** The last request failed: `BackgroundSync` asks again after a good poll. */
+  get needsRetry(): boolean {
+    return this.failed;
+  }
   private running: Promise<void> | null = null;
   /** A refresh was asked for while a request was in flight. */
   private again = false;
@@ -42,6 +47,7 @@ export class StreamPreviewState {
     this.currentAccountId = accountId;
     this.sequence++;
     this.answered = false;
+    this.failed = false;
     this.running = null;
     this.again = false;
     this.map.set(NONE);
@@ -80,13 +86,16 @@ export class StreamPreviewState {
     try {
       response = await this.api.streamPreviews();
     } catch (error) {
-      if (error instanceof NetworkFailure || error instanceof ApiFailure)
+      if (error instanceof NetworkFailure || error instanceof ApiFailure) {
+        if (sequence === this.sequence) this.failed = true;
         return;
+      }
       throw error;
     }
     if (sequence !== this.sequence || !isStreamPreviewsResponse(response))
       return;
     this.answered = true;
+    this.failed = false;
     this.map.set(byStream(response.previews));
     void this.cache.saveStreamPreviews(accountId, response.previews);
   }

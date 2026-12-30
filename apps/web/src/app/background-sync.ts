@@ -291,6 +291,9 @@ export class BackgroundSync {
         this.lastStreamIcons = Date.now();
         await this.streamIconState.refresh(accountId);
       }
+      // Not awaited: a preview failure never counts as a failed poll.
+      if (accountId && claimed && this.previewState.needsRetry)
+        void this.previewState.refresh(accountId);
       // An offline start skipped the language read; catch up once online.
       if (accountId && claimed)
         await this.languagePreference.loadOnce(accountId);
