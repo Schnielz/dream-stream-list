@@ -28,11 +28,27 @@ Use it for groceries, gift ideas, packing lists, the clothes you bought this yea
 
 ### Notes as streams
 
-A stream is a list that reads like a conversation. Type, send, done. Entries show up as bubbles, you can tick them off, drag them into a new order, add headings to split a stream into sections, select several entries at once, and undo a delete if your thumb was faster than your brain.
+A stream is a list that reads like a conversation. Type, send, done. Entries show up as bubbles, you can tick them off, drag them into a new order, add headings to split a stream into sections, and select several entries at once.
 
 <p align="center"><img src="docs/readme/streams.gif" alt="Typing an entry with a price into a stream and ticking one off" width="300"></p>
 
-Streams live on an overview page, sorted by recent activity, with optional folders and icons (emoji, colour or your own photo) so you find the right list at a glance.
+Streams live on an overview page, sorted by recent activity. Each row shows the latest entry, when something last happened and how many entries are still open, so you often don't even have to open the list. Pin the important streams to the top, group others in folders, give them icons (emoji, colour or your own photo), and move finished ones to the archive without deleting them.
+
+### Backgrounds
+
+Every stream can have its own look: tap its name and pick a gradient or a subtle pattern such as waves, leaves or stars. The choice is personal and stays on your device, so nobody else has to live with your taste.
+
+<p align="center">
+  <img src="docs/readme/backgrounds.png" alt="Choosing a background for a stream" width="300">
+</p>
+
+### Formatting
+
+Entries understand simple Markdown: **bold**, _italic_, ~~strikethrough~~ and lists. The formatting already shows while you type.
+
+<p align="center">
+  <img src="docs/readme/formatting.png" alt="A recipe with bold text and lists" width="300">
+</p>
 
 ### Prices and sums per section
 
@@ -66,12 +82,20 @@ Attach photos to an entry: the shirt you want, the plant you need to repot, the 
 
 ### Shared streams
 
-Invite people to a stream and edit it together, just like a group chat. Invitations need to be accepted, everyone sees who added what, and your own entries are told apart from the others'.
+Invite people to a stream and edit it together, just like a group chat. Invitations need to be accepted, and everyone sees who added what: your own entries sit tinted on the right, everyone else's on the left with their name.
 
 <p align="center">
   <img src="docs/readme/shared.png" alt="A shared stream with entries from two people" width="300">
   &nbsp;
   <img src="docs/readme/shared-dialog.png" alt="Sharing dialog with members" width="300">
+</p>
+
+### Bring back deleted entries
+
+Your thumb was faster than your brain? Undo a delete right away, or open the stream's deleted entries later: they can be restored for 7 days, including their photos.
+
+<p align="center">
+  <img src="docs/readme/restore.png" alt="Deleted entries that can be restored" width="300">
 </p>
 
 ### Offline mode
@@ -88,15 +112,23 @@ Search finds stream names instantly and searches the text of every entry in all 
 
 ### Links with previews
 
-Paste a link and the entry shows a little preview card with title, description and image. On Android you can even share a link from any other app straight into a stream.
+Paste a link and the entry shows a little preview card with title, description and image.
 
 <p align="center"><img src="docs/readme/links.png" alt="Entries with link preview cards" width="300"></p>
+
+### Share from other apps
+
+With the app installed on Android, Dream Stream List appears in the share menu. Send links, text or photos from any other app straight into one stream, or into several at once.
+
+<p align="center">
+  <img src="docs/readme/share.png" alt="Saving a shared link to two streams at once" width="300">
+</p>
 
 ### MCP server for AI agents
 
 Dream Stream List comes with an [MCP server](packages/mcp-server/README.md), so AI assistants such as Claude, Codex or Hermes can work with your streams: "Put milk and eggs on the grocery list", "What's still open for the trip?", "Remind me about the dentist on Friday at 9".
 
-Each agent gets its own token, created in the app's settings, with exactly the permissions you choose (read, create, check, edit, delete), only for the streams you allow and with an expiry date if you like. You can revoke a token at any time.
+Each agent gets its own token, created in the app's settings, with exactly the permissions you choose (read, create, check, edit, delete, and viewing photos), only for the streams you allow and with an expiry date if you like. You can revoke a token at any time.
 
 <p align="center"><img src="docs/readme/mcp-tokens.png" alt="Agent token settings" width="300"></p>
 
@@ -104,8 +136,9 @@ Each agent gets its own token, created in the app's settings, with exactly the p
 
 - Interface in English or German, following your browser's language (changeable in Settings)
 - Light, dark or system theme with several accent colours
-- A filter to hide ticked-off entries
+- An eye button that hides ticked-off entries
 - Move entries between streams
+- A short "What's new?" after each update
 - Install it on your phone's home screen like a native app
 
 ## Run it yourself
