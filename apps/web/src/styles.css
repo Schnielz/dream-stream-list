@@ -417,3 +417,46 @@ li.done .link-text {
   padding-bottom: 0;
   margin-left: 8px;
 }
+
+/*
+ * #420: stream backgrounds (background.ts). The motifs are masks, painted in
+ * a quiet tone of the accent (about 1.08:1 on --chat-bg in both modes).
+ */
+.motif:not(.motif-ruhig, .motif-verlauf)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: light-dark(
+    oklch(92.6% 0.035 var(--accent-hue)),
+    oklch(21.5% 0.035 var(--accent-hue))
+  );
+  mask-repeat: repeat;
+}
+.motif-verlauf {
+  background-image: linear-gradient(
+    165deg,
+    light-dark(
+      oklch(94% 0.035 var(--accent-hue)),
+      oklch(21.5% 0.035 var(--accent-hue))
+    ),
+    light-dark(
+      oklch(97% 0.025 calc(var(--accent-hue) + 70)),
+      oklch(17.5% 0.02 calc(var(--accent-hue) + 70))
+    )
+  );
+}
+.motif-punkte::before {
+  mask-image: url('/backgrounds/punkte.svg');
+}
+.motif-wellen::before {
+  mask-image: url('/backgrounds/wellen.svg');
+}
+.motif-linien::before {
+  mask-image: url('/backgrounds/linien.svg');
+}
+.motif-blaetter::before {
+  mask-image: url('/backgrounds/blaetter.svg');
+}
+.motif-sterne::before {
+  mask-image: url('/backgrounds/sterne.svg');
+}

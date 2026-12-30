@@ -125,6 +125,7 @@ import {
 } from './image-operations';
 import { selectionTapEntry } from './selection-tap';
 import { groupBubbles } from './bubble-groups';
+import { BackgroundState } from './background-state';
 
 interface RenderedSnapshot extends RenderedRows {
   readonly source: readonly Entry[];
@@ -403,6 +404,11 @@ export class StreamEditor {
   });
   protected readonly results = computed(() =>
     searchStream(this.visibleEntries(), this.query(), this.i18n.language()),
+  );
+  private readonly backgrounds = inject(BackgroundState);
+  /** #420: derived from the open stream, so it never shows another's. */
+  protected readonly background = computed(() =>
+    this.backgrounds.of(this.state.selected()),
   );
   /** #420: bubble runs of the visible rows. */
   protected readonly bubbleGroups = computed(() =>

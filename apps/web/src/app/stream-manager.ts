@@ -22,6 +22,7 @@ import { ShareHandoff } from './share-handoff';
 import { StreamAdmin } from './stream-admin';
 import { StreamAvatar } from './stream-avatar';
 import { StreamIconDialog } from './stream-icon-dialog';
+import { BackgroundPicker } from './background-picker';
 import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
 import { I18n } from './i18n/i18n';
@@ -41,6 +42,7 @@ interface IconRequest {
     StreamAvatar,
     StreamIconDialog,
     DeletedEntriesDialog,
+    BackgroundPicker,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-manager.html',

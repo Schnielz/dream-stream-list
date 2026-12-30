@@ -213,6 +213,11 @@
 } }
 <p class="sr-only" id="drag-help">{{ i18n.t('editor.dragHelp') }}</p>
 <div class="chat">
+  <!-- #420: the stream's motif lies behind list and composer. -->
+  <div
+    [class]="'chat-background motif motif-' + background()"
+    aria-hidden="true"
+  ></div>
   <div
     #scroll
     class="stream-scroll"

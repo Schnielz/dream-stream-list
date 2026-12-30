@@ -1,6 +1,6 @@
 # ADR-45 – Streamvorschau und Hintergründe für das neue Layout
 
-**Status:** Accepted (2026-12-30) – Layoutrichtung A von Nils am 30.12.2026 gewählt ([#420](https://github.com/Schnielz/dream-stream-list/issues/420)). Umfang der Hintergründe ist eine unbestätigte Annahme, technische Ausgestaltung durch den Orchestrator.  
+**Status:** Accepted (2026-12-30) – Layoutrichtung A von Nils am 30.12.2026 gewählt ([#420](https://github.com/Schnielz/dream-stream-list/issues/420)). Hintergründe je Stream und ohne täglichen Wechsel von Nils am 30.12.2026 entschieden; die Speicherung nur pro Gerät ist eine unbestätigte Annahme, technische Ausgestaltung durch den Orchestrator.  
 **Datum:** 2026-12-30  
 **Entscheidungsgrundlage:** #420, LATER-03 der Spezifikation; Basis `origin/develop` 83d24cd (Schema 16).  
 **Supersedes / Superseded by:** –
@@ -29,15 +29,17 @@ Die neue Übersicht zeigt je Stream den letzten Eintrag und die Zahl offener Ein
 
 ### 3. Hintergründe
 
-- Mitgelieferte, einfarbige Motive, die über eine Maske in der Akzentfarbe erscheinen; Voreinstellung ist ein ruhiger Hintergrund ohne Motiv.
-- Eine Wahl für alle Streams, pro Gerät gespeichert wie Akzentfarbe und Design.
-- „Täglich wechseln“ leitet das Motiv aus dem lokalen Datum ab, ohne gespeicherten Zustand.
-- Motive liegen hinter dem Scrollbereich. Text steht immer auf einer Blase oder einem Chip.
+- Mitgelieferte, einfarbige Motive, die über eine Maske in der Akzentfarbe erscheinen, dazu ein weicher Verlauf; Voreinstellung ist ein ruhiger Hintergrund ohne Motiv.
+- Die Wahl gilt je Stream und ist persönlich: Sie steht im Dialog hinter dem Streamnamen, für jede Rolle und auch offline, und wirkt sofort ohne „Speichern“.
+- Gespeichert wird pro Gerät eine geprüfte Zuordnung von Stream zu Motiv (`dsl.background.v1`), nur für abweichende Wahlen, höchstens 200 Einträge (die älteste fällt weg), zwischen Tabs abgeglichen. Keine API, keine Migration.
+- Motive liegen hinter Scrollbereich und Eingabe. Text steht immer auf einer Blase oder einem Chip.
 
 ## Alternativen
 
 - **Felder in `StreamSummary`:** abgelehnt, bricht den strikt prüfenden MCP-Client.
 - **Vorschau aus dem Offline-Lesecache:** abgelehnt, er enthält nur geöffnete Streams.
+- **Eine Wahl für alle Streams in den Einstellungen:** abgelehnt (Nils, 30.12.2026); jeder Stream soll eigenständig aussehen.
+- **„Täglich wechseln“:** abgelehnt (Nils, 30.12.2026).
 - **Eigene Fotos, geräteübergreifende Wahl:** zurückgestellt; braucht Migration, Quota und Aufräumregeln für Bilder.
 
 ## Konsequenzen
@@ -49,3 +51,4 @@ Eine weitere Anfrage beim Start und nach Änderungen. Neue Motive sind reine Dat
 - API: Kontentrennung, gelöschte und verschobene Einträge, Überschriften, fremde Namen, lange Texte, ungültige Sitzung.
 - Web: Kontowechsel, verspätete Antwort, Offlinestart, Hochstufen des Lesecaches.
 - Kontrast je Akzentfarbe, Modus und Motiv; Bildschirmbreiten 320 bis 1280 px.
+- Hintergrund: zwei Streams mit eigenem Motiv, Neuladen und offline, Wahl als Betrachter, fehlerhafter Speicherstand.

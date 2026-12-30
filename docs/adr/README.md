@@ -63,7 +63,7 @@ Die bestehenden Entscheidungen ADR-01 bis ADR-14 wurden aus dem Entscheidungsreg
 - [ADR-21 – Einheitliche Node-26-Toolchain](ADR-21-node-26-toolchain.md): Accepted nach unabhängigem Review; löst nur den Node-/npm-Pin aus ADR-15 ab. Der finale CI-/ARM64-Nachweis steht vor Integration aus. 
 
 - [ADR-44 – Streams anpinnen statt Standardstream](ADR-44-stream-pins.md): Accepted (2026-12-27), Produktentscheidungen von Nils in #391; Migration 16, Produktivrelease nur mit Nils' Go.
-- [ADR-45](ADR-45-chat-layout-previews-backgrounds.md): Streamvorschau über eigene Leseroute, wählbare Hintergründe pro Gerät
+- [ADR-45](ADR-45-chat-layout-previews-backgrounds.md): Streamvorschau über eigene Leseroute, wählbare Hintergründe je Stream, pro Gerät gespeichert
 
 - [ADR-Template](template.md) verwenden und nächste freie ID wählen; bestehende IDs nicht ändern.
 - Proposed, Accepted, Superseded oder Rejected sowie Kontext, Alternativen, Konsequenzen, Verifikation und Referenzen ausdrücklich dokumentieren.

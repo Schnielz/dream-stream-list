@@ -40,6 +40,14 @@
       }
     },
     {
+      "name": "backgrounds",
+      "installMode": "prefetch",
+      "updateMode": "prefetch",
+      "resources": {
+        "files": ["/backgrounds/*.svg"]
+      }
+    },
+    {
       "name": "icons",
       "installMode": "prefetch",
       "updateMode": "prefetch",

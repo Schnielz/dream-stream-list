@@ -251,6 +251,14 @@ dialog::backdrop {
   margin: 4px calc(-1 * var(--page-x, 0px)) calc(-1 * var(--page-b, 0px));
   padding: 0 var(--page-x, 0px) var(--page-b, 0px);
   background: var(--chat-bg);
+  /* Own stacking context: the motif sits below everything in it. */
+  isolation: isolate;
+}
+.chat-background {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 .search-bar {
   display: flex;

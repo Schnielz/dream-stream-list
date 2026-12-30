@@ -84,6 +84,9 @@
     } @if (editsStream() && current(); as stream) { @if (opened()) { @defer (on
     immediate) {
     <app-sharing-section [stream]="stream" />
+    } @defer (on immediate) {
+    <!-- #420: personal and local, so for every role and also offline. -->
+    <app-background-picker [streamId]="stream.streamId" />
     } } } @if (editsStream() && canRestore()) {
     <button
       #deletedButton
