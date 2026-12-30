@@ -241,7 +241,7 @@ test('a share target without any stream offers nothing to save into', async ({
   await expect(page.getByRole('textbox', { name: 'Eintragstext' })).toHaveValue(
     'Hallo',
   );
-  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   await page.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(names(page)).toHaveText(['Projekte']);

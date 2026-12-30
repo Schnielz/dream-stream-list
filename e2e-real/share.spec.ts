@@ -37,11 +37,11 @@ test('shared link becomes one confirmed entry in the chosen stream', async ({
   );
   await expect.poll(() => new URL(page.url()).search).toBe('');
   await page.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByRole('status').first()).toContainText(
-    'Gespeichert in',
-  );
-  await page.getByRole('button', { name: 'Stream öffnen' }).click();
+  // One target: straight into the stream.
   await expect(page.getByText('Kuchenrezept')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Geteilter Inhalt' }),
+  ).toHaveCount(0);
   // Reload: no share view, no second entry.
   await page.reload();
   await openOnlyStream(page);
@@ -62,7 +62,8 @@ test('shared link survives the login and is created after it', async ({
     'Kuchenrezept\nhttps://example.com/kuchen',
   );
   await page.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByRole('status').first()).toContainText(
-    'Gespeichert in',
-  );
+  await expect(page.getByText('Kuchenrezept')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Geteilter Inhalt' }),
+  ).toHaveCount(0);
 });

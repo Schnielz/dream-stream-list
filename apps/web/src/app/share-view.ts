@@ -5,6 +5,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   effect,
   inject,
   untracked,
@@ -15,7 +16,7 @@ import { StreamAvatar } from './stream-avatar';
 import { I18n } from './i18n/i18n';
 
 /**
- * Share confirmation (#216): pick the stream, check or edit the text,
+ * Share confirmation (#216): pick the streams, check or edit the text,
  * confirm. All state lives in `ShareHandoff`; shared text is only ever
  * rendered through Angular bindings (no innerHTML).
  */
@@ -32,6 +33,15 @@ export class ShareView {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly limit = SHARE_TEXT_LIMIT;
+  protected readonly picked = computed(
+    () => new Set(this.share.targets().map((target) => target.streamId)),
+  );
+  protected readonly pickedNames = computed(() =>
+    this.share
+      .targets()
+      .map((target) => target.label)
+      .join(', '),
+  );
 
   constructor() {
     // Focus never falls to <body>: each state moves it to its main control.
@@ -45,12 +55,14 @@ export class ShareView {
     // Leaving (open, cancel, logout, destroy) drops a finished result.
     inject(DestroyRef).onDestroy(() => {
       const kind = this.share.state()?.kind;
-      if (kind === 'saved' || kind === 'problem') this.share.dismiss();
+      if (kind === 'problem') this.share.dismiss();
     });
   }
 
   private focus(): void {
     const root = this.host.nativeElement;
+    // A result message sits at the top, maybe above a long list.
+    if (this.share.message()) root.scrollTop = 0;
     const target =
       root.querySelector<HTMLElement>('[data-initial-focus]:not(:disabled)') ??
       root.querySelector<HTMLElement>('h2');

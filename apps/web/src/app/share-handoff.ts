@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Injector,
   computed,
   effect,
   inject,
@@ -19,6 +20,7 @@ import { creationOrderLabels, sortedByActivity } from './stream-order';
 import { StreamIconState } from './stream-icon-state';
 import { ArchivedStreamsState } from './archived-streams-state';
 import { StreamNav } from './stream-nav';
+import { ImageOperations, type ImageOperation } from './image-operations';
 import { I18n } from './i18n/i18n';
 import { noticeSignal } from './i18n/notice';
 
@@ -65,8 +67,17 @@ export type ShareState =
   | { readonly kind: 'empty' }
   | { readonly kind: 'edit' }
   | { readonly kind: 'saving' }
-  | { readonly kind: 'saved'; readonly streamId: string; readonly name: string }
   | { readonly kind: 'problem'; readonly streamId: string };
+
+/** Result of saving into one of the chosen streams. */
+type TargetOutcome =
+  | { readonly kind: 'saved' }
+  /** Nothing was handed to a draft: the share can be offered again. */
+  | { readonly kind: 'kept'; readonly reason: string }
+  /** The stream now holds a draft, an unclear write or open uploads. */
+  | { readonly kind: 'held'; readonly detail: string }
+  /** Logout or account switch: nothing more to show. */
+  | { readonly kind: 'aborted' };
 
 export interface ShareStreamChoice {
   readonly streamId: string;
@@ -94,6 +105,8 @@ export class ShareHandoff {
   private readonly streamIconState = inject(StreamIconState);
   private readonly archivedState = inject(ArchivedStreamsState);
   private readonly inbox = inject(SHARE_INBOX);
+  private readonly imageOperations = inject(ImageOperations);
+  private readonly injector = inject(Injector);
   /** What was shared; null once handed to a draft or dismissed. */
   readonly content = signal<ShareContent | null>(null);
   /** The editable entry text (starts as the suggestion). */
@@ -101,7 +114,8 @@ export class ShareHandoff {
   readonly state = signal<ShareState | null>(null);
   /** Result message for the live region. */
   readonly message = noticeSignal(this.i18n);
-  private readonly chosen = signal('');
+  /** null until the person touched the list (then the default applies). */
+  private readonly chosen = signal<ReadonlySet<string> | null>(null);
   private intakeVersion = 0;
   /** Account the visible share was shown/adopted under; none while logged out. */
   private owner: string | undefined;
@@ -140,12 +154,15 @@ export class ShareHandoff {
       imageUrl: this.streamIconState.iconImageUrl(stream.streamId),
     }));
   });
-  /** Picked stream; with exactly one stream it is the only sensible target. */
-  readonly target = computed(() => {
+  /**
+   * Picked streams in list order; with exactly one stream it is the only
+   * sensible target and starts picked.
+   */
+  readonly targets = computed<readonly ShareStreamChoice[]>(() => {
     const choices = this.choices();
     const chosen = this.chosen();
-    if (choices.some((choice) => choice.streamId === chosen)) return chosen;
-    return choices.length === 1 ? (choices[0]?.streamId ?? '') : '';
+    if (!chosen) return choices.length === 1 ? choices : [];
+    return choices.filter((choice) => chosen.has(choice.streamId));
   });
   /** Why confirming is impossible right now; '' when it is possible. */
   readonly blocker = computed(() => {
@@ -156,13 +173,16 @@ export class ShareHandoff {
       return this.i18n.t('shell.offlineEntryNotCreatedKept');
     if (session.offlineSince() || session.offlineUnconfirmed())
       return this.i18n.t('shell.signInNotVerifiedConnectFirst');
-    const target = this.target();
-    if (
-      target &&
-      this.content()?.images.length &&
-      session.imageOperations.selection(target)
-    )
-      return this.i18n.t('shell.shareStreamImagesOpen');
+    const targets = this.targets();
+    const open = this.content()?.images.length
+      ? targets.find((target) =>
+          session.imageOperations.selection(target.streamId),
+        )
+      : undefined;
+    if (open) {
+      const reason = this.i18n.t('shell.shareStreamImagesOpen');
+      return targets.length > 1 ? `${open.label}: ${reason}` : reason;
+    }
     if (!session.canSwitch())
       return this.i18n.t('shell.unsavedDraftFinishFirst');
     return '';
@@ -170,7 +190,7 @@ export class ShareHandoff {
   readonly canConfirm = computed(
     () =>
       this.state()?.kind === 'edit' &&
-      !!this.target() &&
+      this.targets().length > 0 &&
       !!this.text().trim() &&
       !this.blocker(),
   );
@@ -190,14 +210,13 @@ export class ShareHandoff {
       untracked(() => {
         if (current !== accountId) {
           accountId = current;
-          this.chosen.set('');
+          this.chosen.set(null);
           if (this.owner !== undefined && this.owner !== current) {
             this.owner = undefined;
             this.reset();
           } else {
             const kind = this.state()?.kind;
-            if (kind === 'saved' || kind === 'problem' || kind === 'saving')
-              this.reset();
+            if (kind === 'problem' || kind === 'saving') this.reset();
           }
         }
         if (this.owner === undefined && current !== undefined && this.visible())
@@ -261,7 +280,7 @@ export class ShareHandoff {
         : content;
     this.content.set(next);
     this.text.set(next?.text ?? '');
-    this.chosen.set('');
+    this.chosen.set(null);
     this.message.set('');
     const usable = !!next && (!!next.text.trim() || next.images.length > 0);
     this.state.set(next && usable ? { kind: 'edit' } : { kind: 'empty' });
@@ -422,13 +441,17 @@ export class ShareHandoff {
     this.forget();
     this.content.set(null);
     this.text.set('');
-    this.chosen.set('');
+    this.chosen.set(null);
     this.message.set('');
     this.state.set(null);
   }
 
+  /** Adds the stream to the targets, or removes it again. */
   choose(streamId: string): void {
-    if (this.state()?.kind === 'edit') this.chosen.set(streamId);
+    if (this.state()?.kind !== 'edit') return;
+    const next = new Set(this.targets().map((target) => target.streamId));
+    if (!next.delete(streamId)) next.add(streamId);
+    this.chosen.set(next);
   }
 
   setText(text: string): void {
@@ -463,27 +486,27 @@ export class ShareHandoff {
     this.reset();
   }
 
-  /** Shows the stream the entry went to (or the draft was kept in). */
+  /** Shows the stream the draft was kept in. */
   openTarget(): void {
     const state = this.state();
-    if (state?.kind !== 'saved' && state?.kind !== 'problem') return;
+    if (state?.kind !== 'problem') return;
     if (this.session.selected() === state.streamId) this.nav.show();
     this.reset();
   }
 
   /**
-   * Creates the entry through the normal create path (server confirmation
-   * before „gespeichert“). Answers that arrive after logout, an account
-   * switch or a 401 are discarded (session generation).
+   * Creates one entry per chosen stream, one after the other, through the
+   * normal create path (server confirmation before „gespeichert“). It stops
+   * at the first stream that did not confirm. Answers that arrive after
+   * logout, an account switch or a 401 are discarded (session generation).
    */
   async confirm(): Promise<void> {
     if (!this.canConfirm()) return;
-    const streamId = this.target();
-    const label =
-      this.choices().find((choice) => choice.streamId === streamId)?.label ??
-      '';
+    const targets = this.targets();
     const text = this.text();
     const photos = [...(this.content()?.images ?? [])];
+    const prepared: Blob[] = [];
+    const several = targets.length > 1;
     const generation = this.session.sessionGeneration();
     const accountId = this.session.account()?.accountId;
     const current = () =>
@@ -491,143 +514,247 @@ export class ShareHandoff {
       accountId === this.session.account()?.accountId;
     this.state.set({ kind: 'saving' });
     this.message.set(this.i18n.t('shell.savingEllipsis'));
+    for (const [index, target] of targets.entries()) {
+      const outcome = await this.saveInto(target.streamId, {
+        text,
+        photos,
+        prepared,
+        several,
+        current,
+      });
+      if (!current() || outcome.kind === 'aborted') return;
+      if (outcome.kind === 'saved') continue;
+      const saved = targets.slice(0, index);
+      if (outcome.kind === 'kept')
+        this.keep(outcome.reason, saved, targets.slice(index));
+      else this.hold(outcome.detail, saved, target, targets.slice(index + 1));
+      return;
+    }
+    await this.finish(targets, current);
+  }
+
+  private async saveInto(
+    streamId: string,
+    share: {
+      readonly text: string;
+      readonly photos: readonly SharedImage[];
+      /** Resized photos, filled by the first stream and reused. */
+      readonly prepared: Blob[];
+      readonly several: boolean;
+      readonly current: () => boolean;
+    },
+  ): Promise<TargetOutcome> {
+    const session = this.session;
+    const { photos, current } = share;
+    const kept = (reason: string): TargetOutcome => ({ kind: 'kept', reason });
+    const unexpected = () => this.i18n.t('shell.unexpectedErrorCheckStream');
+    let handedOver = false;
     try {
-      await this.session.select(streamId);
-      if (!current()) return;
-      if (this.session.selected() !== streamId || !this.session.ready()) {
-        this.fail(this.i18n.t('shell.streamLoadFailedNothingCreated'));
-        return;
-      }
-      if (
-        photos.length > 0 &&
-        this.session.imageOperations.selection(streamId)
-      ) {
-        this.photoFail(this.i18n.t('shell.shareStreamImagesOpen'));
-        return;
-      }
-      this.session.beginCreate('item');
-      if (!this.session.draft()) {
-        this.fail(this.i18n.t('shell.openOperationNothingCreated'));
-        return;
-      }
+      // The situation may have changed since the previous stream.
+      const blocker = this.blocker();
+      if (blocker) return kept(blocker);
+      await session.select(streamId);
+      if (!current()) return { kind: 'aborted' };
+      if (session.selected() !== streamId || !session.ready())
+        return kept(this.i18n.t('shell.streamLoadFailedNothingCreated'));
+      if (photos.length > 0 && session.imageOperations.selection(streamId))
+        return kept(this.i18n.t('shell.shareStreamImagesOpen'));
+      session.beginCreate('item');
+      if (!session.draft())
+        return kept(this.i18n.t('shell.openOperationNothingCreated'));
       if (photos.length > 0) {
-        await this.confirmPhotos(streamId, photos, text, current);
-        return;
+        const refused = await this.stagePhotos(streamId, share);
+        if (!current()) return { kind: 'aborted' };
+        if (refused) return kept(refused);
+        session.composerImagesPending.set(true);
       }
-      this.session.setDraftText(text);
+      session.setDraftText(
+        share.text,
+        photos.length > 0 && share.text === imageCaption()
+          ? 'image-caption'
+          : undefined,
+      );
       // From here on the session owns the text (draft, 401 stash, unclear
       // result handling); the share must not be offered a second time.
       this.forget();
-      await this.session.saveDraft();
-      if (!current()) return;
-      this.settle(streamId, label);
-    } catch {
-      if (current()) this.fail(this.i18n.t('shell.unexpectedErrorCheckStream'));
+      const earlier = new Set(this.imageOperations.operations());
+      handedOver = photos.length === 0;
+      await session.saveDraft();
+      if (!current()) return { kind: 'aborted' };
+      if (photos.length === 0) return this.textOutcome();
+      if (session.draft()) {
+        // start() refused or the draft could not be handed over: keep the
+        // inbox record, discard only this attempt's local selection/draft.
+        session.discardDraft();
+        return kept(
+          session.writeMessage() ||
+            session.imageOperations.notice() ||
+            unexpected(),
+        );
+      }
+      // One stream shows the upload progress itself. With several, every
+      // upload must be confirmed before the share counts as saved.
+      const upload = this.imageOperations
+        .operations()
+        .find((op) => !earlier.has(op) && op.scope.stream === streamId);
+      if (!share.several || !upload) return { kind: 'saved' };
+      await this.settled(upload);
+      if (!current()) return { kind: 'aborted' };
+      return this.imageOperations.operations().includes(upload)
+        ? { kind: 'held', detail: upload.status() }
+        : { kind: 'saved' };
+    } catch (error) {
+      if (!current()) return { kind: 'aborted' };
+      // A dispatched write may have arrived: never offer it again.
+      if (handedOver) return { kind: 'held', detail: unexpected() };
+      if (photos.length > 0) session.imageOperations.discardSelection(streamId);
+      session.discardDraft();
+      return kept(
+        photos.length > 0 && error instanceof Error && error.message
+          ? error.message
+          : unexpected(),
+      );
     }
   }
 
-  private async confirmPhotos(
+  /** Stages the photos for one stream; returns why it was refused, if so. */
+  private async stagePhotos(
     streamId: string,
-    photos: readonly SharedImage[],
-    text: string,
-    current: () => boolean,
-  ): Promise<void> {
-    const inboxId = this.content()?.inboxId ?? null;
-    try {
-      const batch = this.session.imageOperations.stage(streamId, '');
-      for (const photo of photos) {
+    share: {
+      readonly photos: readonly SharedImage[];
+      readonly prepared: Blob[];
+      readonly current: () => boolean;
+    },
+  ): Promise<string> {
+    const images = this.session.imageOperations;
+    const batch = images.stage(streamId, '');
+    for (const [index, photo] of share.photos.entries()) {
+      let blob = share.prepared[index];
+      if (!blob) {
         const file = new File([photo.blob], 'geteilt', {
           type: photo.type || photo.blob.type,
         });
-        const blob = await prepareImage(file, this.i18n.language());
-        if (!current()) return;
-        if (!this.session.imageOperations.addPrepared(batch, blob)) {
-          this.session.imageOperations.discardSelection(streamId);
-          this.session.discardDraft();
-          this.photoFail(
-            this.session.imageOperations.notice() ||
-              this.i18n.t('shell.unexpectedErrorCheckStream'),
-          );
-          return;
-        }
+        blob = await prepareImage(file, this.i18n.language());
+        share.prepared[index] = blob;
       }
-      if (!current()) return;
-      this.session.composerImagesPending.set(true);
-      this.session.setDraftText(
-        text,
-        text === imageCaption() ? 'image-caption' : undefined,
-      );
-      this.forget();
-      await this.session.saveDraft();
-      if (!current()) return;
-      if (!this.session.draft()) {
-        if (inboxId) await this.deleteInbox(inboxId);
-        if (!current()) return;
-        const content = this.content();
-        if (content) this.revokeUrls(content.images.map((image) => image.url));
-        this.content.set(null);
-        this.reset();
-        if (this.session.selected() === streamId) this.nav.show();
-        return;
+      if (!share.current()) return '';
+      if (!images.addPrepared(batch, blob)) {
+        images.discardSelection(streamId);
+        this.session.discardDraft();
+        return (
+          images.notice() || this.i18n.t('shell.unexpectedErrorCheckStream')
+        );
       }
-      // start() refused or the draft could not be handed over: keep the
-      // inbox record, discard only this attempt's local selection/draft.
-      this.session.discardDraft();
-      this.photoFail(
-        this.session.writeMessage() ||
-          this.session.imageOperations.notice() ||
-          this.i18n.t('shell.unexpectedErrorCheckStream'),
-      );
-    } catch (error) {
-      if (!current()) return;
-      this.session.imageOperations.discardSelection(streamId);
-      this.session.discardDraft();
-      this.photoFail(
-        error instanceof Error && error.message
-          ? error.message
-          : this.i18n.t('shell.unexpectedErrorCheckStream'),
-      );
     }
+    return '';
   }
 
-  private photoFail(message: string): void {
-    // Preparation/start failures leave the share available for another try.
-    this.store(this.content());
-    this.fail(message);
+  /** Waits until the upload is confirmed (removed) or has stopped. */
+  private settled(upload: ImageOperation): Promise<void> {
+    return new Promise((resolve) => {
+      const watch = effect(
+        () => {
+          if (
+            this.imageOperations.operations().includes(upload) &&
+            upload.busy()
+          )
+            return;
+          watch.destroy();
+          resolve();
+        },
+        { injector: this.injector, manualCleanup: true },
+      );
+    });
   }
 
-  private settle(streamId: string, label: string): void {
+  private textOutcome(): TargetOutcome {
     const session = this.session;
     if (
       session.writeMessage() === this.i18n.t('shell.savedMessage') &&
       !session.draft()
-    ) {
-      this.state.set({ kind: 'saved', streamId, name: label });
-      this.message.set(
-        this.i18n.t('shell.savedInNameConfirmed', { name: label }),
-      );
-      this.content.set(null);
-      return;
-    }
-    this.content.set(null);
-    this.state.set({ kind: 'problem', streamId });
-    if (session.uncertain())
-      this.message.set(
-        this.i18n.t('shell.outcomeUnclearResolveDraftKeptInStream'),
-      );
-    else if (session.draft())
-      this.message.set(
-        this.i18n.t('shell.notSavedTextKeptAsDraft', {
-          error: session.writeMessage(),
-        }),
-      );
-    // Unclear answer already handed to the queue (ADR-24 §3).
-    else this.message.set(session.writeMessage());
+    )
+      return { kind: 'saved' };
+    const detail = session.uncertain()
+      ? this.i18n.t('shell.outcomeUnclearResolveDraftKeptInStream')
+      : session.draft()
+        ? this.i18n.t('shell.notSavedTextKeptAsDraft', {
+            error: session.writeMessage(),
+          })
+        : // Unclear answer already handed to the queue (ADR-24 §3).
+          session.writeMessage();
+    return { kind: 'held', detail };
   }
 
-  /** Nothing was created: back to editing with the reason. */
-  private fail(message: string): void {
+  /** Nothing was handed over: stay editable for the missing streams only. */
+  private keep(
+    reason: string,
+    saved: readonly ShareStreamChoice[],
+    missing: readonly ShareStreamChoice[],
+  ): void {
+    this.chosen.set(new Set(missing.map((target) => target.streamId)));
+    this.store(this.content());
     this.state.set({ kind: 'edit' });
-    this.message.set(message);
+    this.message.set(
+      [
+        this.named('shell.shareSavedIn', saved),
+        this.named('shell.shareNotSavedIn', missing),
+        reason,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+  }
+
+  /** The failing stream keeps the text; say what happened everywhere else. */
+  private hold(
+    detail: string,
+    saved: readonly ShareStreamChoice[],
+    failed: ShareStreamChoice,
+    notAttempted: readonly ShareStreamChoice[],
+  ): void {
+    const images = this.content()?.images ?? [];
+    this.revokeUrls(images.map((image) => image.url));
+    this.content.set(null);
+    this.state.set({ kind: 'problem', streamId: failed.streamId });
+    this.message.set(
+      [
+        this.named('shell.shareSavedIn', saved),
+        `${failed.label}: ${detail}`,
+        this.named('shell.shareNotAttempted', notAttempted),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+  }
+
+  private named(
+    key:
+      | 'shell.shareSavedIn'
+      | 'shell.shareNotSavedIn'
+      | 'shell.shareNotAttempted',
+    streams: readonly ShareStreamChoice[],
+  ): string {
+    return streams.length
+      ? this.i18n.t(key, {
+          names: streams.map((stream) => stream.label).join(', '),
+        })
+      : '';
+  }
+
+  /** Everything confirmed: no result view, straight to where it went. */
+  private async finish(
+    targets: readonly ShareStreamChoice[],
+    current: () => boolean,
+  ): Promise<void> {
+    const content = this.content();
+    if (content?.inboxId) await this.deleteInbox(content.inboxId);
+    if (!current()) return;
+    if (content) this.revokeUrls(content.images.map((image) => image.url));
+    this.content.set(null);
+    this.reset();
+    if (targets.length > 1) {
+      if (this.nav.view() === 'stream') this.nav.toList();
+    } else if (this.session.selected() === targets[0]?.streamId)
+      this.nav.show();
   }
 }
