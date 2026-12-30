@@ -20,7 +20,7 @@ function mount(options: { empty?: boolean } = {}) {
     message: signal(''),
     hints: signal(options.empty ? ['Die Fotos sind zu groß.'] : []),
     choices: signal([]),
-    target: signal('one'),
+    targets: signal([]),
     blocker: signal(''),
     canConfirm: signal(true),
     dismiss: vi.fn(),

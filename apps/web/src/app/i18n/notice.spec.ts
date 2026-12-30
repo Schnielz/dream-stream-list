@@ -20,13 +20,9 @@ describe('translateNotice (#355)', () => {
   });
 
   it('keeps names and translates a nested notice', () => {
-    expect(
-      translateNotice(
-        'Gespeichert in „Erledigt“ – vom Server bestätigt.',
-        'de',
-        'en',
-      ),
-    ).toBe('Saved in "Erledigt" – confirmed by the server.');
+    expect(translateNotice('Gespeichert in: Erledigt.', 'de', 'en')).toBe(
+      'Saved in: Erledigt.',
+    );
     expect(
       translateNotice(
         'Nicht gespeichert. Einträge konnten nicht geladen werden. Der Text bleibt im Stream als Entwurf erhalten.',

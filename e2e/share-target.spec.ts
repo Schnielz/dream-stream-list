@@ -303,20 +303,26 @@ test('shared link: pick the stream, confirm, entry exists, parameters gone', asy
   // Nothing preselected, nothing sent before the confirmation.
   const save = page.getByRole('button', { name: 'Speichern' });
   await expect(save).toBeDisabled();
-  await expect(page.getByRole('radio', { name: /Arbeit/ })).not.toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: /Arbeit/ }),
+  ).not.toBeChecked();
   expect(posted).toHaveLength(0);
-  await page.getByRole('radio', { name: /Arbeit/ }).check();
+  await page.getByRole('checkbox', { name: /Arbeit/ }).check();
   await page
     .getByRole('textbox', { name: 'Eintragstext' })
     .fill('Kuchen\nhttps://example.com/kuchen');
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByRole('status').first()).toContainText(
-    'Gespeichert in „Arbeit“',
-  );
+  // One target: straight into that stream, no result view.
   await expect(
-    page.getByRole('button', { name: 'Stream öffnen' }),
-  ).toBeFocused();
+    page.getByRole('button', { name: 'Zurück zur Streamliste' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('example.com/…').or(page.getByText('example.com/kuchen')),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Geteilter Inhalt' }),
+  ).toHaveCount(0);
   expect(posted).toHaveLength(1);
   expect(posted[0]).toMatchObject({
     streamId: 'work',
@@ -325,10 +331,6 @@ test('shared link: pick the stream, confirm, entry exists, parameters gone', asy
       content: { text: 'Kuchen\nhttps://example.com/kuchen' },
     },
   });
-  await page.getByRole('button', { name: 'Stream öffnen' }).click();
-  await expect(
-    page.getByText('example.com/…').or(page.getByText('example.com/kuchen')),
-  ).toBeVisible();
   // Reload never creates a second entry.
   await page.reload();
   await expect(
@@ -371,11 +373,11 @@ test('not logged in: login first, then the shared content is still there', async
     JSON.stringify({ ...sessionStorage }),
   );
   expect(stored).not.toContain('geheim');
-  await page.getByRole('radio', { name: /Einkauf/ }).check();
+  await page.getByRole('checkbox', { name: /Einkauf/ }).check();
   await page.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByRole('status').first()).toContainText(
-    'Gespeichert in „Einkauf“',
-  );
+  await expect(
+    page.getByRole('button', { name: 'Zurück zur Streamliste' }),
+  ).toBeVisible();
   expect(posted).toHaveLength(1);
   expect(
     await page.evaluate(() => sessionStorage.getItem('dream-stream-share')),
@@ -420,8 +422,50 @@ test('manifest declares the POST multipart share target with photos', async ({
 test('a single stream is preselected', async ({ page }) => {
   await mockServer(page, { streams: ['home'] });
   await page.goto(SHARE);
-  await expect(page.getByRole('radio', { name: /Einkauf/ })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /Einkauf/ })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeEnabled();
+});
+
+test('two targets get one entry each, then the stream overview', async ({
+  page,
+}) => {
+  const { posted } = await mockServer(page);
+  await page.goto(SHARE);
+  await page.getByRole('checkbox', { name: /Einkauf/ }).check();
+  await page.getByRole('checkbox', { name: /Arbeit/ }).check();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('list', { name: 'Streams' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Geteilter Inhalt' }),
+  ).toHaveCount(0);
+  expect(posted.map((each) => each.streamId).sort()).toEqual(['home', 'work']);
+});
+
+test('many streams on a phone keep „Speichern“ in the viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const ids = Array.from({ length: 25 }, (_, index) => `s${index + 10}`);
+  await mockServer(page, { streams: ids });
+  await page.goto(SHARE);
+  const save = page.getByRole('button', { name: 'Speichern' });
+  const boxes = page.getByRole('checkbox');
+  await expect(boxes).toHaveCount(25);
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Wähle einen Stream aus')).toBeInViewport();
+  // The whole row toggles; the bar names the selection.
+  await page.locator('.choice').first().click();
+  await expect(boxes.first()).toBeChecked();
+  await expect(save).toBeEnabled();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  // Scrolled to the end, the bar never covers the last row.
+  await page
+    .locator('app-share-view')
+    .evaluate((host) => host.scrollTo(0, host.scrollHeight));
+  const last = await page.locator('.choice').last().boundingBox();
+  const bar = await page.locator('.bar').boundingBox();
+  expect(last!.y + last!.height).toBeLessThanOrEqual(bar!.y + 0.5);
+  await expect(save).toBeInViewport({ ratio: 1 });
 });
 
 test('nothing usable shared: friendly message, nothing created', async ({
@@ -554,11 +598,11 @@ test.describe('service worker', () => {
     await expect(page.locator('.shared-photos img')).toHaveCount(0);
     await expect(page.locator('p.hint')).toHaveCount(0);
     await expect.poll(() => new URL(page.url()).search).toBe('');
-    await page.getByRole('radio', { name: /Arbeit/ }).check();
+    await page.getByRole('checkbox', { name: /Arbeit/ }).check();
     await page.getByRole('button', { name: 'Speichern' }).click();
-    await expect(page.getByRole('status').first()).toContainText(
-      'Gespeichert in „Arbeit“',
-    );
+    await expect(
+      page.getByRole('button', { name: 'Zurück zur Streamliste' }),
+    ).toBeVisible();
     expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({
       streamId: 'work',
@@ -592,7 +636,7 @@ test.describe('service worker', () => {
     ).toHaveValue('Foto aus Android');
     expect(new URL(page.url()).pathname).toBe('/');
     expect(new URL(page.url()).search).toBe('');
-    await page.getByRole('radio', { name: /Arbeit/ }).check();
+    await page.getByRole('checkbox', { name: /Arbeit/ }).check();
     await page.getByRole('button', { name: 'Speichern' }).click();
     await expect.poll(() => creates.length, { timeout: 30_000 }).toBe(1);
     expect(uploads).toHaveLength(2);
@@ -602,6 +646,32 @@ test.describe('service worker', () => {
         ? creates[0].command.imageIds
         : [],
     ).toHaveLength(2);
+  });
+
+  test('Android photos to two streams are confirmed in both', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await mockServer(page);
+    const { uploads, creates } = await mockPhotoServer(page);
+    await openPhotoApp(page);
+    await submitAndroidShare(
+      page,
+      [await photoPng('#967c5a'), await photoPng('#5a7c96')],
+      'Zwei Ziele',
+    );
+    await page.getByRole('checkbox', { name: /Einkauf/ }).check();
+    await page.getByRole('checkbox', { name: /Arbeit/ }).check();
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByRole('list', { name: 'Streams' })).toBeVisible({
+      timeout: 30_000,
+    });
+    // Confirmed before the overview appears, not still uploading.
+    expect(creates).toHaveLength(2);
+    expect(uploads).toHaveLength(4);
+    await expect(
+      page.getByRole('heading', { name: 'Geteilter Inhalt' }),
+    ).toHaveCount(0);
   });
 
   test('five Android photos keep four and fit narrow and wide layouts', async ({

@@ -83,10 +83,10 @@ describe('ShareView (#216)', () => {
     expect(
       root.querySelector('[role="status"][aria-live="polite"]'),
     ).not.toBeNull();
-    const radios = root.querySelectorAll<HTMLInputElement>(
-      'input[type="radio"]',
+    const boxes = root.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"]',
     );
-    expect([...radios].map((r) => r.checked)).toEqual([false, false]);
+    expect([...boxes].map((box) => box.checked)).toEqual([false, false]);
     const save = [...root.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Speichern',
     );
@@ -97,6 +97,40 @@ describe('ShareView (#216)', () => {
     const { fixture, root } = mount('?text=https%3A%2F%2Fexample.com%2F');
     await fixture.whenStable();
     expect(document.activeElement).toBe(root.querySelector('h2'));
+  });
+
+  it('lists streams as checkboxes and names the selection next to the buttons (#404)', async () => {
+    const { fixture, root } = mount('?text=Hallo');
+    await fixture.whenStable();
+    const boxes = [
+      ...root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    expect(boxes.map((box) => box.checked)).toEqual([false, false]);
+    const bar = () => root.querySelector('.bar');
+    const save = () =>
+      root.querySelector<HTMLButtonElement>('.bar button[type="submit"]');
+    expect(bar()?.textContent).toContain('Wähle einen Stream');
+    expect(save()?.disabled).toBe(true);
+    boxes[0]?.click();
+    boxes[1]?.click();
+    await fixture.whenStable();
+    expect(bar()?.querySelector('.selection')?.textContent?.trim()).toBe(
+      'Einkauf, Arbeit',
+    );
+    expect(save()?.disabled).toBe(false);
+  });
+
+  it('lets the preselected only stream be unchecked (#404)', async () => {
+    const { fixture, root } = mount('?text=Hallo', 1);
+    await fixture.whenStable();
+    const box = root.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(box?.checked).toBe(true);
+    box?.click();
+    await fixture.whenStable();
+    expect(box?.checked).toBe(false);
+    expect(
+      root.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled,
+    ).toBe(true);
   });
 
   it('tells friendly that nothing usable was shared', async () => {

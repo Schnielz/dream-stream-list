@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -14,6 +15,7 @@ import {
 } from './share-inbox';
 import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
+import type { ImageOperation } from './image-operations';
 import { I18n } from './i18n/i18n';
 import type { ImageUploadBatch } from './image-upload';
 
@@ -366,7 +368,7 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
     const saveDraft = vi.spyOn(session, 'saveDraft');
     await share.confirm();
     expect(share.state()).toEqual({ kind: 'edit' });
-    expect(share.message()).toBe('Bild konnte nicht übernommen werden.');
+    expect(share.message()).toContain('Bild konnte nicht übernommen werden.');
     expect(discard).toHaveBeenCalledWith('one');
     expect(saveDraft).not.toHaveBeenCalled();
     expect(deleteShare).not.toHaveBeenCalled();
@@ -391,6 +393,73 @@ describe('ShareHandoff photo shares (#230 phase 3a)', () => {
     expect(session.draft()).toBeNull();
     expect(deleteShare).not.toHaveBeenCalled();
     expect(share.content()?.images).toHaveLength(1);
+  });
+
+  it('saves photos into two streams and keeps the inbox until both are done (#404)', async () => {
+    const { share, session, nav, deleteShare } = setup({
+      url: '/share?text=Kaffee&inbox=inbox-1',
+      record: record('inbox-1', 2),
+      streams: 2,
+    });
+    await flush();
+    const stage = vi
+      .spyOn(session.imageOperations, 'stage')
+      .mockReturnValue({} as ImageUploadBatch);
+    const addPrepared = vi
+      .spyOn(session.imageOperations, 'addPrepared')
+      .mockReturnValue(true);
+    const deletedAtSave: number[] = [];
+    vi.spyOn(session, 'saveDraft').mockImplementation(() => {
+      deletedAtSave.push(deleteShare.mock.calls.length);
+      session.draft.set(null);
+      return Promise.resolve();
+    });
+    share.choose('one');
+    share.choose('two');
+    await share.confirm();
+    expect(stage.mock.calls.map(([id]) => id)).toEqual(['one', 'two']);
+    expect(addPrepared).toHaveBeenCalledTimes(4);
+    expect(deletedAtSave).toEqual([0, 0]);
+    expect(deleteShare).toHaveBeenCalledWith('inbox-1');
+    expect(share.state()).toBeNull();
+    expect(nav.view()).toBe('list');
+  });
+
+  it('does not report success for several targets when an upload fails (#404)', async () => {
+    const { share, session, nav, deleteShare } = setup({
+      url: '/share?text=Kaffee&inbox=inbox-1',
+      record: record('inbox-1', 1),
+      streams: 2,
+    });
+    await flush();
+    vi.spyOn(session.imageOperations, 'stage').mockReturnValue(
+      {} as ImageUploadBatch,
+    );
+    vi.spyOn(session.imageOperations, 'addPrepared').mockReturnValue(true);
+    const busy = signal(true);
+    const status = signal('Upload fehlgeschlagen.');
+    vi.spyOn(session, 'saveDraft').mockImplementation(() => {
+      session.draft.set(null);
+      session.imageOperations.operations.set([
+        { id: 'op-1', scope: { stream: 'one' }, busy, status },
+      ] as unknown as ImageOperation[]);
+      return Promise.resolve();
+    });
+    share.choose('one');
+    share.choose('two');
+    const pending = share.confirm();
+    await vi.waitFor(() =>
+      expect(session.imageOperations.operations()).toHaveLength(1),
+    );
+    busy.set(false);
+    TestBed.tick();
+    await pending;
+    expect(share.state()).toEqual({ kind: 'problem', streamId: 'one' });
+    expect(share.message()).toContain('Einkauf: Upload fehlgeschlagen.');
+    expect(share.message()).toContain('Noch nicht versucht: Arbeit.');
+    expect(deleteShare).not.toHaveBeenCalled();
+    expect(nav.view()).toBe('list');
+    session.imageOperations.operations.set([]);
   });
 
   it('blocks a target stream that already has an open composer selection', async () => {
