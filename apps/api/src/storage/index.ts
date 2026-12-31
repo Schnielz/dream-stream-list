@@ -27,6 +27,11 @@ import {
   putPinnedStreamForSession,
   readPinnedStreamsForSession,
 } from './pinned-streams.js';
+import {
+  deleteHiddenOpenCountsOfStream,
+  putHiddenOpenCountForSession,
+  readHiddenOpenCountsForSession,
+} from './hidden-open-counts.js';
 import { readStreamPreviewsForSession } from './stream-previews.js';
 import {
   readDeletedEntriesForSession,
@@ -229,6 +234,7 @@ export type StorageTable =
   | 'pinned_streams'
   | 'folder_assignments'
   | 'folder_state'
+  | 'hidden_open_counts'
   | 'folders'
   | 'item_transfer_images'
   | 'item_transfers'
@@ -897,6 +903,26 @@ const migrationSixteen: Migration = {
       CREATE INDEX pinned_streams_by_stream ON pinned_streams (stream_id);`);
   },
 };
+/**
+ * ADR-46 schema 17 (#432), additive: a row hides a stream's open count for one
+ * account. Rows are removed explicitly in the transaction that deletes the
+ * stream or ends a membership (`ON DELETE RESTRICT` as above). No rows for
+ * existing accounts. Production migration (release) only after Nils' release go.
+ */
+const migrationSeventeen: Migration = {
+  version: 17,
+  name: 'hidden-open-counts',
+  apply(database) {
+    database.exec(`
+      CREATE TABLE hidden_open_counts (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        stream_id TEXT NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
+        hidden_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, stream_id)
+      );
+      CREATE INDEX hidden_open_counts_by_stream ON hidden_open_counts (stream_id);`);
+  },
+};
 export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationOne,
   migrationTwo,
@@ -914,6 +940,7 @@ export const DEFAULT_MIGRATIONS: readonly Migration[] = [
   migrationFourteen,
   migrationFifteen,
   migrationSixteen,
+  migrationSeventeen,
 ];
 
 export class Storage {
@@ -1100,6 +1127,25 @@ export class Storage {
 
   readPinnedStreamsForSession(sessionHash: string, now: string) {
     return readPinnedStreamsForSession(this.database, sessionHash, now);
+  }
+
+  readHiddenOpenCountsForSession(sessionHash: string, now: string) {
+    return readHiddenOpenCountsForSession(this.database, sessionHash, now);
+  }
+
+  putHiddenOpenCountForSession(
+    sessionHash: string,
+    now: string,
+    streamId: string,
+    hidden: boolean,
+  ) {
+    return putHiddenOpenCountForSession(
+      this.database,
+      sessionHash,
+      now,
+      streamId,
+      hidden,
+    );
   }
 
   readStreamPreviewsForSession(sessionHash: string, now: string) {
@@ -2327,6 +2373,7 @@ export class Storage {
         deleteArchiveOfStream(this.database, streamId);
         // ADR-44 §1: and every account's pin.
         deletePinsOfStream(this.database, streamId);
+        deleteHiddenOpenCountsOfStream(this.database, streamId);
         return { deleted: true as const, streamId };
       })
       .immediate();
