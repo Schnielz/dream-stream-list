@@ -927,6 +927,16 @@ export const contractExamples = {
     invalidRequest: { streamId: 'stream-1', pinned: 'true' },
     validResponse: { streamIds: ['stream-1'] },
   },
+  'hiddenOpenCounts.list': {
+    validRequest: {},
+    invalidRequest: { accountId: 'account-1' },
+    validResponse: { streamIds: ['stream-1'] },
+  },
+  'hiddenOpenCounts.put': {
+    validRequest: { streamId: 'stream-1', hidden: true },
+    invalidRequest: { streamId: 'stream-1', hidden: 'true' },
+    validResponse: { streamIds: ['stream-1'] },
+  },
   'streamPreviews.list': {
     validRequest: {},
     invalidRequest: { accountId: 'account-1' },
