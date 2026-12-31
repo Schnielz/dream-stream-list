@@ -67,6 +67,7 @@ function setup() {
       Promise.resolve({ revision: '0', folders: [], assignments: [] }),
     archivedStreams: empty,
     pinnedStreams: empty,
+    hiddenOpenCounts: empty,
     streamIcons: () => Promise.resolve({ icons: [] }),
     sharing: () => Promise.resolve({ streams: [], joined: [] }),
     preferences: () => Promise.resolve({ language: null }),

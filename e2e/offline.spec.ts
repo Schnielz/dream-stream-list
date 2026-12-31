@@ -454,7 +454,7 @@ test('upgrading the version 7 cache keeps its data and adds the archive', async 
     .toMatchObject({ previews: [] });
   // The mock answers 404 for folders, so the seeded record must survive.
   expect(await cacheRecord(page, 'folders', 'a')).toEqual({
-    version: 10,
+    version: 11,
     value: folders,
   });
 });
