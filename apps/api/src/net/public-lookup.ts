@@ -1,20 +1,30 @@
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import type { LookupFunction } from 'node:net';
 
+export type DnsLookup = (
+  hostname: string,
+  options: { all: true; verbatim: boolean },
+  callback: (
+    error: NodeJS.ErrnoException | null,
+    addresses: LookupAddress[],
+  ) => void,
+) => void;
+
 /**
  * DNS lookup that only ever hands allowed (public) addresses to the socket.
  * The socket connects to exactly the checked address, so DNS rebinding
  * cannot slip in. Shared by the link preview (ADR-25) and the push relay
- * (ADR-33); the address policy is injected, never configured.
+ * (ADR-33); the address policy is injected by the caller, `resolve` only by
+ * tests.
  */
 export function createPublicLookup(
   isAllowedAddress: (address: string) => boolean,
   refuse: () => Error,
+  resolve: DnsLookup = dnsLookup,
 ): LookupFunction {
   return (hostname, options, callback) => {
-    dnsLookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
+    resolve(hostname, { all: true, verbatim: true }, (error, list) => {
       if (error) return callback(error, '', 4);
-      const list: LookupAddress[] = addresses;
       if (
         !list.length ||
         list.some((entry) => !isAllowedAddress(entry.address))

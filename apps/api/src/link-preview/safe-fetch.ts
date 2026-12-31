@@ -2,8 +2,8 @@ import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
 import zlib from 'node:zlib';
-import { isPublicAddress } from '../net/address-policy.js';
-import { createPublicLookup } from '../net/public-lookup.js';
+import { isInternalAddress, isPublicAddress } from '../net/address-policy.js';
+import { createPublicLookup, type DnsLookup } from '../net/public-lookup.js';
 
 export class FetchRefused extends Error {}
 
@@ -52,53 +52,73 @@ export function checkTarget(raw: string): URL {
 }
 
 /**
- * DNS lookup that only ever hands public addresses to the socket. The socket
- * connects to exactly the checked address, so DNS rebinding cannot slip in.
+ * Fetcher whose DNS lookup only ever hands checked addresses to the socket;
+ * the socket connects to exactly that address, so DNS rebinding cannot slip
+ * in. Only hosts in `internalHosts`, and only over https on port 443, may also
+ * resolve to internal addresses (ADR-25 addendum, #435). `resolve` replaces
+ * DNS in tests.
  */
-const publicLookup: LookupFunction = createPublicLookup(
-  isPublicAddress,
-  () => new FetchRefused('address'),
-);
+export function createSafeFetch(
+  internalHosts: ReadonlySet<string> = new Set(),
+  resolve?: DnsLookup,
+): Fetcher {
+  const refuse = () => new FetchRefused('address');
+  const publicLookup = createPublicLookup(isPublicAddress, refuse, resolve);
+  const internalLookup = createPublicLookup(
+    (address) => isPublicAddress(address) || isInternalAddress(address),
+    refuse,
+    resolve,
+  );
+  // Chosen anew for every hop, so a redirect never inherits the permission.
+  const lookupFor = (url: URL): LookupFunction =>
+    url.protocol === 'https:' &&
+    url.port === '' &&
+    internalHosts.has(url.hostname)
+      ? internalLookup
+      : publicLookup;
+  return async (start, options) => {
+    const deadline = Date.now() + (options.timeoutMs ?? 6_000);
+    let url = checkTarget(start);
+    for (let hop = 0; ; hop++) {
+      const response = await request(url, options, deadline, lookupFor(url));
+      const status = response.statusCode ?? 0;
+      const location = response.headers.location;
+      if (status >= 300 && status < 400 && location) {
+        // No keep-alive to reuse: drop the body at once, never drain it.
+        response.destroy();
+        if (hop >= (options.maxRedirects ?? 3))
+          throw new FetchRefused('redirects');
+        url = checkTarget(new URL(location, url).toString());
+        continue;
+      }
+      if (status < 200 || status >= 300) {
+        // No keep-alive to reuse: drop the body at once, never drain it.
+        response.destroy();
+        throw new FetchRefused(`status ${status}`);
+      }
+      const contentType = String(response.headers['content-type'] ?? '')
+        .toLowerCase()
+        .trim();
+      const body = await readBody(response, options, deadline);
+      return { url: url.toString(), contentType, body };
+    }
+  };
+}
 
-export const safeFetch: Fetcher = async (start, options) => {
-  const deadline = Date.now() + (options.timeoutMs ?? 6_000);
-  let url = checkTarget(start);
-  for (let hop = 0; ; hop++) {
-    const response = await request(url, options, deadline);
-    const status = response.statusCode ?? 0;
-    const location = response.headers.location;
-    if (status >= 300 && status < 400 && location) {
-      // No keep-alive to reuse: drop the body at once, never drain it.
-      response.destroy();
-      if (hop >= (options.maxRedirects ?? 3))
-        throw new FetchRefused('redirects');
-      url = checkTarget(new URL(location, url).toString());
-      continue;
-    }
-    if (status < 200 || status >= 300) {
-      // No keep-alive to reuse: drop the body at once, never drain it.
-      response.destroy();
-      throw new FetchRefused(`status ${status}`);
-    }
-    const contentType = String(response.headers['content-type'] ?? '')
-      .toLowerCase()
-      .trim();
-    const body = await readBody(response, options, deadline);
-    return { url: url.toString(), contentType, body };
-  }
-};
+export const safeFetch = createSafeFetch();
 
 function request(
   url: URL,
   options: FetchOptions,
   deadline: number,
+  lookup: LookupFunction,
 ): Promise<IncomingMessage> {
   const client = url.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
     const outgoing = client.get(
       url,
       {
-        lookup: publicLookup,
+        lookup,
         // No keep-alive pool: each connection is resolved and checked anew.
         agent: false,
         headers: {
