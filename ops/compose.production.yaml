@@ -73,7 +73,10 @@ services:
 
   # ADR-25 link previews: internet egress (like push-relay below). No volume,
   # no database, no secrets; reachable only by the API on the internal net.
-  # Private, Docker, Tailscale and LAN targets are refused in code.
+  # Private, Docker, Tailscale and LAN targets are refused in code. Optional
+  # DREAM_STREAM_PREVIEW_INTERNAL_HOSTS (default: unset) lists exact host names,
+  # e.g. share.example.com, that may resolve to private addresses over https
+  # (ADR-25 addendum, #435).
   preview:
     image: *api-image
     platform: linux/amd64
