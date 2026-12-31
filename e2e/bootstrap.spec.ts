@@ -31,6 +31,9 @@ test('boots the production shell and the browser-safe contracts export', async (
   await page.route('**/v1/stream-previews', (route) =>
     route.fulfill({ json: { previews: [] } }),
   );
+  await page.route('**/v1/hidden-open-counts', (route) =>
+    route.fulfill({ json: { streamIds: [] } }),
+  );
   await page.route('**/v1/pinned-streams', (route) =>
     route.fulfill({ json: { streamIds: [] } }),
   );
