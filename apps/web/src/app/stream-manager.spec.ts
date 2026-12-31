@@ -107,3 +107,34 @@ describe('StreamManager prefill when the dialog opens', () => {
     expect(t.field('create')?.value).toBe('');
   });
 });
+
+// ADR-46 (#432): the overview settings belong to „Stream bearbeiten“ only.
+describe('StreamManager overview settings', () => {
+  const settings = async (view: 'list' | 'stream', role: Stream['role']) => {
+    const t = await setup(view);
+    t.session.streams.set([{ ...stream('home', 'Filme'), role }]);
+    t.fixture.componentInstance.open();
+    t.fixture.detectChanges();
+    // The defer block loads its chunk first.
+    await vi
+      .waitFor(() => {
+        t.fixture.detectChanges();
+        expect(
+          t.host.querySelector('app-stream-overview-settings'),
+        ).not.toBeNull();
+      })
+      .catch(() => undefined);
+    return t.host.querySelector('app-stream-overview-settings');
+  };
+
+  it.each(['owner', 'editor', 'viewer'] as const)(
+    'offers them to a %s',
+    async (role) => {
+      expect(await settings('stream', role)).not.toBeNull();
+    },
+  );
+
+  it('does not offer them when creating a stream', async () => {
+    expect(await settings('list', 'owner')).toBeNull();
+  });
+});

@@ -73,6 +73,7 @@ export const streams = defineMessages(
     'streams.openCount.hide': 'Offene Anzahl ausblenden',
     'streams.openCount.show': 'Offene Anzahl anzeigen',
     'streams.openCount.failed': 'Ändern fehlgeschlagen.',
+    'streams.openCount.toggle': 'Offene Einträge in der Übersicht anzeigen',
 
     // --- deleted entries (ADR-42) -------------------------------------------
     'streams.deleted.title': 'Gelöschte Einträge',
@@ -396,6 +397,7 @@ export const streams = defineMessages(
     'streams.openCount.hide': 'Hide open count',
     'streams.openCount.show': 'Show open count',
     'streams.openCount.failed': 'Changing failed.',
+    'streams.openCount.toggle': 'Show open entries in the overview',
 
     // --- deleted entries (ADR-42) -------------------------------------------
     'streams.deleted.title': 'Deleted entries',

@@ -96,7 +96,11 @@
     >
       {{ i18n.t('streams.deleted.title') }}
     </button>
-    } @if (editsStream() && isOwner()) { @if (confirmingDelete()) {
+    } @if (editsStream() && current(); as stream) { @if (opened()) { @defer (on
+    immediate) {
+    <!-- ADR-46: personal, so for every role. -->
+    <app-stream-overview-settings [streamId]="stream.streamId" />
+    } } } @if (editsStream() && isOwner()) { @if (confirmingDelete()) {
     <div class="confirm" role="alertdialog" aria-labelledby="delete-question">
       <p id="delete-question">
         {{ i18n.t('streams.manager.deleteConfirmQuestion', { name:
