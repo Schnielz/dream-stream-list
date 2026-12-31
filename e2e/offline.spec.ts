@@ -57,6 +57,8 @@ async function mockServer(page: Page): Promise<{
       });
     if (path === '/v1/stream-previews')
       return route.fulfill({ json: { previews: [] } });
+    if (path === '/v1/hidden-open-counts')
+      return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/pinned-streams')
       return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/archived-streams')
@@ -454,7 +456,7 @@ test('upgrading the version 7 cache keeps its data and adds the archive', async 
     .toMatchObject({ previews: [] });
   // The mock answers 404 for folders, so the seeded record must survive.
   expect(await cacheRecord(page, 'folders', 'a')).toEqual({
-    version: 10,
+    version: 11,
     value: folders,
   });
 });

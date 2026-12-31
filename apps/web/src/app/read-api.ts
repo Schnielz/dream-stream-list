@@ -7,6 +7,7 @@ import type {
   FolderState,
   ArchivedStreamsResponse,
   PinnedStreamsResponse,
+  HiddenOpenCountsResponse,
   StreamPreviewsResponse,
   DeletedEntriesResponse,
   RestoreEntryRequest,
@@ -289,6 +290,22 @@ export class ReadApi {
     return this.request('/v1/pinned-streams', {
       signal: AbortSignal.timeout(10000),
     });
+  }
+  /** ADR-46 (#432): hidden open counts (validated by the caller). */
+  hiddenOpenCounts(): Promise<HiddenOpenCountsResponse> {
+    return this.request('/v1/hidden-open-counts', {
+      signal: AbortSignal.timeout(10000),
+    });
+  }
+  putHiddenOpenCount(
+    streamId: string,
+    hidden: boolean,
+  ): Promise<HiddenOpenCountsResponse> {
+    return this.csrfRequest(
+      'PUT',
+      `/v1/hidden-open-counts/${encodeURIComponent(streamId)}`,
+      { hidden },
+    );
   }
   /** ADR-45 (#420): stream previews (validated by the caller). */
   streamPreviews(): Promise<StreamPreviewsResponse> {

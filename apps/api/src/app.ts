@@ -84,6 +84,8 @@ import { registerArchivedStreamRoutes } from './archived-stream-routes.js';
 import { registerDeletedEntryRoutes } from './deleted-entry-routes.js';
 import { ArchivedStreamNotFoundError } from './storage/archived-streams.js';
 import { registerPinnedStreamRoutes } from './pinned-stream-routes.js';
+import { registerHiddenOpenCountRoutes } from './hidden-open-count-routes.js';
+import { HiddenOpenCountNotFoundError } from './storage/hidden-open-counts.js';
 import { registerStreamPreviewRoutes } from './stream-preview-routes.js';
 import {
   ArchivedStreamNotPinnableError,
@@ -366,12 +368,13 @@ export function buildApp(options: BuildAppOptions) {
         error: { code: 'NOT_FOUND', message: 'Entry not found.' },
       });
     // ADR-36 (#283 part 2): unknown/foreign stream or folder ID.
-    // ADR-40 (#284) and ADR-44 (#391) answer the same way for the stream
-    // archive and the pins.
+    // ADR-40 (#284), ADR-44 (#391) and ADR-46 (#432) answer the same way for
+    // the stream archive, the pins and the hidden open counts.
     if (
       error instanceof FolderNotFoundError ||
       error instanceof ArchivedStreamNotFoundError ||
-      error instanceof PinnedStreamNotFoundError
+      error instanceof PinnedStreamNotFoundError ||
+      error instanceof HiddenOpenCountNotFoundError
     )
       return reply.code(404).send({
         error: { code: 'NOT_FOUND', message: 'Not found.' },
@@ -1040,6 +1043,10 @@ export function buildApp(options: BuildAppOptions) {
     clock: sessionClock,
   });
   registerPinnedStreamRoutes(app, {
+    storage: options.storage,
+    clock: sessionClock,
+  });
+  registerHiddenOpenCountRoutes(app, {
     storage: options.storage,
     clock: sessionClock,
   });

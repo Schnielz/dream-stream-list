@@ -54,6 +54,11 @@ export interface CachedPinnedStreams {
   readonly streamIds: readonly string[];
   readonly savedAt: string;
 }
+/** ADR-46 (#432): stream IDs whose open count the account hides. */
+export interface CachedHiddenOpenCounts {
+  readonly streamIds: readonly string[];
+  readonly savedAt: string;
+}
 /** ADR-45 (#420): the account's last-known stream previews. */
 export interface CachedStreamPreviews {
   readonly previews: readonly StreamPreview[];
@@ -137,6 +142,7 @@ const ALL_STORES = [
   'folders',
   'archivedStreams',
   'pinnedStreams',
+  'hiddenOpenCounts',
   'streamPreviews',
   'streamIcons',
   'entries',
@@ -177,7 +183,7 @@ interface CachedThumbnail {
 @Injectable({ providedIn: 'root' })
 export class OfflineCache {
   private static readonly dbName = 'dream-stream-offline';
-  private static readonly version = 10;
+  private static readonly version = 11;
   private opening: Promise<IDBDatabase | null> | null = null;
 
   /** Notifications accelerate invalidation; transactions enforce correctness. */
@@ -258,6 +264,9 @@ export class OfflineCache {
         // Version 10 (ADR-45, #420): the account's stream previews.
         if (!db.objectStoreNames.contains('streamPreviews'))
           db.createObjectStore('streamPreviews');
+        // Version 11 (ADR-46, #432): hidden open counts.
+        if (!db.objectStoreNames.contains('hiddenOpenCounts'))
+          db.createObjectStore('hiddenOpenCounts');
         if (!db.objectStoreNames.contains('transferClock')) {
           const clock = db.createObjectStore('transferClock');
           clock.put(
@@ -624,6 +633,7 @@ export class OfflineCache {
       | 'folders'
       | 'archivedStreams'
       | 'pinnedStreams'
+      | 'hiddenOpenCounts'
       | 'streamPreviews'
       | 'streamIcons',
     key: string,
@@ -757,6 +767,41 @@ export class OfflineCache {
         ['pinnedStreams'],
         'readonly',
         (tx) => tx.objectStore('pinnedStreams').get(accountId),
+      )) ?? null
+    );
+  }
+
+  /** ADR-46 §3: hidden counts stay hidden without a connection. */
+  async saveHiddenOpenCounts(
+    accountId: string,
+    streamIds: readonly string[],
+    ticket?: CacheTicket | null | false,
+  ): Promise<void> {
+    const value: CachedHiddenOpenCounts = {
+      streamIds,
+      savedAt: new Date().toISOString(),
+    };
+    await this.putOwned(
+      accountId,
+      'hiddenOpenCounts',
+      accountId,
+      value,
+      '',
+      ticket,
+    );
+  }
+
+  async readHiddenOpenCounts(
+    accountId: string,
+  ): Promise<CachedHiddenOpenCounts | null> {
+    return (
+      (await this.guarded<CachedHiddenOpenCounts>(
+        accountId,
+        '',
+        undefined,
+        ['hiddenOpenCounts'],
+        'readonly',
+        (tx) => tx.objectStore('hiddenOpenCounts').get(accountId),
       )) ?? null
     );
   }

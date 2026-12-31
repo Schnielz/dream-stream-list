@@ -6,19 +6,15 @@ export const RELEASE_NOTES: {
   readonly id: number;
   readonly items: readonly { readonly de: string; readonly en: string }[];
 } = {
-  id: 4,
+  id: 5,
   items: [
     {
-      de: 'Die App hat einen neuen Look. In der Übersicht siehst du jetzt den letzten Eintrag und wie viele Einträge noch offen sind.',
-      en: 'The app has a new look. The overview now shows the latest entry and how many entries are still open.',
+      de: 'Du kannst je Stream die Zahl offener Einträge in der Übersicht ausblenden: über das Menü ⋮ oder in „Stream bearbeiten“.',
+      en: 'You can hide the number of open entries for each stream in the overview: from the ⋮ menu or in “Edit stream”.',
     },
     {
-      de: 'Jeder Stream kann einen eigenen Hintergrund haben: Tippe im Stream auf den Namen und wähle ein Motiv.',
-      en: 'Every stream can have its own background: tap the name inside the stream and pick a pattern.',
-    },
-    {
-      de: 'Überschriften und Bilder fügst du jetzt über das Plus neben der Eingabe hinzu. Das Auge oben blendet Abgehaktes aus.',
-      en: 'Add headings and pictures with the plus next to the input. The eye at the top hides checked entries.',
+      de: 'Einen Stream kannst du jetzt auch in „Stream bearbeiten“ archivieren oder wiederherstellen.',
+      en: 'You can now also archive or restore a stream in “Edit stream”.',
     },
   ],
 };

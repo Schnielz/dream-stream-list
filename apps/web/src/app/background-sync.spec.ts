@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransferCacheDouble } from './transfer-cache-double.spec-helper';
 import { ArchivedStreamsState } from './archived-streams-state';
 import { PinnedStreamsState } from './pinned-streams-state';
+import { ApiFailure } from './read-api';
+import { HiddenOpenCountsState } from './hidden-open-counts-state';
 import { BackgroundSync } from './background-sync';
 import { FolderStateService } from './folder-state';
 import { StreamIconState } from './stream-icon-state';
@@ -34,6 +36,9 @@ function setup() {
   const pinnedStreams = vi.fn(() =>
     Promise.resolve<{ streamIds: string[] }>({ streamIds: [] }),
   );
+  const hiddenOpenCounts = vi.fn(() =>
+    Promise.resolve<{ streamIds: string[] }>({ streamIds: [] }),
+  );
   const streams = vi.fn(() => Promise.resolve({ streams: [] }));
   const sharing = vi.fn(() => Promise.resolve({ streams: [], joined: [] }));
   // #352: the language-preference load the background sync now triggers.
@@ -48,6 +53,7 @@ function setup() {
           folders,
           archivedStreams,
           pinnedStreams,
+          hiddenOpenCounts,
           streamIcons,
           streams,
           sharing,
@@ -69,10 +75,15 @@ function setup() {
   const loadFromCacheSpy = vi.spyOn(folderState, 'loadFromCache');
   const streamIconRefreshSpy = vi.spyOn(streamIconState, 'refresh');
   const streamIconLoadFromCacheSpy = vi.spyOn(streamIconState, 'loadFromCache');
+  const hiddenState = TestBed.inject(HiddenOpenCountsState);
+  const hiddenLoadFromCacheSpy = vi.spyOn(hiddenState, 'loadFromCache');
   const sync = TestBed.inject(BackgroundSync);
   void sync;
   return {
     session,
+    hiddenOpenCounts,
+    hiddenState,
+    hiddenLoadFromCacheSpy,
     pinnedStreams,
     pinState,
     pinLoadFromCacheSpy,
@@ -358,5 +369,68 @@ describe('ADR-44: background pin sync', () => {
     t.folderState.state.set({ revision: '3', folders: [], assignments: [] });
     await settle();
     expect(t.pinnedStreams).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('ADR-46: background hidden open count sync', () => {
+  const settle = async () => {
+    TestBed.tick();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  it('loads the cache and asks the server once the cache is claimed, then every 60 s', async () => {
+    const t = setup();
+    t.session.account.set(account('a'));
+    await settle();
+    expect(t.hiddenOpenCounts).not.toHaveBeenCalled();
+    t.session.cacheAccountId.set('a');
+    await settle();
+    expect(t.hiddenLoadFromCacheSpy).toHaveBeenCalledExactlyOnceWith('a');
+    expect(t.hiddenOpenCounts).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(55_000);
+    expect(t.hiddenOpenCounts).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.hiddenOpenCounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('catches up with the next poll after a failed read, once', async () => {
+    const t = setup();
+    t.hiddenOpenCounts.mockRejectedValueOnce(new ApiFailure(500));
+    // The double has no list writes; without them every poll would fail.
+    Object.assign(TestBed.inject(OfflineCache), {
+      saveStreams: () => Promise.resolve(),
+      retainStreams: () => Promise.resolve(),
+    });
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    await settle();
+    expect(t.hiddenOpenCounts).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.hiddenOpenCounts).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(t.hiddenOpenCounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads only the cache on an offline start', async () => {
+    const t = setup();
+    t.session.offlineUnconfirmed.set(true);
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    await settle();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(t.hiddenLoadFromCacheSpy).toHaveBeenCalledWith('a');
+    expect(t.hiddenOpenCounts).not.toHaveBeenCalled();
+  });
+
+  it('resets the list on an account switch', async () => {
+    const t = setup();
+    t.hiddenOpenCounts.mockResolvedValueOnce({ streamIds: ['s1'] });
+    t.session.account.set(account('a'));
+    t.session.cacheAccountId.set('a');
+    await settle();
+    expect([...t.hiddenState.hiddenIds()]).toEqual(['s1']);
+    t.session.account.set(account('b'));
+    await settle();
+    expect([...t.hiddenState.hiddenIds()]).toEqual([]);
   });
 });

@@ -72,6 +72,8 @@ async function mockServer(page: Page, scoped: boolean) {
       return route.fulfill({ json: { language: 'de' } });
     if (path === '/v1/stream-previews')
       return route.fulfill({ json: { previews: [] } });
+    if (path === '/v1/hidden-open-counts')
+      return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/pinned-streams')
       return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/archived-streams')
