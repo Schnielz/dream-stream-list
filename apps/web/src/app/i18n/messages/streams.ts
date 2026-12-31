@@ -69,6 +69,11 @@ export const streams = defineMessages(
     'streams.archive.failed': 'Archivieren fehlgeschlagen.',
     'streams.archive.restoreFailed': 'Wiederherstellen fehlgeschlagen.',
 
+    // --- open count per stream (ADR-46) -------------------------------------
+    'streams.openCount.hide': 'Offene Anzahl ausblenden',
+    'streams.openCount.show': 'Offene Anzahl anzeigen',
+    'streams.openCount.failed': 'Ändern fehlgeschlagen.',
+
     // --- deleted entries (ADR-42) -------------------------------------------
     'streams.deleted.title': 'Gelöschte Einträge',
     'streams.deleted.intro':
@@ -386,6 +391,11 @@ export const streams = defineMessages(
     'streams.archive.restore': 'Restore',
     'streams.archive.failed': 'Archiving failed.',
     'streams.archive.restoreFailed': 'Restoring failed.',
+
+    // --- open count per stream (ADR-46) -------------------------------------
+    'streams.openCount.hide': 'Hide open count',
+    'streams.openCount.show': 'Show open count',
+    'streams.openCount.failed': 'Changing failed.',
 
     // --- deleted entries (ADR-42) -------------------------------------------
     'streams.deleted.title': 'Deleted entries',
