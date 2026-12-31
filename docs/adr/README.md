@@ -64,6 +64,7 @@ Die bestehenden Entscheidungen ADR-01 bis ADR-14 wurden aus dem Entscheidungsreg
 
 - [ADR-44 – Streams anpinnen statt Standardstream](ADR-44-stream-pins.md): Accepted (2026-12-27), Produktentscheidungen von Nils in #391; Migration 16, Produktivrelease nur mit Nils' Go.
 - [ADR-45](ADR-45-chat-layout-previews-backgrounds.md): Streamvorschau über eigene Leseroute, wählbare Hintergründe je Stream, pro Gerät gespeichert
+- [ADR-46](ADR-46-open-count-visibility.md): Zahl offener Einträge je Stream ausblenden (persönlich, Migration 17), Archivieren im Dialog; #432, Produktivrelease nur mit Nils' Go.
 
 - [ADR-Template](template.md) verwenden und nächste freie ID wählen; bestehende IDs nicht ändern.
 - Proposed, Accepted, Superseded oder Rejected sowie Kontext, Alternativen, Konsequenzen, Verifikation und Referenzen ausdrücklich dokumentieren.
