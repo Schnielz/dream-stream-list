@@ -88,6 +88,8 @@ async function mockServer(page: Page, only?: 'home') {
     if (path === '/v1/streams') return route.fulfill({ json: { streams } });
     if (path === '/v1/archived-streams')
       return route.fulfill({ json: { streamIds: only ? [] : ['old'] } });
+    if (path === '/v1/hidden-open-counts')
+      return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/pinned-streams')
       return route.fulfill({ json: { streamIds: [] } });
     if (path === '/v1/sharing')

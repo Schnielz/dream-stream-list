@@ -27,6 +27,9 @@ test('measures the local Chromium CDK variable-height spike', async ({
   await page.route('**/v1/stream-previews', (route) =>
     route.fulfill({ json: { previews: [] } }),
   );
+  await page.route('**/v1/hidden-open-counts', (route) =>
+    route.fulfill({ json: { streamIds: [] } }),
+  );
   await page.route('**/v1/pinned-streams', (route) =>
     route.fulfill({ json: { streamIds: [] } }),
   );

@@ -2118,6 +2118,35 @@ export const pinnedStreamApiErrorSchema = withMetadata(
 export type PinnedStreamApiError = Static<typeof pinnedStreamApiErrorSchema>;
 
 /**
+ * ADR-46 (#432): the streams whose open count this account hides in the
+ * overview. Its own routes only; `StreamSummary` stays byte-identical. Both
+ * routes answer with the complete list.
+ */
+export const hiddenOpenCountsResponseSchema = withMetadata(
+  'hidden-open-counts-response',
+  Type.Object(
+    { streamIds: Type.Array(identifierSchema, { uniqueItems: true }) },
+    { additionalProperties: false },
+  ),
+);
+export type HiddenOpenCountsResponse = Static<
+  typeof hiddenOpenCountsResponseSchema
+>;
+export function isHiddenOpenCountsResponse(
+  value: unknown,
+): value is HiddenOpenCountsResponse {
+  return Value.Check(hiddenOpenCountsResponseSchema, value);
+}
+/** `PUT /v1/hidden-open-counts/:streamId` body: the target state. */
+export const hiddenOpenCountPutRequestSchema = withMetadata(
+  'hidden-open-count-put-request',
+  Type.Object({ hidden: Type.Boolean() }, { additionalProperties: false }),
+);
+export type HiddenOpenCountPutRequest = Static<
+  typeof hiddenOpenCountPutRequestSchema
+>;
+
+/**
  * ADR-45 §1: what the overview shows per stream. Its own route only;
  * `StreamSummary` stays byte-identical.
  */
@@ -2998,6 +3027,8 @@ export type RouteId =
   | 'archivedStreams.put'
   | 'pinnedStreams.list'
   | 'pinnedStreams.put'
+  | 'hiddenOpenCounts.list'
+  | 'hiddenOpenCounts.put'
   | 'streamPreviews.list'
   | 'deletedEntries.list'
   | 'deletedEntries.restore';
@@ -3823,6 +3854,33 @@ export const routeContracts = [
     ),
     responseSchema: pinnedStreamsResponseSchema,
     errorResponseSchema: pinnedStreamApiErrorSchema,
+  },
+  {
+    id: 'hiddenOpenCounts.list',
+    implementationStatus: 'implemented',
+    method: 'GET',
+    path: '/v1/hidden-open-counts',
+    requestSchema: withMetadata(
+      'hidden-open-counts-list-request',
+      emptyObjectSchema,
+    ),
+    responseSchema: hiddenOpenCountsResponseSchema,
+    errorResponseSchema: folderApiErrorSchema,
+  },
+  {
+    id: 'hiddenOpenCounts.put',
+    implementationStatus: 'implemented',
+    method: 'PUT',
+    path: '/v1/hidden-open-counts/:streamId',
+    requestSchema: withMetadata(
+      'hidden-open-counts-put-request',
+      Type.Object(
+        { streamId: identifierSchema, hidden: Type.Boolean() },
+        { additionalProperties: false },
+      ),
+    ),
+    responseSchema: hiddenOpenCountsResponseSchema,
+    errorResponseSchema: folderApiErrorSchema,
   },
   {
     id: 'streamPreviews.list',

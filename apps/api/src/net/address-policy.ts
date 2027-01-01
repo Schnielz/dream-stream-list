@@ -26,6 +26,23 @@ for (const [network, prefix] of [
 ] as const)
   blocked.addSubnet(network, prefix, 'ipv4');
 
+/**
+ * RFC 1918 and CGNAT (VPN): the only non-public ranges the link preview may
+ * reach, and only for listed hosts (ADR-25 addendum, #435). IPv4 only.
+ */
+const internal = new BlockList();
+for (const [network, prefix] of [
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+] as const)
+  internal.addSubnet(network, prefix, 'ipv4');
+
+export function isInternalAddress(address: string): boolean {
+  return isIP(address) === 4 && internal.check(address, 'ipv4');
+}
+
 /** Global unicast IPv6 without ranges that embed or translate IPv4. */
 const globalIpv6 = new BlockList();
 globalIpv6.addSubnet('2000::', 3, 'ipv6');

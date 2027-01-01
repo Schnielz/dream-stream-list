@@ -25,6 +25,7 @@ import { StreamIconDialog } from './stream-icon-dialog';
 import { BackgroundPicker } from './background-picker';
 import { StreamIconState } from './stream-icon-state';
 import { StreamNav } from './stream-nav';
+import { StreamOverviewSettings } from './stream-overview-settings';
 import { I18n } from './i18n/i18n';
 
 interface IconRequest {
@@ -43,6 +44,7 @@ interface IconRequest {
     StreamIconDialog,
     DeletedEntriesDialog,
     BackgroundPicker,
+    StreamOverviewSettings,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './stream-manager.html',

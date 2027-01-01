@@ -338,6 +338,14 @@
         >
           {{ i18n.t('streams.archive.restore') }}
         </button>
+        <button
+          type="button"
+          [disabled]="!session.streamsEditable() || togglingCount().has(row.stream.streamId)"
+          (click)="toggleOpenCount(row)"
+        >
+          {{ hiddenCountIds().has(row.stream.streamId) ?
+          i18n.t('streams.openCount.show') : i18n.t('streams.openCount.hide') }}
+        </button>
         } @else {
         <button
           type="button"
@@ -349,6 +357,14 @@
         </button>
         <button type="button" (click)="openMoveDialog(row, moveDialog)">
           {{ i18n.t('streams.list.moveToFolderEllipsis') }}
+        </button>
+        <button
+          type="button"
+          [disabled]="!session.streamsEditable() || togglingCount().has(row.stream.streamId)"
+          (click)="toggleOpenCount(row)"
+        >
+          {{ hiddenCountIds().has(row.stream.streamId) ?
+          i18n.t('streams.openCount.show') : i18n.t('streams.openCount.hide') }}
         </button>
         <button
           type="button"

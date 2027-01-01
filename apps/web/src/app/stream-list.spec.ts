@@ -1331,11 +1331,15 @@ describe('stream archive (ADR-40, #284)', () => {
     expect(texts('Garten')).toEqual([
       'Anpinnen',
       'In Ordner verschieben …',
+      'Offene Anzahl ausblenden',
       'Archivieren',
     ]);
     expect(texts('Einkauf')).toContain('Archivieren');
     await t.showArchive();
-    expect(texts('Arbeit')).toEqual(['Wiederherstellen']);
+    expect(texts('Arbeit')).toEqual([
+      'Wiederherstellen',
+      'Offene Anzahl ausblenden',
+    ]);
   });
 
   it('archives at once, without a question or a success message', async () => {
@@ -1384,7 +1388,7 @@ describe('stream archive (ADR-40, #284)', () => {
       put: () => new Promise((resolve) => (finish = resolve)),
     });
     await t.choose('Garten', 'Archivieren');
-    const again = t.menu('Garten')[2]!;
+    const again = t.menu('Garten')[3]!;
     expect(again.disabled).toBe(true);
     again.click();
     await t.render();

@@ -42,6 +42,13 @@ export class TransferCacheDouble {
   savePinnedStreams = vi.fn<OfflineCache['savePinnedStreams']>(() =>
     Promise.resolve(),
   );
+  /** ADR-46 (#432): hidden open count read cache. */
+  readHiddenOpenCounts = vi.fn<OfflineCache['readHiddenOpenCounts']>(() =>
+    Promise.resolve(null),
+  );
+  saveHiddenOpenCounts = vi.fn<OfflineCache['saveHiddenOpenCounts']>(() =>
+    Promise.resolve(),
+  );
   /** ADR-45 (#420): stream preview read cache. */
   readStreamPreviews = vi.fn<OfflineCache['readStreamPreviews']>(() =>
     Promise.resolve(null),

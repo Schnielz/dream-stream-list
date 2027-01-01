@@ -36,6 +36,7 @@ import { DueClock } from './due-clock';
 import { FolderMoveDialog } from './folder-move-dialog';
 import { FolderNameDialog } from './folder-name-dialog';
 import { FolderStateService } from './folder-state';
+import { HiddenOpenCountsState } from './hidden-open-counts-state';
 import { PinnedStreamsState } from './pinned-streams-state';
 import { StreamPreviewState } from './stream-preview-state';
 import { ApiFailure, NetworkFailure, type Stream } from './read-api';
@@ -139,6 +140,10 @@ export class StreamList {
   private readonly archive = inject(ArchivedStreamsState);
   private readonly pins = inject(PinnedStreamsState);
   private readonly previewState = inject(StreamPreviewState);
+  private readonly hiddenCounts = inject(HiddenOpenCountsState);
+  protected readonly hiddenCountIds = this.hiddenCounts.hiddenIds;
+  /** Streams with a running open count write. */
+  protected readonly togglingCount = signal<ReadonlySet<string>>(new Set());
   private destroyed = false;
   protected readonly streamIconState = inject(StreamIconState);
   private readonly crossSearch = inject(CrossSearch);
@@ -224,6 +229,7 @@ export class StreamList {
     const labels = creationOrderLabels(streams);
     const pinnedIds = this.pins.pinnedIds();
     const previews = this.previewState.previews();
+    const hiddenCounts = this.hiddenCounts.hiddenIds();
     const matches = (label: string) =>
       label.toLocaleLowerCase(this.i18n.locale()).includes(needle);
     const toRow = (
@@ -239,7 +245,9 @@ export class StreamList {
       folderName,
       lastText: previews.get(stream.streamId)?.last?.text ?? null,
       lastBy: previews.get(stream.streamId)?.last?.by ?? null,
-      openCount: previews.get(stream.streamId)?.openCount ?? null,
+      openCount: hiddenCounts.has(stream.streamId)
+        ? null
+        : (previews.get(stream.streamId)?.openCount ?? null),
     });
     const overview = this.rawOverview();
     if (this.nav.archiveOpen()) {
@@ -595,6 +603,40 @@ export class StreamList {
         },
         { injector: this.injector },
       );
+  }
+
+  // --- Open count per stream (ADR-46) -----------------------------------
+
+  /** No success message: the count disappears or comes back. */
+  protected async toggleOpenCount(row: OverviewStreamRow): Promise<void> {
+    const streamId = row.stream.streamId;
+    const hidden = !this.hiddenCounts.hiddenIds().has(streamId);
+    this.openStreamMenu.set(null);
+    this.focusTrigger(`stream:${streamId}`);
+    const accountId = this.accountId();
+    if (!accountId || !this.session.streamsEditable()) return;
+    if (this.togglingCount().has(streamId)) return;
+    const generation = this.session.sessionGeneration();
+    this.togglingCount.update((ids) => new Set(ids).add(streamId));
+    try {
+      await this.hiddenCounts.setHidden(accountId, streamId, hidden);
+    } catch (error) {
+      if (
+        accountId === this.accountId() &&
+        generation === this.session.sessionGeneration()
+      )
+        this.showNotice(
+          this.i18n.t(
+            error instanceof NetworkFailure
+              ? 'streams.noConnection'
+              : 'streams.openCount.failed',
+          ),
+        );
+    } finally {
+      this.togglingCount.update(
+        (ids) => new Set([...ids].filter((id) => id !== streamId)),
+      );
+    }
   }
 
   // --- Stream archive (ADR-40) ------------------------------------------

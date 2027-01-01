@@ -120,6 +120,13 @@ Jedes Konto kann Streams für sich ausblenden, ohne sie zu löschen; andere Mitg
 - **Im Stream:** Kopfzeile mit „Archiviert“ und im Erinnerungsfeld der Hinweis, dass keine Erinnerungen ankommen; der Stream bleibt voll nutzbar.
 - **Auswahlen:** Teilen-Ansicht und Verschieben-Dialog bieten archivierte Streams nicht als Ziel an (eine archivierte Quelle bleibt wählbar).
 
+## Offene Anzahl ausblenden (#432, ADR-46)
+
+Jedes Konto kann je Stream die Zahl offener Einträge in der Übersicht abschalten; Standard ist „anzeigen“. `HiddenOpenCountsState` (`hidden-open-counts-state.ts`) wird wie die Pins geladen und offline gecacht.
+
+- **Umschalten:** im Menü „⋮“ der Streamzeile (auch im Archiv) „Offene Anzahl ausblenden“/„anzeigen“, oder in „Stream bearbeiten“ (`stream-overview-settings.ts`, lazy) der Schalter „Offene Einträge in der Übersicht anzeigen“. Nur online; der Stand wechselt erst nach Serverbestätigung. Der Stream-Kopf zeigt die Zahl weiter.
+- **Archiv im Dialog:** Dort gibt es auch „Archivieren“ bzw. „Wiederherstellen“; der Dialog bleibt offen.
+
 ## Stream-Icons (#282/#327, ADR-38)
 
 Jeder Stream kann ein gemeinsames Icon aus Emoji und Farbe tragen (geteilt für alle Mitglieder; nur der Eigentümer setzt es). `StreamIconState` (`stream-icon-state.ts`, Muster `FolderStateService`) hält `icons(): ReadonlyMap<streamId, StreamIcon>`; `BackgroundSync` lädt und aktualisiert sie wie Ordner (60 s), Offline-Lesecache in `offline-cache.ts` (Store `streamIcons`). Die reine Ansichtslogik steckt in `streamAvatarView` (`stream-avatar-view.ts`): ohne Icon der Anfangsbuchstabe auf einer **aus der Stream-ID abgeleiteten Startfarbe** (`defaultStreamIconColor`, FNV-1a-32 über die ID, `@dream-stream/contracts`) – jeder Stream hat von Anfang an eine zufällige Palettenfarbe, nie mehr die frühere einfache Akzentfarbe. Nur Farbe → Buchstabe auf der Farbe, Emoji → Emoji auf der Farbe. Die Komponente `app-stream-avatar` (Pflicht-Input `streamId`) rendert das als Kreis (Größe per `--avatar-size`, Vorgabe 40 px) in `stream-list.html` (alle Zeilen, Suchtreffer, Ordnerinhalt), `share-view.html` (36 px), der Kopfzeile eines geöffneten Streams (`app.html`, 24 px, vor `.stream-title`) und im Ordner-Stapelicon: der vordere Kreis zeigt den Avatar des im Ordner **obersten (aktivitätssortierten) Streams** (`OverviewFolderRow.topStream`, erste von `buildFolderOverview` bereits sortierte Stream, ADR-36 §3); ein leerer Ordner zeigt weiterhin seinen Anfangsbuchstaben. Die 8-Farben-Palette (`STREAM_ICON_COLORS`) ist als `[data-color]`-Regeln in `stream-avatar.css` definiert (light-dark, Kontrast des Buchstabens ≥ 4,5:1 in beiden Modi, geprüft in `stream-avatar.spec.ts` gegen die identischen Hex-Werte in `stream-icon-palette.ts`).

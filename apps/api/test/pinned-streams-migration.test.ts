@@ -87,12 +87,12 @@ describe('schema 16 migration (ADR-44)', () => {
       );
     const before = read();
     const storage = openStorage({ databasePath: path });
-    expect(storage.schemaVersion).toBe(16);
+    expect(storage.schemaVersion).toBe(17);
     expect(storage.countRows('pinned_streams')).toBe(0);
     storage.close();
     expect(read()).toEqual(before);
     expect(rows(path, 'SELECT schema_version FROM schema_meta')).toEqual([
-      { schema_version: 16 },
+      { schema_version: 17 },
     ]);
     expect(rows(path, 'PRAGMA foreign_key_check')).toEqual([]);
     expect(rows(path, 'PRAGMA integrity_check')).toEqual([

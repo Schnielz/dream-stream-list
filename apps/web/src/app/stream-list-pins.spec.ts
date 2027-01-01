@@ -176,6 +176,7 @@ describe('stream pins in the overview (ADR-44, #391)', () => {
     expect(labels).toEqual([
       'Anpinnen',
       'In Ordner verschieben …',
+      'Offene Anzahl ausblenden',
       'Archivieren',
     ]);
   });

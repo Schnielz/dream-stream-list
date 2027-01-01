@@ -12,6 +12,7 @@ import { SharingState } from './sharing-state';
 import { FolderStateService } from './folder-state';
 import { ArchivedStreamsState } from './archived-streams-state';
 import { PinnedStreamsState } from './pinned-streams-state';
+import { HiddenOpenCountsState } from './hidden-open-counts-state';
 import { StreamIconState } from './stream-icon-state';
 import { StreamPreviewState } from './stream-preview-state';
 import { LanguagePreferenceService } from './i18n/language-preference';
@@ -28,6 +29,8 @@ export const FOLDER_INTERVAL_MS = 60_000;
 export const ARCHIVE_INTERVAL_MS = 60_000;
 /** ADR-44: the pins are read at the same cadence as folders. */
 export const PIN_INTERVAL_MS = 60_000;
+/** ADR-46: hidden open counts are read at the same cadence as the pins. */
+export const HIDDEN_COUNT_INTERVAL_MS = 60_000;
 /** ADR-38 §4: stream icons are read at the same cadence as folders. */
 export const STREAM_ICON_INTERVAL_MS = 60_000;
 
@@ -45,6 +48,7 @@ export class BackgroundSync {
   private readonly folderState = inject(FolderStateService);
   private readonly archivedState = inject(ArchivedStreamsState);
   private readonly pinState = inject(PinnedStreamsState);
+  private readonly hiddenCountState = inject(HiddenOpenCountsState);
   private readonly streamIconState = inject(StreamIconState);
   private readonly previewState = inject(StreamPreviewState);
   private readonly languagePreference = inject(LanguagePreferenceService);
@@ -58,6 +62,7 @@ export class BackgroundSync {
   private lastStreamIcons = 0;
   private lastArchive = 0;
   private lastPins = 0;
+  private lastHiddenCounts = 0;
 
   /** Created once by the app root; wires listeners and effects. */
   constructor() {
@@ -99,6 +104,7 @@ export class BackgroundSync {
         this.lastStreamIcons = 0;
         this.lastArchive = 0;
         this.lastPins = 0;
+        this.lastHiddenCounts = 0;
         // #325: reset the "already handled this claim" guard below so an
         // account switch (or a relogin of the same account after a prior
         // claim) always waits for its own fresh `cacheAccountId` match
@@ -108,6 +114,7 @@ export class BackgroundSync {
         this.folderState.setAccount(current ?? null);
         this.archivedState.setAccount(current ?? null);
         this.pinState.setAccount(current ?? null);
+        this.hiddenCountState.setAccount(current ?? null);
         this.streamIconState.setAccount(current ?? null);
         this.previewState.setAccount(current ?? null);
         this.languagePreference.setAccount(current ?? null);
@@ -131,6 +138,7 @@ export class BackgroundSync {
         void this.folderState.loadFromCache(claimed);
         void this.archivedState.loadFromCache(claimed);
         void this.pinState.loadFromCache(claimed);
+        void this.hiddenCountState.loadFromCache(claimed);
         void this.streamIconState.loadFromCache(claimed);
         void this.previewState.loadFromCache(claimed);
         if (!this.session.offlineUnconfirmed()) {
@@ -145,6 +153,8 @@ export class BackgroundSync {
           this.lastArchive = Date.now();
           void this.pinState.refresh(claimed);
           this.lastPins = Date.now();
+          void this.hiddenCountState.refresh(claimed);
+          this.lastHiddenCounts = Date.now();
           void this.streamIconState.refresh(claimed);
           this.lastStreamIcons = Date.now();
         }
@@ -282,6 +292,16 @@ export class BackgroundSync {
       ) {
         this.lastPins = Date.now();
         await this.pinState.refresh(accountId);
+      }
+      // A failed read is caught up after the next good poll.
+      if (
+        accountId &&
+        claimed &&
+        (this.hiddenCountState.needsRetry ||
+          Date.now() - this.lastHiddenCounts >= HIDDEN_COUNT_INTERVAL_MS)
+      ) {
+        this.lastHiddenCounts = Date.now();
+        await this.hiddenCountState.refresh(accountId);
       }
       if (
         accountId &&

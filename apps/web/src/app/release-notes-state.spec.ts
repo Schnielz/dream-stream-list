@@ -229,13 +229,13 @@ describe('release notes dialog (#389)', () => {
     const title = dialog()!.querySelector<HTMLElement>('h2')!;
     expect(title.textContent.trim()).toBe('Was ist neu?');
     expect(document.activeElement).toBe(title);
-    expect(dialog()!.querySelectorAll('li')).toHaveLength(3);
-    expect(dialog()!.textContent).toContain('eigenen Hintergrund');
+    expect(dialog()!.querySelectorAll('li')).toHaveLength(2);
+    expect(dialog()!.textContent).toContain('offener Einträge');
     TestBed.inject(I18n).setLanguage('en');
     await settle();
     expect(title.textContent.trim()).toBe("What's new?");
-    expect(dialog()!.textContent).toContain('its own background');
-    expect(dialog()!.textContent).not.toContain('eigenen Hintergrund');
+    expect(dialog()!.textContent).toContain('number of open entries');
+    expect(dialog()!.textContent).not.toContain('offener Einträge');
     dialog()!
       .querySelector<HTMLButtonElement>(
         'button[aria-label="Close \\"What\'s new?\\""]',

@@ -9,6 +9,7 @@ import {
 import { readSessionAccount, type SessionAccount } from './agent-tokens.js';
 import { deleteArchiveOfMember } from './archived-streams.js';
 import { deletePinOfMember } from './pinned-streams.js';
+import { deleteHiddenOpenCountOfMember } from './hidden-open-counts.js';
 import { deleteFolderAssignmentsOfMember } from './folders.js';
 import type { DatabaseConnection } from './index.js';
 import { OnlineAccessError } from './online.js';
@@ -159,6 +160,8 @@ function endMembership(
   deleteArchiveOfMember(db, streamId, userId);
   // ADR-44 §1: and the pin; rejoining starts unpinned.
   deletePinOfMember(db, streamId, userId);
+  // ADR-46 §1: and the hidden open count; rejoining shows it again.
+  deleteHiddenOpenCountOfMember(db, streamId, userId);
   db.prepare(
     `UPDATE stream_invitations SET ended_at = ?, end_reason = ?
      WHERE stream_id = ? AND redeemed_by_user_id = ? AND status = 'accepted'
